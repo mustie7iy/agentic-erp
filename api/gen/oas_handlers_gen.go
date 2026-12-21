@@ -27762,14 +27762,18 @@ func (s *Server) handleCreateInternalOrderBudgetTransferRequest(args [1]string, 
 // not supported yet). The annual discount rate is a percentage above zero and at most 100 with up to
 // six decimals, given as a decimal string, never a number (422 `leases.invalid_discount_rate` naming
 // `annual_discount_rate_percent`). The cost center is an active cost center of the company in force on
-// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). The contract is
-// numbered from the company's `lease_contract` number range of the fiscal year of its date today (422
-// `config.no_number_range` when there is none) and created `draft` with one payment per interval,
-// numbered from 1: the n-th interval starts n-1 intervals after the commencement date, on its day of
-// the month or the month's last day when it has fewer, and ends the day before the next one starts; a
-// payment in advance is due on its interval's first day, one in arrears on its last. Nothing is
-// posted. Audited, and published as LeaseContractChanged. A retry with the same `Idempotency-Key`
-// answers the contract created. Human-only (`x-agent: false`).
+// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). `payment_posting`
+// says how the payments reach the lessor's account (ADR-0073 §13): `invoice` (left out: this), a
+// person posts the lessor's invoice against the lease liability; `run`, the company's lease run posts
+// each payment due as the lessor's open item, which a payment run pays (another value is 422
+// `leases.unknown_payment_posting`). The contract is numbered from the company's `lease_contract`
+// number range of the fiscal year of its date today (422 `config.no_number_range` when there is none)
+// and created `draft` with one payment per interval, numbered from 1: the n-th interval starts n-1
+// intervals after the commencement date, on its day of the month or the month's last day when it has
+// fewer, and ends the day before the next one starts; a payment in advance is due on its interval's
+// first day, one in arrears on its last. Nothing is posted. Audited, and published as
+// LeaseContractChanged. A retry with the same `Idempotency-Key` answers the contract created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/lease-contracts
 func (s *Server) handleCreateLeaseContractRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -27969,6 +27973,263 @@ func (s *Server) handleCreateLeaseContractRequest(args [0]string, argsEscaped bo
 	}
 }
 
+// handleCreateLeaseModificationRequest handles createLeaseModification operation.
+//
+// Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12,
+// V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row
+// lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the
+// rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix
+// A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44);
+// or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a))
+// or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)).
+// `effective_date` is the date both parties agreed the modification, or the reassessment was made
+// (IFRS 16 Appendix A, 45), on or after the commencement date (422
+// `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms
+// apply from `changes_from` (the effective date when left out), on or after it (422
+// `leases.changes_before_effective_date`), which is the first day of one of the contract's payment
+// intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease
+// run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming
+// the first interval that can still change). It sends the new `term_months`, counted from the
+// commencement date, and or the new `payment_amount` of every payment from that interval on; a request
+// that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that
+// interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here),
+// and the frequency must divide it (422 `leases.frequency_not_dividing_term`).
+// `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a
+// `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422
+// `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate
+// (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the
+// kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of
+// that interval (the schedule's opening liability of that line, a payment in advance due that day in
+// it) is remeasured as the present value of the revised payments from that line on at the revised
+// rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS
+// 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the
+// right-of-use asset and the liability are first reduced in the proportion of the payment intervals
+// taken away to those that remained, the difference recognized as a gain or a loss, and the rest of
+// the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and
+// the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`):
+// the lines before that interval as they were, the rest computed from the remeasured liability, the
+// asset's carrying amount depreciated on a straight line over the remaining intervals; its payments
+// are written again (the earlier revision kept, no longer read). Later lease runs post the new
+// version's lines; the liability split reads it. One journal entry dated the effective date (document
+// type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's
+// `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a
+// gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's
+// cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`),
+// and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement
+// that moves nothing posts no entry. Only an active contract is modified (409
+// `leases.invalid_status`). The answer is the modification with its figures before and after, its gain
+// or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`);
+// `Location` is the contract's modifications filtered to it. Audited with the reason, and published as
+// LeaseContractChanged with the schedule version, the kind and the effective date (never the reason).
+// A retry with the same `Idempotency-Key` answers the modification as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/lease-contracts/{id}/modifications
+func (s *Server) handleCreateLeaseModificationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createLeaseModification"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/lease-contracts/{id}/modifications"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CreateLeaseModificationOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CreateLeaseModificationOperation,
+			ID:   "createLeaseModification",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CreateLeaseModificationOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCreateLeaseModificationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCreateLeaseModificationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CreateLeaseModificationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CreateLeaseModificationOperation,
+			OperationSummary: "Modify or reassess a lease contract and remeasure it",
+			OperationID:      "createLeaseModification",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *LeaseModificationCreate
+			Params   = CreateLeaseModificationParams
+			Response = CreateLeaseModificationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCreateLeaseModificationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CreateLeaseModification(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CreateLeaseModification(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCreateLeaseModificationResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCreateLeaseRunRequest handles createLeaseRun operation.
 //
 // Runs lease accounting for a company and one of its regular fiscal periods and posts it (ADR-0073
@@ -27984,22 +28245,31 @@ func (s *Server) handleCreateLeaseContractRequest(args [0]string, argsEscaped bo
 // debited to the company's `lease_interest` account and credited to its `lease_liability` account, and
 // their depreciation debited to its `right_of_use_depreciation` account and credited to its
 // `right_of_use_accumulated_depreciation` account, both expenses on the contract's cost center; a
-// contract without such lines posts nothing. The lease payment itself is not posted by the run: a
-// person posts the lessor's invoice against the lease liability account. One run per company and
-// period: a second is refused (409 `leases.run_exists`), and a retry with the same `Idempotency-Key`
-// answers the run as the first answered it. A company's first run is for any open period; each later
-// run is for a later period than its last (409 `leases.run_period_not_later`): a run is not reversed
-// or repeated in the first version. `legal_entity_id` is a company the caller may act in (422
-// `request.reference_not_found`); `fiscal_period` is a regular posting period of `fiscal_year` in the
-// company's calendar (422 `ledger.no_fiscal_period` for a year that is not set up, 422
-// `ledger.period_not_regular`); the company has the four accounts (422 `leases.no_lease_accounts`,
-// naming the keys missing); the period is open in every ledger the company keeps (409
-// `ledger.period_not_open`), also when nothing is to post; the company has at most 2,000 active
-// contracts (422 `leases.run_too_large`: larger runs are not supported yet). What the ledger refuses
-// of an entry refuses the run (for example a cost center no longer valid on the period's last day).
-// The answer is the run with its counts, the interest and depreciation it posted and its postings, one
-// per contract that posted, each naming its lines and its journal entry. Audited, and published as
-// LeaseRunPosted. Human-only (`x-agent: false`).
+// contract without such lines posts nothing. The lease payments of a contract whose `payment_posting`
+// is `invoice` are not posted by the run: a person posts the lessor's invoice against the lease
+// liability account. Of a contract whose `payment_posting` is `run` (ADR-0073 §13), the run also
+// posts the payments due on or before the period's last day that no earlier run posted, as one journal
+// entry (document type `KR`, `source_context` `leases`, the contract's number as its reference) dated
+// the last payment's due date, or the period's first day for payments of earlier periods caught up:
+// the payments debited to the `lease_liability` account and credited to the lessor's reconciliation
+// account as one open item due that day, which a payment run pays; no tax is posted. The lessor must
+// be a supplier that is set up and not blocked for posting in the company (422
+// `leases.lessor_not_usable` naming the contract). One run per company and period: a second is refused
+// (409 `leases.run_exists`), and a retry with the same `Idempotency-Key` answers the run as the first
+// answered it. A company's first run is for any open period; each later run is for a later period than
+// its last (409 `leases.run_period_not_later`): a run is not reversed or repeated in the first
+// version. `legal_entity_id` is a company the caller may act in (422 `request.reference_not_found`);
+// `fiscal_period` is a regular posting period of `fiscal_year` in the company's calendar (422
+// `ledger.no_fiscal_period` for a year that is not set up, 422 `ledger.period_not_regular`); the
+// company has the four accounts (422 `leases.no_lease_accounts`, naming the keys missing); the period
+// is open in every ledger the company keeps (409 `ledger.period_not_open`), also when nothing is to
+// post; the company has at most 2,000 active contracts (422 `leases.run_too_large`: larger runs are
+// not supported yet). What the ledger refuses of an entry refuses the run (for example a cost center
+// no longer valid on the period's last day). The answer is the run with its counts, the interest,
+// depreciation and payments it posted, its postings, one per contract that posted lines, each naming
+// its lines and its journal entry, and its payment postings, one per contract whose payments it
+// posted, each naming its payments and its journal entry. Audited, and published as LeaseRunPosted.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/lease-runs
 func (s *Server) handleCreateLeaseRunRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -65548,9 +65818,11 @@ func (s *Server) handleGetLeaseRunRequest(args [1]string, argsEscaped bool, w ht
 // line to line; the last line's closing liability is zero. The depreciation's shares add up to the
 // right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals`
 // sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on
-// read from its payments; an `active` contract's is the one stored when it was activated, which later
-// runs post from. Amounts are in the contract's currency. One of a company the caller may not act in
-// is not found (404), as one that does not exist.
+// read from its payments; an `active` contract's is the version stored when it was activated, or when
+// a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`),
+// which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay
+// what the activation measured. Amounts are in the contract's currency. One of a company the caller
+// may not act in is not found (404), as one that does not exist.
 //
 // GET /v1/lease-contracts/{id}/schedule
 func (s *Server) handleGetLeaseScheduleRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -106726,6 +106998,214 @@ func (s *Server) handleListLeaseContractsRequest(args [0]string, argsEscaped boo
 	}
 
 	if err := encodeListLeaseContractsResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleListLeaseModificationsRequest handles listLeaseModifications operation.
+//
+// The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each
+// as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line,
+// its term, payment and rate before and after, the liability and the right-of-use asset at the start
+// of the interval of `changes_from` before and after, its gain or loss and its entry, with the
+// contract's number and company. A contract of a company the caller cannot act in is not found (404).
+// Sortable by: `schedule_version`.
+//
+// GET /v1/lease-contracts/{id}/modifications
+func (s *Server) handleListLeaseModificationsRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listLeaseModifications"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/lease-contracts/{id}/modifications"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ListLeaseModificationsOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ListLeaseModificationsOperation,
+			ID:   "listLeaseModifications",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ListLeaseModificationsOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeListLeaseModificationsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ListLeaseModificationsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ListLeaseModificationsOperation,
+			OperationSummary: "List a lease contract's modifications and reassessments",
+			OperationID:      "listLeaseModifications",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "schedule_version",
+					In:   "query",
+				}: params.ScheduleVersion,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+				{
+					Name: "order_by",
+					In:   "query",
+				}: params.OrderBy,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ListLeaseModificationsParams
+			Response = ListLeaseModificationsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackListLeaseModificationsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ListLeaseModifications(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ListLeaseModifications(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeListLeaseModificationsResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -163550,15 +164030,15 @@ func (s *Server) handleUpdateInternalOrderSettlementRuleRequest(args [1]string, 
 // expenses on; what was posted stays as it was. `reason` is then required (422
 // `leases.reason_required`), and a reason of white space alone is refused (422
 // `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
-// payment, frequency, timing or discount rate) on an active contract is refused (409
-// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
-// after posting is not settled by the design and waits for the product owner; a change of the lease's
-// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
-// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
-// contract's `version` moves; the correction is audited with each field before and after and the
-// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
-// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
-// Human-only (`x-agent: false`).
+// payment, frequency, timing or discount rate) or of how the payments are posted (`payment_posting`,
+// ADR-0073 §13) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the
+// field): how an entry error in those figures is corrected after posting is not settled by the design
+// and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease
+// modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the
+// contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction
+// is audited with each field before and after and the reason, and published as LeaseContractChanged
+// with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key`
+// answers the contract as the first answered it. Human-only (`x-agent: false`).
 //
 // PATCH /v1/lease-contracts/{id}
 func (s *Server) handleUpdateLeaseContractRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

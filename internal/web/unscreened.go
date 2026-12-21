@@ -94,6 +94,7 @@ const (
 	uMarginLevels   = "No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163)."
 	uMarginLayouts  = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
 	uCustomerRefund = "No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306)." + gapOfADR
+	uLeaseChange    = "No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -212,6 +213,9 @@ var unscreened = map[string]noScreen{
 	"updateCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
+	// leases
+	"createLeaseModification": {catUndecided, uLeaseChange, ""},
+	"listLeaseModifications":  {catUndecided, uLeaseChange, ""},
 	// ledger
 	"createEntryTemplate": {catUndecided, uTemplates, ""},
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},

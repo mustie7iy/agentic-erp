@@ -200,6 +200,12 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 	check(t, "after reverting 000419 and 000418", refusedWith(returns, "643", "351"))
 	// 000411's state is validated checks.
 	validated(t, "000419 and 000418", "material_document_movement_type_check", "material_document_reference")
+	// 000410's down restores a key check that knows no key of a later
+	// migration; tests of other packages commit a lease modification's
+	// gain and loss accounts (000632).
+	if err := exec(tx, "DELETE FROM ledger.account_determination WHERE key IN ('lease_modification_gain', 'lease_modification_loss')"); err != nil {
+		t.Fatal(err)
+	}
 	down(t, false, "000411_validate_goods_issue", "000410_goods_issue")
 	gone := refusedWith(returns, "643", "351", "601", "602")
 	gone["inventory_cost_of_goods_sold:3000"] = "account_determination_key_check"

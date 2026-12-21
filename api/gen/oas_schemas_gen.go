@@ -31698,6 +31698,7 @@ func (*ConflictHeaders) createInternalOrderBudgetChangeRes()             {}
 func (*ConflictHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*ConflictHeaders) createInternalOrderRes()                         {}
 func (*ConflictHeaders) createLeaseContractRes()                         {}
+func (*ConflictHeaders) createLeaseModificationRes()                     {}
 func (*ConflictHeaders) createLeaseRunRes()                              {}
 func (*ConflictHeaders) createLegalEntityRes()                           {}
 func (*ConflictHeaders) createLegalHoldRes()                             {}
@@ -40840,6 +40841,30 @@ func (*CreateLeaseContractPreconditionRequired) createLeaseContractRes() {}
 type CreateLeaseContractUnprocessableEntity Problem
 
 func (*CreateLeaseContractUnprocessableEntity) createLeaseContractRes() {}
+
+type CreateLeaseModificationBadRequest Problem
+
+func (*CreateLeaseModificationBadRequest) createLeaseModificationRes() {}
+
+type CreateLeaseModificationForbidden Problem
+
+func (*CreateLeaseModificationForbidden) createLeaseModificationRes() {}
+
+type CreateLeaseModificationNotFound Problem
+
+func (*CreateLeaseModificationNotFound) createLeaseModificationRes() {}
+
+type CreateLeaseModificationPreconditionFailed Problem
+
+func (*CreateLeaseModificationPreconditionFailed) createLeaseModificationRes() {}
+
+type CreateLeaseModificationPreconditionRequired Problem
+
+func (*CreateLeaseModificationPreconditionRequired) createLeaseModificationRes() {}
+
+type CreateLeaseModificationUnprocessableEntity Problem
+
+func (*CreateLeaseModificationUnprocessableEntity) createLeaseModificationRes() {}
 
 type CreateLeaseRunBadRequest Problem
 
@@ -76816,6 +76841,14 @@ type LeaseContract struct {
 	JournalEntryYear OptInt32 `json:"journal_entry_year"`
 	// The entry's document number; absent while the contract is a `draft`.
 	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The version of its stored schedule the contract reads: 1 from its activation, one more with each
+	// modification or reassessment (`createLeaseModification`).
+	ScheduleVersion int32 `json:"schedule_version"`
+	// How the payments reach the lessor's account (ADR-0073 §13): `invoice`, a person posts the lessor's
+	// invoice against the lease liability; `run`, the lease run posts each payment due as the lessor's
+	// open item, which a payment run pays. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	PaymentPosting string `json:"payment_posting"`
 	// The payments, by number; absent from `listLeaseContracts`, whose items `getLeaseContract` gives with
 	// them.
 	Payments []LeasePayment `json:"payments"`
@@ -76974,6 +77007,16 @@ func (s *LeaseContract) GetJournalEntryYear() OptInt32 {
 // GetJournalEntryNumber returns the value of JournalEntryNumber.
 func (s *LeaseContract) GetJournalEntryNumber() OptString {
 	return s.JournalEntryNumber
+}
+
+// GetScheduleVersion returns the value of ScheduleVersion.
+func (s *LeaseContract) GetScheduleVersion() int32 {
+	return s.ScheduleVersion
+}
+
+// GetPaymentPosting returns the value of PaymentPosting.
+func (s *LeaseContract) GetPaymentPosting() string {
+	return s.PaymentPosting
 }
 
 // GetPayments returns the value of Payments.
@@ -77136,6 +77179,16 @@ func (s *LeaseContract) SetJournalEntryNumber(val OptString) {
 	s.JournalEntryNumber = val
 }
 
+// SetScheduleVersion sets the value of ScheduleVersion.
+func (s *LeaseContract) SetScheduleVersion(val int32) {
+	s.ScheduleVersion = val
+}
+
+// SetPaymentPosting sets the value of PaymentPosting.
+func (s *LeaseContract) SetPaymentPosting(val string) {
+	s.PaymentPosting = val
+}
+
 // SetPayments sets the value of Payments.
 func (s *LeaseContract) SetPayments(val []LeasePayment) {
 	s.Payments = val
@@ -77168,6 +77221,11 @@ type LeaseContractCreate struct {
 	// The cost center the lease's expenses are to be posted on: an active cost center of the company in
 	// force on the commencement date.
 	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// How the payments reach the lessor's account (ADR-0073 §13): `invoice`, a person posts the lessor's
+	// invoice against the lease liability; `run`, the lease run posts each payment due as the lessor's
+	// open item, which a payment run pays. Left out: `invoice`. Fixed once the contract is active. Open
+	// enumeration: values may be added within /v1.
+	PaymentPosting OptString `json:"payment_posting"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -77215,6 +77273,11 @@ func (s *LeaseContractCreate) GetCostCenterID() uuid.UUID {
 	return s.CostCenterID
 }
 
+// GetPaymentPosting returns the value of PaymentPosting.
+func (s *LeaseContractCreate) GetPaymentPosting() OptString {
+	return s.PaymentPosting
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *LeaseContractCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -77258,6 +77321,11 @@ func (s *LeaseContractCreate) SetAnnualDiscountRatePercent(val string) {
 // SetCostCenterID sets the value of CostCenterID.
 func (s *LeaseContractCreate) SetCostCenterID(val uuid.UUID) {
 	s.CostCenterID = val
+}
+
+// SetPaymentPosting sets the value of PaymentPosting.
+func (s *LeaseContractCreate) SetPaymentPosting(val OptString) {
+	s.PaymentPosting = val
 }
 
 // LeaseContractHeaders wraps LeaseContract with response headers.
@@ -77365,6 +77433,9 @@ type LeaseContractUpdate struct {
 	// The cost center the lease's expenses are posted on: for a draft one in force on the commencement
 	// date, for an active contract one in force on the company's date today, which the next runs post on.
 	CostCenterID OptUUID `json:"cost_center_id"`
+	// How the payments reach the lessor's account (ADR-0073 §13). A draft's only. Open enumeration:
+	// values may be added within /v1.
+	PaymentPosting OptString `json:"payment_posting"`
 	// Why the contract is corrected; required for an active contract. Kept on the audit record, never
 	// published in an event.
 	Reason OptString `json:"reason"`
@@ -77410,6 +77481,11 @@ func (s *LeaseContractUpdate) GetCostCenterID() OptUUID {
 	return s.CostCenterID
 }
 
+// GetPaymentPosting returns the value of PaymentPosting.
+func (s *LeaseContractUpdate) GetPaymentPosting() OptString {
+	return s.PaymentPosting
+}
+
 // GetReason returns the value of Reason.
 func (s *LeaseContractUpdate) GetReason() OptString {
 	return s.Reason
@@ -77453,6 +77529,11 @@ func (s *LeaseContractUpdate) SetAnnualDiscountRatePercent(val OptString) {
 // SetCostCenterID sets the value of CostCenterID.
 func (s *LeaseContractUpdate) SetCostCenterID(val OptUUID) {
 	s.CostCenterID = val
+}
+
+// SetPaymentPosting sets the value of PaymentPosting.
+func (s *LeaseContractUpdate) SetPaymentPosting(val OptString) {
+	s.PaymentPosting = val
 }
 
 // SetReason sets the value of Reason.
@@ -77906,6 +77987,558 @@ func (s *LeaseLiabilitySplitTotals) SetInterestNotPosted(val Money) {
 	s.InterestNotPosted = val
 }
 
+// A modification or reassessment of a lease contract and the remeasurement it posted (ADR-0073 §12).
+// Amounts are in the contract's currency.
+// Ref: #/components/schemas/LeaseModification
+type LeaseModification struct {
+	// The modification: the source document of its journal entry.
+	ID uuid.UUID `json:"id"`
+	// The contract (`getLeaseContract`).
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number.
+	DocumentNumber string `json:"document_number"`
+	// The company that leases.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The version of the contract's schedule it made, from 2 (`getLeaseSchedule` reads the contract's
+	// current one).
+	ScheduleVersion int32 `json:"schedule_version"`
+	// The contract's version after it, the next `If-Match`; as answered when it was made.
+	ContractVersion int32 `json:"contract_version"`
+	// `modification` or `reassessment` (`LeaseModificationCreate.kind`). Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Kind string `json:"kind"`
+	// The date it was agreed or made; the day its entry is posted.
+	EffectiveDate time.Time `json:"effective_date"`
+	// The first day of the interval the changed terms apply from.
+	ChangesFrom time.Time `json:"changes_from"`
+	// The first schedule line it remeasured, the interval of `changes_from`; the lines before are as they
+	// were.
+	FirstLineNo int32 `json:"first_line_no"`
+	// The term before, in months.
+	TermMonthsBefore int32 `json:"term_months_before"`
+	// The term after, in months.
+	TermMonthsAfter int32 `json:"term_months_after"`
+	// The payment due in the interval of `changes_from` before.
+	PaymentBefore Money `json:"payment_before"`
+	// The payment due in each interval from that one on.
+	PaymentAfter Money `json:"payment_after"`
+	// The annual discount rate in percent before.
+	AnnualDiscountRatePercentBefore string `json:"annual_discount_rate_percent_before"`
+	// The annual discount rate in percent after: the revised rate, or the same for a reassessment of the
+	// payments.
+	AnnualDiscountRatePercentAfter string `json:"annual_discount_rate_percent_after"`
+	// The lease liability at the start of the interval of `changes_from` before: the schedule's opening
+	// liability of that line.
+	LiabilityBefore Money `json:"liability_before"`
+	// The lease liability then, remeasured: the present value of the revised payments from that line on at
+	// the rate after.
+	LiabilityAfter Money `json:"liability_after"`
+	// The right-of-use asset's carrying amount at the start of the interval of `changes_from` before.
+	RightOfUseBefore Money `json:"right_of_use_before"`
+	// Its carrying amount after the remeasurement, depreciated over the remaining intervals.
+	RightOfUseAfter Money `json:"right_of_use_after"`
+	// What was recognized in profit or loss: a gain positive, a loss negative, zero when none.
+	// `right_of_use_after` − `right_of_use_before` = `liability_after` − `liability_before` +
+	// `profit_or_loss`.
+	ProfitOrLoss Money `json:"profit_or_loss"`
+	// Why, as the person gave it.
+	Reason string `json:"reason"`
+	// The contract's currency (ISO 4217), every amount's.
+	Currency string `json:"currency"`
+	// The entry that posted the remeasurement (`GET /v1/journal-entries/{id}`); absent when nothing moved.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// The entry's fiscal year; absent when nothing moved.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// The entry's document number; absent when nothing moved.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// When it was made.
+	CreatedAt time.Time `json:"created_at"`
+	// Who made it.
+	CreatedBy uuid.UUID `json:"created_by"`
+}
+
+// GetID returns the value of ID.
+func (s *LeaseModification) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseModification) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseModification) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LeaseModification) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LeaseModification) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LeaseModification) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetScheduleVersion returns the value of ScheduleVersion.
+func (s *LeaseModification) GetScheduleVersion() int32 {
+	return s.ScheduleVersion
+}
+
+// GetContractVersion returns the value of ContractVersion.
+func (s *LeaseModification) GetContractVersion() int32 {
+	return s.ContractVersion
+}
+
+// GetKind returns the value of Kind.
+func (s *LeaseModification) GetKind() string {
+	return s.Kind
+}
+
+// GetEffectiveDate returns the value of EffectiveDate.
+func (s *LeaseModification) GetEffectiveDate() time.Time {
+	return s.EffectiveDate
+}
+
+// GetChangesFrom returns the value of ChangesFrom.
+func (s *LeaseModification) GetChangesFrom() time.Time {
+	return s.ChangesFrom
+}
+
+// GetFirstLineNo returns the value of FirstLineNo.
+func (s *LeaseModification) GetFirstLineNo() int32 {
+	return s.FirstLineNo
+}
+
+// GetTermMonthsBefore returns the value of TermMonthsBefore.
+func (s *LeaseModification) GetTermMonthsBefore() int32 {
+	return s.TermMonthsBefore
+}
+
+// GetTermMonthsAfter returns the value of TermMonthsAfter.
+func (s *LeaseModification) GetTermMonthsAfter() int32 {
+	return s.TermMonthsAfter
+}
+
+// GetPaymentBefore returns the value of PaymentBefore.
+func (s *LeaseModification) GetPaymentBefore() Money {
+	return s.PaymentBefore
+}
+
+// GetPaymentAfter returns the value of PaymentAfter.
+func (s *LeaseModification) GetPaymentAfter() Money {
+	return s.PaymentAfter
+}
+
+// GetAnnualDiscountRatePercentBefore returns the value of AnnualDiscountRatePercentBefore.
+func (s *LeaseModification) GetAnnualDiscountRatePercentBefore() string {
+	return s.AnnualDiscountRatePercentBefore
+}
+
+// GetAnnualDiscountRatePercentAfter returns the value of AnnualDiscountRatePercentAfter.
+func (s *LeaseModification) GetAnnualDiscountRatePercentAfter() string {
+	return s.AnnualDiscountRatePercentAfter
+}
+
+// GetLiabilityBefore returns the value of LiabilityBefore.
+func (s *LeaseModification) GetLiabilityBefore() Money {
+	return s.LiabilityBefore
+}
+
+// GetLiabilityAfter returns the value of LiabilityAfter.
+func (s *LeaseModification) GetLiabilityAfter() Money {
+	return s.LiabilityAfter
+}
+
+// GetRightOfUseBefore returns the value of RightOfUseBefore.
+func (s *LeaseModification) GetRightOfUseBefore() Money {
+	return s.RightOfUseBefore
+}
+
+// GetRightOfUseAfter returns the value of RightOfUseAfter.
+func (s *LeaseModification) GetRightOfUseAfter() Money {
+	return s.RightOfUseAfter
+}
+
+// GetProfitOrLoss returns the value of ProfitOrLoss.
+func (s *LeaseModification) GetProfitOrLoss() Money {
+	return s.ProfitOrLoss
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseModification) GetReason() string {
+	return s.Reason
+}
+
+// GetCurrency returns the value of Currency.
+func (s *LeaseModification) GetCurrency() string {
+	return s.Currency
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *LeaseModification) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *LeaseModification) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *LeaseModification) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *LeaseModification) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *LeaseModification) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// SetID sets the value of ID.
+func (s *LeaseModification) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseModification) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseModification) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LeaseModification) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LeaseModification) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LeaseModification) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetScheduleVersion sets the value of ScheduleVersion.
+func (s *LeaseModification) SetScheduleVersion(val int32) {
+	s.ScheduleVersion = val
+}
+
+// SetContractVersion sets the value of ContractVersion.
+func (s *LeaseModification) SetContractVersion(val int32) {
+	s.ContractVersion = val
+}
+
+// SetKind sets the value of Kind.
+func (s *LeaseModification) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetEffectiveDate sets the value of EffectiveDate.
+func (s *LeaseModification) SetEffectiveDate(val time.Time) {
+	s.EffectiveDate = val
+}
+
+// SetChangesFrom sets the value of ChangesFrom.
+func (s *LeaseModification) SetChangesFrom(val time.Time) {
+	s.ChangesFrom = val
+}
+
+// SetFirstLineNo sets the value of FirstLineNo.
+func (s *LeaseModification) SetFirstLineNo(val int32) {
+	s.FirstLineNo = val
+}
+
+// SetTermMonthsBefore sets the value of TermMonthsBefore.
+func (s *LeaseModification) SetTermMonthsBefore(val int32) {
+	s.TermMonthsBefore = val
+}
+
+// SetTermMonthsAfter sets the value of TermMonthsAfter.
+func (s *LeaseModification) SetTermMonthsAfter(val int32) {
+	s.TermMonthsAfter = val
+}
+
+// SetPaymentBefore sets the value of PaymentBefore.
+func (s *LeaseModification) SetPaymentBefore(val Money) {
+	s.PaymentBefore = val
+}
+
+// SetPaymentAfter sets the value of PaymentAfter.
+func (s *LeaseModification) SetPaymentAfter(val Money) {
+	s.PaymentAfter = val
+}
+
+// SetAnnualDiscountRatePercentBefore sets the value of AnnualDiscountRatePercentBefore.
+func (s *LeaseModification) SetAnnualDiscountRatePercentBefore(val string) {
+	s.AnnualDiscountRatePercentBefore = val
+}
+
+// SetAnnualDiscountRatePercentAfter sets the value of AnnualDiscountRatePercentAfter.
+func (s *LeaseModification) SetAnnualDiscountRatePercentAfter(val string) {
+	s.AnnualDiscountRatePercentAfter = val
+}
+
+// SetLiabilityBefore sets the value of LiabilityBefore.
+func (s *LeaseModification) SetLiabilityBefore(val Money) {
+	s.LiabilityBefore = val
+}
+
+// SetLiabilityAfter sets the value of LiabilityAfter.
+func (s *LeaseModification) SetLiabilityAfter(val Money) {
+	s.LiabilityAfter = val
+}
+
+// SetRightOfUseBefore sets the value of RightOfUseBefore.
+func (s *LeaseModification) SetRightOfUseBefore(val Money) {
+	s.RightOfUseBefore = val
+}
+
+// SetRightOfUseAfter sets the value of RightOfUseAfter.
+func (s *LeaseModification) SetRightOfUseAfter(val Money) {
+	s.RightOfUseAfter = val
+}
+
+// SetProfitOrLoss sets the value of ProfitOrLoss.
+func (s *LeaseModification) SetProfitOrLoss(val Money) {
+	s.ProfitOrLoss = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseModification) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *LeaseModification) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *LeaseModification) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *LeaseModification) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *LeaseModification) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *LeaseModification) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *LeaseModification) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// A modification or reassessment of an active lease contract (`createLeaseModification`);
+// `term_months` or `payment_amount`, or both.
+// Ref: #/components/schemas/LeaseModificationCreate
+type LeaseModificationCreate struct {
+	// `modification`: a change of the rent or the term agreed with the lessor that was not part of the
+	// original terms (IFRS 16 Appendix A, 45-46). `reassessment`: the term reassessed on an option (IFRS
+	// 16.20-21, 40(a)), or the payments changed by an index, a rate or a market rent review (IFRS
+	// 16.42(b)). Open enumeration: values may be added within /v1.
+	Kind string `json:"kind"`
+	// The date both parties agreed the modification, or the reassessment was made, on or after the
+	// commencement date: the remeasurement is posted on it, in an open period.
+	EffectiveDate time.Time `json:"effective_date"`
+	// The first day of the payment interval the changed terms apply from, on or after `effective_date`: an
+	// interval after the first that no lease run posted. Left out, `effective_date`.
+	ChangesFrom OptDate `json:"changes_from"`
+	// The new lease term in whole months from the commencement date; left out, the term stays.
+	TermMonths OptInt32 `json:"term_months"`
+	// The new payment due in each interval from that of `changes_from` on, more than zero, in the
+	// contract's currency; left out, the payment stays.
+	PaymentAmount OptMoney `json:"payment_amount"`
+	// The revised annual discount rate in percent at the effective date, a decimal string above zero and
+	// at most 100 with up to six decimals: required for a `modification` and for a `reassessment` of the
+	// term, not sent (or the contract's) for a `reassessment` of the payments alone.
+	AnnualDiscountRatePercent OptString `json:"annual_discount_rate_percent"`
+	// What was agreed or reassessed, for the audit record; never published in an event.
+	Reason string `json:"reason"`
+}
+
+// GetKind returns the value of Kind.
+func (s *LeaseModificationCreate) GetKind() string {
+	return s.Kind
+}
+
+// GetEffectiveDate returns the value of EffectiveDate.
+func (s *LeaseModificationCreate) GetEffectiveDate() time.Time {
+	return s.EffectiveDate
+}
+
+// GetChangesFrom returns the value of ChangesFrom.
+func (s *LeaseModificationCreate) GetChangesFrom() OptDate {
+	return s.ChangesFrom
+}
+
+// GetTermMonths returns the value of TermMonths.
+func (s *LeaseModificationCreate) GetTermMonths() OptInt32 {
+	return s.TermMonths
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseModificationCreate) GetPaymentAmount() OptMoney {
+	return s.PaymentAmount
+}
+
+// GetAnnualDiscountRatePercent returns the value of AnnualDiscountRatePercent.
+func (s *LeaseModificationCreate) GetAnnualDiscountRatePercent() OptString {
+	return s.AnnualDiscountRatePercent
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseModificationCreate) GetReason() string {
+	return s.Reason
+}
+
+// SetKind sets the value of Kind.
+func (s *LeaseModificationCreate) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetEffectiveDate sets the value of EffectiveDate.
+func (s *LeaseModificationCreate) SetEffectiveDate(val time.Time) {
+	s.EffectiveDate = val
+}
+
+// SetChangesFrom sets the value of ChangesFrom.
+func (s *LeaseModificationCreate) SetChangesFrom(val OptDate) {
+	s.ChangesFrom = val
+}
+
+// SetTermMonths sets the value of TermMonths.
+func (s *LeaseModificationCreate) SetTermMonths(val OptInt32) {
+	s.TermMonths = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseModificationCreate) SetPaymentAmount(val OptMoney) {
+	s.PaymentAmount = val
+}
+
+// SetAnnualDiscountRatePercent sets the value of AnnualDiscountRatePercent.
+func (s *LeaseModificationCreate) SetAnnualDiscountRatePercent(val OptString) {
+	s.AnnualDiscountRatePercent = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseModificationCreate) SetReason(val string) {
+	s.Reason = val
+}
+
+// LeaseModificationHeaders wraps LeaseModification with response headers.
+type LeaseModificationHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           LeaseModification
+}
+
+// GetETag returns the value of ETag.
+func (s *LeaseModificationHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *LeaseModificationHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *LeaseModificationHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *LeaseModificationHeaders) GetResponse() LeaseModification {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *LeaseModificationHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *LeaseModificationHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *LeaseModificationHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *LeaseModificationHeaders) SetResponse(val LeaseModification) {
+	s.Response = val
+}
+
+func (*LeaseModificationHeaders) createLeaseModificationRes() {}
+
+// One page of a lease contract's modifications.
+// Ref: #/components/schemas/LeaseModificationPage
+type LeaseModificationPage struct {
+	Items []LeaseModification `json:"items"`
+	// The token of the next page; absent on the last.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *LeaseModificationPage) GetItems() []LeaseModification {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *LeaseModificationPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *LeaseModificationPage) SetItems(val []LeaseModification) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *LeaseModificationPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*LeaseModificationPage) listLeaseModificationsRes() {}
+
 // A payment of a lease contract's schedule (ADR-0073 §4).
 // Ref: #/components/schemas/LeasePayment
 type LeasePayment struct {
@@ -77915,6 +78548,10 @@ type LeasePayment struct {
 	DueDate time.Time `json:"due_date"`
 	// The payment, in the contract's currency.
 	Amount Money `json:"amount"`
+	// The lease run that posted it as the lessor's open item and its journal entry, for a contract whose
+	// `payment_posting` is `run` (ADR-0073 §13); absent until a run posted it, and for a contract whose
+	// payments the lessor's invoice posts.
+	Posting OptLeasePaymentPosting `json:"posting"`
 }
 
 // GetPaymentNo returns the value of PaymentNo.
@@ -77932,6 +78569,11 @@ func (s *LeasePayment) GetAmount() Money {
 	return s.Amount
 }
 
+// GetPosting returns the value of Posting.
+func (s *LeasePayment) GetPosting() OptLeasePaymentPosting {
+	return s.Posting
+}
+
 // SetPaymentNo sets the value of PaymentNo.
 func (s *LeasePayment) SetPaymentNo(val int32) {
 	s.PaymentNo = val
@@ -77945,6 +78587,66 @@ func (s *LeasePayment) SetDueDate(val time.Time) {
 // SetAmount sets the value of Amount.
 func (s *LeasePayment) SetAmount(val Money) {
 	s.Amount = val
+}
+
+// SetPosting sets the value of Posting.
+func (s *LeasePayment) SetPosting(val OptLeasePaymentPosting) {
+	s.Posting = val
+}
+
+// The lease run that posted a payment as the lessor's open item, and the journal entry (ADR-0073
+// §13).
+// Ref: #/components/schemas/LeasePaymentPosting
+type LeasePaymentPosting struct {
+	// The lease run (`getLeaseRun`).
+	LeaseRunID uuid.UUID `json:"lease_run_id"`
+	// The journal entry that posted it (`GET /v1/journal-entries/{id}`), the lessor's open item among its
+	// lines.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// The entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// The entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+}
+
+// GetLeaseRunID returns the value of LeaseRunID.
+func (s *LeasePaymentPosting) GetLeaseRunID() uuid.UUID {
+	return s.LeaseRunID
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *LeasePaymentPosting) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *LeasePaymentPosting) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *LeasePaymentPosting) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// SetLeaseRunID sets the value of LeaseRunID.
+func (s *LeasePaymentPosting) SetLeaseRunID(val uuid.UUID) {
+	s.LeaseRunID = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *LeasePaymentPosting) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *LeasePaymentPosting) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *LeasePaymentPosting) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
 }
 
 // A lease run of a company and a fiscal period (ADR-0073 §9). Amounts are in `currency`, the
@@ -77978,6 +78680,12 @@ type LeaseRun struct {
 	// The right-of-use depreciation the run posted, the postings' added up: debited to depreciation
 	// expense and credited to accumulated depreciation; zero for a run that posted nothing.
 	DepreciationAmount Money `json:"depreciation_amount"`
+	// The contracts whose payments the run posted as the lessor's open item (`payment_posting` `run`,
+	// ADR-0073 §13): the payment entries it posted, one each.
+	PaymentCount int32 `json:"payment_count"`
+	// The lease payments the run posted, the payment postings' added up: debited to the lease liability
+	// and credited to the lessors' accounts; zero for a run that posted none.
+	PaymentAmount Money `json:"payment_amount"`
 	// When the run was made.
 	CreatedAt time.Time `json:"created_at"`
 	// Who ran it.
@@ -77985,6 +78693,9 @@ type LeaseRun struct {
 	// The run's postings, one per contract that posted, by contract number; at most 2,000. Given by
 	// `getLeaseRun` and by the run's creation; absent in `listLeaseRuns`.
 	Postings []LeaseRunPosting `json:"postings"`
+	// The run's payment postings, one per contract whose payments it posted, by contract number; at most
+	// 2,000. Given by `getLeaseRun` and by the run's creation; absent in `listLeaseRuns`.
+	Payments []LeaseRunPayment `json:"payments"`
 }
 
 // GetID returns the value of ID.
@@ -78047,6 +78758,16 @@ func (s *LeaseRun) GetDepreciationAmount() Money {
 	return s.DepreciationAmount
 }
 
+// GetPaymentCount returns the value of PaymentCount.
+func (s *LeaseRun) GetPaymentCount() int32 {
+	return s.PaymentCount
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseRun) GetPaymentAmount() Money {
+	return s.PaymentAmount
+}
+
 // GetCreatedAt returns the value of CreatedAt.
 func (s *LeaseRun) GetCreatedAt() time.Time {
 	return s.CreatedAt
@@ -78060,6 +78781,11 @@ func (s *LeaseRun) GetCreatedBy() uuid.UUID {
 // GetPostings returns the value of Postings.
 func (s *LeaseRun) GetPostings() []LeaseRunPosting {
 	return s.Postings
+}
+
+// GetPayments returns the value of Payments.
+func (s *LeaseRun) GetPayments() []LeaseRunPayment {
+	return s.Payments
 }
 
 // SetID sets the value of ID.
@@ -78122,6 +78848,16 @@ func (s *LeaseRun) SetDepreciationAmount(val Money) {
 	s.DepreciationAmount = val
 }
 
+// SetPaymentCount sets the value of PaymentCount.
+func (s *LeaseRun) SetPaymentCount(val int32) {
+	s.PaymentCount = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseRun) SetPaymentAmount(val Money) {
+	s.PaymentAmount = val
+}
+
 // SetCreatedAt sets the value of CreatedAt.
 func (s *LeaseRun) SetCreatedAt(val time.Time) {
 	s.CreatedAt = val
@@ -78135,6 +78871,11 @@ func (s *LeaseRun) SetCreatedBy(val uuid.UUID) {
 // SetPostings sets the value of Postings.
 func (s *LeaseRun) SetPostings(val []LeaseRunPosting) {
 	s.Postings = val
+}
+
+// SetPayments sets the value of Payments.
+func (s *LeaseRun) SetPayments(val []LeaseRunPayment) {
+	s.Payments = val
 }
 
 func (*LeaseRun) getLeaseRunRes() {}
@@ -78250,6 +78991,159 @@ func (s *LeaseRunPage) SetNextPageToken(val OptString) {
 }
 
 func (*LeaseRunPage) listLeaseRunsRes() {}
+
+// What a lease run posted of one lease contract's payments (ADR-0073 §13): the payments, their amount
+// and the journal entry, whose credit to the lessor's reconciliation account is the lessor's open
+// item, due on `posting_date`, which a payment run pays.
+// Ref: #/components/schemas/LeaseRunPayment
+type LeaseRunPayment struct {
+	// The lease contract (`getLeaseContract`).
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number: the entry's reference.
+	DocumentNumber string `json:"document_number"`
+	// The lessor, whose open item the entry posted (`GET /v1/business-partners/{id}`).
+	LessorID uuid.UUID `json:"lessor_id"`
+	// The lessor's business partner number.
+	LessorNumber string `json:"lessor_number"`
+	// The lessor's name, as it is now.
+	LessorName string `json:"lessor_name"`
+	// The first payment posted (`getLeaseContract`'s `payments`).
+	FirstPaymentNo int32 `json:"first_payment_no"`
+	// The last payment posted: the payments from the first to it are posted, each once.
+	LastPaymentNo int32 `json:"last_payment_no"`
+	// The payments added up: debited to the lease liability, credited to the lessor's reconciliation
+	// account as one open item.
+	PaymentAmount Money `json:"payment_amount"`
+	// The entry's date and its open item's due date: the last payment's due date, or the period's first
+	// day for payments of earlier periods the run caught up.
+	PostingDate time.Time `json:"posting_date"`
+	// The journal entry (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// The entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// The entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseRunPayment) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseRunPayment) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseRunPayment) GetLessorID() uuid.UUID {
+	return s.LessorID
+}
+
+// GetLessorNumber returns the value of LessorNumber.
+func (s *LeaseRunPayment) GetLessorNumber() string {
+	return s.LessorNumber
+}
+
+// GetLessorName returns the value of LessorName.
+func (s *LeaseRunPayment) GetLessorName() string {
+	return s.LessorName
+}
+
+// GetFirstPaymentNo returns the value of FirstPaymentNo.
+func (s *LeaseRunPayment) GetFirstPaymentNo() int32 {
+	return s.FirstPaymentNo
+}
+
+// GetLastPaymentNo returns the value of LastPaymentNo.
+func (s *LeaseRunPayment) GetLastPaymentNo() int32 {
+	return s.LastPaymentNo
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseRunPayment) GetPaymentAmount() Money {
+	return s.PaymentAmount
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *LeaseRunPayment) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *LeaseRunPayment) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *LeaseRunPayment) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *LeaseRunPayment) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseRunPayment) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseRunPayment) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseRunPayment) SetLessorID(val uuid.UUID) {
+	s.LessorID = val
+}
+
+// SetLessorNumber sets the value of LessorNumber.
+func (s *LeaseRunPayment) SetLessorNumber(val string) {
+	s.LessorNumber = val
+}
+
+// SetLessorName sets the value of LessorName.
+func (s *LeaseRunPayment) SetLessorName(val string) {
+	s.LessorName = val
+}
+
+// SetFirstPaymentNo sets the value of FirstPaymentNo.
+func (s *LeaseRunPayment) SetFirstPaymentNo(val int32) {
+	s.FirstPaymentNo = val
+}
+
+// SetLastPaymentNo sets the value of LastPaymentNo.
+func (s *LeaseRunPayment) SetLastPaymentNo(val int32) {
+	s.LastPaymentNo = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseRunPayment) SetPaymentAmount(val Money) {
+	s.PaymentAmount = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *LeaseRunPayment) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *LeaseRunPayment) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *LeaseRunPayment) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *LeaseRunPayment) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
 
 // What a lease run posted for one lease contract: the schedule lines it posted, their interest and
 // depreciation, and the journal entry.
@@ -78468,6 +79362,10 @@ type LeaseSchedule struct {
 	// The lines, one per payment interval, in order.
 	Lines  []LeaseScheduleLine `json:"lines"`
 	Totals LeaseScheduleTotals `json:"totals"`
+	// The version of the stored schedule: 1 for a draft's and from the activation, one more with each
+	// modification or reassessment, whose lines from the interval its changes apply from are remeasured
+	// (ADR-0073 §12).
+	ScheduleVersion int32 `json:"schedule_version"`
 }
 
 // GetLeaseContractID returns the value of LeaseContractID.
@@ -78550,6 +79448,11 @@ func (s *LeaseSchedule) GetTotals() LeaseScheduleTotals {
 	return s.Totals
 }
 
+// GetScheduleVersion returns the value of ScheduleVersion.
+func (s *LeaseSchedule) GetScheduleVersion() int32 {
+	return s.ScheduleVersion
+}
+
 // SetLeaseContractID sets the value of LeaseContractID.
 func (s *LeaseSchedule) SetLeaseContractID(val uuid.UUID) {
 	s.LeaseContractID = val
@@ -78628,6 +79531,11 @@ func (s *LeaseSchedule) SetLines(val []LeaseScheduleLine) {
 // SetTotals sets the value of Totals.
 func (s *LeaseSchedule) SetTotals(val LeaseScheduleTotals) {
 	s.Totals = val
+}
+
+// SetScheduleVersion sets the value of ScheduleVersion.
+func (s *LeaseSchedule) SetScheduleVersion(val int32) {
+	s.ScheduleVersion = val
 }
 
 func (*LeaseSchedule) getLeaseScheduleRes() {}
@@ -78766,9 +79674,10 @@ func (s *LeaseScheduleLine) SetRightOfUseClosing(val Money) {
 type LeaseScheduleTotals struct {
 	// The sum of the lines' payments.
 	Payments Money `json:"payments"`
-	// The sum of the lines' interest: the payments less the right-of-use asset.
+	// The sum of the lines' interest: the payments less the right-of-use asset, until a modification
+	// remeasures the schedule.
 	Interest Money `json:"interest"`
-	// The sum of the lines' depreciation: the right-of-use asset.
+	// The sum of the lines' depreciation: the right-of-use asset, until a modification adjusts it.
 	Depreciation Money `json:"depreciation"`
 }
 
@@ -83254,6 +84163,18 @@ func (*ListLeaseContractsBadRequest) listLeaseContractsRes() {}
 type ListLeaseContractsForbidden Problem
 
 func (*ListLeaseContractsForbidden) listLeaseContractsRes() {}
+
+type ListLeaseModificationsBadRequest Problem
+
+func (*ListLeaseModificationsBadRequest) listLeaseModificationsRes() {}
+
+type ListLeaseModificationsForbidden Problem
+
+func (*ListLeaseModificationsForbidden) listLeaseModificationsRes() {}
+
+type ListLeaseModificationsNotFound Problem
+
+func (*ListLeaseModificationsNotFound) listLeaseModificationsRes() {}
 
 type ListLeaseRunsBadRequest Problem
 
@@ -99969,6 +100890,52 @@ func (o OptJournalEntryReverse) Get() (v JournalEntryReverse, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptJournalEntryReverse) Or(d JournalEntryReverse) JournalEntryReverse {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptLeasePaymentPosting returns new OptLeasePaymentPosting with value set to v.
+func NewOptLeasePaymentPosting(v LeasePaymentPosting) OptLeasePaymentPosting {
+	return OptLeasePaymentPosting{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptLeasePaymentPosting is optional LeasePaymentPosting.
+type OptLeasePaymentPosting struct {
+	Value LeasePaymentPosting
+	Set   bool
+}
+
+// IsSet returns true if OptLeasePaymentPosting was set.
+func (o OptLeasePaymentPosting) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptLeasePaymentPosting) Reset() {
+	var v LeasePaymentPosting
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptLeasePaymentPosting) SetTo(v LeasePaymentPosting) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptLeasePaymentPosting) Get() (v LeasePaymentPosting, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptLeasePaymentPosting) Or(d LeasePaymentPosting) LeasePaymentPosting {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -150360,6 +151327,7 @@ func (*TooManyRequestsHeaders) createInternalOrderBudgetChangeRes()             
 func (*TooManyRequestsHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*TooManyRequestsHeaders) createInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseContractRes()                         {}
+func (*TooManyRequestsHeaders) createLeaseModificationRes()                     {}
 func (*TooManyRequestsHeaders) createLeaseRunRes()                              {}
 func (*TooManyRequestsHeaders) createLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) createLegalHoldRes()                             {}
@@ -150740,6 +151708,7 @@ func (*TooManyRequestsHeaders) listInternalOrderSettlementsRes()                
 func (*TooManyRequestsHeaders) listInternalOrdersRes()                          {}
 func (*TooManyRequestsHeaders) listJournalEntriesRes()                          {}
 func (*TooManyRequestsHeaders) listLeaseContractsRes()                          {}
+func (*TooManyRequestsHeaders) listLeaseModificationsRes()                      {}
 func (*TooManyRequestsHeaders) listLeaseRunsRes()                               {}
 func (*TooManyRequestsHeaders) listLedgerGroupsRes()                            {}
 func (*TooManyRequestsHeaders) listLedgerReconciliationEntriesRes()             {}
@@ -151466,6 +152435,7 @@ func (*UnauthorizedHeaders) createInternalOrderBudgetChangeRes()             {}
 func (*UnauthorizedHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*UnauthorizedHeaders) createInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) createLeaseContractRes()                         {}
+func (*UnauthorizedHeaders) createLeaseModificationRes()                     {}
 func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
 func (*UnauthorizedHeaders) createLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) createLegalHoldRes()                             {}
@@ -151846,6 +152816,7 @@ func (*UnauthorizedHeaders) listInternalOrderSettlementsRes()                {}
 func (*UnauthorizedHeaders) listInternalOrdersRes()                          {}
 func (*UnauthorizedHeaders) listJournalEntriesRes()                          {}
 func (*UnauthorizedHeaders) listLeaseContractsRes()                          {}
+func (*UnauthorizedHeaders) listLeaseModificationsRes()                      {}
 func (*UnauthorizedHeaders) listLeaseRunsRes()                               {}
 func (*UnauthorizedHeaders) listLedgerGroupsRes()                            {}
 func (*UnauthorizedHeaders) listLedgerReconciliationEntriesRes()             {}

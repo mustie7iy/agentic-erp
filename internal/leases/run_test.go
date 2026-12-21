@@ -306,6 +306,7 @@ func TestRunDatabaseFailures(t *testing.T) {
 	e := setup(t)
 	h := endpoints(t)
 	e.active(t, office)
+	e.byRun(t, office) // its payments' statements fail in turn too
 	run, _ := e.Must(201, "POST", runs, e.runBody(2026, 1), "")
 	id := uuid.MustParse(run["id"].(string))
 	calls := map[string]func(ctx context.Context) error{

@@ -509,6 +509,10 @@ type CreateLeaseContractRes interface {
 	createLeaseContractRes()
 }
 
+type CreateLeaseModificationRes interface {
+	createLeaseModificationRes()
+}
+
 type CreateLeaseRunRes interface {
 	createLeaseRunRes()
 }
@@ -2027,6 +2031,10 @@ type ListJournalEntriesRes interface {
 
 type ListLeaseContractsRes interface {
 	listLeaseContractsRes()
+}
+
+type ListLeaseModificationsRes interface {
+	listLeaseModificationsRes()
 }
 
 type ListLeaseRunsRes interface {
