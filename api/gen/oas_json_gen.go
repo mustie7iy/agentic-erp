@@ -249701,6 +249701,12 @@ func (s *OutboundDelivery) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.SalesOrderCreditBlocked.Set {
+			e.FieldStart("sales_order_credit_blocked")
+			s.SalesOrderCreditBlocked.Encode(e)
+		}
+	}
+	{
 		if s.TradeCompliance.Set {
 			e.FieldStart("trade_compliance")
 			s.TradeCompliance.Encode(e)
@@ -249750,7 +249756,7 @@ func (s *OutboundDelivery) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfOutboundDelivery = [41]string{
+var jsonFieldsNameOfOutboundDelivery = [42]string{
 	0:  "id",
 	1:  "number",
 	2:  "legal_entity_id",
@@ -249782,16 +249788,17 @@ var jsonFieldsNameOfOutboundDelivery = [41]string{
 	28: "shortfall_note",
 	29: "partial_goods_issues",
 	30: "shipment",
-	31: "trade_compliance",
-	32: "proof_of_delivery",
-	33: "status",
-	34: "picking_status",
-	35: "items",
-	36: "version",
-	37: "created_at",
-	38: "created_by",
-	39: "updated_at",
-	40: "updated_by",
+	31: "sales_order_credit_blocked",
+	32: "trade_compliance",
+	33: "proof_of_delivery",
+	34: "status",
+	35: "picking_status",
+	36: "items",
+	37: "version",
+	38: "created_at",
+	39: "created_by",
+	40: "updated_at",
+	41: "updated_by",
 }
 
 // Decode decodes OutboundDelivery from json.
@@ -250152,6 +250159,16 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"shipment\"")
 			}
+		case "sales_order_credit_blocked":
+			if err := func() error {
+				s.SalesOrderCreditBlocked.Reset()
+				if err := s.SalesOrderCreditBlocked.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_order_credit_blocked\"")
+			}
 		case "trade_compliance":
 			if err := func() error {
 				s.TradeCompliance.Reset()
@@ -250173,7 +250190,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"proof_of_delivery\"")
 			}
 		case "status":
-			requiredBitSet[4] |= 1 << 1
+			requiredBitSet[4] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -250185,7 +250202,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "picking_status":
-			requiredBitSet[4] |= 1 << 2
+			requiredBitSet[4] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.PickingStatus = string(v)
@@ -250197,7 +250214,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"picking_status\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 3
+			requiredBitSet[4] |= 1 << 4
 			if err := func() error {
 				s.Items = make([]OutboundDeliveryItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -250215,7 +250232,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		case "version":
-			requiredBitSet[4] |= 1 << 4
+			requiredBitSet[4] |= 1 << 5
 			if err := func() error {
 				v, err := d.Int32()
 				s.Version = int32(v)
@@ -250227,7 +250244,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "created_at":
-			requiredBitSet[4] |= 1 << 5
+			requiredBitSet[4] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -250239,7 +250256,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "created_by":
-			requiredBitSet[4] |= 1 << 6
+			requiredBitSet[4] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CreatedBy = v
@@ -250251,7 +250268,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_by\"")
 			}
 		case "updated_at":
-			requiredBitSet[4] |= 1 << 7
+			requiredBitSet[5] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -250263,7 +250280,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		case "updated_by":
-			requiredBitSet[5] |= 1 << 0
+			requiredBitSet[5] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.UpdatedBy = v
@@ -250288,8 +250305,8 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b00000000,
 		0b00000000,
-		0b11111110,
-		0b00000001,
+		0b11111100,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

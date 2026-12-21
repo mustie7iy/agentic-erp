@@ -48,6 +48,9 @@ func TestDatabaseFailures(t *testing.T) {
 	blocked := uuid.MustParse(e.placed(t, e.buyer(t, "BP70000090", "0.00"), e.item(line{code: "A1"}))["id"].(string))
 	e.usd(t)
 	dollars := uuid.MustParse(e.drafted(t, e.customer, "USD", e.item(line{currency: "USD", code: "A1"})))
+	// The blocked customer's order in US dollars, blocked too, which a change checks again (V063).
+	blockedDollars := e.drafted(t, e.buyer(t, "BP70000091", "0.00"), "USD", e.item(line{currency: "USD", code: "A1"}))
+	e.Must(200, "POST", "/v1/sales-orders/"+blockedDollars+":confirm", "", `"1"`)
 	// A posted billing document with a returns order of one of its two items, a draft, and room for another.
 	_, returnedFrom, _ := e.postedOrder(t, []string{e.item(line{quantity: "3"}), e.item(line{quantity: "2", unit: "KG"})}, "1 3 EA", "2 2 KG")
 	billedDoc := uuid.MustParse(returnedFrom)
@@ -136,6 +139,11 @@ func TestDatabaseFailures(t *testing.T) {
 		"change an order, its increase checked for credit": func(ctx context.Context) error {
 			_, err := h.ChangeSalesOrder(ctx, &gen.SalesOrderChangeRequest{Reason: gen.NewOptString("More"), Items: []gen.SalesOrderItemChange{
 				{ItemNo: 2, Quantity: gen.NewOptQuantity(gen.Quantity{Value: "3", Unit: "KG"})}}}, gen.ChangeSalesOrderParams{ID: deliveredOrder, IfMatch: `"3"`})
+			return err
+		},
+		"change a blocked order, checked again": func(ctx context.Context) error {
+			_, err := h.ChangeSalesOrder(ctx, &gen.SalesOrderChangeRequest{Reason: gen.NewOptString("More of it"), Items: []gen.SalesOrderItemChange{
+				{ItemNo: 1, Quantity: gen.NewOptQuantity(gen.Quantity{Value: "2", Unit: "EA"})}}}, gen.ChangeSalesOrderParams{ID: uuid.MustParse(blockedDollars), IfMatch: `"2"`})
 			return err
 		},
 		"add and remove an order's items and change its payment term": func(ctx context.Context) error {

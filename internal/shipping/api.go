@@ -60,6 +60,9 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 		out.Shipment.SetTo(gen.OutboundDeliveryShipment{ShipmentNumber: s.Number, CarrierCode: s.Carrier,
 			FreightCost: apitypes.Money(s.Freight, s.Currency, s.Exponent), RecordedAt: s.RecordedAt})
 	}
+	if d.OrderCreditBlocked {
+		out.SalesOrderCreditBlocked = gen.NewOptBool(true)
+	}
 	if tc := d.TradeCompliance; tc != nil {
 		out.TradeCompliance.SetTo(gen.OutboundDeliveryTradeCompliance{Status: tc.Status, ReasonCode: apitypes.OptString(tc.ReasonCode),
 			ScreenedAt: apitypes.OptDateTime(tc.ScreenedAt), ReleasedBy: apitypes.OptUUID(tc.ReleasedBy), ReleasedByName: apitypes.OptString(tc.ReleasedByName),

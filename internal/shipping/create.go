@@ -99,6 +99,7 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Delivery, error) {
 	if err != nil {
 		return Delivery{}, err
 	}
+	d.OrderCreditBlocked = shipped.CreditBlocked
 	return d, e.record(ctx, "shipping.outbound_delivery.create", d, nil)
 }
 

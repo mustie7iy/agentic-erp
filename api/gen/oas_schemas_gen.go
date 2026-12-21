@@ -41938,13 +41938,16 @@ type CreditBlockedSalesOrder struct {
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
 	// The order's gross value in its own currency when it was blocked: its items' net values plus their
-	// output tax, as the confirmation or the change that blocked it checked it. Absent for an order
-	// blocked before the block's value was recorded (T77e).
+	// output tax, as the confirmation, the change or the outbound delivery's creation that blocked it
+	// valued it, or the latest change that kept it blocked (V063). Absent for an order blocked before the
+	// block's value was recorded (T77e).
 	GrossAmount OptMoney `json:"gross_amount"`
-	// The same value in the company's currency, as the check compared it with the customer's credit limit
-	// (an order in another currency at the average rate valid on its date). Absent when `gross_amount` is.
+	// The same value in the company's currency (an order in another currency at the average rate valid on
+	// its date). A confirmation compared all of it with the customer's credit limit; a later check
+	// compares what is open of it, not yet billed (V063). Absent when `gross_amount` is.
 	CompanyGrossAmount OptMoney `json:"company_gross_amount"`
-	// When the order was blocked: its confirmation, or the change that blocked it again.
+	// When the order was blocked: its confirmation, the change that blocked it again or the creation of an
+	// outbound delivery of it (V063); a change that keeps it blocked keeps it.
 	BlockedAt time.Time `json:"blocked_at"`
 	// The company's date when the order was blocked.
 	BlockedOn time.Time `json:"blocked_on"`
@@ -102840,6 +102843,11 @@ type OutboundDelivery struct {
 	// `listTMSMessages`); absent until one is recorded. Recorded once, also after the goods issue; nothing
 	// is posted.
 	Shipment OptOutboundDeliveryShipment `json:"shipment"`
+	// True in the answer to the delivery's creation (`createOutboundDelivery`) when its credit check
+	// blocked its sales order (V063; ADR-0066, As built V063): its goods issue waits for a credit
+	// manager's release. Absent otherwise, and from every later read of the delivery: the order's
+	// `credit_block` says whether it is blocked still.
+	SalesOrderCreditBlocked OptBool `json:"sales_order_credit_blocked"`
 	// Its screening by a trade compliance service (S2s, `listGTSMessages`); absent when no active `gts`
 	// connector screened its plant when it was created.
 	TradeCompliance OptOutboundDeliveryTradeCompliance `json:"trade_compliance"`
@@ -103023,6 +103031,11 @@ func (s *OutboundDelivery) GetPartialGoodsIssues() []OutboundDeliveryPartialIssu
 // GetShipment returns the value of Shipment.
 func (s *OutboundDelivery) GetShipment() OptOutboundDeliveryShipment {
 	return s.Shipment
+}
+
+// GetSalesOrderCreditBlocked returns the value of SalesOrderCreditBlocked.
+func (s *OutboundDelivery) GetSalesOrderCreditBlocked() OptBool {
+	return s.SalesOrderCreditBlocked
 }
 
 // GetTradeCompliance returns the value of TradeCompliance.
@@ -103228,6 +103241,11 @@ func (s *OutboundDelivery) SetPartialGoodsIssues(val []OutboundDeliveryPartialIs
 // SetShipment sets the value of Shipment.
 func (s *OutboundDelivery) SetShipment(val OptOutboundDeliveryShipment) {
 	s.Shipment = val
+}
+
+// SetSalesOrderCreditBlocked sets the value of SalesOrderCreditBlocked.
+func (s *OutboundDelivery) SetSalesOrderCreditBlocked(val OptBool) {
+	s.SalesOrderCreditBlocked = val
 }
 
 // SetTradeCompliance sets the value of TradeCompliance.
@@ -134306,7 +134324,9 @@ type SalesOrder struct {
 	CancelledAt OptDateTime `json:"cancelled_at"`
 	// The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order
 	// confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed
-	// over the limit, taking no delivery until it is released; `released`: the block was released
+	// over the limit, or found over it when an outbound delivery of it was created or a change checked it
+	// again (V063), taking no delivery or goods issue until it is released; a change checking a blocked
+	// order again within the limit lifts the block (`none`); `released`: the block was released
 	// (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled
 	// (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open
 	// enumeration: clients must accept and preserve values not listed here; values may be added within

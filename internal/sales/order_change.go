@@ -165,7 +165,9 @@ type changed struct {
 // changed is checked and priced again (changeItems); a request that
 // changes nothing is refused (422 sales.nothing_changed). A confirmed
 // order whose value rises is checked for credit on the increase
-// (increaseCheck) and blocked again over the limit. The change is kept
+// (increaseCheck) and blocked again over the limit; a blocked one whose
+// value moves is checked again whole and its block lifted within the
+// limit (blockedCheck, V063). The change is kept
 // with its values before and after, the order's change count and version
 // move, and its audit record and SalesOrderChanged (with
 // SalesOrderCreditBlocked for an order blocked again) are written in the
@@ -199,9 +201,11 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 // confirmed order without a plant is refused a stock item whose quantity
 // it adds or raises (plantRequiredFor), the change is kept and written
 // with the order's credit block, blocked again when the credit check of
-// an increase blocks it (writeChange), the items it adds or changes the
-// quantity of are checked for availability again (recheck), and the
-// order as it leaves it is audited and published as SalesOrderChanged.
+// an increase blocks it, lifted or kept when a blocked order's check
+// again finds it within the limit or not (writeChange), the items it
+// adds or changes the quantity of are checked for availability again
+// (recheck), and the order as it leaves it is audited and published as
+// SalesOrderChanged.
 func (e *Endpoints) keep(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, le tenancy.Entity, c changed, reason *string,
 	action string) (Order, error) {
 	if o.Status == Confirmed { // a confirmed order without a plant takes no stock item unchecked (product owner 2026-11-21)
@@ -210,8 +214,8 @@ func (e *Endpoints) keep(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o O
 		}
 	}
 	block := o.CreditBlock
-	if c.check != nil && c.check.block == Blocked {
-		block = Blocked
+	if c.check != nil && (c.check.block == Blocked || c.check.again) { // blocked by the increase, or checked again while blocked (V063)
+		block = c.check.block
 	}
 	no, err := writeChange(ctx, tx, p, o, c, block, reason, c.check.record(clock.Now(e.Now)))
 	if err != nil {
@@ -333,8 +337,13 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 }
 
 // valued sets the order's net value after the change c, its items' that
-// stand added up, and, for a confirmed order not blocked whose value the
-// change raises, the credit check of the increase (increaseCheck).
+// stand added up, and the credit check the change takes (ADR-0066, As
+// built T78d and V063): for a confirmed order not blocked whose value the
+// change raises, the check of the increase (increaseCheck); for a
+// confirmed order blocked for credit whose value the change moves either
+// way, the check of its whole value again (blockedCheck), which lifts the
+// block when the order now fits within the limit. A change that leaves
+// the value as it is takes no check.
 func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *changed) error {
 	kept := standing(c.items)
 	nets := make([]money.Minor, len(kept))
@@ -345,13 +354,21 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if c.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return errTooLarge()
 	}
-	if o.Status == Confirmed && o.CreditBlock != Blocked && c.net > o.Net {
-		check, err := e.increaseCheck(ctx, tx, o, c.items, le)
-		if err != nil {
-			return err
-		}
-		c.check = &check
+	var check checked
+	switch {
+	case o.Status != Confirmed:
+		return nil
+	case o.CreditBlock == Blocked && c.net != o.Net:
+		check, err = e.blockedCheck(ctx, tx, o, c.items, le)
+	case o.CreditBlock != Blocked && c.net > o.Net:
+		check, err = e.increaseCheck(ctx, tx, o, c.items, le)
+	default:
+		return nil
 	}
+	if err != nil {
+		return err
+	}
+	c.check = &check
 	return nil
 }
 
@@ -493,8 +510,9 @@ func conditionsOf(it Item) []Condition {
 // writeChange keeps the change as the order's next and writes the
 // changed, removed and added items and the order's net value, requested
 // delivery date, payment term, change count, credit block, the record of
-// a block the change gives (rec; left as it is when it gives none) and
-// version. The change is written first: the order's change rule finds it
+// a block the change gives (rec; what it does not give is left as it is,
+// and a lifted block's record is cleared by sales_order_credit_block_kept)
+// and version. The change is written first: the order's change rule finds it
 // (sales_order_confirmed_once). It returns the change's number.
 func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c changed, block string, reason *string, rec blockRecord) (int32, error) {
 	no := o.Changes + 1

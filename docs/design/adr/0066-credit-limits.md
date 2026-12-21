@@ -396,7 +396,7 @@ The check that blocked nothing now blocks a sales order
   on an order billed in full, or a partial index on orders with
   something open. Not a tracker item (review round 1, a nit).
 - **Not built, by the plan's "Later":** checking again at delivery or
-  when an order changes, automatic release on payment, rejecting a
+  when an order changes (built by V063, below), automatic release on payment, rejecting a
   blocked order, a worklist of blocked orders, approval of a release
   above an amount, group limits, risk classes.
 
@@ -636,7 +636,7 @@ order.
   value, a guard added at batch 105F's integration); walkthrough
   `step_credit_block`: the third order rejected with a reason.
 - **Not built (the leaf's remainder):** checking again at delivery or
-  when an order changes, automatic release when a payment brings the
+  when an order changes (built by V063, below), automatic release when a payment brings the
   customer within the limit, and approval of a release above an amount,
   a security posture and money question for the product owner.
 
@@ -677,3 +677,108 @@ by among them, so a change committed between the two reads counts the
 advance as booked, never its tax alone nor twice. Every reader of the
 exposure, the read, the check at confirmation and on a raising change,
 and the credit agent through the read, gets it from that one place.
+
+### As built V063: credit checked again at delivery and when an order changes (po:2026-12-02 · po:2026-12-20; migration 000599)
+
+The approved list's V063 (product owner 2 December: "check credit again
+at delivery and when an order changes", a later slice then; built from 20
+December) lifts T77b's "the order is not checked again" and T78d's "a
+blocked order is not checked again". SAP's credit management checks at
+the sales order, at the delivery's creation and at the goods issue, and
+again on a credit-relevant change (stated from memory, for the SAP
+specialist); the choices below follow it where the ADRs leave room.
+
+- **At the creation of an outbound delivery** (`sales.Endpoints.Ship`,
+  which `createOutboundDelivery` calls under the order's row lock;
+  `deliveryCheck` in `internal/sales/credit.go`). A confirmed order not
+  blocked (`none`) is checked again: the customer's exposure, which holds
+  what is open of the order, is compared with the limit in effect
+  (`credit.Endpoints.Check` with an amount of zero). Credit is asked first
+  and the order valued only for a customer with a limit in effect, so a
+  customer without one is answered without a valuation. Over the limit,
+  the delivery is created all the same and the order is blocked
+  (`credit_block` `blocked`, its block's record dated and valued at the
+  order's whole gross value as a confirmation's is, T77e), audited as
+  `sales.sales_order.check_credit` naming the delivery and published as
+  SalesOrderChanged and SalesOrderCreditBlocked: the amount checked is
+  what is open of the order (not yet billed) and the exposure reported is
+  without it, so the two together are what was compared, as at a
+  confirmation. The goods issue of a blocked order is refused (409
+  `sales.order_credit_blocked`, as before), so nothing ships until a
+  credit manager releases the block or, once the delivery is cancelled,
+  rejects the order. The answer to the delivery's creation says so
+  (`sales_order_credit_blocked` true, not stored: a later read of the
+  delivery leaves it out, the order's `credit_block` saying whether it is
+  blocked still). The shipping's audit record
+  (`sales.sales_order.ship`) carries the check (`credit_check`), within
+  the limit or not. Decided by default: (1) the delivery is created and
+  the order blocked rather than the delivery refused: a refused request
+  rolls its work back (ADR-0046), so a refusal could leave nothing on the
+  credit manager's worklist to release, while a blocked order waits there
+  with its age and the block stops the goods issue, which is what ships
+  (SAP blocks the delivery for picking and goods issue, from memory);
+  (2) the check is at the delivery's creation, not again at its goods
+  issue, which refuses a blocked order as before; (3) an order a credit
+  manager released is not checked at a delivery: the release is their
+  decision, which a change raising the order's value ends (T78d); (4) a
+  delivery confirmed by hand (`confirmSalesDelivery`, items not kept in
+  stock) is not checked: it records a delivery that has happened, and
+  blocking it would not stop it; (5) the customer is stopped whatever took
+  it over the limit (new invoices, a lowered limit, other orders), which
+  is the point of the check. Listed for the product owner.
+- **When a change moves a blocked order's value** (`valued`,
+  `blockedCheck`). A confirmed order blocked for credit whose net value a
+  change moves, up or down (a quantity or price, an item added or removed,
+  an item's rest rejected, T78f, or its rejection withdrawn, T78g), is
+  checked again: what is open of it after the change, the items' net
+  values less what posted billing documents billed of them (the rule of
+  the exposure's open orders, `postedOfItem`), with their output tax,
+  with the exposure, which does not hold a blocked order and holds its
+  billed part as open items while unpaid; an order billed of nothing is
+  checked whole, as at its confirmation. Within
+  the limit the block is lifted: `credit_block` `none`, its record
+  cleared, the change kept with `credit_block_before` `blocked` and
+  `credit_block_after` `none`, SalesOrderChanged published. Over it the
+  order stays blocked: its record keeps the day the block began, which the
+  worklist ages it by, and takes the order's whole gross value after the
+  change (the worklist showed
+  the value at the block before, T77e, since nothing checked it again);
+  no second SalesOrderCreditBlocked, the order being blocked already. The
+  audit record's `credit_check` says `block_kept`. A change that leaves the
+  value as it is (the requested delivery date, the payment term) takes no
+  check. Decided by default: a lifted block reads `none`, not `released`,
+  since no credit manager released it: the check found the order within
+  the limit, as a confirmation does; it then counts in the exposure and is
+  checked at its delivery like any other. A release stays the credit
+  manager's alone. Listed for the product owner.
+- **Unchanged.** A confirmed order not blocked whose value a change raises
+  is checked for the increase and blocked over the limit (T78d), a release
+  included; a lower value of an order not blocked or released takes no
+  check, as it takes no more room.
+- **Events and audit.** SalesOrderCreditBlocked gains `occasion`
+  (`confirmation`, `change`, `delivery`; optional, an open enum, always
+  sent from V063), and its `checked_amount` and `exposure` say what each
+  occasion checks; the audit records' `credit_check` carries `occasion`.
+- **Locks.** The check at a delivery takes the order's row (Ship), then
+  the customer's key and the limit's row (`Check`), the order a
+  confirmation takes them in; a change of a blocked order takes them as a
+  change of any order does. Nothing takes them the other way round.
+- **Schema.** Migration 000599 admits the two new moves of the block
+  (`sales_order_confirmed_once`: a confirmed order blocked without a
+  change; a kept change lifting a block) and the record's (a lift clears
+  it as a release does; a change keeping a block may give it a new value,
+  never a new date). Its down restores 000538's functions and refuses
+  nothing: the rows the new moves leave are rows the old rules hold. Tests
+  in `db/sales_credit_recheck_test.go`.
+- **Problem codes.** `createOutboundDelivery` may now answer the
+  valuation's refusals of a customer with a limit (422
+  `sales.unknown_tax_code`, `ledger.no_exchange_rate`,
+  `sales.amount_too_large`, `credit.amount_too_large`), as a confirmation
+  does: an order of the customer that cannot be valued refuses its
+  exposure.
+- **Tests.** `internal/shipping/credit_recheck_test.go`
+  (`TestCreditCheckedAtDelivery`), `internal/sales/order_change_test.go`
+  (`TestOrderChangeCreditCheck`), the cross tests
+  `TestRejectedRestOfABlockedOrder` and
+  `TestWithdrawalOfABlockedOrReleasedOrder` read with the lift;
+  walkthrough `step_credit_recheck` (step 180).

@@ -594,10 +594,11 @@ func (e *Endpoints) ConfirmOrder(ctx context.Context, id uuid.UUID, ifMatch func
 // is its status before, nil when it had none. The event names the
 // customer by id and number, never by name (product owner, 2026-11-05),
 // and carries the net value, not the items. check is the credit check of
-// a confirmation or of a change, nil otherwise: the audit record says what
-// was checked, and an order it blocked is published as
-// SalesOrderCreditBlocked too. extra is more the audit record says (a
-// change's number, a cancellation's reason), nil for nothing more.
+// a confirmation, of a change or at a delivery, nil otherwise: the audit
+// record says what was checked, and an order it blocked that was not
+// blocked is published as SalesOrderCreditBlocked too. extra is more the
+// audit record says (a change's number, a cancellation's reason), nil
+// for nothing more.
 func recordOrder(ctx context.Context, action string, o Order, le tenancy.Entity, customerNumber string, before *string, check *checked,
 	extra map[string]any) error {
 	net := money.EventAmount(o.Net, o.Currency, o.Exponent)
@@ -623,7 +624,7 @@ func recordOrder(ctx context.Context, action string, o Order, le tenancy.Entity,
 	events := []outbox.Event{{Context: "sales", Name: "sales_order_changed", AggregateType: "sales.sales_order", AggregateID: o.ID, Payload: payload}}
 	if check != nil {
 		detail["credit_check"] = check.detail(le)
-		if check.block == Blocked {
+		if check.blocks() {
 			events = append(events, check.blockedEvent(o, le, customerNumber))
 		}
 	}
