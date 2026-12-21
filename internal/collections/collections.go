@@ -130,6 +130,8 @@ type Endpoints struct {
 	// (T86d).
 	Invoices Invoices
 	Accounts Accounts
+	// Payments reads the incoming payment a case is opened from (V078).
+	Payments Payments
 	// Now is the clock a dunning block's end date is judged by, against
 	// the company's today; nil: the wall clock.
 	Now func() time.Time

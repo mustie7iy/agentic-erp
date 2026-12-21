@@ -6689,6 +6689,8 @@ components:
             write_off_journal_entry_id: {type: [string, 'null'], format: uuid, description: "A write-off's journal entry; null for a credit memo resolution, whose items name their memos."}
             write_off_journal_entry_year: {type: [integer, 'null'], description: "Its fiscal year; null with it."}
             write_off_journal_entry_number: {type: [string, 'null'], description: "Its document number; null with it."}
+        incoming_payment_id: {type: [string, 'null'], format: uuid, description: "The customer's short payment the case was opened from (`receivables.incoming_payment.id`, V078); null for a case opened on items named one by one. Added within v1; absent in events published before."}
+        incoming_payment_number: {type: [string, 'null'], description: "That payment's document number; null with it."}
     CreditLimitChangedV1:
       type: object
       required: [credit_limit_id, legal_entity_id, legal_entity_code, customer_id, customer_number, limit, limit_before, version]

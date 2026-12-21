@@ -3611,8 +3611,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant opens a dispute case from a customer's short payment: createDisputeCase with incoming_payment_id takes the residual items the payment (or an application of its credit on account) left its customer that are still open, each at what is still owed of it, and names the payment; a payment that paid in full is refused (422 collections.no_short_payment)",
+        "r": "V078 · db/migrations/000594 · DisputeCaseCreate.incoming_payment_id · incoming_payment_id and incoming_payment_number on DisputeCase and DisputeCaseChanged · collections.Payments port (internal/collections/shortpay.go), receivables Endpoints.Payment · TestDisputeFromShortPayment, TestTooManyShortItems, db TestDisputeCasePayment · walkthrough step 178 (step_short_payment_dispute) · ADR-0065 As built V078",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0065",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: dispute case variants: a case on a short payment at the incoming payment, correspondence and attachments, escalation and deadlines, dunning the undisputed part of an invoice, disputed amounts in the credit exposure and the cash forecast, cases opened by the customer, clearing the credit against the invoice in the resolution, write-off reason codes with their own accounts (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: dispute case variants: correspondence and attachments, escalation and deadlines, dunning the undisputed part of an invoice, disputed amounts in the credit exposure and the cash forecast, cases opened by the customer, clearing the credit against the invoice in the resolution, write-off reason codes with their own accounts (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T86b, Later · docs/design/plan-depth-3.md §disp, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

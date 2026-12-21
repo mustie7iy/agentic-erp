@@ -2364,8 +2364,20 @@ type Invoker interface {
 	// white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening
 	// a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the
 	// case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by
-	// id and number. A retry with the same `Idempotency-Key` answers the case opened. Human-only
-	// (`x-agent: false`).
+	// id and number. A retry with the same `Idempotency-Key` answers the case opened. A case is also
+	// opened from a customer's short payment (V078; ADR-0065 As built V078): `incoming_payment_id` names
+	// an incoming payment of the company, checked before the company itself (else 422
+	// `request.reference_not_found` naming `incoming_payment_id`), and the case's items are the residual
+	// items the payment left of its customer's items it paid in part, by the payment itself or by an
+	// application of its credit on account (each a line of that application's clearing entry), those still
+	// open, each disputed at what is still owed of it: its open amount less what resolved cases accepted
+	// of it, a residual owing nothing being left out. The request then names no items of its own (422
+	// `collections.items_or_item`, naming `incoming_payment_id`); a payment that left its customer more
+	// than 50 residuals still open is refused (422 `collections.too_many_short_items`), and one that left
+	// it none still owed (422 `collections.no_short_payment`), both naming `incoming_payment_id`. The
+	// residuals of other customers the payment paid (`other_customer_ids`) are not taken: each customer's
+	// are a case of its own, opened by naming them. The case names the payment (`incoming_payment_id`,
+	// `incoming_payment_number`). Human-only (`x-agent: false`).
 	//
 	// POST /v1/dispute-cases
 	CreateDisputeCase(ctx context.Context, request *DisputeCaseCreate, params CreateDisputeCaseParams) (CreateDisputeCaseRes, error)
@@ -31364,8 +31376,20 @@ func (c *Client) sendCreateCycleCountMaterial(ctx context.Context, request *Cycl
 // white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening
 // a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the
 // case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by
-// id and number. A retry with the same `Idempotency-Key` answers the case opened. Human-only
-// (`x-agent: false`).
+// id and number. A retry with the same `Idempotency-Key` answers the case opened. A case is also
+// opened from a customer's short payment (V078; ADR-0065 As built V078): `incoming_payment_id` names
+// an incoming payment of the company, checked before the company itself (else 422
+// `request.reference_not_found` naming `incoming_payment_id`), and the case's items are the residual
+// items the payment left of its customer's items it paid in part, by the payment itself or by an
+// application of its credit on account (each a line of that application's clearing entry), those still
+// open, each disputed at what is still owed of it: its open amount less what resolved cases accepted
+// of it, a residual owing nothing being left out. The request then names no items of its own (422
+// `collections.items_or_item`, naming `incoming_payment_id`); a payment that left its customer more
+// than 50 residuals still open is refused (422 `collections.too_many_short_items`), and one that left
+// it none still owed (422 `collections.no_short_payment`), both naming `incoming_payment_id`. The
+// residuals of other customers the payment paid (`other_customer_ids`) are not taken: each customer's
+// are a case of its own, opened by naming them. The case names the payment (`incoming_payment_id`,
+// `incoming_payment_number`). Human-only (`x-agent: false`).
 //
 // POST /v1/dispute-cases
 func (c *Client) CreateDisputeCase(ctx context.Context, request *DisputeCaseCreate, params CreateDisputeCaseParams) (CreateDisputeCaseRes, error) {

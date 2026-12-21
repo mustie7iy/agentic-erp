@@ -24749,6 +24749,47 @@ step_credit_memo_request_refund() {
   passed
 }
 
+# step_short_payment_dispute is V078 (ADR-0065 As built V078): a dispute
+# case opened from a customer's short payment. Maple invoices Northwind
+# CAD 300.00; Northwind pays 250.00, its remittance saying the freight was
+# not agreed. Ruth applies the receipt, leaving CAD 50.00 open as a
+# residual item, reason short_payment, then opens a dispute case from the
+# payment: it takes the residual in full and names the payment. A second
+# case from it is refused, the residual being in the first, and a payment
+# that paid its invoice in full has nothing short to dispute.
+step_short_payment_dispute() {
+  heading "Step 178 — A dispute case opened from a short payment: the residual item the payment left, disputed in full, the case naming the payment"
+  local item payment number clearing full
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  say "Maple invoices Northwind CAD 300.00; Northwind pays 250.00, its remittance saying the freight was not agreed:"
+  northwind_invoice 300.00
+  northwind_receipt 250.00
+  as ruth
+  say "Ruth applies the receipt and leaves the CAD 50.00 short open as a residual item, reason short_payment:"
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}, \"reason\": \"short_payment\", \"reason_text\": \"Freight not agreed\"}}"
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), residual \(.items[0].residual.amount.amount) (\(.items[0].residual.reason))"' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  payment=$(field .id) number=$(field .document_number) clearing=$(field .journal_entry_id)
+  say "Ruth opens a dispute case from the payment (V078): it takes the residual the payment left, in full, and names"
+  say "the payment:"
+  api 201 '"dispute case on \(.customer_name): \(.status), \(.disputed_amount.amount) \(.disputed_amount.currency), from payment \(.incoming_payment_number), items \([.items[] | "\(.document_number) line \(.line_no) \(.disputed_amount.amount)"] | join(", "))"' \
+    createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Northwind disputes the freight it was charged\"}"
+  expect "the case" "$(field '"\(.status) \(.disputed_amount.amount) \(.incoming_payment_id) \(.incoming_payment_number) \(.journal_entry_id) \(.line_no)"')" \
+    "open 50.00 $payment $number $clearing 3"
+  say "A second case from the payment is refused: its residual is in the first."
+  refused 409 collections.dispute_exists createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Again\"}"
+  say "A payment that paid its invoice in full has nothing short to dispute:"
+  northwind_invoice 120.00
+  northwind_receipt 120.00
+  as ruth
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1}"
+  QUIET=1 api 201 '' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  full=$(field .id)
+  refused 422 collections.no_short_payment createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$full\", \"reason\": \"Nothing short\"}"
+  passed
+}
+
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
 # ADR-0086, S1): Ada asks for a run of the risk agent through the API,
 # which queues it with its Operation for the operator-run runner (S3) to
@@ -27220,7 +27261,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_close'
 
 main() {
   stop_unseen

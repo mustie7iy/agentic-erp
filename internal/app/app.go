@@ -680,7 +680,7 @@ func (receivablesStatements) Lines(ctx context.Context, entries []ledger.ItemRef
 // published API and the ledger's posting port (ADR-0065 As built T86d).
 func Collections(cfg Config) *collections.Endpoints {
 	return &collections.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Partners: partner.Payees{},
-		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
+		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Payments: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
 		Resolving: collections.Resolving{Postings: postings(), Accounts: ledger.Accounts{}, Sources: ledger.OpenItems{}}}
 }
 

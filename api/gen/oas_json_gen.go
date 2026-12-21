@@ -129029,9 +129029,21 @@ func (s *DisputeCase) encodeFields(e *jx.Encoder) {
 			s.WriteOffJournalEntryNumber.Encode(e)
 		}
 	}
+	{
+		if s.IncomingPaymentID.Set {
+			e.FieldStart("incoming_payment_id")
+			s.IncomingPaymentID.Encode(e)
+		}
+	}
+	{
+		if s.IncomingPaymentNumber.Set {
+			e.FieldStart("incoming_payment_number")
+			s.IncomingPaymentNumber.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfDisputeCase = [36]string{
+var jsonFieldsNameOfDisputeCase = [38]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -129068,6 +129080,8 @@ var jsonFieldsNameOfDisputeCase = [36]string{
 	33: "write_off_journal_entry_id",
 	34: "write_off_journal_entry_year",
 	35: "write_off_journal_entry_number",
+	36: "incoming_payment_id",
+	37: "incoming_payment_number",
 }
 
 // Decode decodes DisputeCase from json.
@@ -129481,6 +129495,26 @@ func (s *DisputeCase) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"write_off_journal_entry_number\"")
 			}
+		case "incoming_payment_id":
+			if err := func() error {
+				s.IncomingPaymentID.Reset()
+				if err := s.IncomingPaymentID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"incoming_payment_id\"")
+			}
+		case "incoming_payment_number":
+			if err := func() error {
+				s.IncomingPaymentNumber.Reset()
+				if err := s.IncomingPaymentNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"incoming_payment_number\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -129717,9 +129751,15 @@ func (s *DisputeCaseCreate) encodeFields(e *jx.Encoder) {
 			s.Note.Encode(e)
 		}
 	}
+	{
+		if s.IncomingPaymentID.Set {
+			e.FieldStart("incoming_payment_id")
+			s.IncomingPaymentID.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfDisputeCaseCreate = [9]string{
+var jsonFieldsNameOfDisputeCaseCreate = [10]string{
 	0: "legal_entity_id",
 	1: "fiscal_year",
 	2: "journal_entry_id",
@@ -129729,6 +129769,7 @@ var jsonFieldsNameOfDisputeCaseCreate = [9]string{
 	6: "reason",
 	7: "assignee_id",
 	8: "note",
+	9: "incoming_payment_id",
 }
 
 // Decode decodes DisputeCaseCreate from json.
@@ -129840,6 +129881,16 @@ func (s *DisputeCaseCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"note\"")
+			}
+		case "incoming_payment_id":
+			if err := func() error {
+				s.IncomingPaymentID.Reset()
+				if err := s.IncomingPaymentID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"incoming_payment_id\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

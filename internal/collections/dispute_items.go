@@ -11,6 +11,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
+	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
@@ -175,13 +176,7 @@ func stillOwed(ctx context.Context, tx pgx.Tx, id uuid.UUID, in []CaseItemInput,
 	for i, it := range items {
 		refs[i] = it.ItemRef
 	}
-	years, entries, lines := ledger.ItemColumns(refs)
-	rows, _ := tx.Query(ctx, `SELECT coalesce(sum(i.accepted_amount), 0)::bigint
-		FROM unnest($1::smallint[], $2::uuid[], $3::int[]) WITH ORDINALITY AS x(y, je, ln, n)
-		LEFT JOIN collections.dispute_case_item i ON i.journal_entry_id = x.je AND i.line_no = x.ln AND i.fiscal_year = x.y
-			AND i.dispute_case_id <> $4 AND i.accepted_amount > 0
-		GROUP BY x.n ORDER BY x.n`, years, entries, lines, id)
-	accepted, err := pgx.CollectRows(rows, pgx.RowTo[money.Minor])
+	accepted, err := acceptedSoFar(ctx, tx, refs, id)
 	if err != nil {
 		return fmt.Errorf("collections: what resolved cases accepted of the items of dispute case %s: %w", id, err)
 	}
@@ -194,6 +189,20 @@ func stillOwed(ctx context.Context, tx pgx.Tx, id uuid.UUID, in []CaseItemInput,
 		}
 	}
 	return nil
+}
+
+// acceptedSoFar is what resolved dispute cases other than case exclude
+// accepted of each item, by credit memo or write-off, in the items'
+// order (uuid.Nil excludes none).
+func acceptedSoFar(ctx context.Context, tx pgx.Tx, refs []ledger.ItemRef, exclude uuid.UUID) ([]money.Minor, error) {
+	years, entries, lines := ledger.ItemColumns(refs)
+	rows, _ := tx.Query(ctx, `SELECT coalesce(sum(i.accepted_amount), 0)::bigint
+		FROM unnest($1::smallint[], $2::uuid[], $3::int[]) WITH ORDINALITY AS x(y, je, ln, n)
+		LEFT JOIN collections.dispute_case_item i ON i.journal_entry_id = x.je AND i.line_no = x.ln AND i.fiscal_year = x.y
+			AND i.dispute_case_id <> $4 AND i.accepted_amount > 0
+		GROUP BY x.n ORDER BY x.n`, years, entries, lines, exclude)
+	accepted, err := pgx.CollectRows(rows, pgx.RowTo[money.Minor])
+	return accepted, errs.Wrapf(err, "accepted amounts of %d items", len(refs))
 }
 
 // totals are what the items dispute in their currency and, as booked, in
@@ -226,10 +235,10 @@ func insertCase(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID
 	first := items[0]
 	if _, err := tx.Exec(ctx, `INSERT INTO collections.dispute_case (tenant_id, id, legal_entity_id, customer_id, customer_number, fiscal_year,
 			journal_entry_id, line_no, document_number, reference, currency, disputed_amount, currency_lc, disputed_amount_lc, reason, assignee_id, note,
-			status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'open', $18, $18)`,
+			status, created_by, updated_by, incoming_payment_id, incoming_payment_number)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'open', $18, $18, $19, $20)`,
 		p.TenantID, id, le.ID, first.PartnerID, number, first.FiscalYear, first.EntryID, first.LineNo, first.Number, first.Reference, first.Currency,
-		amount, first.LocalCurrency, lc, in.Reason, in.Assignee, in.Note, p.ID); err != nil {
+		amount, first.LocalCurrency, lc, in.Reason, in.Assignee, in.Note, p.ID, paymentID(in.Payment), paymentNumber(in.Payment)); err != nil {
 		return fmt.Errorf("collections: open a dispute case on %d items of customer %s: %w", len(items), number, err)
 	}
 	nos, ids, accounts := make([]int16, len(items)), make([]uuid.UUID, len(items)), make([]uuid.UUID, len(items))

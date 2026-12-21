@@ -52357,6 +52357,11 @@ type DisputeCase struct {
 	WriteOffJournalEntryYear OptInt32 `json:"write_off_journal_entry_year"`
 	// The write-off entry's document number; absent with it.
 	WriteOffJournalEntryNumber OptString `json:"write_off_journal_entry_number"`
+	// The customer's short payment the case was opened from (`getIncomingPayment`, V078); absent for a
+	// case opened on items named one by one.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
+	// That payment's document number; absent with it.
+	IncomingPaymentNumber OptString `json:"incoming_payment_number"`
 }
 
 // GetID returns the value of ID.
@@ -52539,6 +52544,16 @@ func (s *DisputeCase) GetWriteOffJournalEntryNumber() OptString {
 	return s.WriteOffJournalEntryNumber
 }
 
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *DisputeCase) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
+// GetIncomingPaymentNumber returns the value of IncomingPaymentNumber.
+func (s *DisputeCase) GetIncomingPaymentNumber() OptString {
+	return s.IncomingPaymentNumber
+}
+
 // SetID sets the value of ID.
 func (s *DisputeCase) SetID(val uuid.UUID) {
 	s.ID = val
@@ -52719,6 +52734,16 @@ func (s *DisputeCase) SetWriteOffJournalEntryNumber(val OptString) {
 	s.WriteOffJournalEntryNumber = val
 }
 
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *DisputeCase) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
+}
+
+// SetIncomingPaymentNumber sets the value of IncomingPaymentNumber.
+func (s *DisputeCase) SetIncomingPaymentNumber(val OptString) {
+	s.IncomingPaymentNumber = val
+}
+
 // The outcome of a dispute case and its reason.
 // Ref: #/components/schemas/DisputeCaseClose
 type DisputeCaseClose struct {
@@ -52778,6 +52803,10 @@ type DisputeCaseCreate struct {
 	AssigneeID OptUUID `json:"assignee_id"`
 	// A note on the case, for whoever works it.
 	Note OptString `json:"note"`
+	// A customer's incoming payment of the company that paid items short (`getIncomingPayment`, V078): the
+	// case is opened on the residual items it left its customer that are still open, each at what is still
+	// owed of it; with it the request names no items.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -52825,6 +52854,11 @@ func (s *DisputeCaseCreate) GetNote() OptString {
 	return s.Note
 }
 
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *DisputeCaseCreate) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *DisputeCaseCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -52868,6 +52902,11 @@ func (s *DisputeCaseCreate) SetAssigneeID(val OptUUID) {
 // SetNote sets the value of Note.
 func (s *DisputeCaseCreate) SetNote(val OptString) {
 	s.Note = val
+}
+
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *DisputeCaseCreate) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
 }
 
 // DisputeCaseHeaders wraps DisputeCase with response headers.

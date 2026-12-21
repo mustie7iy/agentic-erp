@@ -81,7 +81,8 @@ func caseToAPI(c Case, r caseRefs) gen.DisputeCase {
 		LineNo: c.LineNo, DocumentNumber: c.DocumentNumber, Reference: apitypes.OptString(c.Reference),
 		DisputedAmount: apitypes.Money(c.Amount, c.Currency, c.Exponent), LocalDisputedAmount: apitypes.Money(c.AmountLC, c.CurrencyLC, c.ExponentLC),
 		Reason: c.Reason, AssigneeID: apitypes.OptUUID(c.Assignee), Note: apitypes.OptString(c.Note), Status: c.Status,
-		CloseReason: apitypes.OptString(c.CloseReason), ClosedAt: apitypes.OptDateTime(c.ClosedAt), ClosedBy: apitypes.OptUUID(c.ClosedBy)}
+		CloseReason: apitypes.OptString(c.CloseReason), ClosedAt: apitypes.OptDateTime(c.ClosedAt), ClosedBy: apitypes.OptUUID(c.ClosedBy),
+		IncomingPaymentID: apitypes.OptUUID(c.PaymentID), IncomingPaymentNumber: apitypes.OptString(c.PaymentNumber)}
 	if c.Assignee != nil {
 		out.AssigneeName.SetTo(r.people[*c.Assignee])
 	}
@@ -156,12 +157,21 @@ func requestItems(req *gen.DisputeCaseCreate) ([]CaseItemInput, error) {
 
 // CreateDisputeCase implements POST /v1/dispute-cases.
 func (e *Endpoints) CreateDisputeCase(ctx context.Context, req *gen.DisputeCaseCreate, _ gen.CreateDisputeCaseParams) (gen.CreateDisputeCaseRes, error) {
-	items, err := requestItems(req)
+	var (
+		items   []CaseItemInput
+		payment *CasePayment
+		err     error
+	)
+	if req.IncomingPaymentID.Set {
+		items, payment, err = e.shortPaid(ctx, req)
+	} else {
+		items, err = requestItems(req)
+	}
 	if err != nil {
 		return nil, err
 	}
 	c, err := e.OpenCase(ctx, CaseInput{LegalEntityID: req.LegalEntityID, Items: items, Reason: req.Reason,
-		Assignee: apitypes.Ptr[uuid.UUID](req.AssigneeID), Note: apitypes.Ptr[string](req.Note)})
+		Assignee: apitypes.Ptr[uuid.UUID](req.AssigneeID), Note: apitypes.Ptr[string](req.Note), Payment: payment})
 	if err != nil {
 		return nil, err
 	}

@@ -5719,7 +5719,11 @@ erDiagram
   `dispute_case_close_reason_check`); `open`, `accepted` or `rejected`
   (`dispute_case_status_check`), a closed case with its close reason,
   time and person and an open one with none of them
-  (`dispute_case_closed_check`); version from 1
+  (`dispute_case_closed_check`); the incoming payment a case was opened
+  from (V078, migration 000594), its id (receivables context, no foreign
+  key across contexts) and its number, both or neither
+  (`dispute_case_payment_check`, `dispute_case_payment_number_check`),
+  fixed once opened; version from 1
   (`dispute_case_version_check`). An item has one open case at a time
   (the partial unique index `dispute_case_one_open`); a dunning run and
   the worklist read a company's open cases (`dispute_case_open_by_company`); the list reads
