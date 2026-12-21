@@ -110,7 +110,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // runs), askrun2's of 000588 (agent runs claimed and settled),
 // askrun3's of 000589 (agent runs' leases) and qstock's of 000591 and
 // 000590 (scrapping out of quality inspection or blocked stock) and of 000593 and 000592 (counts by
-// stock type) revert what their ups added,
+// stock type) revert what their ups added (000504's after retval's 000596,
+// a return receipt naming its delivery, whose table refers to its costs),
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).

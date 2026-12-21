@@ -23,7 +23,8 @@ import (
 // gives sales.delivery back the rule 000410's down drops; 000507 (S1c2's
 // inventory.movement.reason_code) and 000506 (mrp's period lots) stay
 // applied, since nothing the older downs restore depends on them.
-// Reverting 000505 and 000504 restores 000503's checks, validated, 653
+// Reverting 000596 (V433, whose table refers to 000504's costs), 000505
+// and 000504 restores 000503's checks, validated, 653
 // refused and 122 and 123 still taken; reverting 000503 and 000502
 // restores 000444's checks, validated, 122 and 123 refused too; reverting
 // 000444 and 000443 restores 000419's checks, validated, 643 refused;
