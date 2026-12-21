@@ -217,6 +217,12 @@ func TestDatabaseFailures(t *testing.T) {
 				Currency: gen.NewOptString("EUR"), PaymentTermCode: gen.NewOptString("NT14"), Items: create.Items}, gen.CreateSalesOrderParams{})
 			return err
 		},
+		"order in dollars, its euro price converted": func(ctx context.Context) error {
+			_, err := h.CreateSalesOrder(ctx, &gen.SalesOrderCreate{LegalEntityID: gen.NewOptUUID(e.DE), CustomerID: gen.NewOptUUID(e.customer),
+				Currency: gen.NewOptString("USD"), Items: []gen.SalesItemCreate{{ItemKey: gen.NewOptString("BRACKET-M8"), Description: gen.NewOptString("Bracket"),
+					Quantity: gen.Quantity{Value: "1", Unit: "EA"}, AccountID: e.revenue}}}, gen.CreateSalesOrderParams{})
+			return err
+		},
 		"get an order": func(ctx context.Context) error {
 			_, err := h.GetSalesOrder(ctx, gen.GetSalesOrderParams{ID: order})
 			return err

@@ -59,12 +59,6 @@ type Credit interface {
 	Check(ctx context.Context, legalEntity, customer uuid.UUID, amount money.Minor) (CreditCheck, error)
 }
 
-// Rates converts an order in another currency into the company's, at the
-// average rate valid on a date (ledger context).
-type Rates interface {
-	Conversion(ctx context.Context, from, to string, date time.Time) (ledger.Conversion, error)
-}
-
 // People names principals by id (identity context): who released a
 // credit block, by the name they have then.
 type People interface {

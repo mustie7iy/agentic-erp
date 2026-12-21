@@ -246,7 +246,9 @@ records that qualify:
    are read in.
 
 A record in another unit or another currency is not converted and does
-not count: the unit and the currency must be the item's. An item with
+not count: the unit and the currency must be the item's (V274 converts
+one in the company's currency when the document's has none; As built
+V274). An item with
 neither a price nor such a record, or without an item key to look one
 up by, is refused naming the price it lacks (422 `sales.no_price`,
 `items[i].unit_price`). An item that sends a `price_unit` without a
@@ -431,7 +433,9 @@ Plan defaults 1-7 above. Taken in T78a beside them:
 Taken in T80a beside plan default 8:
 
 9. A price record names its unit and currency, and only an item in that
-   unit on a document in that currency takes it; nothing is converted.
+   unit on a document in that currency takes it; nothing is converted
+   (amended by V274: a record in the company's currency is converted when
+   the document's currency has none).
 10. Of two records with the same `valid_from` the one recorded last
     wins; there is no uniqueness rule on a record's key and dates.
 11. A record's customer is checked as a quotation's is (active, the
@@ -2889,3 +2893,56 @@ the net value) read those conditions.
   3 amended); (3) rejections made before the fix keep their conditions
   as priced: no migration rewrites them, and nothing posted changes,
   since billing posts net values, not conditions.
+
+### V274 A list price converted into the document's currency (migration 000594)
+The product owner's approved list of 2026-12-02 (V274, convert a list
+price into the order's currency), started on 2026-12-20. An item of a
+quotation or a sales order without a price entered, whose item key has
+no record valid in the document's currency, takes the record valid in
+the company's currency converted into the document's.
+- **Rate type and day, settled by existing decisions:** the ledger's
+  `average` rate (ADR-0005: a rate carries its type and validity date;
+  ADR-0069 As built T82k: a foreign quotation is converted at the
+  average rate valid on the document's day, as a posting finds it, in
+  either direction, the reciprocal when only the reverse pair is
+  recorded), valid on the day the item is priced: the document's pricing
+  date (V275), else its date. No product owner or specialist decision
+  was needed for either.
+- `internal/sales/conversion.go`: `determined` tries the document's
+  currency, then the company's (`recorded`), and `converted` converts the
+  record's unit price once with `ledger.Conversion.Convert` (half away
+  from zero to the document currency's minor unit); the item is then
+  priced as if the converted price were the record's: quantity × price ÷
+  price unit, then its discounts and fixed amounts. Without a rate the
+  item is refused (422 `sales.no_exchange_rate`, `items[i].unit_price`);
+  a converted price out of range is `sales.amount_too_large`. A repricing
+  (V275) converts again on the new pricing date and keeps the new rate,
+  also when the price comes out the same.
+- Migration 000594: `price_conversion` on both item tables, as 03-data-model
+  §3.29 says; down refused while an item keeps one
+  (`price_conversions_kept`). Schema tests in
+  `db/sales_price_conversion_test.go`.
+- Contract: `price_conversion` on `SalesItem` (and so `SalesOrderItem`),
+  schemas `SalesPriceConversion` and `SalesExchangeRate`; problem code
+  `sales.no_exchange_rate` on `createQuotation`, `changeQuotation`,
+  `createSalesOrder`, `captureSalesOrder` and `changeSalesOrder`. No new
+  operation, permission or event field.
+- **Decided by default:** (1) the record in the document's currency wins
+  over a conversion, and only the company's currency is converted from:
+  a record in a third currency is not, as no rule says which of several
+  to take; (2) an order made from a quotation keeps the quotation's
+  converted price and rate until a change prices the item again; (3)
+  billing takes the order's prices as they are: the conversion is not
+  repeated at the billing date.
+- **For the specialist (a money rule, built provisionally, not decided):**
+  (a) the unit price is converted and rounded once, and the item's value
+  is then quantity × converted price ÷ price unit; converting the value
+  instead (SAP keeps a condition's rate in the record's currency and
+  converts its value, from memory, unverified) can differ by up to
+  quantity × half a minor unit: the walkthrough's 10 × 4.99 CAD at 1.60
+  CAD per CHF gives 31.20 CHF as built and 31.19 CHF by value. (b) A
+  fixed amount or a discount scale by value recorded in the company's
+  currency does not apply to a converted item (as for any record in
+  another currency since V265), while a percentage discount does. Either
+  answer changes `converted` and `conditioned` only; documents already
+  priced keep their figures.

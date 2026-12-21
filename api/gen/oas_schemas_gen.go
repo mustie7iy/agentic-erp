@@ -19935,6 +19935,10 @@ type BillingDocumentItem struct {
 	// its tax code levies its lines' subdivision. A billing document's item has its order item's, which
 	// the customer invoice it posts names.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// How the item's price was converted from a price record in the company's currency (V274), when the
+	// document's currency had none for its item key; absent for an item priced in the document's currency
+	// or with an entered price.
+	PriceConversion OptSalesPriceConversion `json:"price_conversion"`
 	// The number of the sales order's item this item bills.
 	OrderItemNo int32 `json:"order_item_no"`
 	// The net amount credited of the item by the credit memo requests posted against it
@@ -20015,6 +20019,11 @@ func (s *BillingDocumentItem) GetTaxCode() OptString {
 // GetTaxJurisdiction returns the value of TaxJurisdiction.
 func (s *BillingDocumentItem) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
+}
+
+// GetPriceConversion returns the value of PriceConversion.
+func (s *BillingDocumentItem) GetPriceConversion() OptSalesPriceConversion {
+	return s.PriceConversion
 }
 
 // GetOrderItemNo returns the value of OrderItemNo.
@@ -20100,6 +20109,11 @@ func (s *BillingDocumentItem) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *BillingDocumentItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetPriceConversion sets the value of PriceConversion.
+func (s *BillingDocumentItem) SetPriceConversion(val OptSalesPriceConversion) {
+	s.PriceConversion = val
 }
 
 // SetOrderItemNo sets the value of OrderItemNo.
@@ -101687,6 +101701,52 @@ func (o OptSalesOrderCaptured) Or(d SalesOrderCaptured) SalesOrderCaptured {
 	return d
 }
 
+// NewOptSalesPriceConversion returns new OptSalesPriceConversion with value set to v.
+func NewOptSalesPriceConversion(v SalesPriceConversion) OptSalesPriceConversion {
+	return OptSalesPriceConversion{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSalesPriceConversion is optional SalesPriceConversion.
+type OptSalesPriceConversion struct {
+	Value SalesPriceConversion
+	Set   bool
+}
+
+// IsSet returns true if OptSalesPriceConversion was set.
+func (o OptSalesPriceConversion) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSalesPriceConversion) Reset() {
+	var v SalesPriceConversion
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSalesPriceConversion) SetTo(v SalesPriceConversion) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSalesPriceConversion) Get() (v SalesPriceConversion, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSalesPriceConversion) Or(d SalesPriceConversion) SalesPriceConversion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSodRuleSummary returns new OptSodRuleSummary with value set to v.
 func NewOptSodRuleSummary(v SodRuleSummary) OptSodRuleSummary {
 	return OptSodRuleSummary{
@@ -133897,6 +133957,74 @@ func (s *SalesDeliveryPage) SetNextPageToken(val OptString) {
 
 func (*SalesDeliveryPage) listSalesDeliveriesRes() {}
 
+// An exchange rate a sales item's price was converted at (V274): the ledger's latest rate of the type
+// between the two currencies valid on the day, in either direction, the reciprocal when only the
+// reverse pair is recorded, as a posting finds it.
+// Ref: #/components/schemas/SalesExchangeRate
+type SalesExchangeRate struct {
+	// The currency converted from, the price record's.
+	FromCurrency string `json:"from_currency"`
+	// The currency converted into, the document's.
+	ToCurrency string `json:"to_currency"`
+	// The rate type: `average`, the ledger's average rate. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	RateType string `json:"rate_type"`
+	// Units of `to_currency` per unit of `from_currency`, as the ledger shows it.
+	Rate Decimal `json:"rate"`
+	// The first day the rate is valid.
+	ValidFrom time.Time `json:"valid_from"`
+}
+
+// GetFromCurrency returns the value of FromCurrency.
+func (s *SalesExchangeRate) GetFromCurrency() string {
+	return s.FromCurrency
+}
+
+// GetToCurrency returns the value of ToCurrency.
+func (s *SalesExchangeRate) GetToCurrency() string {
+	return s.ToCurrency
+}
+
+// GetRateType returns the value of RateType.
+func (s *SalesExchangeRate) GetRateType() string {
+	return s.RateType
+}
+
+// GetRate returns the value of Rate.
+func (s *SalesExchangeRate) GetRate() Decimal {
+	return s.Rate
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *SalesExchangeRate) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// SetFromCurrency sets the value of FromCurrency.
+func (s *SalesExchangeRate) SetFromCurrency(val string) {
+	s.FromCurrency = val
+}
+
+// SetToCurrency sets the value of ToCurrency.
+func (s *SalesExchangeRate) SetToCurrency(val string) {
+	s.ToCurrency = val
+}
+
+// SetRateType sets the value of RateType.
+func (s *SalesExchangeRate) SetRateType(val string) {
+	s.RateType = val
+}
+
+// SetRate sets the value of Rate.
+func (s *SalesExchangeRate) SetRate(val Decimal) {
+	s.Rate = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *SalesExchangeRate) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
 // A header condition of a quotation or a sales order as entered (V266; ADR-0067 §11), with what it
 // takes off the document's items in all. Each item it applies to carries its part as a condition
 // marked `header`.
@@ -133915,10 +134043,10 @@ type SalesHeaderCondition struct {
 	// An amount's rate as entered, positive; absent for a percentage.
 	Amount OptMoney `json:"amount"`
 	// What the condition takes off the document's standing items in all, negative: the sum of their
-	// conditions of its type marked `header`, as the items were priced. An amount's total is the amount
-	// entered until an item that took a share is removed or given an entered price by a change; an item
-	// whose rest a change rejects keeps the share of its parts that what is delivered takes, so the total
-	// falls by the rest's, and takes them back when the rejection is withdrawn.
+	// conditions of its type marked `header`, as the items stand. An amount's total is the amount entered
+	// until an item that took a share is removed or given an entered price by a change; an item whose rest
+	// a change rejects keeps the share of its parts that what is delivered takes, so the total falls by
+	// the rest's, and takes them back when the rejection is withdrawn.
 	Total Money `json:"total"`
 }
 
@@ -134075,6 +134203,10 @@ type SalesItem struct {
 	// its tax code levies its lines' subdivision. A billing document's item has its order item's, which
 	// the customer invoice it posts names.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// How the item's price was converted from a price record in the company's currency (V274), when the
+	// document's currency had none for its item key; absent for an item priced in the document's currency
+	// or with an entered price.
+	PriceConversion OptSalesPriceConversion `json:"price_conversion"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -134152,6 +134284,11 @@ func (s *SalesItem) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
 }
 
+// GetPriceConversion returns the value of PriceConversion.
+func (s *SalesItem) GetPriceConversion() OptSalesPriceConversion {
+	return s.PriceConversion
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -134227,6 +134364,11 @@ func (s *SalesItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
 }
 
+// SetPriceConversion sets the value of PriceConversion.
+func (s *SalesItem) SetPriceConversion(val OptSalesPriceConversion) {
+	s.PriceConversion = val
+}
+
 // An item of a quotation or a sales order to create (ADR-0067 §3): a quantity of what is sold at a
 // unit price, entered with it or taken from the company's price records by its item key (§10), with
 // the revenue account and output tax code its billing posts with.
@@ -134253,8 +134395,11 @@ type SalesItemCreate struct {
 	// records say (`price_source` `manual`), and is the item's final net price: the pricing procedure
 	// takes no discount off it. Absent: the item takes the price recorded for its `item_key`, valid on the
 	// document's date, in the item's unit and the document's currency: the customer's before the general
-	// one, then the latest `valid_from` (`price_source` `price_list`); an item with neither is refused
-	// (422 `sales.no_price`).
+	// one, then the latest `valid_from` (`price_source` `price_list`); with none in the document's
+	// currency, the one in the company's currency converted at the ledger's average rate valid on that
+	// date, rounded half away from zero to the document currency's minor unit (V274, `price_conversion`;
+	// 422 `sales.no_exchange_rate` naming `items[i].unit_price` without a rate); an item with neither is
+	// refused (422 `sales.no_price`).
 	UnitPrice OptMoney `json:"unit_price"`
 	// The quantity the unit price refers to; 1 when absent. It is sent with `unit_price` alone: a price
 	// from the price records comes with its own, so an item that sends `price_unit` without `unit_price`
@@ -135843,6 +135988,10 @@ type SalesOrderItem struct {
 	// its tax code levies its lines' subdivision. A billing document's item has its order item's, which
 	// the customer invoice it posts names.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// How the item's price was converted from a price record in the company's currency (V274), when the
+	// document's currency had none for its item key; absent for an item priced in the document's currency
+	// or with an entered price.
+	PriceConversion OptSalesPriceConversion `json:"price_conversion"`
 	// The quantity delivered so far, confirmed (`confirmSalesDelivery`) or, for a material kept in stock,
 	// issued by an outbound delivery's goods issue (S2b1), in the item's unit; with `in_delivery_quantity`
 	// at most `quantity`, the quantity ordered, and what is open for delivery is the difference.
@@ -136000,6 +136149,11 @@ func (s *SalesOrderItem) GetTaxCode() OptString {
 // GetTaxJurisdiction returns the value of TaxJurisdiction.
 func (s *SalesOrderItem) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
+}
+
+// GetPriceConversion returns the value of PriceConversion.
+func (s *SalesOrderItem) GetPriceConversion() OptSalesPriceConversion {
+	return s.PriceConversion
 }
 
 // GetDeliveredQuantity returns the value of DeliveredQuantity.
@@ -136165,6 +136319,11 @@ func (s *SalesOrderItem) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *SalesOrderItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetPriceConversion sets the value of PriceConversion.
+func (s *SalesOrderItem) SetPriceConversion(val OptSalesPriceConversion) {
+	s.PriceConversion = val
 }
 
 // SetDeliveredQuantity sets the value of DeliveredQuantity.
@@ -136808,6 +136967,39 @@ func (s *SalesPrice) SetScaleBasis(val OptString) {
 // SetScale sets the value of Scale.
 func (s *SalesPrice) SetScale(val []SalesPriceScaleLevel) {
 	s.Scale = val
+}
+
+// How an item's price was converted from a price record in the company's currency into the document's
+// (V274; ADR-0067 As built V274): the document's currency had no price recorded for the item key, so
+// the record in the company's currency was taken and its unit price converted at the ledger's average
+// rate valid on the day the item was priced (the document's `pricing_date`), rounded once, half away
+// from zero, to the document currency's minor unit; the item's `unit_price` is the result.
+// Ref: #/components/schemas/SalesPriceConversion
+type SalesPriceConversion struct {
+	// The price record's unit price per `price_unit`, in its own currency, the company's.
+	RecordUnitPrice Money `json:"record_unit_price"`
+	// The rate it was converted at.
+	ExchangeRate SalesExchangeRate `json:"exchange_rate"`
+}
+
+// GetRecordUnitPrice returns the value of RecordUnitPrice.
+func (s *SalesPriceConversion) GetRecordUnitPrice() Money {
+	return s.RecordUnitPrice
+}
+
+// GetExchangeRate returns the value of ExchangeRate.
+func (s *SalesPriceConversion) GetExchangeRate() SalesExchangeRate {
+	return s.ExchangeRate
+}
+
+// SetRecordUnitPrice sets the value of RecordUnitPrice.
+func (s *SalesPriceConversion) SetRecordUnitPrice(val Money) {
+	s.RecordUnitPrice = val
+}
+
+// SetExchangeRate sets the value of ExchangeRate.
+func (s *SalesPriceConversion) SetExchangeRate(val SalesExchangeRate) {
+	s.ExchangeRate = val
 }
 
 // Record a price for an item key (ADR-0067 §10), or a discount or a fixed amount on it (§11, V265):

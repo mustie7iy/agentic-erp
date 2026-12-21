@@ -504,11 +504,12 @@ func changedInput(it Item, ch ItemChangeInput, currency string, exp int) ItemInp
 	return in
 }
 
-// samePricing says whether an item priced again comes out as it was.
+// samePricing says whether an item priced again comes out as it was, its
+// price converted at the same rate too (V274).
 func samePricing(before, after Item) bool {
 	return money.ParseRat(before.Quantity).Cmp(money.ParseRat(after.Quantity)) == 0 && before.UnitPrice == after.UnitPrice &&
 		before.PriceUnit == after.PriceUnit && before.Net == after.Net && before.PriceSource == after.PriceSource &&
-		reflect.DeepEqual(conditionsOf(before), conditionsOf(after))
+		reflect.DeepEqual(conditionsOf(before), conditionsOf(after)) && sameConversion(before.Conversion, after.Conversion)
 }
 
 // conditionsOf is an item's conditions with none as an empty list.

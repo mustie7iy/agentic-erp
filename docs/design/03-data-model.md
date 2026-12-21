@@ -5912,6 +5912,7 @@ erDiagram
     int price_unit
     text price_source "manual or price_list"
     jsonb conditions "the price and discounts applied, in order"
+    jsonb price_conversion "optional: the record's price and rate it was converted at (V274)"
     bigint net_amount "the value less the discounts"
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
@@ -6651,6 +6652,16 @@ erDiagram
   for the document's own date; never before it
   (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
   changed only with a kept revision or change (`pricing_date_kept`).
+- `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
+  (V274, migration 000594; ADR-0067 As built V274): for an item priced
+  from a record in the company's currency converted into the document's,
+  an object with the record's `currency`, its `exponent`, its
+  `unit_price` in minor units, the `rate_type`, the `rate` and the day it
+  is `valid_from`; null otherwise, and only with `price_source`
+  `price_list` (`quotation_item_price_conversion`,
+  `sales_order_item_price_conversion`). A rejection of an order item's
+  rest and its withdrawal leave it as it is (the item rule of 000593,
+  replaced with this column added).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,
   `BillingDocumentChanged`, `BillingDocumentPosted`, `SalesPriceChanged`,

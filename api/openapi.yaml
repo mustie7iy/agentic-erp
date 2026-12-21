@@ -25216,6 +25216,7 @@ paths:
         - sales.items_required
         - sales.material_blocked_at_plant
         - sales.material_not_usable
+        - sales.no_exchange_rate
         - sales.no_price
         - sales.price_or_percent
         - sales.reverse_charge_not_supported
@@ -25431,6 +25432,7 @@ paths:
         - sales.items_required
         - sales.material_blocked_at_plant
         - sales.material_not_usable
+        - sales.no_exchange_rate
         - sales.no_price
         - sales.nothing_changed
         - sales.quotation_expired
@@ -25642,6 +25644,7 @@ paths:
         - sales.items_required
         - sales.material_blocked_at_plant
         - sales.material_not_usable
+        - sales.no_exchange_rate
         - sales.no_price
         - sales.order_delivered
         - sales.plant_invalid
@@ -25758,6 +25761,7 @@ paths:
         - sales.items_required
         - sales.material_blocked_at_plant
         - sales.material_not_usable
+        - sales.no_exchange_rate
         - sales.no_price
         - sales.order_delivered
         - sales.plant_invalid
@@ -26594,6 +26598,7 @@ paths:
         - sales.item_repeated
         - sales.material_blocked_at_plant
         - sales.material_not_usable
+        - sales.no_exchange_rate
         - sales.no_price
         - sales.nothing_changed
         - sales.order_billed
@@ -74168,7 +74173,7 @@ components:
         material_id: {type: string, format: uuid, description: "The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number is the item's `item_key`, so the price records find it by that number, and its description the item's when `description` is absent; `quantity` is in its base unit or one of its alternative units, converting to the base unit exactly. A new item of an order with a plant whose material's status there refuses sales on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422 `sales.material_blocked_at_plant`); an item an order keeps is not. Absent: the item is described by `description` and `item_key` alone."}
         description: {type: string, minLength: 1, maxLength: 200, description: "What is sold. Required for an item without `material_id` (422 `request.validation_failed`); for an item of a material it is the material's description when absent."}
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity, more than zero, in a unit of measure of the reference data."}
-        unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`, in the document's currency; it stays as entered, whatever the price records say (`price_source` `manual`), and is the item's final net price: the pricing procedure takes no discount off it. Absent: the item takes the price recorded for its `item_key`, valid on the document's date, in the item's unit and the document's currency: the customer's before the general one, then the latest `valid_from` (`price_source` `price_list`); an item with neither is refused (422 `sales.no_price`)."}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`, in the document's currency; it stays as entered, whatever the price records say (`price_source` `manual`), and is the item's final net price: the pricing procedure takes no discount off it. Absent: the item takes the price recorded for its `item_key`, valid on the document's date, in the item's unit and the document's currency: the customer's before the general one, then the latest `valid_from` (`price_source` `price_list`); with none in the document's currency, the one in the company's currency converted at the ledger's average rate valid on that date, rounded half away from zero to the document currency's minor unit (V274, `price_conversion`; 422 `sales.no_exchange_rate` naming `items[i].unit_price` without a rate); an item with neither is refused (422 `sales.no_price`)."}
         price_unit: {type: integer, format: int32, minimum: 1, description: "The quantity the unit price refers to; 1 when absent. It is sent with `unit_price` alone: a price from the price records comes with its own, so an item that sends `price_unit` without `unit_price` is refused (422 `request.validation_failed` naming `items[i].price_unit`)."}
         account_id: {type: string, format: uuid, description: "The revenue account the item credits when it is billed: one that can be posted in the company (`GET /v1/accounts`)."}
         tax_code: {type: string, minLength: 1, maxLength: 20, description: "An output tax code of the company with a rate in force on the document's date, not a reverse-charge supply code (422 `sales.reverse_charge_not_supported`; ADR-0061 As built A004); absent: the item bears no tax. The tax is calculated when the item is billed."}
@@ -74201,6 +74206,28 @@ components:
         account_name: {type: string, description: "The account's name, as it is now.", readOnly: true}
         tax_code: {type: string, description: "The item's output tax code; absent: it bears no tax.", readOnly: true}
         tax_jurisdiction: {type: string, description: "The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`), as entered; absent unless its tax code levies its lines' subdivision. A billing document's item has its order item's, which the customer invoice it posts names.", readOnly: true}
+        price_conversion: {$ref: "#/components/schemas/SalesPriceConversion", description: "How the item's price was converted from a price record in the company's currency (V274), when the document's currency had none for its item key; absent for an item priced in the document's currency or with an entered price."}
+    SalesPriceConversion:
+      type: object
+      description: "How an item's price was converted from a price record in the company's currency into the document's (V274; ADR-0067 As built V274): the document's currency had no price recorded for the item key, so the record in the company's currency was taken and its unit price converted at the ledger's average rate valid on the day the item was priced (the document's `pricing_date`), rounded once, half away from zero, to the document currency's minor unit; the item's `unit_price` is the result."
+      required: [record_unit_price, exchange_rate]
+      properties:
+        record_unit_price: {$ref: "#/components/schemas/Money", description: "The price record's unit price per `price_unit`, in its own currency, the company's."}
+        exchange_rate: {$ref: "#/components/schemas/SalesExchangeRate", description: "The rate it was converted at."}
+    SalesExchangeRate:
+      type: object
+      description: "An exchange rate a sales item's price was converted at (V274): the ledger's latest rate of the type between the two currencies valid on the day, in either direction, the reciprocal when only the reverse pair is recorded, as a posting finds it."
+      required: [from_currency, to_currency, rate_type, rate, valid_from]
+      properties:
+        from_currency: {type: string, pattern: "^[A-Z]{3}$", description: "The currency converted from, the price record's.", readOnly: true}
+        to_currency: {type: string, pattern: "^[A-Z]{3}$", description: "The currency converted into, the document's.", readOnly: true}
+        rate_type:
+          type: string
+          x-extensible-enum: [average]
+          description: "The rate type: `average`, the ledger's average rate. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        rate: {$ref: "#/components/schemas/Decimal", description: "Units of `to_currency` per unit of `from_currency`, as the ledger shows it.", readOnly: true}
+        valid_from: {type: string, format: date, description: "The first day the rate is valid.", readOnly: true}
     SalesCondition:
       type: object
       description: "A condition applied to a sales item by the pricing procedure (ADR-0067 §11): the price, a discount taken off the value before it, or a fixed amount taken off it or added to it (V265)."

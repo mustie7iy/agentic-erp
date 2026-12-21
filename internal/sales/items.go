@@ -69,9 +69,13 @@ type Item struct {
 	// Conditions are what the pricing procedure applied, in its order;
 	// none for an item priced without one (ADR-0067 §11).
 	Conditions []Condition `json:"conditions"`
-	Net        money.Minor `json:"net_amount"`
-	AccountID  uuid.UUID   `json:"account_id"`
-	TaxCode    *string     `json:"tax_code"`
+	// Conversion is how its price was converted from a record in the
+	// company's currency (V274), nil for one priced in the document's or
+	// with an entered price.
+	Conversion *PriceConversion `json:"price_conversion"`
+	Net        money.Minor      `json:"net_amount"`
+	AccountID  uuid.UUID        `json:"account_id"`
+	TaxCode    *string          `json:"tax_code"`
 	// TaxJurisdiction is the subdivision its tax is levied in, nil but
 	// with a code that levies its lines' subdivision (ADR-0067 As built,
 	// the emirate on a sales item).
@@ -114,6 +118,9 @@ type document struct {
 	// items of again (V266, reheaded), none for a new document's items,
 	// to which they are applied once all are priced (applyHeaders).
 	headers []HeaderCondition
+	// rates convert a price recorded in the company's currency into the
+	// document's (V274, converted).
+	rates Rates
 }
 
 // errTooLarge refuses a document whose amounts are out of range.
@@ -213,7 +220,7 @@ func (c itemCheck) item(ctx context.Context, i int, it ItemInput) (Item, error) 
 		return Item{}, err
 	}
 	return Item{ItemNo: int32(i + 1), ItemKey: it.ItemKey, MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit,
-		UnitPrice: p.UnitPrice, PriceUnit: p.PriceUnit, PriceSource: p.Source, Conditions: p.Conditions, Net: p.Net, AccountID: it.AccountID, TaxCode: it.TaxCode,
+		UnitPrice: p.UnitPrice, PriceUnit: p.PriceUnit, PriceSource: p.Source, Conditions: p.Conditions, Conversion: p.conversion, Net: p.Net, AccountID: it.AccountID, TaxCode: it.TaxCode,
 		TaxJurisdiction: jurisdiction, jurisdictionDefault: byDefault}, nil
 }
 
@@ -343,17 +350,21 @@ func insertItems(ctx context.Context, tx pgx.Tx, table, column string, tenant, d
 	mats := make([]*uuid.UUID, n)
 	prices, priceUnits, nets, accounts, codes := make([]money.Minor, n), make([]int32, n), make([]money.Minor, n), make([]uuid.UUID, n), make([]*string, n)
 	sources, conditions, jurisdictions := make([]string, n), make([][]Condition, n), make([]*string, n)
+	conversions := make([]*PriceConversion, n)
 	for i, it := range items {
 		nos[i], keys[i], descriptions[i], quantities[i], units[i] = it.ItemNo, it.ItemKey, it.Description, it.Quantity, it.Unit
 		prices[i], priceUnits[i], nets[i], accounts[i], codes[i] = it.UnitPrice, it.PriceUnit, it.Net, it.AccountID, it.TaxCode
-		sources[i], conditions[i], mats[i], jurisdictions[i] = it.PriceSource, it.Conditions, it.MaterialID, it.TaxJurisdiction
+		sources[i], conditions[i], mats[i], jurisdictions[i], conversions[i] = it.PriceSource, it.Conditions, it.MaterialID, it.TaxJurisdiction, it.Conversion
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{"sales", table}.Sanitize()+` (tenant_id, `+pgx.Identifier{column}.Sanitize()+`, item_no, item_key,
-			description, quantity, uom_code, unit_price, price_unit, net_amount, account_id, tax_code, price_source, conditions, material_id, tax_jurisdiction)
-		SELECT $1, $2, n, k, d, q::numeric, u, p, pu, na, ac, tc, ps, coalesce(nullif($14::jsonb -> (ord::int - 1), 'null'), '[]'), m, tj
+			description, quantity, uom_code, unit_price, price_unit, net_amount, account_id, tax_code, price_source, conditions, material_id, tax_jurisdiction,
+			price_conversion)
+		SELECT $1, $2, n, k, d, q::numeric, u, p, pu, na, ac, tc, ps, coalesce(nullif($14::jsonb -> (ord::int - 1), 'null'), '[]'), m, tj,
+			nullif($17::jsonb -> (ord::int - 1), 'null')
 		FROM unnest($3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::bigint[], $9::int[], $10::bigint[], $11::uuid[], $12::text[],
 			$13::text[], $15::uuid[], $16::text[]) WITH ORDINALITY AS x(n, k, d, q, u, p, pu, na, ac, tc, ps, m, tj, ord)`,
-		tenant, doc, nos, keys, descriptions, quantities, units, prices, priceUnits, nets, accounts, codes, sources, conditions, mats, jurisdictions); err != nil {
+		tenant, doc, nos, keys, descriptions, quantities, units, prices, priceUnits, nets, accounts, codes, sources, conditions, mats, jurisdictions,
+		conversions); err != nil {
 		return fmt.Errorf("sales: write items of sales.%s %s: %w", table, doc, err)
 	}
 	return nil
@@ -374,8 +385,8 @@ func itemsJSON(table, column, doc, extra string) string {
 func itemsJSONWhere(table, column, doc, extra, where string) string {
 	return `coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'item_key', t.item_key, 'material_id', t.material_id, 'description', t.description,
 			'quantity', trim_scale(t.quantity)::text, 'unit', t.uom_code, 'unit_price', t.unit_price, 'price_unit', t.price_unit,
-			'price_source', t.price_source, 'conditions', t.conditions, 'net_amount', t.net_amount, 'account_id', t.account_id, 'tax_code', t.tax_code,
-			'tax_jurisdiction', t.tax_jurisdiction` + extra + `) ORDER BY t.item_no)
+			'price_source', t.price_source, 'conditions', t.conditions, 'price_conversion', t.price_conversion, 'net_amount', t.net_amount,
+			'account_id', t.account_id, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction` + extra + `) ORDER BY t.item_no)
 		 FROM ` + pgx.Identifier{"sales", table}.Sanitize() + ` t WHERE t.tenant_id = ` + doc + `.tenant_id AND t.` + pgx.Identifier{column}.Sanitize() + ` = ` + doc + `.id` + where + `), '[]')`
 }
 
@@ -415,16 +426,17 @@ func repriceItems(ctx context.Context, tx pgx.Tx, table, column string, doc uuid
 	}
 	n := len(items)
 	nos, quantities, prices, units, nets := make([]int32, n), make([]string, n), make([]money.Minor, n), make([]int32, n), make([]money.Minor, n)
-	sources, conditions := make([]string, n), make([][]Condition, n)
+	sources, conditions, conversions := make([]string, n), make([][]Condition, n), make([]*PriceConversion, n)
 	for i, it := range items {
 		nos[i], quantities[i], prices[i], units[i], nets[i], sources[i], conditions[i] = it.ItemNo, it.Quantity, it.UnitPrice, it.PriceUnit, it.Net,
 			it.PriceSource, conditionsOf(it)
+		conversions[i] = it.Conversion
 	}
 	if _, err := tx.Exec(ctx, `UPDATE `+pgx.Identifier{"sales", table}.Sanitize()+` t SET quantity = x.q::numeric, unit_price = x.p, price_unit = x.pu,
-			net_amount = x.na, price_source = x.ps, conditions = $8::jsonb -> (x.ord::int - 1)
+			net_amount = x.na, price_source = x.ps, conditions = $8::jsonb -> (x.ord::int - 1), price_conversion = nullif($9::jsonb -> (x.ord::int - 1), 'null')
 		FROM unnest($2::int[], $3::text[], $4::bigint[], $5::int[], $6::bigint[], $7::text[]) WITH ORDINALITY AS x(n, q, p, pu, na, ps, ord)
 		WHERE t.`+pgx.Identifier{column}.Sanitize()+` = $1 AND t.item_no = x.n`,
-		doc, nos, quantities, prices, units, nets, sources, conditions); err != nil {
+		doc, nos, quantities, prices, units, nets, sources, conditions, conversions); err != nil {
 		return fmt.Errorf("sales: write the changed items of sales.%s %s: %w", table, doc, err)
 	}
 	return nil

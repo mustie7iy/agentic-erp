@@ -84,6 +84,9 @@ type priced struct {
 	scale      *ConditionScale
 	found      found
 	Conditions []Condition
+	// conversion is how the unit price was converted from a record in the
+	// company's currency (V274), nil for one in the document's.
+	conversion *PriceConversion
 }
 
 // price prices item i of a quotation or a sales order, whose quantity and
@@ -166,7 +169,9 @@ func validRecord(columns, which string) string {
 
 // determined is the price an item without one takes (ADR-0067 §10, §13):
 // the record of its item key that applies (validRecord) among the prices in
-// the item's unit of measure and the document's currency. A price is a
+// the item's unit of measure and the document's currency, else, for a
+// document in another currency than its company's, among those in the
+// company's currency, its price converted (converted, V274). A price is a
 // record without a condition type or, for a tenant with a pricing
 // procedure, of the procedure's price type; a record of another type
 // waits for a procedure that names it. A scaled record gives the price of
@@ -177,6 +182,29 @@ func determined(ctx context.Context, tx pgx.Tx, doc document, field string, it I
 	if it.ItemKey == nil {
 		return priced{}, problem.Invalid("sales.no_price", field, "An item has a unit price, or an item key that a price is recorded for.")
 	}
+	p, found, err := recorded(ctx, tx, doc, it, doc.currency)
+	if err != nil || found {
+		return p, err
+	}
+	currencies := doc.currency
+	if local := doc.le.LocalCurrency; local != doc.currency {
+		if p, found, err = recorded(ctx, tx, doc, it, local); err != nil {
+			return priced{}, err
+		}
+		if found {
+			return converted(ctx, doc, p, field)
+		}
+		currencies += " or the company's " + local
+	}
+	return priced{}, problem.Invalid("sales.no_price", field, "No price is recorded for item key "+*it.ItemKey+" in "+it.Unit+" and "+currencies+
+		" that is valid on "+doc.date.Format(time.DateOnly)+", for the customer or for every customer; give the item a unit price or record one.")
+}
+
+// recorded is the price of the record of the item's key that applies
+// (validRecord) among the prices in its unit and the currency, in minor
+// units of that currency, at the level of its scale the item's quantity
+// reaches; found is false when there is none.
+func recorded(ctx context.Context, tx pgx.Tx, doc document, it ItemInput, currency string) (priced, bool, error) {
 	priceType := "" // no condition type has this code
 	if len(doc.procedure) > 0 {
 		priceType = doc.procedure[0].Code
@@ -186,27 +214,26 @@ func determined(ctx context.Context, tx pgx.Tx, doc document, field string, it I
 	var basis *string
 	err := tx.QueryRow(ctx, validRecord(`id, unit_price, price_unit, scale_basis`,
 		`percent IS NULL AND uom_code = $6 AND currency = $7 AND (condition_type IS NULL OR condition_type = $8)`),
-		doc.le.ID, *it.ItemKey, doc.customer, doc.date, doc.priceGroup, it.Unit, doc.currency, priceType).Scan(&p.found.access, &p.found.group,
+		doc.le.ID, *it.ItemKey, doc.customer, doc.date, doc.priceGroup, it.Unit, currency, priceType).Scan(&p.found.access, &p.found.group,
 		&id, &p.UnitPrice, &p.PriceUnit, &basis)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return priced{}, problem.Invalid("sales.no_price", field, "No price is recorded for item key "+*it.ItemKey+" in "+it.Unit+" and "+doc.currency+
-			" that is valid on "+doc.date.Format(time.DateOnly)+", for the customer or for every customer; give the item a unit price or record one.")
+		return priced{}, false, nil
 	}
 	if err != nil {
-		return priced{}, fmt.Errorf("sales: find the price of item key %s: %w", *it.ItemKey, err)
+		return priced{}, false, fmt.Errorf("sales: find the price of item key %s in %s: %w", *it.ItemKey, currency, err)
 	}
 	if basis == nil {
-		return p, nil
+		return p, true, nil
 	}
 	level, err := reached(ctx, tx, id, *basis, it.Quantity, 0) // a price's scale is by quantity
 	if err != nil {
-		return priced{}, err
+		return priced{}, false, err
 	}
 	if level.UnitPrice != nil {
 		p.UnitPrice = *level.UnitPrice
 	}
 	p.scale = conditionScale(*basis, level, it.Unit)
-	return p, nil
+	return p, true, nil
 }
 
 // conditioned applies the tenant's pricing procedure to an item whose

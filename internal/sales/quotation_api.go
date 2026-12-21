@@ -164,10 +164,22 @@ func itemAPI(it Item, currency string, exp int, refs references) gen.SalesItem {
 	for i, c := range it.Conditions {
 		conditions[i] = conditionAPI(c, currency, exp)
 	}
-	return gen.SalesItem{ItemNo: it.ItemNo, ItemKey: apitypes.OptString(it.ItemKey), MaterialID: apitypes.OptUUID(it.MaterialID), Description: it.Description,
+	out := gen.SalesItem{ItemNo: it.ItemNo, ItemKey: apitypes.OptString(it.ItemKey), MaterialID: apitypes.OptUUID(it.MaterialID), Description: it.Description,
 		Quantity: gen.Quantity{Value: it.Quantity, Unit: it.Unit}, UnitPrice: apitypes.Money(it.UnitPrice, currency, exp), PriceUnit: it.PriceUnit,
 		PriceSource: it.PriceSource, Conditions: conditions, NetAmount: apitypes.Money(it.Net, currency, exp), AccountID: it.AccountID, AccountNumber: account.Number, AccountName: account.Name,
 		TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction)}
+	if c := it.Conversion; c != nil {
+		out.PriceConversion = gen.NewOptSalesPriceConversion(conversionAPI(*c, currency))
+	}
+	return out
+}
+
+// conversionAPI is how an item's price was converted (V274) as the API
+// gives it: the record's price in its currency and the rate into the
+// document's, currency.
+func conversionAPI(c PriceConversion, currency string) gen.SalesPriceConversion {
+	return gen.SalesPriceConversion{RecordUnitPrice: apitypes.Money(c.UnitPrice, c.Currency, c.Exponent),
+		ExchangeRate: gen.SalesExchangeRate{FromCurrency: c.Currency, ToCurrency: currency, RateType: c.RateType, Rate: gen.Decimal(c.Rate), ValidFrom: c.ValidFrom}}
 }
 
 // quotationAPI is a quotation as the API gives it, with what it names by
