@@ -760,6 +760,7 @@ var operationRolesOidc = map[string][]string{
 	ReverseMaterialDocumentOperation:                     []string{},
 	ReverseOutboundDeliveryGoodsIssueOperation:           []string{},
 	ReverseOutboundDeliveryPartialGoodsIssueOperation:    []string{},
+	ReverseRevenueRecognitionRunOperation:                []string{},
 	ReverseSupplierInvoiceOperation:                      []string{},
 	RotateWebhookSubscriptionSecretOperation:             []string{},
 	RunAllocationCycleOperation:                          []string{},

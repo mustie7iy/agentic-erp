@@ -317,8 +317,9 @@ and the sales documents say; it judges nothing.
   period is refused; a company's first run is for any open period, each
   later run for a later period than its last. The company's runs are
   held by one lock while a run reads what the runs before it posted, and
-  the database holds both rules too. A run is not reversed in the first
-  version.
+  the database holds both rules too. A run was not reversed in the first
+  version; the company's latest run in force is reversed since V047 (As
+  built V047).
 - **Posted as other period-end runs are.** Through `ledger.Postings`
   with `source_context` `revenue`, document type `SA`, dated the
   period's last day, in the company's local currency, to every ledger
@@ -931,3 +932,82 @@ costs its order's read and its schedule. As built (`activeContracts`):
   run after its end, which takes the accrual off, and by no run after;
   three contracts ended with nothing posted are never read; with a bound
   of one, the next run reads the one live contract and runs.
+
+### V047 A recognition run reversed (migrations 000594, 000595)
+
+`POST /v1/revenue-recognition-runs/{id}:reverse` (reverseRevenueRecognitionRun,
+permission `revenue.recognition.run`, human-only) reverses a run as a
+whole, as an allocation run (ADR-0064 As built T60k) and an internal
+order's settlement are reversed. Decided by default, each for the
+product owner's digest:
+
+- **Only the company's latest run in force** (coordinator 2026-12-20,
+  accepted default). The amounts are cumulative and each run takes off
+  what the runs before it posted (§9), so the runs after one were made on
+  its figures; reversing an earlier one alone would leave theirs wrong.
+  An earlier run is refused with 409 `revenue.recognition_run_not_latest`
+  naming the latest, which is reversed first. The company's runs are held
+  by the lock a run takes (`ledger.PeriodRuns`, which now reads only the
+  runs in force when given the column a reversed run sets), then the run
+  FOR UPDATE at the version the client read (`If-Match`, 412
+  `request.version_mismatch`; a run's `version`, its ETag, is 1 while it
+  is in force and 2 once reversed, as every custom method names one), so
+  a reversal and a run of one company follow one another; a run is
+  reversed once (409 `revenue.recognition_run_reversed`).
+- **The previous version fails closed** in a rolling release (06 §6.4):
+  it would read a reversed run as in force and post the next run short by
+  what the reversal took off, with no error. This version marks each run
+  it keeps `reads_in_force`; a run without it, the previous version's, is
+  refused while the company has a reversed run
+  (`recognition_run_reads_in_force`, raised as a serialization failure,
+  which the previous version answers 503 to be retried with the same
+  `Idempotency-Key`, so a retry may land on this version). Two later
+  releases stop writing the column and then drop it (tracker leaf). `listRevenueRecognitionRuns` takes `in_force`
+  (`true`: the runs in force, the company's latest first).
+- **Entry locks at once:** the run's entries' locks are taken together,
+  in the ledger's order (`Postings.LockEntries`), before they are
+  reversed one by one, as a settlement run's reversal holds its entries
+  (ADR-0008).
+- **Each posting's entry reversed on the run's own posting date**,
+  through `ledger.Postings.Reverse`, in every ledger it was posted to:
+  the run's period must still be open (the ledger's 409
+  `ledger.period_not_open`), as an allocation run's reversal requires.
+  No amount is computed: the reversal entry negates the run's entry, so
+  revenue, the contract assets and the contract liabilities stand as the
+  runs in force before it left them. What the ledger refuses of one
+  entry refuses the whole reversal, in the request's transaction.
+- **The run is kept, no longer in force**: `reversed_at`, `reversed_by`
+  and `reversal_reason` (1 to 200 characters, not white space alone; the
+  body's limit and the database's alike) on the run, and each posting's
+  reversal entry in `revenue.recognition_posting_reversal`, by id, year
+  and number, on the run's answer. A reversed run is read by no run
+  after: `posted` and the run's contracts read take what the runs in
+  force posted, so the company's next run, for the reversed run's period
+  or a later one, posts each contract's position as if the reversed run
+  had never been. One run in force per company and period
+  (`recognition_run_once` is now a unique index over the runs in force),
+  and the runs in force follow one another (`recognition_run_in_order`
+  reads only them).
+- **The ledger refuses a run's entry** on `POST
+  /v1/journal-entries/{id}:reverse` with 409
+  `ledger.entry_owned_elsewhere` naming the run's reversal, as it does
+  every context's entry that has a reversal of its own.
+- **Audited and published**: `revenue.recognition_run.reverse` with each
+  posting's reversal entry, and RevenueRecognitionReversed (the run, the
+  company, the period, the entries reversed and what the run had moved
+  revenue by), without the reason. Not offered to webhooks, as
+  RevenueRecognized is not.
+- **Database rules** (`recognition_run_reversed_once`): a run's reversal
+  sets the three columns once, all or none
+  (`recognition_run_reversed`, validated by 000595), changes nothing
+  else of it, and is refused while a later run of the company is in
+  force; `erp_app` may update those three columns alone. A posting's
+  reversal is of a posting, once, and written once. The revert (000594's
+  down) is refused while a run is reversed.
+
+Tests: TestRecognitionRunReversal (acceptance: the latest run reversed,
+its period run again with the reversed run's figures, refusals, audit
+and event), TestRecognitionRunReversalAtOnce (two reversals at once:
+one reverses, one is refused, the entries reversed once),
+TestDatabaseFailures ("reverse run"), TestRevenueRecognitionReversalRules
+(db). Walkthrough step_recognition_reversal (Step 177).

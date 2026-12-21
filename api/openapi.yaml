@@ -33610,6 +33610,12 @@ paths:
           schema:
             type: integer
             format: int32
+        - name: in_force
+          in: query
+          required: false
+          description: "true: only the runs in force; false: only the reversed runs (V047). The first run of `in_force=true&legal_entity_id=` is the company's latest run in force, the one `reverseRevenueRecognitionRun` reverses."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -33757,6 +33763,9 @@ paths:
       responses:
         "200":
           description: The revenue recognition run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
           content:
             application/json:
               schema:
@@ -33771,6 +33780,98 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/revenue-recognition-runs/{id}:reverse":
+    post:
+      operationId: reverseRevenueRecognitionRun
+      tags:
+        - revenue
+      summary: Reverse a revenue recognition run
+      description: "Reverses a revenue recognition run (ADR-0068 As built V047): each of its postings' journal entries is reversed through the ledger, in every ledger it was posted to, on the run's own posting date, so the run's period must still be open (409 `ledger.period_not_open`); revenue, the contract assets and the contract liabilities stand as the company's runs before it left them. Only the company's latest run in force is reversed (409 `revenue.recognition_run_not_latest` naming the latest, which is reversed first): the runs after one took off what it posted. A run is reversed once (409 `revenue.recognition_run_reversed`), at the version the client read (`If-Match`, 412 `request.version_mismatch`): a run's version is 1 while it is in force and 2 once reversed, its ETag on `getRevenueRecognitionRun`. The run is kept, with who reversed it, when and why (`reversed_at`, `reversed_by`, `reversal_reason`) and each posting's reversal entry; it is no longer in force, so the company's next run may be for its period again and takes off only what the runs in force posted. The company's runs are held under its lock while a run is reversed, as while one runs, so a reversal and a run of one company follow one another. A run of a company the caller cannot act in is answered as missing (404). `reason` is a text of 1 to 200 characters, not white space alone (422 `request.validation_failed`). What the ledger refuses of a reversal refuses the whole reversal. Audited and published as RevenueRecognitionReversed. Human-only (`x-agent: false`)."
+      x-permission: revenue.recognition.run
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.already_reversed
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cannot_reverse_reversal
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_cleared
+        - ledger.entry_is_copy
+        - ledger.entry_owned_elsewhere
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.legal_entity_not_active
+        - ledger.no_fiscal_period
+        - ledger.no_price_difference_account
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_unit
+        - request.validation_failed
+        - request.version_mismatch
+        - revenue.recognition_period_not_later
+        - revenue.recognition_run_exists
+        - revenue.recognition_run_not_latest
+        - revenue.recognition_run_reversed
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevenueRecognitionRunReverse"
+      responses:
+        "200":
+          description: "The run, with its reversal."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevenueRecognitionRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/billing-documents/{id}:post":
     post:
       operationId: postBillingDocument
@@ -76148,6 +76249,15 @@ components:
         planned_amount: {$ref: "#/components/schemas/Money", description: "The part of `amount` on days after `as_of`."}
         days: {type: integer, format: int32, description: "On an `over_time` obligation's period: the days of the service period that lie in the fiscal period, which give its share. Absent otherwise."}
         delivered_quantity: {$ref: "#/components/schemas/Quantity", description: "On a period of a `point_in_time` obligation scheduled by its deliveries: the quantity confirmed as delivered in the period, in the order item's unit. Absent otherwise."}
+    RevenueRecognitionRunReverse:
+      type: object
+      description: Reverse a revenue recognition run.
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why the run is reversed: a text, not white space alone (422 `request.validation_failed` naming `reason`). Kept with the run (`reversal_reason`); not in the event or the audit record."}
+      examples:
+        - reason: A delivery was confirmed in the wrong period; the period is run again.
     RevenueRecognitionRunCreate:
       type: object
       description: "Run revenue recognition for a company and one of its regular fiscal periods."
@@ -76161,7 +76271,7 @@ components:
       type: object
       description: "A revenue recognition run of a company and a fiscal period (ADR-0068 §9). Amounts are in `currency`, the company's local currency, without tax, and cumulative to the period's last day."
       required: [id, legal_entity_id, company_code, company_name, fiscal_year, fiscal_period, posting_date, currency, contract_count, posting_count,
-        recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount, created_at, created_by]
+        recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount, created_at, created_by, version]
       properties:
         id: {type: string, format: uuid, description: "The run.", readOnly: true}
         legal_entity_id: {type: string, format: uuid, description: "The company run.", readOnly: true}
@@ -76180,6 +76290,10 @@ components:
         revenue_amount: {$ref: "#/components/schemas/Money", description: "What the run's entries moved revenue by, the postings' `revenue_amount` added up: positive when the run credited revenue on balance, negative when it debited it, zero for a run that posted nothing. It is also what the run moved the contract assets less the contract liabilities by. Unlike the other amounts it is the run's own, not cumulative."}
         created_at: {type: string, format: date-time, description: "When the run was made.", readOnly: true}
         created_by: {type: string, format: uuid, description: "Who ran it.", readOnly: true}
+        version: {type: integer, format: int32, description: "1 while the run is in force, 2 once it is reversed: its ETag, which `reverseRevenueRecognitionRun` names in `If-Match`.", readOnly: true}
+        reversed_at: {type: string, format: date-time, description: "When the run was reversed (`reverseRevenueRecognitionRun`); absent while it is in force.", readOnly: true}
+        reversed_by: {type: string, format: uuid, description: "Who reversed the run; absent while it is in force.", readOnly: true}
+        reversal_reason: {type: string, description: "Why the run was reversed, as given; absent while it is in force.", readOnly: true}
         postings:
           type: array
           items: {$ref: "#/components/schemas/RevenueRecognitionPosting"}
@@ -76246,6 +76360,9 @@ components:
         journal_entry_id: {type: string, format: uuid, description: "The journal entry the run posted for the contract (`GET /v1/journal-entries/{id}`)."}
         journal_entry_year: {type: integer, format: int32, description: "The entry's fiscal year."}
         journal_entry_number: {type: string, description: "The entry's document number."}
+        reversal_entry_id: {type: string, format: uuid, description: "The journal entry reversing this posting's when its run was reversed; absent while the run is in force.", readOnly: true}
+        reversal_entry_year: {type: integer, format: int32, description: "The reversal entry's fiscal year.", readOnly: true}
+        reversal_entry_number: {type: string, description: "The reversal entry's document number.", readOnly: true}
         obligations:
           type: array
           items: {$ref: "#/components/schemas/RevenueRecognitionObligation"}

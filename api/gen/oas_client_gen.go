@@ -11373,6 +11373,27 @@ type Invoker interface {
 	//
 	// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
 	ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error)
+	// ReverseRevenueRecognitionRun invokes reverseRevenueRecognitionRun operation.
+	//
+	// Reverses a revenue recognition run (ADR-0068 As built V047): each of its postings' journal entries
+	// is reversed through the ledger, in every ledger it was posted to, on the run's own posting date, so
+	// the run's period must still be open (409 `ledger.period_not_open`); revenue, the contract assets and
+	// the contract liabilities stand as the company's runs before it left them. Only the company's latest
+	// run in force is reversed (409 `revenue.recognition_run_not_latest` naming the latest, which is
+	// reversed first): the runs after one took off what it posted. A run is reversed once (409
+	// `revenue.recognition_run_reversed`), at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`): a run's version is 1 while it is in force and 2 once reversed, its ETag
+	// on `getRevenueRecognitionRun`. The run is kept, with who reversed it, when and why (`reversed_at`,
+	// `reversed_by`, `reversal_reason`) and each posting's reversal entry; it is no longer in force, so
+	// the company's next run may be for its period again and takes off only what the runs in force posted.
+	// The company's runs are held under its lock while a run is reversed, as while one runs, so a reversal
+	// and a run of one company follow one another. A run of a company the caller cannot act in is answered
+	// as missing (404). `reason` is a text of 1 to 200 characters, not white space alone (422
+	// `request.validation_failed`). What the ledger refuses of a reversal refuses the whole reversal.
+	// Audited and published as RevenueRecognitionReversed. Human-only (`x-agent: false`).
+	//
+	// POST /v1/revenue-recognition-runs/{id}:reverse
+	ReverseRevenueRecognitionRun(ctx context.Context, request *RevenueRecognitionRunReverse, params ReverseRevenueRecognitionRunParams) (ReverseRevenueRecognitionRunRes, error)
 	// ReverseSupplierInvoice invokes reverseSupplierInvoice operation.
 	//
 	// Posts a reversal of the invoice's journal entry; the status becomes `reversed` and
@@ -113704,6 +113725,23 @@ func (c *Client) sendListRevenueRecognitionRuns(ctx context.Context, params List
 		}
 	}
 	{
+		// Encode "in_force" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "in_force",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.InForce.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
 		// Encode "page_size" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
 			Name:    "page_size",
@@ -141043,6 +141081,181 @@ func (c *Client) sendReverseOutboundDeliveryPartialGoodsIssue(ctx context.Contex
 
 	stage = "DecodeResponse"
 	result, err := decodeReverseOutboundDeliveryPartialGoodsIssueResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ReverseRevenueRecognitionRun invokes reverseRevenueRecognitionRun operation.
+//
+// Reverses a revenue recognition run (ADR-0068 As built V047): each of its postings' journal entries
+// is reversed through the ledger, in every ledger it was posted to, on the run's own posting date, so
+// the run's period must still be open (409 `ledger.period_not_open`); revenue, the contract assets and
+// the contract liabilities stand as the company's runs before it left them. Only the company's latest
+// run in force is reversed (409 `revenue.recognition_run_not_latest` naming the latest, which is
+// reversed first): the runs after one took off what it posted. A run is reversed once (409
+// `revenue.recognition_run_reversed`), at the version the client read (`If-Match`, 412
+// `request.version_mismatch`): a run's version is 1 while it is in force and 2 once reversed, its ETag
+// on `getRevenueRecognitionRun`. The run is kept, with who reversed it, when and why (`reversed_at`,
+// `reversed_by`, `reversal_reason`) and each posting's reversal entry; it is no longer in force, so
+// the company's next run may be for its period again and takes off only what the runs in force posted.
+// The company's runs are held under its lock while a run is reversed, as while one runs, so a reversal
+// and a run of one company follow one another. A run of a company the caller cannot act in is answered
+// as missing (404). `reason` is a text of 1 to 200 characters, not white space alone (422
+// `request.validation_failed`). What the ledger refuses of a reversal refuses the whole reversal.
+// Audited and published as RevenueRecognitionReversed. Human-only (`x-agent: false`).
+//
+// POST /v1/revenue-recognition-runs/{id}:reverse
+func (c *Client) ReverseRevenueRecognitionRun(ctx context.Context, request *RevenueRecognitionRunReverse, params ReverseRevenueRecognitionRunParams) (ReverseRevenueRecognitionRunRes, error) {
+	res, err := c.sendReverseRevenueRecognitionRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendReverseRevenueRecognitionRun(ctx context.Context, request *RevenueRecognitionRunReverse, params ReverseRevenueRecognitionRunParams) (res ReverseRevenueRecognitionRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("reverseRevenueRecognitionRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/revenue-recognition-runs/{id}:reverse"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ReverseRevenueRecognitionRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/revenue-recognition-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":reverse"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeReverseRevenueRecognitionRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ReverseRevenueRecognitionRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeReverseRevenueRecognitionRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

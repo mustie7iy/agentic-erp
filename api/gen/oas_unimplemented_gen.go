@@ -13481,6 +13481,30 @@ func (UnimplementedHandler) ReverseOutboundDeliveryPartialGoodsIssue(ctx context
 	return r, ht.ErrNotImplemented
 }
 
+// ReverseRevenueRecognitionRun implements reverseRevenueRecognitionRun operation.
+//
+// Reverses a revenue recognition run (ADR-0068 As built V047): each of its postings' journal entries
+// is reversed through the ledger, in every ledger it was posted to, on the run's own posting date, so
+// the run's period must still be open (409 `ledger.period_not_open`); revenue, the contract assets and
+// the contract liabilities stand as the company's runs before it left them. Only the company's latest
+// run in force is reversed (409 `revenue.recognition_run_not_latest` naming the latest, which is
+// reversed first): the runs after one took off what it posted. A run is reversed once (409
+// `revenue.recognition_run_reversed`), at the version the client read (`If-Match`, 412
+// `request.version_mismatch`): a run's version is 1 while it is in force and 2 once reversed, its ETag
+// on `getRevenueRecognitionRun`. The run is kept, with who reversed it, when and why (`reversed_at`,
+// `reversed_by`, `reversal_reason`) and each posting's reversal entry; it is no longer in force, so
+// the company's next run may be for its period again and takes off only what the runs in force posted.
+// The company's runs are held under its lock while a run is reversed, as while one runs, so a reversal
+// and a run of one company follow one another. A run of a company the caller cannot act in is answered
+// as missing (404). `reason` is a text of 1 to 200 characters, not white space alone (422
+// `request.validation_failed`). What the ledger refuses of a reversal refuses the whole reversal.
+// Audited and published as RevenueRecognitionReversed. Human-only (`x-agent: false`).
+//
+// POST /v1/revenue-recognition-runs/{id}:reverse
+func (UnimplementedHandler) ReverseRevenueRecognitionRun(ctx context.Context, req *RevenueRecognitionRunReverse, params ReverseRevenueRecognitionRunParams) (r ReverseRevenueRecognitionRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReverseSupplierInvoice implements reverseSupplierInvoice operation.
 //
 // Posts a reversal of the invoice's journal entry; the status becomes `reversed` and

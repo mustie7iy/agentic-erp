@@ -492,3 +492,122 @@ func TestRevenueRecognitionRules(t *testing.T) {
 		failsWith(t, exec(tx, down), "reverting would lose what later runs take off")
 	})
 }
+
+// TestRevenueRecognitionReversalRules (V047, migrations 000594 and
+// 000595; ADR-0068 As built V047): only the company's latest run in
+// force is reversed, once, with who and why and nothing else of it
+// changed; a reversed run is not in force, so its period is run again
+// and an earlier period after it; a posting's reversal is of a posting,
+// once, and written once; the check is validated; the revert is refused
+// while a run is reversed.
+func TestRevenueRecognitionReversalRules(t *testing.T) {
+	need(t)
+	const run = `INSERT INTO revenue.recognition_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, currency, contract_count,
+		posting_count, recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount, created_by, reads_in_force)
+		VALUES ($1, $2, $3, 2026, $4, $5, 'EUR', 0, 0, 0, 0, 0, 0, 0, $1, true)`
+	// The previous version's insert, which names no reads_in_force.
+	const previous = `INSERT INTO revenue.recognition_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, currency, contract_count,
+		posting_count, recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount, created_by)
+		VALUES ($1, gen_random_uuid(), $2, 2026, $3, $4, 'EUR', 0, 0, 0, 0, 0, 0, 0, $1)`
+	const reverse = `UPDATE revenue.recognition_run SET reversed_at = now(), reversed_by = $1, reversal_reason = $3, version = 2 WHERE tenant_id = $1 AND id = $2`
+	const contract = `INSERT INTO revenue.contract (tenant_id, id, legal_entity_id, customer_id, sales_order_id, sales_order_number, currency,
+		transaction_price, status, created_by, updated_by) VALUES ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), 'SO1', 'EUR', 100, 'draft', $1, $1)`
+	const posting = `INSERT INTO revenue.recognition_posting (tenant_id, run_id, contract_id, id, recognized_amount, billed_amount, revenue_amount,
+		journal_entry_id, journal_entry_year, document_number) VALUES ($1, $2, $3, gen_random_uuid(), 0, 0, 0, gen_random_uuid(), 2026, '100001')`
+	const reversal = `INSERT INTO revenue.recognition_posting_reversal (tenant_id, run_id, contract_id, journal_entry_id, journal_entry_year, document_number)
+		VALUES ($1, $2, $3, gen_random_uuid(), 2026, '100002')`
+	type scene struct{ tenant, le, run, later, doc uuid.UUID }
+	february := func(s scene) stmt { return step(run, s.tenant, s.run, s.le, 2, "2026-02-28") }
+	march := func(s scene) stmt { return step(run, s.tenant, s.later, s.le, 3, "2026-03-31") }
+	reversed := func(s scene, more ...stmt) []stmt {
+		return append([]stmt{february(s), step(reverse, s.tenant, s.run, "Wrong period.")}, more...)
+	}
+	posted := func(s scene, more ...stmt) []stmt {
+		return append([]stmt{february(s), step(contract, s.tenant, s.doc, s.le), step(posting, s.tenant, s.run, s.doc)}, more...)
+	}
+	cases := []struct {
+		name string
+		run  func(s scene) []stmt
+		want string // empty: allowed
+	}{
+		{"the latest run reversed", func(s scene) []stmt { return reversed(s) }, ""},
+		{"its period run again", func(s scene) []stmt { return reversed(s, step(run, s.tenant, id(), s.le, 2, "2026-02-28")) }, ""},
+		{"an earlier period run after it", func(s scene) []stmt { return reversed(s, step(run, s.tenant, id(), s.le, 1, "2026-01-31")) }, ""},
+		{"the previous version's run while the company has a reversed run", func(s scene) []stmt {
+			return reversed(s, step(previous, s.tenant, s.le, 3, "2026-03-31"))
+		}, "the company has a reversed run"},
+		{"the previous version's run while none is reversed", func(s scene) []stmt {
+			return []stmt{february(s), step(previous, s.tenant, s.le, 3, "2026-03-31")}
+		}, ""},
+		{"a run reversed after the later one", func(s scene) []stmt {
+			return []stmt{february(s), march(s), step(reverse, s.tenant, s.later, "r"), step(reverse, s.tenant, s.run, "r")}
+		}, ""},
+		{"a run reversed with a later one in force", func(s scene) []stmt {
+			return []stmt{february(s), march(s), step(reverse, s.tenant, s.run, "r")}
+		}, "only the company's latest run in force is reversed"},
+		{"a run reversed twice", func(s scene) []stmt {
+			return reversed(s, step(`UPDATE revenue.recognition_run SET reversal_reason = 'Again.' WHERE tenant_id = $1 AND id = $2`, s.tenant, s.run))
+		}, "only the company's latest run in force is reversed"},
+		{"a run's figures changed with its reversal", func(s scene) []stmt {
+			return []stmt{february(s), step(`UPDATE revenue.recognition_run SET reversed_at = now(), reversed_by = $1, reversal_reason = 'r', version = 2, posting_count = 0
+				WHERE tenant_id = $1 AND id = $2`, s.tenant, s.run)}
+		}, "permission denied"},
+		{"a reversal without a reason", func(s scene) []stmt {
+			return []stmt{february(s), step(`UPDATE revenue.recognition_run SET reversed_at = now(), reversed_by = $1, version = 2 WHERE tenant_id = $1 AND id = $2`, s.tenant, s.run)}
+		}, "recognition_run_reversed"},
+		{"a reversal keeping its version", func(s scene) []stmt {
+			return []stmt{february(s), step(`UPDATE revenue.recognition_run SET reversed_at = now(), reversed_by = $1, reversal_reason = 'r' WHERE tenant_id = $1
+				AND id = $2`, s.tenant, s.run)}
+		}, "only the company's latest run in force is reversed"},
+		{"a blank reason", func(s scene) []stmt { return []stmt{february(s), step(reverse, s.tenant, s.run, "  ")} }, "recognition_run_reversed"},
+		{"a posting's reversal", func(s scene) []stmt { return posted(s, step(reversal, s.tenant, s.run, s.doc)) }, ""},
+		{"a posting reversed twice", func(s scene) []stmt {
+			return posted(s, step(reversal, s.tenant, s.run, s.doc), step(reversal, s.tenant, s.run, s.doc))
+		}, "recognition_posting_reversal_pkey"},
+		{"the reversal of no posting", func(s scene) []stmt { return []stmt{february(s), step(reversal, s.tenant, s.run, s.doc)} },
+			"recognition_posting_reversal_tenant_id_run_id_contract_id_fkey"},
+		{"a posting's reversal changed", func(s scene) []stmt {
+			return posted(s, step(reversal, s.tenant, s.run, s.doc), step(`UPDATE revenue.recognition_posting_reversal SET document_number = 'x'`))
+		}, "permission denied"},
+		{"a posting's reversal deleted", func(s scene) []stmt {
+			return posted(s, step(reversal, s.tenant, s.run, s.doc), step(`DELETE FROM revenue.recognition_posting_reversal`))
+		}, "permission denied"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := scene{tenant: id(), le: id(), run: id(), later: id(), doc: id()}
+			err := asApp(t, s.tenant, func(tx pgx.Tx) error { return all(tx, c.run(s)...) })
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+	t.Run("the check is validated", func(t *testing.T) {
+		var validated bool
+		if err := testDB.QueryRow(t.Context(), `SELECT convalidated FROM pg_constraint WHERE conname = 'recognition_run_reversed'`).Scan(&validated); err != nil {
+			t.Fatal(err)
+		}
+		if !validated {
+			t.Error("recognition_run_reversed: got it unvalidated, want it validated")
+		}
+	})
+	t.Run("the revert", func(t *testing.T) {
+		down := migrationNamed(t, "000594_recognition_run_reversal").Down
+		ctx := context.Background()
+		tx, err := testDB.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		tenant, le, r := id(), id(), id()
+		if err := all(tx, step(`SELECT set_config('app.tenant_id', $1, true)`, tenant.String()), step(run, tenant, r, le, 2, "2026-02-28"),
+			step(reverse, tenant, r, "r")); err != nil {
+			t.Fatal(err)
+		}
+		failsWith(t, exec(tx, down), "reverting would take their postings off twice")
+	})
+}

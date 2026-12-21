@@ -494,6 +494,7 @@ channels:
     messages:
       RevenueContractChanged: {$ref: '#/components/messages/RevenueContractChanged'}
       RevenueRecognized: {$ref: '#/components/messages/RevenueRecognized'}
+      RevenueRecognitionReversed: {$ref: '#/components/messages/RevenueRecognitionReversed'}
   credit:
     address: 'erp.{cell}.credit.{tenant}.{event}'
     title: Credit management events
@@ -894,6 +895,7 @@ operations:
     messages:
       - $ref: '#/channels/revenue/messages/RevenueContractChanged'
       - $ref: '#/channels/revenue/messages/RevenueRecognized'
+      - $ref: '#/channels/revenue/messages/RevenueRecognitionReversed'
   publishCreditEvents:
     action: send
     title: Credit management publishes
@@ -5608,6 +5610,33 @@ components:
         - name: run
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001201, source: /erp/eu-1/revenue, type: com.example.erp.revenue.revenue_recognized.v1, subject: 0192a000-0000-7000-8000-000000001211, time: '2026-12-02T09:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {revenue_recognition_run_id: 0192a000-0000-7000-8000-000000001211, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', fiscal_year: 2026, fiscal_period: 11, posting_date: '2026-11-30', contract_count: 3, posting_count: 2, recognized_amount: {amount: '8085.28', currency: CAD}, billed_amount: {amount: '4437.53', currency: CAD}, contract_asset_amount: {amount: '5000.00', currency: CAD}, contract_liability_amount: {amount: '1352.25', currency: CAD}, revenue_amount: {amount: '3647.75', currency: CAD}}
+    RevenueRecognitionReversed:
+      name: RevenueRecognitionReversed
+      title: Revenue recognition reversed
+      summary: A revenue recognition run was reversed.
+      description: |
+        Emitted by `POST /v1/revenue-recognition-runs/{id}:reverse`
+        (ADR-0068 As built V047), once per run reversed: the company's
+        latest run in force, whose entries were reversed on its posting
+        date. It names the run, the company and the period, the number of
+        entries reversed and what the reversed run had moved revenue by,
+        which the reversal moves back. Each reversal entry is published by
+        the ledger as JournalEntryPosted with `source_context` `revenue`;
+        `GET /v1/revenue-recognition-runs/{id}` returns the run with each
+        posting's reversal entry. The reason is not in the event. Not
+        offered to webhooks until a consumer asks, as RevenueRecognized.
+        Subject is the run id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.revenue.revenue_recognition_reversed.v1}
+      payload: {$ref: '#/components/schemas/RevenueRecognitionReversedV1'}
+      examples:
+        - name: reversed
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001202, source: /erp/eu-1/revenue, type: com.example.erp.revenue.revenue_recognition_reversed.v1, subject: 0192a000-0000-7000-8000-000000001211, time: '2026-12-03T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {revenue_recognition_run_id: 0192a000-0000-7000-8000-000000001211, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', fiscal_year: 2026, fiscal_period: 11, posting_date: '2026-11-30', posting_count: 2, revenue_amount: {amount: '3647.75', currency: CAD}, reversed_at: '2026-12-03T10:00:00Z'}
     BillingDocumentPosted:
       name: BillingDocumentPosted
       x-webhook: true
@@ -7609,6 +7638,19 @@ components:
         contract_asset_amount: {$ref: '#/components/schemas/Money', description: 'The contract assets after the run: the positions of the contracts whose revenue recognized exceeds their revenue billed.'}
         contract_liability_amount: {$ref: '#/components/schemas/Money', description: 'The contract liabilities after the run: the positions of the contracts whose revenue billed exceeds their revenue recognized.'}
         revenue_amount: {$ref: '#/components/schemas/Money', description: "What the run's entries moved revenue by: positive when the run credited revenue on balance, negative when it debited it, zero when it posted nothing."}
+    RevenueRecognitionReversedV1:
+      type: object
+      required: [revenue_recognition_run_id, legal_entity_id, legal_entity_code, fiscal_year, fiscal_period, posting_date, posting_count, revenue_amount, reversed_at]
+      properties:
+        revenue_recognition_run_id: {$ref: '#/components/schemas/Uuid', description: '`revenue.recognition_run.id`: the run reversed.'}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company of the run.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        fiscal_year: {type: integer, description: The fiscal year of the run.}
+        fiscal_period: {type: integer, description: The fiscal period of the run.}
+        posting_date: {$ref: '#/components/schemas/Date', description: "The run's posting date, on which its entries were reversed."}
+        posting_count: {type: integer, description: "The run's postings: the journal entries reversed, one each."}
+        revenue_amount: {$ref: '#/components/schemas/Money', description: "What the reversed run's entries had moved revenue by, positive when they credited it on balance; the reversal moves revenue back by as much."}
+        reversed_at: {type: string, format: date-time, description: When the run was reversed.}
     BillingDocumentPostedV1:
       type: object
       required: [billing_document_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, sales_order_id, sales_order_number, billing_date, posting_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, status, status_before, version]

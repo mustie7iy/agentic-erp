@@ -31980,6 +31980,7 @@ func (*ConflictHeaders) reverseJournalEntryRes()                         {}
 func (*ConflictHeaders) reverseMaterialDocumentRes()                     {}
 func (*ConflictHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*ConflictHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*ConflictHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*ConflictHeaders) reverseSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*ConflictHeaders) runAllocationCycleRes()                          {}
@@ -64739,6 +64740,34 @@ func (*GetRevenueRecognitionRunForbidden) getRevenueRecognitionRunRes() {}
 type GetRevenueRecognitionRunNotFound Problem
 
 func (*GetRevenueRecognitionRunNotFound) getRevenueRecognitionRunRes() {}
+
+// GetRevenueRecognitionRunOKHeaders wraps RevenueRecognitionRun with response headers.
+type GetRevenueRecognitionRunOKHeaders struct {
+	ETag     OptString
+	Response RevenueRecognitionRun
+}
+
+// GetETag returns the value of ETag.
+func (s *GetRevenueRecognitionRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetRevenueRecognitionRunOKHeaders) GetResponse() RevenueRecognitionRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetRevenueRecognitionRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetRevenueRecognitionRunOKHeaders) SetResponse(val RevenueRecognitionRun) {
+	s.Response = val
+}
+
+func (*GetRevenueRecognitionRunOKHeaders) getRevenueRecognitionRunRes() {}
 
 type GetRevenueScheduleBadRequest Problem
 
@@ -127718,6 +127747,13 @@ type RevenueRecognitionPosting struct {
 	JournalEntryYear int32 `json:"journal_entry_year"`
 	// The entry's document number.
 	JournalEntryNumber string `json:"journal_entry_number"`
+	// The journal entry reversing this posting's when its run was reversed; absent while the run is in
+	// force.
+	ReversalEntryID OptUUID `json:"reversal_entry_id"`
+	// The reversal entry's fiscal year.
+	ReversalEntryYear OptInt32 `json:"reversal_entry_year"`
+	// The reversal entry's document number.
+	ReversalEntryNumber OptString `json:"reversal_entry_number"`
 	// The contract's performance obligations, by number, each with its cumulative amounts and what the
 	// entry moved its revenue account by.
 	Obligations []RevenueRecognitionObligation `json:"obligations"`
@@ -127791,6 +127827,21 @@ func (s *RevenueRecognitionPosting) GetJournalEntryYear() int32 {
 // GetJournalEntryNumber returns the value of JournalEntryNumber.
 func (s *RevenueRecognitionPosting) GetJournalEntryNumber() string {
 	return s.JournalEntryNumber
+}
+
+// GetReversalEntryID returns the value of ReversalEntryID.
+func (s *RevenueRecognitionPosting) GetReversalEntryID() OptUUID {
+	return s.ReversalEntryID
+}
+
+// GetReversalEntryYear returns the value of ReversalEntryYear.
+func (s *RevenueRecognitionPosting) GetReversalEntryYear() OptInt32 {
+	return s.ReversalEntryYear
+}
+
+// GetReversalEntryNumber returns the value of ReversalEntryNumber.
+func (s *RevenueRecognitionPosting) GetReversalEntryNumber() OptString {
+	return s.ReversalEntryNumber
 }
 
 // GetObligations returns the value of Obligations.
@@ -127868,6 +127919,21 @@ func (s *RevenueRecognitionPosting) SetJournalEntryNumber(val string) {
 	s.JournalEntryNumber = val
 }
 
+// SetReversalEntryID sets the value of ReversalEntryID.
+func (s *RevenueRecognitionPosting) SetReversalEntryID(val OptUUID) {
+	s.ReversalEntryID = val
+}
+
+// SetReversalEntryYear sets the value of ReversalEntryYear.
+func (s *RevenueRecognitionPosting) SetReversalEntryYear(val OptInt32) {
+	s.ReversalEntryYear = val
+}
+
+// SetReversalEntryNumber sets the value of ReversalEntryNumber.
+func (s *RevenueRecognitionPosting) SetReversalEntryNumber(val OptString) {
+	s.ReversalEntryNumber = val
+}
+
 // SetObligations sets the value of Obligations.
 func (s *RevenueRecognitionPosting) SetObligations(val []RevenueRecognitionObligation) {
 	s.Obligations = val
@@ -127919,6 +127985,15 @@ type RevenueRecognitionRun struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Who ran it.
 	CreatedBy uuid.UUID `json:"created_by"`
+	// 1 while the run is in force, 2 once it is reversed: its ETag, which `reverseRevenueRecognitionRun`
+	// names in `If-Match`.
+	Version int32 `json:"version"`
+	// When the run was reversed (`reverseRevenueRecognitionRun`); absent while it is in force.
+	ReversedAt OptDateTime `json:"reversed_at"`
+	// Who reversed the run; absent while it is in force.
+	ReversedBy OptUUID `json:"reversed_by"`
+	// Why the run was reversed, as given; absent while it is in force.
+	ReversalReason OptString `json:"reversal_reason"`
 	// The run's postings, one per contract that moved, by sales order number; at most 2,000. Given by
 	// `getRevenueRecognitionRun` and by the run's creation; absent in `listRevenueRecognitionRuns`.
 	Postings []RevenueRecognitionPosting `json:"postings"`
@@ -128007,6 +128082,26 @@ func (s *RevenueRecognitionRun) GetCreatedAt() time.Time {
 // GetCreatedBy returns the value of CreatedBy.
 func (s *RevenueRecognitionRun) GetCreatedBy() uuid.UUID {
 	return s.CreatedBy
+}
+
+// GetVersion returns the value of Version.
+func (s *RevenueRecognitionRun) GetVersion() int32 {
+	return s.Version
+}
+
+// GetReversedAt returns the value of ReversedAt.
+func (s *RevenueRecognitionRun) GetReversedAt() OptDateTime {
+	return s.ReversedAt
+}
+
+// GetReversedBy returns the value of ReversedBy.
+func (s *RevenueRecognitionRun) GetReversedBy() OptUUID {
+	return s.ReversedBy
+}
+
+// GetReversalReason returns the value of ReversalReason.
+func (s *RevenueRecognitionRun) GetReversalReason() OptString {
+	return s.ReversalReason
 }
 
 // GetPostings returns the value of Postings.
@@ -128099,12 +128194,30 @@ func (s *RevenueRecognitionRun) SetCreatedBy(val uuid.UUID) {
 	s.CreatedBy = val
 }
 
+// SetVersion sets the value of Version.
+func (s *RevenueRecognitionRun) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetReversedAt sets the value of ReversedAt.
+func (s *RevenueRecognitionRun) SetReversedAt(val OptDateTime) {
+	s.ReversedAt = val
+}
+
+// SetReversedBy sets the value of ReversedBy.
+func (s *RevenueRecognitionRun) SetReversedBy(val OptUUID) {
+	s.ReversedBy = val
+}
+
+// SetReversalReason sets the value of ReversalReason.
+func (s *RevenueRecognitionRun) SetReversalReason(val OptString) {
+	s.ReversalReason = val
+}
+
 // SetPostings sets the value of Postings.
 func (s *RevenueRecognitionRun) SetPostings(val []RevenueRecognitionPosting) {
 	s.Postings = val
 }
-
-func (*RevenueRecognitionRun) getRevenueRecognitionRunRes() {}
 
 // Run revenue recognition for a company and one of its regular fiscal periods.
 // Ref: #/components/schemas/RevenueRecognitionRunCreate
@@ -128217,6 +128330,24 @@ func (s *RevenueRecognitionRunPage) SetNextPageToken(val OptString) {
 }
 
 func (*RevenueRecognitionRunPage) listRevenueRecognitionRunsRes() {}
+
+// Reverse a revenue recognition run.
+// Ref: #/components/schemas/RevenueRecognitionRunReverse
+type RevenueRecognitionRunReverse struct {
+	// Why the run is reversed: a text, not white space alone (422 `request.validation_failed` naming
+	// `reason`). Kept with the run (`reversal_reason`); not in the event or the audit record.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *RevenueRecognitionRunReverse) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *RevenueRecognitionRunReverse) SetReason(val string) {
+	s.Reason = val
+}
 
 // The recognition schedule of an active revenue contract (ADR-0068 §8), computed at the read. Amounts
 // are in the contract's currency, the company's local currency, without tax. `recognized_amount`,
@@ -129294,6 +129425,69 @@ type ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity Problem
 
 func (*ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity) reverseOutboundDeliveryPartialGoodsIssueRes() {
 }
+
+type ReverseRevenueRecognitionRunBadRequest Problem
+
+func (*ReverseRevenueRecognitionRunBadRequest) reverseRevenueRecognitionRunRes() {}
+
+type ReverseRevenueRecognitionRunForbidden Problem
+
+func (*ReverseRevenueRecognitionRunForbidden) reverseRevenueRecognitionRunRes() {}
+
+type ReverseRevenueRecognitionRunNotFound Problem
+
+func (*ReverseRevenueRecognitionRunNotFound) reverseRevenueRecognitionRunRes() {}
+
+// ReverseRevenueRecognitionRunOKHeaders wraps RevenueRecognitionRun with response headers.
+type ReverseRevenueRecognitionRunOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           RevenueRecognitionRun
+}
+
+// GetETag returns the value of ETag.
+func (s *ReverseRevenueRecognitionRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReverseRevenueRecognitionRunOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReverseRevenueRecognitionRunOKHeaders) GetResponse() RevenueRecognitionRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReverseRevenueRecognitionRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReverseRevenueRecognitionRunOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReverseRevenueRecognitionRunOKHeaders) SetResponse(val RevenueRecognitionRun) {
+	s.Response = val
+}
+
+func (*ReverseRevenueRecognitionRunOKHeaders) reverseRevenueRecognitionRunRes() {}
+
+type ReverseRevenueRecognitionRunPreconditionFailed Problem
+
+func (*ReverseRevenueRecognitionRunPreconditionFailed) reverseRevenueRecognitionRunRes() {}
+
+type ReverseRevenueRecognitionRunPreconditionRequired Problem
+
+func (*ReverseRevenueRecognitionRunPreconditionRequired) reverseRevenueRecognitionRunRes() {}
+
+type ReverseRevenueRecognitionRunUnprocessableEntity Problem
+
+func (*ReverseRevenueRecognitionRunUnprocessableEntity) reverseRevenueRecognitionRunRes() {}
 
 type ReverseSupplierInvoiceBadRequest Problem
 
@@ -138393,6 +138587,7 @@ func (*ServiceUnavailableHeaders) reverseCustomerDownPaymentRes()            {}
 func (*ServiceUnavailableHeaders) reverseGoodsReceiptRes()                   {}
 func (*ServiceUnavailableHeaders) reverseInternalOrderSettlementRes()        {}
 func (*ServiceUnavailableHeaders) reverseJournalEntryRes()                   {}
+func (*ServiceUnavailableHeaders) reverseRevenueRecognitionRunRes()          {}
 func (*ServiceUnavailableHeaders) reverseSupplierInvoiceRes()                {}
 func (*ServiceUnavailableHeaders) rotateWebhookSubscriptionSecretRes()       {}
 func (*ServiceUnavailableHeaders) runAllocationCycleRes()                    {}
@@ -147465,6 +147660,7 @@ func (*TooManyRequestsHeaders) reverseJournalEntryRes()                         
 func (*TooManyRequestsHeaders) reverseMaterialDocumentRes()                     {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*TooManyRequestsHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*TooManyRequestsHeaders) reverseSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*TooManyRequestsHeaders) runAllocationCycleRes()                          {}
@@ -148560,6 +148756,7 @@ func (*UnauthorizedHeaders) reverseJournalEntryRes()                         {}
 func (*UnauthorizedHeaders) reverseMaterialDocumentRes()                     {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*UnauthorizedHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*UnauthorizedHeaders) reverseSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*UnauthorizedHeaders) runAllocationCycleRes()                          {}

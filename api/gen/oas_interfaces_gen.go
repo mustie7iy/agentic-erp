@@ -2833,6 +2833,10 @@ type ReverseOutboundDeliveryPartialGoodsIssueRes interface {
 	reverseOutboundDeliveryPartialGoodsIssueRes()
 }
 
+type ReverseRevenueRecognitionRunRes interface {
+	reverseRevenueRecognitionRunRes()
+}
+
 type ReverseSupplierInvoiceRes interface {
 	reverseSupplierInvoiceRes()
 }

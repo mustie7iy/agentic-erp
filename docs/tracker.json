@@ -3325,8 +3325,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V047: the revenue accountant reverses the company's latest revenue recognition run in force: each of its entries reversed on the run's posting date, the run kept and marked reversed with who and why, so the period is run again; an earlier run while a later one is in force, a second reversal and a run's entry through the ledger are refused",
+        "r": "V047 · ADR-0068 As built V047 · migrations 000594, 000595 (recognition_run_reversed, recognition_run_reversed_once, recognition_posting_reversal) · POST /v1/revenue-recognition-runs/{id}:reverse (reverseRevenueRecognitionRun; revenue.recognition_run_not_latest, revenue.recognition_run_reversed) · RevenueRecognitionReversed · ledger.PeriodRuns.Reversed · internal/revenue/reversal.go · TestRecognitionRunReversal, TestRecognitionRunReversalAtOnce, TestRevenueRecognitionReversalRules · walkthrough step_recognition_reversal",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0068",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: recognition variants: measures of progress other than time elapsed, recognition at a point other than the delivery confirmation, reversing a run, the run as a close task and as a workflow for large volumes, reclassifying between contract asset and receivable, remaining performance obligations and the other IFRS 15 disclosures, contract balances in the cash forecast and analytics, a parallel ledger under another accounting principle (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
+        "r": "V047 review round 1 (data shown) · internal/web/revrec_runs.go · ADR-0068 As built V047",
+        "src": "po:2026-12-09 · adr:ADR-0068",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Data check: revenue recognition entries reversed through POST /v1/journal-entries/{id}:reverse before V047 refused them, which leaves the runs' cumulative figures apart from the ledger; find and report them per tenant",
+        "r": "V047 review round 1 (pre-existing) · internal/ledger/journal.go requireOwnEntry · ADR-0068 As built V047",
+        "src": "po:2026-12-20 · adr:ADR-0068",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Contract step after V047 (expand → migrate → contract): a release that stops writing revenue.recognition_run.reads_in_force once no version before V047 runs, then a migration that drops the column and the check in check_recognition_run that refuses a run without it",
+        "r": "V047 review round 3 · migration 000594 · internal/revenue/run.go · ADR-0068 As built V047",
+        "src": "adr:ADR-0068 · design:06 §6.4",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: recognition variants: measures of progress other than time elapsed, recognition at a point other than the delivery confirmation, the run as a close task and as a workflow for large volumes, reclassifying between contract asset and receivable, remaining performance obligations and the other IFRS 15 disclosures, contract balances in the cash forecast and analytics, a parallel ledger under another accounting principle (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T81d, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

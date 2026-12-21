@@ -67,6 +67,28 @@ func TestPeriodRunsInOrder(t *testing.T) {
 			})
 		})
 	}
+	t.Run("a reversed run is not among them", func(t *testing.T) {
+		inTx(t, func(ctx context.Context, tx pgx.Tx) {
+			if _, err := tx.Exec(ctx, `ALTER TABLE run ADD COLUMN reversed_at timestamptz`); err != nil {
+				t.Fatalf("add the reversal: %v", err)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO run VALUES ($1, 2026, 2, '2026-02-28', NULL), ($1, 2026, 3, '2026-03-31', now())`, company); err != nil {
+				t.Fatalf("insert runs: %v", err)
+			}
+			inForce := runs
+			inForce.Reversed = "reversed_at"
+			last, order, err := inForce.InOrder(ctx, tx, uuid.New(), company, "1000", march)
+			if err != nil {
+				t.Fatalf("in order: %v", err)
+			}
+			if order != ledger.RunFollows {
+				t.Errorf("order: got %v, want it to follow the run in force", order)
+			}
+			if last.Period != 2 {
+				t.Errorf("last run in force: got period %d, want 2", last.Period)
+			}
+		})
+	})
 	for name, at := range map[string]int{"lock": 1, "last run": 2} {
 		t.Run("failed "+name, func(t *testing.T) {
 			inTx(t, func(ctx context.Context, tx pgx.Tx) {

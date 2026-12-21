@@ -43,13 +43,13 @@ An operation without a screen is in one of four categories:
 | procurement | 63 | 43 | 0 | 0 | 8 | 12 |
 | receivables | 27 | 13 | 0 | 0 | 3 | 11 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
-| revenue | 9 | 9 | 0 | 0 | 0 | 0 |
+| revenue | 10 | 9 | 0 | 0 | 0 | 1 |
 | sales | 50 | 27 | 2 | 0 | 0 | 21 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 791 | 598 | 22 | 5 | 18 | 148 |
+| **All** | 792 | 598 | 22 | 5 | 18 | 149 |
 
 ## agents
 
@@ -1039,6 +1039,12 @@ An operation without a screen is in one of four categories:
 | `listRevenueRecognitionRuns` | List revenue recognition runs | `GET /revenue-runs` |
 | `createRevenueRecognitionRun` | Run revenue recognition for a company and a fiscal period | `POST /revenue-runs/new` |
 | `getRevenueRecognitionRun` | Get a revenue recognition run | `GET /revenue-runs/{id}` |
+
+### Without a screen (1)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `reverseRevenueRecognitionRun` | Reverse a revenue recognition run | undecided | No screen yet, and no tracker leaf plans one: reversing a revenue recognition run (V047; the revenue screens run and read runs). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## sales
 

@@ -6699,6 +6699,7 @@ erDiagram
     bigint allocated_amount "set at activation, again by a follow; the shares are the transaction price"
     timestamptz ended_at "its order cancelled; nothing allocated" }
   recognition_run ||--o{ recognition_posting : "posted"
+  recognition_posting ||--o| recognition_posting_reversal : "reversed by"
   contract ||--o{ recognition_posting : "per run"
   recognition_posting ||--|{ recognition_posting_obligation : "has"
   recognition_run { uuid id PK
@@ -6713,7 +6714,16 @@ erDiagram
     bigint billed_amount
     bigint contract_asset_amount
     bigint contract_liability_amount
-    bigint revenue_amount "what the run's entries moved revenue by" }
+    bigint revenue_amount "what the run's entries moved revenue by"
+    timestamptz reversed_at "V047: null while in force"
+    uuid reversed_by
+    text reversal_reason
+    int version "V047: 1 in force, 2 reversed; the ETag" }
+  recognition_posting_reversal { uuid run_id PK
+    uuid contract_id PK
+    uuid journal_entry_id "ledger: the reversal entry"
+    smallint journal_entry_year
+    text document_number }
   recognition_posting { uuid run_id PK
     uuid contract_id PK
     uuid id "the entry's source document"
@@ -6800,7 +6810,19 @@ erDiagram
   `contract_count` (`recognition_run_posting_count_check`);
   `revenue_amount` is what the run's entries moved revenue by, signed,
   the one amount that is the run's own, and zero for a run that posted
-  nothing (`recognition_run_revenue_check`). Written once: the application neither changes nor deletes a run.
+  nothing (`recognition_run_revenue_check`). Written once: the application neither changes nor deletes a run,
+  except to reverse it (V047): `reversed_at`, `reversed_by` and
+  `reversal_reason` set once, all three or none, with `version` 1 before
+  and 2 after, the reason 1 to 200 characters (`recognition_run_reversed`), nothing else of the run
+  changed and only while no later run of the company is in force
+  (`recognition_run_reversed_once`). A reversed run is not in force:
+  one run in force per company and period (`recognition_run_once` is a
+  unique index over the runs in force), and only the runs in force
+  follow one another.
+- `revenue.recognition_posting_reversal` (V047): the entry reversing a
+  posting's when its run was reversed, once per posting
+  (its primary key) and per entry (`recognition_posting_reversal_entry_once`).
+  Written once.
 - `revenue.recognition_posting`: what a run posted for one contract, at
   most once per run (its primary key): the contract's cumulative
   revenue recognized and billed to the run's posting date, what the
