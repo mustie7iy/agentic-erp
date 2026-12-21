@@ -136,7 +136,8 @@ func (e *Endpoints) invoice(ctx context.Context, b BillingDocument, postingDate 
 		Source: &receivables.Source{ID: b.ID, Number: b.DocumentNumber}}
 	for i, it := range b.Items {
 		in.Items[i] = receivables.ItemInput{Description: &it.Description, AccountID: it.AccountID,
-			Net: receivables.Amount{Value: it.Net.Plain(b.Exponent), Currency: b.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction}
+			Net: receivables.Amount{Value: it.Net.Plain(b.Exponent), Currency: b.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction,
+			ItemKey: it.ItemKey}
 	}
 	draft, err := e.Invoices.CreateInvoice(ctx, in)
 	if err != nil {

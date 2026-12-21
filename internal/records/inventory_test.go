@@ -82,6 +82,7 @@ var notPersonal = map[string]string{
 	"tenancy.legal_entity.name":                               "a company's name",
 	"tenancy.org_unit.name":                                   "an organisational unit's name",
 	"tenancy.tenant.name":                                     "the tenant's name: an organisation",
+	"ledger.profitability_segment.region":                     "a profitability segment's ISO 3166 code: derived from a customer's address only when the customer is an organization, else entered on a manual line (ADR-0075 As built V159, question for the product owner)",
 	"tenancy.tenant.region":                                   "the cloud region the tenant runs in",
 	"tenancy.org_unit.region":                                 "a plant's country subdivision (an emirate's ISO code), a company's site",
 	"public.erp_schema_migration.name":                        "a migration's name",

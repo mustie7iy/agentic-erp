@@ -6020,6 +6020,24 @@ type Invoker interface {
 	//
 	// GET /v1/liquidity-forecast-variance
 	GetLiquidityForecastVariance(ctx context.Context, params GetLiquidityForecastVarianceParams) (GetLiquidityForecastVarianceRes, error)
+	// GetMarginLevelReport invokes getMarginLevelReport operation.
+	//
+	// A legal entity's margin by levels over a range of periods of a fiscal year (ADR-0075 As built V163),
+	// from the general ledger's leading ledger, in the legal entity's local currency, exact at the moment
+	// of the read. The configuration names, per chart, an ordered list of account groups
+	// (`controlling.margin_report[].account_groups`), each of revenue accounts or of expense accounts,
+	// some closing a margin level. `lines` are the groups and the levels in that order: a revenue group's
+	// amount is its credits less debits, an expense group's its debits less credits, and a level the
+	// revenue groups less the expense groups up to and including the group that closes it. `not_grouped`
+	// is the credits less the debits on the revenue and expense accounts no group holds and
+	// `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
+	// configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
+	// entity that does not exist or that the caller cannot act in is answered as missing (422
+	// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+	// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+	//
+	// GET /v1/margin-level-report
+	GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error)
 	// GetMarginReport invokes getMarginReport operation.
 	//
 	// The margin report of one legal entity over a range of periods of a fiscal year (ADR-0075 §1-§4),
@@ -6752,6 +6770,36 @@ type Invoker interface {
 	//
 	// GET /v1/segments/{id}
 	GetSegment(ctx context.Context, params GetSegmentParams) (GetSegmentRes, error)
+	// GetSegmentMarginReport invokes getSegmentMarginReport operation.
+	//
+	// Revenue, cost of sales and contribution margin by profitability segment of one legal entity over a
+	// range of periods of a fiscal year (ADR-0075 As built V157), from the general ledger's leading
+	// ledger, in the legal entity's local currency, exact at the moment of the read. It reads the accounts
+	// the margin report reads (`getMarginReport`): the revenue is the credits less the debits on the
+	// accounts of type `revenue`, the cost of sales the debits less the credits on the accounts the
+	// configuration names for the legal entity's chart
+	// (`controlling.margin_report[].cost_of_sales_accounts`), and the contribution margin the revenue less
+	// the cost of sales; per profitability segment, the customer and item key the ledger derived on each
+	// line at posting (V158) on the accounts the configuration names
+	// (`controlling.profitability_segments`). The cost of sales of a segment is what the ledger holds for
+	// it: the cost of goods sold its goods issues and returns posted, and what a person posts by journal
+	// entry with a segment. Rows come by the segment's id, about the order the segments were first posted
+	// in; a segment with neither revenue nor cost of sales in the periods has no row. The lines that carry
+	// no segment (on an account whose lines carry none, posted before the configuration named the account,
+	// or deriving neither characteristic) are one last row, `unassigned`, present when its revenue or cost
+	// of sales is not zero, so the rows of every page add up to `totals`, the legal entity's revenue, cost
+	// of sales and contribution margin in the periods, given on every page and equal to the margin
+	// report's. With `customer_id` or `item_key` the rows are the segments of that customer or item key,
+	// `totals` their sum, and there is no `unassigned` row; a customer the tenant does not have selects no
+	// segment. When the configuration names no cost of sales accounts for the chart, `cost_of_sales_named`
+	// is false and the cost of sales is zero. Customers are named as the profitability report names them.
+	// A legal entity that does not exist or that the caller cannot act in is answered as missing (422
+	// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+	// `controlling.profitability.read` the caller needs `ledger.entry.read`, as for the margin report
+	// (`x-also-permissions`; 403 `identity.permission_missing` otherwise).
+	//
+	// GET /v1/segment-margin-report
+	GetSegmentMarginReport(ctx context.Context, params GetSegmentMarginReportParams) (GetSegmentMarginReportRes, error)
 	// GetSerialNumber invokes getSerialNumber operation.
 	//
 	// One serial number (ADR-0082 As built S2g; SAP IQ03's serial number history, from memory): its
@@ -62173,6 +62221,197 @@ func (c *Client) sendGetLiquidityForecastVariance(ctx context.Context, params Ge
 	return result, nil
 }
 
+// GetMarginLevelReport invokes getMarginLevelReport operation.
+//
+// A legal entity's margin by levels over a range of periods of a fiscal year (ADR-0075 As built V163),
+// from the general ledger's leading ledger, in the legal entity's local currency, exact at the moment
+// of the read. The configuration names, per chart, an ordered list of account groups
+// (`controlling.margin_report[].account_groups`), each of revenue accounts or of expense accounts,
+// some closing a margin level. `lines` are the groups and the levels in that order: a revenue group's
+// amount is its credits less debits, an expense group's its debits less credits, and a level the
+// revenue groups less the expense groups up to and including the group that closes it. `not_grouped`
+// is the credits less the debits on the revenue and expense accounts no group holds and
+// `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
+// configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
+// entity that does not exist or that the caller cannot act in is answered as missing (422
+// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+//
+// GET /v1/margin-level-report
+func (c *Client) GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error) {
+	res, err := c.sendGetMarginLevelReport(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (res GetMarginLevelReportRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getMarginLevelReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/margin-level-report"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetMarginLevelReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/margin-level-report"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetMarginLevelReportOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetMarginLevelReportResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetMarginReport invokes getMarginReport operation.
 //
 // The margin report of one legal entity over a range of periods of a fiscal year (ADR-0075 §1-§4),
@@ -71292,6 +71531,277 @@ func (c *Client) sendGetSegment(ctx context.Context, params GetSegmentParams) (r
 
 	stage = "DecodeResponse"
 	result, err := decodeGetSegmentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetSegmentMarginReport invokes getSegmentMarginReport operation.
+//
+// Revenue, cost of sales and contribution margin by profitability segment of one legal entity over a
+// range of periods of a fiscal year (ADR-0075 As built V157), from the general ledger's leading
+// ledger, in the legal entity's local currency, exact at the moment of the read. It reads the accounts
+// the margin report reads (`getMarginReport`): the revenue is the credits less the debits on the
+// accounts of type `revenue`, the cost of sales the debits less the credits on the accounts the
+// configuration names for the legal entity's chart
+// (`controlling.margin_report[].cost_of_sales_accounts`), and the contribution margin the revenue less
+// the cost of sales; per profitability segment, the customer and item key the ledger derived on each
+// line at posting (V158) on the accounts the configuration names
+// (`controlling.profitability_segments`). The cost of sales of a segment is what the ledger holds for
+// it: the cost of goods sold its goods issues and returns posted, and what a person posts by journal
+// entry with a segment. Rows come by the segment's id, about the order the segments were first posted
+// in; a segment with neither revenue nor cost of sales in the periods has no row. The lines that carry
+// no segment (on an account whose lines carry none, posted before the configuration named the account,
+// or deriving neither characteristic) are one last row, `unassigned`, present when its revenue or cost
+// of sales is not zero, so the rows of every page add up to `totals`, the legal entity's revenue, cost
+// of sales and contribution margin in the periods, given on every page and equal to the margin
+// report's. With `customer_id` or `item_key` the rows are the segments of that customer or item key,
+// `totals` their sum, and there is no `unassigned` row; a customer the tenant does not have selects no
+// segment. When the configuration names no cost of sales accounts for the chart, `cost_of_sales_named`
+// is false and the cost of sales is zero. Customers are named as the profitability report names them.
+// A legal entity that does not exist or that the caller cannot act in is answered as missing (422
+// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+// `controlling.profitability.read` the caller needs `ledger.entry.read`, as for the margin report
+// (`x-also-permissions`; 403 `identity.permission_missing` otherwise).
+//
+// GET /v1/segment-margin-report
+func (c *Client) GetSegmentMarginReport(ctx context.Context, params GetSegmentMarginReportParams) (GetSegmentMarginReportRes, error) {
+	res, err := c.sendGetSegmentMarginReport(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetSegmentMarginReport(ctx context.Context, params GetSegmentMarginReportParams) (res GetSegmentMarginReportRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getSegmentMarginReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/segment-margin-report"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetSegmentMarginReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/segment-margin-report"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "item_key" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "item_key",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ItemKey.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetSegmentMarginReportOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetSegmentMarginReportResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

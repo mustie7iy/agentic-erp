@@ -38,7 +38,7 @@ func (s salesReturns) ReceiveReturn(ctx context.Context, in sales.StockReturn, c
 	items := make([]inventory.DeliveryItem, len(in.Items))
 	for i, it := range in.Items {
 		items[i] = inventory.DeliveryItem{MaterialID: it.MaterialID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, Quantity: it.Quantity,
-			Unit: it.Unit, Batch: it.Batch, SerialNumbers: it.SerialNumbers}
+			Unit: it.Unit, Batch: it.Batch, SerialNumbers: it.SerialNumbers, CustomerID: &it.CustomerID, ItemKey: it.ItemKey}
 	}
 	d, err := s.inventory.ReceiveForReturn(ctx, in.Reference, in.Day, items, costs)
 	if err != nil {

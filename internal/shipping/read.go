@@ -24,7 +24,7 @@ import (
 const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.sales_order_id, d.sales_order_number, d.customer_id,
 		d.customer_number, d.plant_id, d.storage_location_id, d.status, d.goods_issue_date, d.material_document_id, d.material_document_number,
 		coalesce(d.currency, ''), coalesce((SELECT c.exponent FROM ref.currency c WHERE c.code = d.currency), 0),
-		(SELECT json_agg(json_build_object('item_no', i.item_no, 'order_item_no', i.order_item_no, 'material_id', i.material_id,
+		(SELECT json_agg(json_build_object('item_no', i.item_no, 'order_item_no', i.order_item_no, 'material_id', i.material_id, 'item_key', i.item_key,
 			'description', i.description, 'quantity', trim_scale(i.quantity)::text, 'unit', i.uom_code,
 			'picked_quantity', trim_scale(i.picked_quantity)::text, 'cost_amount', i.cost_amount,
 			'partly_issued', coalesce((SELECT trim_scale(sum(q.quantity))::text FROM shipping.outbound_delivery_partial_issue_item q

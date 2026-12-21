@@ -970,7 +970,14 @@ erDiagram
     uuid profit_center_id
     uuid segment_id
     uuid trading_partner_id "T68b"
-    uuid internal_order_id "T60b; controlling context" }
+    uuid internal_order_id "T60b; controlling context"
+    uuid profitability_segment_id "V158" }
+  profitability_segment { uuid id PK "V158; insert-only"
+    uuid customer_id
+    text item_key
+    text region "V159"
+    uuid sales_organization_id "V159; tenancy context"
+    text product_group "V159" }
   clearing { uuid id PK
     uuid legal_entity_id
     date clearing_date
@@ -1001,6 +1008,15 @@ erDiagram
     uuid legal_entity_id PK
     uuid account_id PK
     uuid trading_partner_id PK
+    smallint fiscal_year PK
+    smallint fiscal_period PK
+    char currency_tc PK
+    bigint debit_lc
+    bigint credit_lc }
+  profitability_segment_balance { uuid ledger_id PK "V157"
+    uuid legal_entity_id PK
+    uuid account_id PK
+    uuid profitability_segment_id PK
     smallint fiscal_year PK
     smallint fiscal_period PK
     char currency_tc PK
@@ -1623,7 +1639,32 @@ one of the line's legal entity (`journal_line_cost_center_fkey` to
 assigned to it (`journal_line_profit_center_fkey` to
 `profit_center_company`), the segment a segment
 (`journal_line_segment_fkey`); added `NOT VALID` per partition and
-validated per partition before the parent took them over. Partial indexes
+validated per partition before the parent took them over. A line on an
+account flagged `gl_account.profitability_segment` (configuration
+`controlling.profitability_segments`, V158, migrations 000599-000603)
+names its profitability segment, `profitability_segment_id`, a row of
+`profitability_segment`: one per combination of customer, item key,
+region, sales organization and product group in the tenant
+(`profitability_segment_combination`, V159, migrations 000605-000608,
+replacing 000599's `profitability_segment_values`; NULL a value too), at
+least one given (`profitability_segment_characteristics`), the item key as
+a sales item's (`profitability_segment_item_key_check`), the region an ISO
+3166 code (`profitability_segment_region_check`), the product group a
+material group (`profitability_segment_product_group_check`), never
+changed; the key
+added and validated per partition as above. NULL on lines posted before
+(ADR-0075 As built V158). `receivables.customer_invoice_item.item_key` is
+the billed order item's key the segment is derived from;
+`shipping.outbound_delivery_item.item_key` the delivered order item's and
+`inventory.movement.customer_id`, `item_key` what a goods issue's or
+return's cost of goods sold line was posted with, which its reversal posts
+again (000602; its item key checks, and 000601's, validated by 000603). `profitability_segment_balance`
+(000604, V157) holds the local currency totals of the lines that carry a
+segment, per ledger, company, account, segment, year, period and
+transaction currency, kept by a trigger on `balance_projection` as
+`trading_partner_balance` is; its segment a `profitability_segment`
+(`profitability_segment_balance_segment_fkey`); only the projector writes
+it. The segment margin report reads it (ADR-0075 As built V157). Partial indexes
 `journal_line_cost_center` and `journal_line_profit_center` (company,
 center, year, period). The ledger derives and validates every line's
 centers before writing it; the database check of ADR-0050 §5's table at

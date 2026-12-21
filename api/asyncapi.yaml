@@ -6127,6 +6127,17 @@ components:
               segment_code: {type: string, description: 'Code of the segment, set with segment_id.'}
               internal_order_id: {$ref: '#/components/schemas/Uuid', description: 'The internal order the line''s cost is posted to (ADR-0064 §2), `controlling.internal_order.id`. Absent on lines without one.'}
               trading_partner_id: {$ref: '#/components/schemas/Uuid', description: 'The line''s trading partner (ADR-0059 §4), a legal entity of the tenant other than the entry''s. Absent on lines without one.'}
+              profitability_segment:
+                type: object
+                description: "The line's profitability segment (ADR-0075 As built V158), derived at posting, entered or copied by a reversal, as `GET /v1/journal-entries/{id}` shows it, the customer by id alone. Absent on lines without one."
+                required: [id]
+                properties:
+                  id: {$ref: '#/components/schemas/Uuid'}
+                  customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer (business partner). Absent when the segment has none.'}
+                  item_key: {type: string, description: 'The item key. Absent when the segment has none.'}
+                  region: {type: string, description: 'The region, an ISO 3166 code (ADR-0075 As built V159). Absent when the segment has none.'}
+                  sales_organization_id: {$ref: '#/components/schemas/Uuid', description: 'The sales organization (an org unit). Absent when the segment has none.'}
+                  product_group: {type: string, description: 'The product group, a material group. Absent when the segment has none.'}
     JournalEntryReversedV1:
       type: object
       required: [journal_entry_id, fiscal_year, legal_entity_id, document_number, reversal_entry_id, reversal_fiscal_year, reversal_document_number, reversal_posting_date]

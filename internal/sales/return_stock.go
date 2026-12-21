@@ -45,6 +45,11 @@ type StockReturnItem struct {
 	Quantity, Unit                         string
 	Batch                                  string
 	SerialNumbers                          []string
+	// CustomerID and ItemKey are the returns order's customer and its
+	// item's key (V158): the profitability segment the cost of goods sold
+	// the return takes back is derived from them.
+	CustomerID uuid.UUID
+	ItemKey    *string
 }
 
 // StockReturned is the material document a return posted: its id and
@@ -113,7 +118,8 @@ func (e *Endpoints) stockLines(ctx context.Context, r ReturnsOrder, in []Receipt
 		}
 		locations = append(locations, *it.StorageLocationID)
 		out = append(out, stockLine{at: i, itemNo: it.ItemNo, orderItemNo: ri.OrderItemNo, item: StockReturnItem{MaterialID: *ri.MaterialID,
-			StorageLocationID: *it.StorageLocationID, Quantity: it.Quantity, Unit: it.Unit, Batch: it.Batch, SerialNumbers: it.SerialNumbers}})
+			StorageLocationID: *it.StorageLocationID, Quantity: it.Quantity, Unit: it.Unit, Batch: it.Batch, SerialNumbers: it.SerialNumbers,
+			CustomerID: r.CustomerID, ItemKey: ri.ItemKey}})
 	}
 	return out, e.plants(ctx, r, out, locations)
 }

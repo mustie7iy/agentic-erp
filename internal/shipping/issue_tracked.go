@@ -161,7 +161,7 @@ func (r issueRequest) plan(d Delivery, in []IssueInput, rest bool) issuePlan {
 	var plan issuePlan
 	for i, it := range d.Items {
 		item := inventory.DeliveryItem{MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
-			Quantity: money.PlainQuantity(it.unissued()), Unit: it.Unit}
+			Quantity: money.PlainQuantity(it.unissued()), Unit: it.Unit, CustomerID: &d.CustomerID, ItemKey: it.ItemKey}
 		if len(r.byItem[it.ItemNo]) == 0 {
 			if rest && it.unissued().Sign() > 0 {
 				plan.items, plan.src = append(plan.items, item), append(plan.src, issueSource{i, -1})

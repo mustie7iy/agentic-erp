@@ -240,13 +240,17 @@ func parkPrepared(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v prepared
 }
 
 // parkable refuses, before anything is written, a prepared entry whose
-// lines name an internal order (refuseParkedOrders), one that
+// lines name an internal order (refuseParkedOrders) or enter a
+// profitability segment (refuseParkedSegments), one that
 // could never be posted (refuseAutomatic), whose debits are out of range,
 // or whose lines' assignment posting it on the date would refuse now
 // (assign, without locking the centers: it is checked again when the
 // entry is posted). A date in no fiscal year is refused when it is posted.
 func parkable(ctx context.Context, tx pgx.Tx, v prepared, date time.Time) error {
 	if err := refuseParkedOrders(v.lines); err != nil {
+		return err
+	}
+	if err := refuseParkedSegments(v.lines); err != nil {
 		return err
 	}
 	if err := refuseAutomatic(ctx, v.le.ID, v.lines); err != nil {

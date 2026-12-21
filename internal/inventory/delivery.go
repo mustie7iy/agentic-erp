@@ -49,6 +49,11 @@ type DeliveryItem struct {
 	Quantity, Unit                         string
 	Batch                                  string
 	SerialNumbers                          []string
+	// CustomerID and ItemKey are the customer and the order item's key the
+	// item is delivered to or returned from (V158), which its cost of goods
+	// sold line's profitability segment is derived from; nil when unknown.
+	CustomerID *uuid.UUID
+	ItemKey    *string
 }
 
 // IssueForDelivery posts an outbound delivery's goods issue (601) as a
@@ -155,6 +160,10 @@ func (e *Endpoints) prepareIn(ctx context.Context, tx pgx.Tx, mt, reference stri
 	c, err := e.companyOf(ctx, company)
 	if err != nil {
 		return posting{}, refs{}, companyOf{}, err
+	}
+	for i := range lines {
+		it := in[lines[i].ItemNo-1] // items number their lines' ItemNo from 1 (items)
+		lines[i].CustomerID, lines[i].ItemKey = it.CustomerID, it.ItemKey
 	}
 	return posting{company: c.le, movementType: mt, day: c.day.Date, reference: &reference, lines: lines, items: items}, r, c, nil
 }

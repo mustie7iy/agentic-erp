@@ -6940,6 +6940,27 @@ func (UnimplementedHandler) GetLiquidityForecastVariance(ctx context.Context, pa
 	return r, ht.ErrNotImplemented
 }
 
+// GetMarginLevelReport implements getMarginLevelReport operation.
+//
+// A legal entity's margin by levels over a range of periods of a fiscal year (ADR-0075 As built V163),
+// from the general ledger's leading ledger, in the legal entity's local currency, exact at the moment
+// of the read. The configuration names, per chart, an ordered list of account groups
+// (`controlling.margin_report[].account_groups`), each of revenue accounts or of expense accounts,
+// some closing a margin level. `lines` are the groups and the levels in that order: a revenue group's
+// amount is its credits less debits, an expense group's its debits less credits, and a level the
+// revenue groups less the expense groups up to and including the group that closes it. `not_grouped`
+// is the credits less the debits on the revenue and expense accounts no group holds and
+// `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
+// configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
+// entity that does not exist or that the caller cannot act in is answered as missing (422
+// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+//
+// GET /v1/margin-level-report
+func (UnimplementedHandler) GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (r GetMarginLevelReportRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetMarginReport implements getMarginReport operation.
 //
 // The margin report of one legal entity over a range of periods of a fiscal year (ADR-0075 §1-§4),
@@ -7852,6 +7873,39 @@ func (UnimplementedHandler) GetSchema(ctx context.Context, params GetSchemaParam
 //
 // GET /v1/segments/{id}
 func (UnimplementedHandler) GetSegment(ctx context.Context, params GetSegmentParams) (r GetSegmentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetSegmentMarginReport implements getSegmentMarginReport operation.
+//
+// Revenue, cost of sales and contribution margin by profitability segment of one legal entity over a
+// range of periods of a fiscal year (ADR-0075 As built V157), from the general ledger's leading
+// ledger, in the legal entity's local currency, exact at the moment of the read. It reads the accounts
+// the margin report reads (`getMarginReport`): the revenue is the credits less the debits on the
+// accounts of type `revenue`, the cost of sales the debits less the credits on the accounts the
+// configuration names for the legal entity's chart
+// (`controlling.margin_report[].cost_of_sales_accounts`), and the contribution margin the revenue less
+// the cost of sales; per profitability segment, the customer and item key the ledger derived on each
+// line at posting (V158) on the accounts the configuration names
+// (`controlling.profitability_segments`). The cost of sales of a segment is what the ledger holds for
+// it: the cost of goods sold its goods issues and returns posted, and what a person posts by journal
+// entry with a segment. Rows come by the segment's id, about the order the segments were first posted
+// in; a segment with neither revenue nor cost of sales in the periods has no row. The lines that carry
+// no segment (on an account whose lines carry none, posted before the configuration named the account,
+// or deriving neither characteristic) are one last row, `unassigned`, present when its revenue or cost
+// of sales is not zero, so the rows of every page add up to `totals`, the legal entity's revenue, cost
+// of sales and contribution margin in the periods, given on every page and equal to the margin
+// report's. With `customer_id` or `item_key` the rows are the segments of that customer or item key,
+// `totals` their sum, and there is no `unassigned` row; a customer the tenant does not have selects no
+// segment. When the configuration names no cost of sales accounts for the chart, `cost_of_sales_named`
+// is false and the cost of sales is zero. Customers are named as the profitability report names them.
+// A legal entity that does not exist or that the caller cannot act in is answered as missing (422
+// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+// `controlling.profitability.read` the caller needs `ledger.entry.read`, as for the margin report
+// (`x-also-permissions`; 403 `identity.permission_missing` otherwise).
+//
+// GET /v1/segment-margin-report
+func (UnimplementedHandler) GetSegmentMarginReport(ctx context.Context, params GetSegmentMarginReportParams) (r GetSegmentMarginReportRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

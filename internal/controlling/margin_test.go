@@ -57,7 +57,13 @@ func (p plan) nameCostOfSales(t *testing.T, section string) {
 // are no cost of sales.
 func setupMargined(t *testing.T) margined {
 	t.Helper()
-	m := margined{plan: setup(t)}
+	return marginedFrom(t, setup(t))
+}
+
+// marginedFrom is setupMargined on the tenant given.
+func marginedFrom(t *testing.T, p plan) margined {
+	t.Helper()
+	m := margined{plan: p}
 	m.nameCostOfSales(t, `[{"chart": "2000", "cost_of_sales_accounts": [{"from": "510000"}, {"from": "530000", "to": "540000"}]}]`)
 	pc, _ := m.Must(201, "POST", "/v1/profit-centers", fmt.Sprintf(`{"code": "PC2", "name": "PC 2", "responsible": "Jane Doe",
 		"legal_entity_ids": [%q], "valid_from": "2026-01-01", "reason": "r"}`, m.DE), "")

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -369,4 +370,204 @@ func TestMarginReportTier(t *testing.T) {
 	if got := changes[0].Tier; got != TierOperational {
 		t.Errorf("tier: got %v, want %v", got, TierOperational)
 	}
+}
+
+// segmented is controlled with the revenue account 400000 and the expenses
+// 510000 to 530000 carrying a profitability segment on company 1000's
+// chart (ADR-0075 As built V158).
+func segmented(t *testing.T) *Config {
+	t.Helper()
+	c := controlled(t)
+	c.Controlling.ProfitabilitySegments = []SegmentChart{{Chart: "1000", SegmentAccounts: []AccountRange{{From: "400000"}, {From: "510000", To: "530000"}}}}
+	return c
+}
+
+func TestProfitabilitySegmentsValid(t *testing.T) {
+	c := segmented(t)
+	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("got %v, want no errors", fs)
+	}
+	if got, want := strings.Join(c.SegmentAccounts("1000"), " "), "400000 510000 520000 530000"; got != want {
+		t.Errorf("company 1000's segment accounts: got %q, want %q", got, want)
+	}
+	for _, company := range []string{"2000", "9999"} {
+		t.Run("none named for "+company, func(t *testing.T) {
+			numbers := c.SegmentAccounts(company)
+			if numbers == nil {
+				t.Error("accounts: got nil, want an empty list")
+			}
+			if len(numbers) != 0 {
+				t.Errorf("accounts: got %v, want none", numbers)
+			}
+		})
+	}
+}
+
+// Each mutation of the profitability segments' section must produce an
+// error finding at the expected path.
+func TestProfitabilitySegmentsRules(t *testing.T) {
+	const p = "controlling.profitability_segments[1000]"
+	set := func(r ...AccountRange) func(*Config) {
+		return func(c *Config) { c.Controlling.ProfitabilitySegments[0].SegmentAccounts = r }
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(c *Config)
+		path   string
+	}{
+		{"a chart that is no company", func(c *Config) { c.Controlling.ProfitabilitySegments[0].Chart = "9999" }, "controlling.profitability_segments[9999].chart"},
+		{"a chart twice", func(c *Config) {
+			c.Controlling.ProfitabilitySegments = append(c.Controlling.ProfitabilitySegments, c.Controlling.ProfitabilitySegments[0])
+		}, p + ".chart"},
+		{"no accounts", set(), p + ".segment_accounts"},
+		{"from is no account number", set(AccountRange{From: "4-1"}), p + ".segment_accounts[0]"},
+		{"a range ending before it starts", set(AccountRange{From: "530000", To: "510000"}), p + ".segment_accounts[0].to"},
+		{"an account the chart lacks", set(AccountRange{From: "400000"}, AccountRange{From: "777777"}), p + ".segment_accounts[1]"},
+		{"a balance sheet account", set(AccountRange{From: "300000"}), p + ".segment_accounts[0]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := segmented(t)
+			tc.mutate(c)
+			fs := Validate(c, currency.Seeded())
+			if !slices.ContainsFunc(fs, func(f Finding) bool { return f.Severity == SevError && f.Path == tc.path }) {
+				t.Errorf("got %v, want an error at %s", fs, tc.path)
+			}
+		})
+	}
+}
+
+// Which accounts carry a segment decides what every posted line holds:
+// posting-related, with the section's charts compared by chart.
+func TestProfitabilitySegmentsTier(t *testing.T) {
+	before, after := segmented(t), segmented(t)
+	after.Controlling.ProfitabilitySegments[0].SegmentAccounts[1].To = "540000"
+	changes, err := Diff(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 {
+		t.Fatalf("changes: got %v, want one", changes)
+	}
+	if got, want := changes[0].Path, "controlling.profitability_segments[1000].segment_accounts[1].to"; got != want {
+		t.Errorf("path: got %s, want %s", got, want)
+	}
+	if got := changes[0].Tier; got != TierPostingRelated {
+		t.Errorf("tier: got %v, want %v", got, TierPostingRelated)
+	}
+}
+
+// levelled is margined with three account groups and two margin levels on
+// company 1000's chart (ADR-0075 As built V163).
+func levelled(t *testing.T) *Config {
+	t.Helper()
+	c := margined(t)
+	c.Controlling.MarginReport[0].AccountGroups = []AccountGroup{
+		{Code: "REVENUE", Name: "Net revenue", Accounts: []AccountRange{{From: "400000"}}},
+		{Code: "COGS", Name: "Cost of goods sold", Accounts: []AccountRange{{From: "510000", To: "530000"}}, Level: &MarginLevel{Code: "CM1", Name: "Contribution margin I"}},
+		{Code: "OTHER", Name: "Other direct costs", Accounts: []AccountRange{{From: "540000"}}, Level: &MarginLevel{Code: "CM2", Name: "Contribution margin II"}},
+	}
+	return c
+}
+
+func TestMarginLevelsValid(t *testing.T) {
+	c := levelled(t)
+	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("got %v, want no errors", fs)
+	}
+	var got []string
+	for _, g := range c.MarginGroups("1000") {
+		level := "-"
+		if g.Level != nil {
+			level = g.Level.Code
+		}
+		got = append(got, fmt.Sprintf("%s %v [%s] %s", g.Code, g.Revenue, strings.Join(g.Numbers, " "), level))
+	}
+	if want := "REVENUE true [400000] -, COGS false [510000 520000 530000] CM1, OTHER false [540000] CM2"; strings.Join(got, ", ") != want {
+		t.Errorf("company 1000's groups: got %q, want %q", strings.Join(got, ", "), want)
+	}
+	for _, company := range []string{"2000", "9999"} {
+		t.Run("none named for "+company, func(t *testing.T) {
+			if groups := c.MarginGroups(company); groups == nil || len(groups) != 0 {
+				t.Errorf("groups: got %v, want an empty list", groups)
+			}
+		})
+	}
+}
+
+// Each mutation of the margin levels must produce an error finding at the
+// expected path.
+func TestMarginLevelsRules(t *testing.T) {
+	const p = "controlling.margin_report[1000].account_groups"
+	group := func(i int, f func(g *AccountGroup)) func(*Config) {
+		return func(c *Config) { f(&c.Controlling.MarginReport[0].AccountGroups[i]) }
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(c *Config)
+		path   string
+	}{
+		{"a code of no form", group(0, func(g *AccountGroup) { g.Code = "rev" }), p + "[0].code"},
+		{"a group's code twice", group(1, func(g *AccountGroup) { g.Code = "REVENUE" }), p + "[1].code"},
+		{"a level's code a group's", group(2, func(g *AccountGroup) { g.Level.Code = "COGS" }), p + "[2].level.code"},
+		{"a group without a name", group(0, func(g *AccountGroup) { g.Name = " " }), p + "[0].name"},
+		{"a level without a name", group(1, func(g *AccountGroup) { g.Level.Name = "" }), p + "[1].level.name"},
+		{"a group without accounts", group(0, func(g *AccountGroup) { g.Accounts = nil }), p + "[0].accounts"},
+		{"a balance sheet account", group(0, func(g *AccountGroup) { g.Accounts = []AccountRange{{From: "300000"}} }), p + "[0].accounts[0]"},
+		{"revenue and expense in one group", group(0, func(g *AccountGroup) { g.Accounts = append(g.Accounts, AccountRange{From: "610000"}) }), p + "[0].accounts"},
+		{"an account in two groups", group(2, func(g *AccountGroup) { g.Accounts = []AccountRange{{From: "530000", To: "540000"}} }), p + "[2].accounts"},
+		{"the last group closing no level", group(2, func(g *AccountGroup) { g.Level = nil }), p + "[2].level"},
+		{"too many groups", func(c *Config) {
+			m := &c.Controlling.MarginReport[0]
+			for i := len(m.AccountGroups); i <= MaxAccountGroups; i++ {
+				m.AccountGroups = append(m.AccountGroups, AccountGroup{Code: fmt.Sprintf("G%d", i), Name: "Empty", Accounts: []AccountRange{{From: "610000"}}})
+			}
+		}, p},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := levelled(t)
+			tc.mutate(c)
+			fs := Validate(c, currency.Seeded())
+			if !slices.ContainsFunc(fs, func(f Finding) bool { return f.Severity == SevError && f.Path == tc.path }) {
+				t.Errorf("got %v, want an error at %s", fs, tc.path)
+			}
+		})
+	}
+}
+
+// The margin levels change what a report says and post nothing:
+// operational, as the margin report's accounts.
+func TestMarginLevelsTier(t *testing.T) {
+	before, after := levelled(t), levelled(t)
+	after.Controlling.MarginReport[0].AccountGroups[1].Level.Name = "Gross margin"
+	changes, err := Diff(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 {
+		t.Fatalf("changes: got %v, want one", changes)
+	}
+	if got, want := changes[0].Path, "controlling.margin_report[1000].account_groups[1].level.name"; got != want {
+		t.Errorf("path: got %s, want %s", got, want)
+	}
+	if got := changes[0].Tier; got != TierOperational {
+		t.Errorf("tier: got %v, want %v", got, TierOperational)
+	}
+	t.Run("groups reordered", func(t *testing.T) {
+		moved := levelled(t)
+		g := moved.Controlling.MarginReport[0].AccountGroups
+		g[1].Level, g[2].Level = g[2].Level, g[1].Level
+		g[1], g[2] = g[2], g[1]
+		changes, err := Diff(before, moved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(changes) == 0 {
+			t.Fatal("changes: got none, want the reordered groups")
+		}
+		for _, c := range changes {
+			if c.Tier != TierOperational {
+				t.Errorf("%s: tier got %v, want %v", c.Path, c.Tier, TierOperational)
+			}
+		}
+	})
 }

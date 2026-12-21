@@ -113,6 +113,11 @@ func TestBillingPosted(t *testing.T) {
 		if d := items(t, invoice)[0]["description"]; d != "Machined bracket" {
 			t.Errorf("the first item's description: got %v, want the order item's", d)
 		}
+		// The order items' keys, which the revenue lines' profitability
+		// segments are derived from (ADR-0075 As built V158).
+		if keys := e.itemKeys(t, invoiceID); keys != "BRACKET-M8 -" {
+			t.Errorf("the invoice's items' keys: got %s, want BRACKET-M8 -, the order items'", keys)
+		}
 	})
 	t.Run("the entry moves receivables, revenue and output tax by the document's amounts", func(t *testing.T) {
 		if lines, want := e.entryLines(t, entry), "120000 3279 - t; 400000 -2503 A1 f; 530000 -300 - f; 230000 -476 A1 f"; lines != want {
@@ -521,4 +526,14 @@ func TestBillingPostNeedsNoReceivablesPermission(t *testing.T) {
 		e.DE, e.customer, e.revenue), "")
 	got, _ := e.Must(200, "POST", posting(doc), "", `"1"`)
 	fields(t, got, map[string]any{"status": "posted"})
+}
+
+// itemKeys are the customer invoice's items' keys in item order, "-" for
+// none (ADR-0075 As built V158).
+func (e env) itemKeys(t *testing.T, invoice any) string {
+	t.Helper()
+	var keys string
+	pgtest.Scan(t, `SELECT string_agg(coalesce(item_key, '-'), ' ' ORDER BY item_no) FROM receivables.customer_invoice_item WHERE customer_invoice_id = $1`,
+		[]any{invoice}, &keys)
+	return keys
 }

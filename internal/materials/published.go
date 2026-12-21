@@ -64,6 +64,24 @@ func (Materials) ByNumber(ctx context.Context, numbers []string) (map[string]Mat
 	return out, nil
 }
 
+// MaterialGroups are the material groups of the materials with the
+// numbers, keyed by number; a number that is no material's is absent. A
+// profitability segment's product group is its item key's (ADR-0075 As
+// built V159): a material item's key is its number.
+func (Materials) MaterialGroups(ctx context.Context, numbers []string) (map[string]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT number, material_group FROM materials.material WHERE number = ANY($1)`, numbers)
+	out := map[string]string{}
+	var number, group string
+	if _, err := pgx.ForEachRow(rows, []any{&number, &group}, func() error { out[number] = group; return nil }); err != nil {
+		return nil, fmt.Errorf("materials: groups of %d materials: %w", len(numbers), err)
+	}
+	return out, nil
+}
+
 // stocked are the material types kept in stock: SAP's non-stock material
 // (NLAG) and service (DIEN) have no quantity in stock (from memory).
 var stocked = map[string]bool{"raw_material": true, "semi_finished": true, "finished_good": true, "trading_good": true}

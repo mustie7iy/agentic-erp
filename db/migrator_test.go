@@ -110,10 +110,17 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // runs), askrun2's of 000588 (agent runs claimed and settled),
 // askrun3's of 000589 (agent runs' leases), qstock's of 000591 and
 // 000590 (scrapping out of quality inspection or blocked stock) and of
-// 000593 and 000592 (counts by stock type), and procure's of 000594 (a
+// 000593 and 000592 (counts by stock type), procure's of 000594 (a
 // schedule line changed or deleted) and of 000596 and 000595 (an order
-// item's catalog item), and uaemust's of 000598 and 000597 (what an
-// e-invoice's customer document is) revert what their ups added,
+// item's catalog item), uaemust's of 000598 and 000597 (what an
+// e-invoice's customer document is), profseg's of 000600 and
+// 000599 (profitability segments on journal lines), 000601 (a customer
+// invoice item's key) and 000602 (cost of sales characteristics), each
+// with 000603 (their checks validated), and of 000604 (balances by
+// profitability segment), and margin's of 000606 and 000605 (a segment's
+// further characteristics; 000607's and 000608's indexes are built and
+// dropped concurrently, outside a transaction, and go with the columns
+// they name) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -220,6 +227,12 @@ func TestDownsRevert(t *testing.T) {
 			"catalog_item_id", ""},
 		{[]string{"000598_validate_outgoing_einvoice_customer_document", "000597_outgoing_einvoice_customer_document"}, "einvoicing", "outgoing_einvoice",
 			"customer_document", ""},
+		{[]string{"000604_profitability_segment_balance", "000600_validate_profitability_segment", "000599_profitability_segment"}, "ledger", "journal_line", "profitability_segment_id", ""},
+		{[]string{"000603_validate_item_key_checks", "000601_customer_invoice_item_key"}, "receivables", "customer_invoice_item", "item_key", ""},
+		{[]string{"000603_validate_item_key_checks", "000602_cost_of_sales_segments"}, "inventory", "movement", "customer_id", ""},
+		{[]string{"000603_validate_item_key_checks", "000602_cost_of_sales_segments"}, "shipping", "outbound_delivery_item", "item_key", ""},
+		{[]string{"000604_profitability_segment_balance"}, "ledger", "profitability_segment_balance", "debit_lc", ""},
+		{[]string{"000606_validate_profitability_characteristics", "000605_profitability_characteristics"}, "ledger", "profitability_segment", "region", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

@@ -153,7 +153,8 @@ func (e *Endpoints) posting(ctx context.Context, le tenancy.Entity, v Invoice, c
 	lines = append(lines, ledger.PostingLine{AccountID: customer.ReconciliationID, Amount: signed(v, v.Gross), PartnerID: &v.CustomerID, Text: &text})
 	for _, it := range v.Items {
 		lines = append(lines, ledger.PostingLine{AccountID: it.AccountID, Amount: -signed(v, it.Net), TaxCode: it.TaxCode,
-			TaxJurisdiction: it.TaxJurisdiction, Text: it.Description, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID})
+			TaxJurisdiction: it.TaxJurisdiction, Text: it.Description, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID,
+			Profitability: &ledger.Characteristics{CustomerID: &v.CustomerID, ItemKey: it.ItemKey}})
 	}
 	// The invoice date is the tax date (ADR-0063 §4): the ledger derives the
 	// entry's tax items from its lines at that date's rates and holds the
