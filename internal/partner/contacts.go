@@ -29,6 +29,11 @@ func init() {
 	problem.RegisterConstraint("contact_person_customer", func() *problem.Problem {
 		return problem.Unprocessable("partner.not_customer", "The business partner does not play the customer role; contact persons are kept for customers.")
 	})
+	// The database's backstop behind openForChange: a deleted partner's
+	// personal data is blocked too, so the request is refused before it.
+	problem.RegisterConstraint("contact_person_personal_data_deleted", func() *problem.Problem {
+		return problem.Conflict("partner.personal_data_blocked", "The business partner's personal data is deleted; its contact persons are neither added nor changed.")
+	})
 }
 
 // The statuses of a contact person: a person who no longer works with the
@@ -122,7 +127,7 @@ func AddContact(ctx context.Context, partnerID uuid.UUID, in ContactInput) (Cont
 		return ContactPerson{}, err
 	}
 	return c, audit.Record(ctx, "partner.contact_person.create", "partner.contact_person", id,
-		map[string]any{"partner_id": partnerID, "status": c.Status, "fields": contactFields(c)})
+		map[string]any{"partner_id": partnerID, "fields": contactFields(c)})
 }
 
 // ChangeContact changes a contact person of the partner with the caller's

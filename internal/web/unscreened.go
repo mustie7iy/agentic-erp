@@ -69,6 +69,7 @@ const (
 	uTemplates     = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy       = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
+	uContacts      = "No screen yet, and no tracker leaf plans one: a customer's contact persons (V231)."
 	uDownPayment   = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
 	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports."
 	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
@@ -216,6 +217,10 @@ var unscreened = map[string]noScreen{
 	"blockPersonalData":        {catUndecided, uPrivacy, ""},
 	"unblockPersonalData":      {catUndecided, uPrivacy, ""},
 	"createPartnerChange":      {catLater, rMasterData, "T73k"},
+	"listContactPersons":       {catUndecided, uContacts, ""},
+	"createContactPerson":      {catUndecided, uContacts, ""},
+	"getContactPerson":         {catUndecided, uContacts, ""},
+	"updateContactPerson":      {catUndecided, uContacts, ""},
 	// payables
 	"createDownPaymentRequest":         {catLater, rPurchasingLater, lPurchasing},
 	"getDownPaymentRequest":            {catMachine, rOneByID, ""},

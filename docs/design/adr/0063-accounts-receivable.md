@@ -2395,8 +2395,8 @@ blocked customer is left out of the dunning proposal. docs/migration.md
   number are in the personal data inventory (`records.Inventory`, subject
   the partner by `partner_id`), so `getPersonalDataSubject` counts them.
   The audit records (`partner.contact_person.create`, `.change`) carry
-  ids, the status and the names of the fields given or changed, never
-  their values; no event is published. While the partner's personal data
+  ids, the names of the fields given or changed (and on a change the
+  status before and after), never their values; no event is published. While the partner's personal data
   is blocked a contact person is neither added nor changed (409
   `partner.personal_data_blocked`) and its reads answer every personal
   field `[blocked]` to a caller without `partner.privacy.read_blocked`;

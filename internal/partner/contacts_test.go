@@ -3,12 +3,9 @@ package partner_test
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -17,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -67,7 +65,9 @@ func (e env) contactAudits(t *testing.T, action string) []string {
 // TestContactPersons is V231's main path: a customer's contact persons are
 // added, read, changed at their version, set inactive and listed by
 // status, in the order added, a page at a time; each write is audited by
-// ids and field names alone and publishes nothing.
+// ids and field names alone and publishes nothing. The subtests run in
+// order on one customer and build on each other (the listing and the audit
+// read what "changed at its version" left), so they are not run alone.
 func TestContactPersons(t *testing.T) {
 	e := setup(t)
 	cust := e.activeCustomer(t, "Lakeshore Rentals")
@@ -78,8 +78,11 @@ func TestContactPersons(t *testing.T) {
 		if got, want := contactLine(d), "Dana Ortiz|Accounts payable clerk|Finance|dana@lakeshore.example|+1 416 555 0142|active|1"; got != want {
 			t.Errorf("the clerk: got %s, want %s", got, want)
 		}
-		if d["partner_id"] != id(cust) || d["partner_number"] != cust["number"] {
-			t.Errorf("the clerk's customer: got %v %v, want %v %v", d["partner_id"], d["partner_number"], id(cust), cust["number"])
+		if d["partner_id"] != id(cust) {
+			t.Errorf("the clerk's customer: got %v, want %v", d["partner_id"], id(cust))
+		}
+		if d["partner_number"] != cust["number"] {
+			t.Errorf("the clerk's customer number: got %v, want %v", d["partner_number"], cust["number"])
 		}
 		if tag != `"1"` {
 			t.Errorf("ETag: got %s, want \"1\"", tag)
@@ -88,16 +91,22 @@ func TestContactPersons(t *testing.T) {
 			t.Errorf("the buyer, a name alone: got %s, want %s", got, want)
 		}
 		got, getTag := e.Must(200, "GET", contactsOf(cust)+"/"+id(d), "", "")
-		if contactLine(got) != contactLine(d) || getTag != tag {
-			t.Errorf("read back: got %s %s, want %s %s", contactLine(got), getTag, contactLine(d), tag)
+		if contactLine(got) != contactLine(d) {
+			t.Errorf("read back: got %s, want %s", contactLine(got), contactLine(d))
+		}
+		if getTag != tag {
+			t.Errorf("read back ETag: got %s, want %s", getTag, tag)
 		}
 	})
 
 	t.Run("changed at its version", func(t *testing.T) {
 		e := e.in(t)
 		got, newTag := e.Must(200, "PATCH", contactsOf(cust)+"/"+id(d), `{"phone": "+1 416 555 0199", "function": null}`, tag)
-		if want := "Dana Ortiz|<nil>|Finance|dana@lakeshore.example|+1 416 555 0199|active|2"; contactLine(got) != want || newTag != `"2"` {
-			t.Errorf("changed: got %s %s, want %s \"2\"", contactLine(got), newTag, want)
+		if want := "Dana Ortiz|<nil>|Finance|dana@lakeshore.example|+1 416 555 0199|active|2"; contactLine(got) != want {
+			t.Errorf("changed: got %s, want %s", contactLine(got), want)
+		}
+		if newTag != `"2"` {
+			t.Errorf("changed ETag: got %s, want \"2\"", newTag)
 		}
 		e.Problem(412, "request.version_mismatch", "PATCH", contactsOf(cust)+"/"+id(d), `{"department": "Accounts"}`, tag)
 		e.Problem(428, "request.precondition_required", "PATCH", contactsOf(cust)+"/"+id(d), `{"department": "Accounts"}`, "")
@@ -134,8 +143,12 @@ func TestContactPersons(t *testing.T) {
 		}
 		first, _ := e.Must(200, "GET", contactsOf(cust)+"?page_size=1", "", "")
 		token, _ := first["next_page_token"].(string)
-		if payload, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0]); err != nil || strings.Contains(string(payload), "Dana") {
-			t.Errorf("the page token: got %q (%v), want one without a name", payload, err)
+		payload, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0])
+		if err != nil {
+			t.Fatalf("the page token %q: got %v, want base64url", token, err)
+		}
+		if strings.Contains(string(payload), "Dana") {
+			t.Errorf("the page token: got %q, want one without a name", payload)
 		}
 		if got := names(contactsOf(cust) + "?page_size=1&page_token=" + token); got != "Marc Leblanc" {
 			t.Errorf("the second page: got %s, want Marc Leblanc", got)
@@ -145,16 +158,26 @@ func TestContactPersons(t *testing.T) {
 
 	t.Run("audited by ids and field names, published nowhere", func(t *testing.T) {
 		created, changed := e.contactAudits(t, "partner.contact_person.create"), e.contactAudits(t, "partner.contact_person.change")
-		if len(created) != 2 || len(changed) != 2 {
-			t.Fatalf("audit records: got %d created, %d changed, want 2 and 2", len(created), len(changed))
+		if len(created) != 2 {
+			t.Fatalf("create audit records: got %d, want 2", len(created))
 		}
-		if !strings.Contains(created[0], `"fields": ["name", "function", "department", "email", "phone"]`) ||
-			!strings.Contains(changed[0], `"changed_fields": ["function", "phone"]`) || !strings.Contains(changed[1], `"status_before": "active"`) {
-			t.Errorf("audit details: got %v, %v", created, changed)
+		if len(changed) != 2 {
+			t.Fatalf("change audit records: got %d, want 2", len(changed))
+		}
+		for _, c := range []struct{ detail, want string }{
+			{created[0], `"fields": ["name", "function", "department", "email", "phone"]`},
+			{changed[0], `"changed_fields": ["function", "phone"]`},
+			{changed[1], `"status_before": "active"`},
+		} {
+			if !strings.Contains(c.detail, c.want) {
+				t.Errorf("audit detail: got %s, want it to hold %s", c.detail, c.want)
+			}
 		}
 		for _, d := range append(created, changed...) {
-			if strings.Contains(d, "Dana") || strings.Contains(d, "lakeshore.example") || strings.Contains(d, "555") {
-				t.Errorf("an audit detail with personal data: %s", d)
+			for _, personal := range []string{"Dana", "lakeshore.example", "555"} {
+				if strings.Contains(d, personal) {
+					t.Errorf("audit detail: got %s, want it without %s", d, personal)
+				}
 			}
 		}
 		var n int
@@ -197,8 +220,11 @@ func TestContactPersonsMasked(t *testing.T) {
 	t.Run("masked", func(t *testing.T) {
 		got, tag, listed := read(t)
 		b := partner.MaskedText
-		if want := strings.Join([]string{b, b, b, b, b, "active", "1"}, "|"); got != want || tag != `"1"` {
-			t.Errorf("the clerk: got %s %s, want %s \"1\"", got, tag, want)
+		if want := strings.Join([]string{b, b, b, b, b, "active", "1"}, "|"); got != want {
+			t.Errorf("the clerk: got %s, want %s", got, want)
+		}
+		if tag != `"1"` {
+			t.Errorf("the clerk's ETag: got %s, want \"1\" (masking does not change it)", tag)
 		}
 		if want := b + "|<nil>|<nil>|<nil>|<nil>|active|1"; listed != want {
 			t.Errorf("the buyer listed: got %s, want %s", listed, want)
@@ -207,8 +233,12 @@ func TestContactPersonsMasked(t *testing.T) {
 	t.Run("in full with the permission", func(t *testing.T) {
 		e.ten.Grant(t, partner.ReadBlockedPermission, e.ten.Human)
 		defer e.ten.Revoke(t, partner.ReadBlockedPermission, e.ten.Human)
-		if got, _, listed := read(t); got != contactLine(d) || listed != contactLine(m) {
-			t.Errorf("in full: got %s and %s, want %s and %s", got, listed, contactLine(d), contactLine(m))
+		got, _, listed := read(t)
+		if got != contactLine(d) {
+			t.Errorf("the clerk in full: got %s, want %s", got, contactLine(d))
+		}
+		if listed != contactLine(m) {
+			t.Errorf("the buyer listed in full: got %s, want %s", listed, contactLine(m))
 		}
 	})
 	t.Run("neither added nor changed", func(t *testing.T) {
@@ -241,6 +271,20 @@ func TestContactPersonsBlanked(t *testing.T) {
 		}
 	}
 	e.Problem(409, "partner.personal_data_blocked", "POST", contactsOf(cust), dana, "")
+	// Past the request's own check, the database refuses the addition and
+	// the refusal reads as the request's would.
+	err := apitest.Committed(t, e.ten, e.ten.Human, func(ctx context.Context) error {
+		tx, p, err := reqctx.Request(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO partner.contact_person (tenant_id, id, partner_id, name, created_by, updated_by)
+			VALUES ($1, $2, $3, 'Dana Ortiz', $4, $4)`, p.TenantID, uuid.New(), id(cust), p.ID)
+		return err
+	})
+	if p := problem.From(err); p.Status != 409 || p.Code != "partner.personal_data_blocked" {
+		t.Errorf("added in the database: got %v, want 409 partner.personal_data_blocked", err)
+	}
 }
 
 // TestContactPersonWaitsForBlock (V231, ADR-0008): a contact person added
@@ -249,70 +293,44 @@ func TestContactPersonsBlanked(t *testing.T) {
 // holds the customer waits for the block and is then refused (409).
 func TestContactPersonWaitsForBlock(t *testing.T) {
 	e := privacyEnv(t)
-	cust := e.activeCustomer(t, "Ada Lovelace")
-	pid := uuid.MustParse(id(cust))
 	h := endpoints()
-	add := func(ctx context.Context) error {
-		_, err := h.CreateContactPerson(ctx, &gen.ContactPersonCreate{Name: "Dana Ortiz"}, gen.CreateContactPersonParams{ID: pid})
-		return err
-	}
-	block := func(ctx context.Context) error {
-		_, err := partner.BlockPersonalData(ctx, openItems{}, tenancy.Directory{}, pid, func(int32) error { return nil }, "r")
-		return err
-	}
-	// The block first reads the partner (its statement starts so); the
-	// addition first holds it (openForChange).
-	addFirst := waitsBehind(t, e, add, block, `SELECT p.id, p.number, p.kind%`)
-	if addFirst[0] != nil || addFirst[1] != nil {
-		t.Fatalf("added, then blocked: got %v and %v, want both to succeed", addFirst[0], addFirst[1])
-	}
-	var n int
-	pgtest.Scan(t, `SELECT count(*) FROM partner.contact_person WHERE partner_id = $1`, []any{pid}, &n)
-	if n != 1 {
-		t.Errorf("contact persons after the block: got %d, want 1", n)
-	}
-	other := e.activeCustomer(t, "Zara Moss")
-	pid = uuid.MustParse(id(other))
-	blockFirst := waitsBehind(t, e, block, add, `SELECT personal_data_blocked_at FROM partner.business_partner%`)
-	if p := problem.From(blockFirst[1]); blockFirst[0] != nil || p.Status != 409 || p.Code != "partner.personal_data_blocked" {
-		t.Errorf("blocked, then added: got %v and %v, want the block and 409 partner.personal_data_blocked", blockFirst[0], blockFirst[1])
-	}
-}
-
-// waitsBehind runs first in a committed transaction that holds its locks
-// until second, run in another, waits on a lock while running a statement
-// matching waiting (pg_stat_activity's query LIKE it), and returns both
-// results.
-func waitsBehind(t *testing.T, e env, first, second func(ctx context.Context) error, waiting string) [2]error {
-	t.Helper()
-	held, release := make(chan struct{}), make(chan struct{})
-	firstDone, secondDone := make(chan error, 1), make(chan error, 1)
-	letGo := sync.OnceFunc(func() { close(release) })
-	defer letGo()
-	hold := sync.OnceFunc(func() { close(held) })
-	go func() {
-		err := errors.New("transaction setup failed")
-		defer func() { hold(); firstDone <- err }() // the test never waits on a body that did not run
-		err = apitest.Committed(t, e.ten, e.ten.Human, func(ctx context.Context) error {
-			err := first(ctx)
-			hold()
-			<-release
+	add := func(pid uuid.UUID) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := h.CreateContactPerson(ctx, &gen.ContactPersonCreate{Name: "Dana Ortiz"}, gen.CreateContactPersonParams{ID: pid})
 			return err
-		})
-	}()
-	<-held
-	go func() { secondDone <- apitest.Committed(t, e.ten, e.ten.Human, second) }()
-	admin := pgtest.Admin(t)
-	pgtest.Eventually(t, 10*time.Second, func() bool {
-		var n int
-		if err := admin.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-			WHERE NOT l.granted AND a.query LIKE $1`, waiting).Scan(&n); err != nil {
-			t.Fatalf("read the lock waits: %v", err)
 		}
-		return n > 0
-	}, "the second transaction did not wait for the first")
-	letGo()
-	return [2]error{<-firstDone, <-secondDone}
+	}
+	block := func(pid uuid.UUID) func(ctx context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := partner.BlockPersonalData(ctx, openItems{}, tenancy.Directory{}, pid, func(int32) error { return nil }, "r")
+			return err
+		}
+	}
+	t.Run("added, then blocked", func(t *testing.T) {
+		pid := uuid.MustParse(id(e.activeCustomer(t, "Ada Lovelace")))
+		added, blocked := apitest.Serialized(t, e.ten, e.ten.Human, add(pid), block(pid))
+		if added != nil {
+			t.Errorf("the addition: got %v, want it to succeed", added)
+		}
+		if blocked != nil {
+			t.Errorf("the block: got %v, want it to succeed", blocked)
+		}
+		var n int
+		pgtest.Scan(t, `SELECT count(*) FROM partner.contact_person WHERE partner_id = $1`, []any{pid}, &n)
+		if n != 1 {
+			t.Errorf("contact persons after the block: got %d, want 1", n)
+		}
+	})
+	t.Run("blocked, then added", func(t *testing.T) {
+		pid := uuid.MustParse(id(e.activeCustomer(t, "Zara Moss")))
+		blocked, added := apitest.Serialized(t, e.ten, e.ten.Human, block(pid), add(pid))
+		if blocked != nil {
+			t.Errorf("the block: got %v, want it to succeed", blocked)
+		}
+		if p := problem.From(added); p.Status != 409 || p.Code != "partner.personal_data_blocked" {
+			t.Errorf("the addition: got %v, want 409 partner.personal_data_blocked", added)
+		}
+	})
 }
 
 // TestContactPersonDatabaseFailures calls each contact person handler

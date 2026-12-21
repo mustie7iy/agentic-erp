@@ -35,7 +35,7 @@ An operation without a screen is in one of four categories:
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
-| partner | 14 | 8 | 0 | 0 | 4 | 2 |
+| partner | 18 | 8 | 0 | 0 | 4 | 6 |
 | payables | 26 | 16 | 2 | 0 | 1 | 7 |
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 791 | 598 | 22 | 5 | 20 | 146 |
+| **All** | 795 | 598 | 22 | 5 | 20 | 150 |
 
 ## agents
 
@@ -773,13 +773,17 @@ An operation without a screen is in one of four categories:
 | `listPartnerChanges` | List partner changes | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
 | `getPartnerChange` | Get a partner change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 
-### Without a screen (6)
+### Without a screen (10)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `requestBankAccountChange` | Request a bank detail change | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
 | `getBankAccount` | Get a bank account | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
 | `requestBankAccountEnd` | Request to end a bank account | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
+| `listContactPersons` | List contact persons of a customer | undecided | No screen yet, and no tracker leaf plans one: a customer's contact persons (V231). |
+| `createContactPerson` | Add a contact person to a customer | undecided | No screen yet, and no tracker leaf plans one: a customer's contact persons (V231). |
+| `getContactPerson` | Get a contact person of a customer | undecided | No screen yet, and no tracker leaf plans one: a customer's contact persons (V231). |
+| `updateContactPerson` | Change a contact person of a customer | undecided | No screen yet, and no tracker leaf plans one: a customer's contact persons (V231). |
 | `blockPersonalData` | Block a business partner's personal data | undecided | No screen yet, and no tracker leaf plans one: blocking a business partner's personal data. |
 | `unblockPersonalData` | Unblock a business partner's personal data | undecided | No screen yet, and no tracker leaf plans one: blocking a business partner's personal data. |
 | `createPartnerChange` | Request a partner master data change | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
