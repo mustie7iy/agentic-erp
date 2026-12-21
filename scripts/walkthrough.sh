@@ -21711,8 +21711,8 @@ step_mrp() {
       -body "{\"plant_id\": \"${plant%%:*}\", \"material_id\": \"$gasket\", \"mrp_type\": \"reorder_point\", \"reorder_point\": \"${plant##*:}\",
       \"account_id\": \"$(account 6000)\"}"
   done
-  say "The gasket's read shows how each plant plans it (V311), with the plan to change; Toronto's lead time is not set:"
-  api 200 '.plants[] | "  \(.plant_code): \(.planning.mrp_type), reorder point \(.planning.reorder_point.value) \(.planning.reorder_point.unit), \(.planning.lot_size) lots"' \
+  say "The gasket's read shows how each plant plans it (V311), with the plan's version to change it by:"
+  api 200 '.plants[] | "  \(.plant_code): \(.planning.mrp_type), reorder point \(.planning.reorder_point.value) \(.planning.reorder_point.unit), \(.planning.lot_size) lots, plan version \(.planning.version)"' \
     getMaterial -p "id=$gasket"
   expect "the gasket's planning by plant" "$(field '[.plants[] | "\(.plant_code) \(.planning.reorder_point.value)"] | join(", ")')" "P100 10, P200 50"
   as pablo

@@ -13,6 +13,8 @@
 // which the composition root wires; inventory, procurement and sales read
 // materials through its published API (ADR-0082 §2-§3), and the SAP
 // migration run creates them through Migration (ADR-0082 As built S2o).
+// A material's read shows its planning data at each plant, read from the
+// mrp context through Planning (ADR-0084 As built V311).
 package materials
 
 import (

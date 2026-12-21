@@ -79,25 +79,34 @@ func TestMaterialShowsPlanning(t *testing.T) {
 		got, _ := c.Must(200, "GET", "/v1/materials/"+id, "", "")
 		return planning(got)
 	}
-	if got, want := read(e.Client), "P1 reorder_point 30 EA lot_for_lot -; P2 reorder_point 50 EA weekly 12; P3 none"; got != want {
-		t.Errorf("the material's read: got %s, want %s", got, want)
-	}
-	page, _ := e.Must(200, "GET", "/v1/materials?number="+m["number"].(string), "", "")
-	if got, want := planning(page["items"].([]any)[0].(map[string]any)), "P1 reorder_point 30 EA lot_for_lot -; P2 reorder_point 50 EA weekly 12; P3 none"; got != want {
-		t.Errorf("the material in its list: got %s, want %s", got, want)
-	}
-	changed, _ := e.Must(200, "PATCH", plans+"/"+at2["id"].(string), `{"mrp_type": "no_planning", "lot_size": "lot_for_lot"}`, tag)
-	got, _ := e.Must(200, "GET", "/v1/materials/"+id, "", "")
-	if want := "P1 reorder_point 30 EA lot_for_lot -; P2 no_planning 50 EA lot_for_lot 12; P3 none"; planning(got) != want {
-		t.Errorf("after P2's change: got %s, want %s", planning(got), want)
-	}
-	at := got["plants"].([]any)[1].(map[string]any)["planning"].(map[string]any)
-	if fmt.Sprint(at["material_plan_id"], " ", at["version"]) != fmt.Sprint(changed["id"], " ", changed["version"]) {
-		t.Errorf("P2's planning: got %v %v, want the plan %v at version %v", at["material_plan_id"], at["version"], changed["id"], changed["version"])
-	}
-	if got, want := read(e.As(e.planReader(t))), "P1 none; P2 none; P3 none"; got != want {
-		t.Errorf("read without mrp.plan.read: got %s, want %s", got, want)
-	}
+	const both = "P1 reorder_point 30 EA lot_for_lot -; P2 reorder_point 50 EA weekly 12; P3 none"
+	t.Run("read", func(t *testing.T) {
+		if got := read(e.Client); got != both {
+			t.Errorf("the material's read: got %s, want %s", got, both)
+		}
+	})
+	t.Run("list", func(t *testing.T) {
+		page, _ := e.Must(200, "GET", "/v1/materials?number="+m["number"].(string), "", "")
+		if got := planning(page["items"].([]any)[0].(map[string]any)); got != both {
+			t.Errorf("the material in its list: got %s, want %s", got, both)
+		}
+	})
+	t.Run("after a change", func(t *testing.T) {
+		changed, _ := e.Must(200, "PATCH", plans+"/"+at2["id"].(string), `{"mrp_type": "no_planning", "lot_size": "lot_for_lot"}`, tag)
+		got, _ := e.Must(200, "GET", "/v1/materials/"+id, "", "")
+		if want := "P1 reorder_point 30 EA lot_for_lot -; P2 no_planning 50 EA lot_for_lot 12; P3 none"; planning(got) != want {
+			t.Errorf("after P2's change: got %s, want %s", planning(got), want)
+		}
+		at := got["plants"].([]any)[1].(map[string]any)["planning"].(map[string]any)
+		if got, want := fmt.Sprint(at["material_plan_id"], " ", at["version"]), fmt.Sprint(changed["id"], " ", changed["version"]); got != want {
+			t.Errorf("P2's planning: got %s, want %s", got, want)
+		}
+	})
+	t.Run("without mrp.plan.read", func(t *testing.T) {
+		if got, want := read(e.As(e.planReader(t))), "P1 none; P2 none; P3 none"; got != want {
+			t.Errorf("read without mrp.plan.read: got %s, want %s", got, want)
+		}
+	})
 }
 
 // TestPlantPlansFailures: the published read needs a unit of work and
