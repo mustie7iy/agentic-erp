@@ -74,13 +74,20 @@ func marginAccounts(numbers string) string {
 // marginCompany are the company's balances by account, credit positive,
 // in periods $4 to $5 of $3 fiscal year in $2 ledger, as the trial
 // balance reads them (balanceRows): projected, and still queued.
-const marginCompany = `SELECT b.account_id, b.credit_lc - b.debit_lc AS net FROM ledger.period_balance b
-	WHERE b.legal_entity_id = $1 AND b.ledger_id = $2 AND b.fiscal_year = $3 AND b.fiscal_period BETWEEN $4 AND $5
+var marginCompany = companyNets("$3")
+
+// companyNets are the company's balances by account, credit positive, in
+// periods $4 to $5 of the fiscal year the expression year gives, in $2
+// ledger: marginCompany's of $3, or the year before's (V165).
+func companyNets(year string) string {
+	return `SELECT b.account_id, b.credit_lc - b.debit_lc AS net FROM ledger.period_balance b
+	WHERE b.legal_entity_id = $1 AND b.ledger_id = $2 AND b.fiscal_year = ` + year + ` AND b.fiscal_period BETWEEN $4 AND $5
 	UNION ALL
 	SELECT l.account_id, -l.amount_lc FROM ledger.balance_projection q
 	JOIN ledger.journal_entry e ON e.tenant_id = q.tenant_id AND e.fiscal_year = q.fiscal_year AND e.id = q.journal_entry_id
 	JOIN ledger.journal_line l ON l.tenant_id = q.tenant_id AND l.fiscal_year = q.fiscal_year AND l.journal_entry_id = q.journal_entry_id
-	WHERE q.projected_at IS NULL AND q.fiscal_year = $3 AND e.legal_entity_id = $1 AND e.ledger_id = $2 AND l.fiscal_period BETWEEN $4 AND $5`
+	WHERE q.projected_at IS NULL AND q.fiscal_year = ` + year + ` AND e.legal_entity_id = $1 AND e.ledger_id = $2 AND l.fiscal_period BETWEEN $4 AND $5`
+}
 
 // marginSums are a selection's revenue and cost of sales from rows with a
 // net amount, credit positive, joined to acc. The sums are integers, so a

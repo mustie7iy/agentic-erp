@@ -31803,6 +31803,7 @@ func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
+func (*ConflictHeaders) getHierarchyMarginLevelReportRes()               {}
 func (*ConflictHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
@@ -31822,6 +31823,7 @@ func (*ConflictHeaders) getRetentionStatusRes()                          {}
 func (*ConflictHeaders) getRevenueScheduleRes()                          {}
 func (*ConflictHeaders) getRfqComparisonRes()                            {}
 func (*ConflictHeaders) getSalesPriceRes()                               {}
+func (*ConflictHeaders) getSegmentMarginLevelReportRes()                 {}
 func (*ConflictHeaders) getSegmentMarginReportRes()                      {}
 func (*ConflictHeaders) getSupplierDeliveryPerformanceRes()              {}
 func (*ConflictHeaders) getSupplierInvoiceDocumentRes()                  {}
@@ -62726,6 +62728,18 @@ type GetHierarchyForbidden Problem
 
 func (*GetHierarchyForbidden) getHierarchyRes() {}
 
+type GetHierarchyMarginLevelReportBadRequest Problem
+
+func (*GetHierarchyMarginLevelReportBadRequest) getHierarchyMarginLevelReportRes() {}
+
+type GetHierarchyMarginLevelReportForbidden Problem
+
+func (*GetHierarchyMarginLevelReportForbidden) getHierarchyMarginLevelReportRes() {}
+
+type GetHierarchyMarginLevelReportUnprocessableEntity Problem
+
+func (*GetHierarchyMarginLevelReportUnprocessableEntity) getHierarchyMarginLevelReportRes() {}
+
 type GetHierarchyNodeBadRequest Problem
 
 func (*GetHierarchyNodeBadRequest) getHierarchyNodeRes() {}
@@ -65171,6 +65185,18 @@ func (*GetSegmentBadRequest) getSegmentRes() {}
 type GetSegmentForbidden Problem
 
 func (*GetSegmentForbidden) getSegmentRes() {}
+
+type GetSegmentMarginLevelReportBadRequest Problem
+
+func (*GetSegmentMarginLevelReportBadRequest) getSegmentMarginLevelReportRes() {}
+
+type GetSegmentMarginLevelReportForbidden Problem
+
+func (*GetSegmentMarginLevelReportForbidden) getSegmentMarginLevelReportRes() {}
+
+type GetSegmentMarginLevelReportUnprocessableEntity Problem
+
+func (*GetSegmentMarginLevelReportUnprocessableEntity) getSegmentMarginLevelReportRes() {}
 
 type GetSegmentMarginReportBadRequest Problem
 
@@ -68076,6 +68102,314 @@ func (s *HierarchyHeaders) SetResponse(val Hierarchy) {
 }
 
 func (*HierarchyHeaders) createHierarchyRes() {}
+
+// One page of a legal entity's margin levels by node of a profit center hierarchy (ADR-0075 As built
+// V164), with the legal entity's figures and what the node asked for does not hold on every page.
+// Ref: #/components/schemas/HierarchyMarginLevelReport
+type HierarchyMarginLevelReport struct {
+	// The rows on this page: the node asked for and the nodes below it, in tree order.
+	Items []HierarchyMarginLevelRow `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Fiscal year of the selection.
+	FiscalYear int32 `json:"fiscal_year"`
+	// First period of the selection.
+	FiscalPeriodFrom int32 `json:"fiscal_period_from"`
+	// Last period of the selection.
+	FiscalPeriodTo int32 `json:"fiscal_period_to"`
+	// The legal entity's local currency, which every amount is in.
+	Currency string `json:"currency"`
+	// The profit center hierarchy.
+	HierarchyID uuid.UUID `json:"hierarchy_id"`
+	// The hierarchy's code.
+	HierarchyCode string `json:"hierarchy_code"`
+	// The hierarchy's name.
+	HierarchyName string `json:"hierarchy_name"`
+	// The node asked for, the first row of the first page: `hierarchy_node_id` of the request, or the
+	// root.
+	HierarchyNodeID uuid.UUID `json:"hierarchy_node_id"`
+	// Whether the configuration names account groups for the legal entity's chart; false: every `lines` is
+	// empty.
+	LevelsNamed bool `json:"levels_named"`
+	// The account groups and the margin levels in the configuration's order, a level after the group that
+	// closes it, each with the legal entity's amount.
+	Lines []MarginLevelLine `json:"lines"`
+	// The legal entity's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The legal entity's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+	// What the node asked for does not hold of the legal entity's figures: its lines without a profit
+	// center and those of profit centers outside the node. The node's row plus these is the legal
+	// entity's.
+	OutsideNode MarginLevelFigures `json:"outside_node"`
+}
+
+// GetItems returns the value of Items.
+func (s *HierarchyMarginLevelReport) GetItems() []HierarchyMarginLevelRow {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *HierarchyMarginLevelReport) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *HierarchyMarginLevelReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *HierarchyMarginLevelReport) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriodFrom returns the value of FiscalPeriodFrom.
+func (s *HierarchyMarginLevelReport) GetFiscalPeriodFrom() int32 {
+	return s.FiscalPeriodFrom
+}
+
+// GetFiscalPeriodTo returns the value of FiscalPeriodTo.
+func (s *HierarchyMarginLevelReport) GetFiscalPeriodTo() int32 {
+	return s.FiscalPeriodTo
+}
+
+// GetCurrency returns the value of Currency.
+func (s *HierarchyMarginLevelReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetHierarchyID returns the value of HierarchyID.
+func (s *HierarchyMarginLevelReport) GetHierarchyID() uuid.UUID {
+	return s.HierarchyID
+}
+
+// GetHierarchyCode returns the value of HierarchyCode.
+func (s *HierarchyMarginLevelReport) GetHierarchyCode() string {
+	return s.HierarchyCode
+}
+
+// GetHierarchyName returns the value of HierarchyName.
+func (s *HierarchyMarginLevelReport) GetHierarchyName() string {
+	return s.HierarchyName
+}
+
+// GetHierarchyNodeID returns the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelReport) GetHierarchyNodeID() uuid.UUID {
+	return s.HierarchyNodeID
+}
+
+// GetLevelsNamed returns the value of LevelsNamed.
+func (s *HierarchyMarginLevelReport) GetLevelsNamed() bool {
+	return s.LevelsNamed
+}
+
+// GetLines returns the value of Lines.
+func (s *HierarchyMarginLevelReport) GetLines() []MarginLevelLine {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *HierarchyMarginLevelReport) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *HierarchyMarginLevelReport) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// GetOutsideNode returns the value of OutsideNode.
+func (s *HierarchyMarginLevelReport) GetOutsideNode() MarginLevelFigures {
+	return s.OutsideNode
+}
+
+// SetItems sets the value of Items.
+func (s *HierarchyMarginLevelReport) SetItems(val []HierarchyMarginLevelRow) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *HierarchyMarginLevelReport) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *HierarchyMarginLevelReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *HierarchyMarginLevelReport) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriodFrom sets the value of FiscalPeriodFrom.
+func (s *HierarchyMarginLevelReport) SetFiscalPeriodFrom(val int32) {
+	s.FiscalPeriodFrom = val
+}
+
+// SetFiscalPeriodTo sets the value of FiscalPeriodTo.
+func (s *HierarchyMarginLevelReport) SetFiscalPeriodTo(val int32) {
+	s.FiscalPeriodTo = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *HierarchyMarginLevelReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetHierarchyID sets the value of HierarchyID.
+func (s *HierarchyMarginLevelReport) SetHierarchyID(val uuid.UUID) {
+	s.HierarchyID = val
+}
+
+// SetHierarchyCode sets the value of HierarchyCode.
+func (s *HierarchyMarginLevelReport) SetHierarchyCode(val string) {
+	s.HierarchyCode = val
+}
+
+// SetHierarchyName sets the value of HierarchyName.
+func (s *HierarchyMarginLevelReport) SetHierarchyName(val string) {
+	s.HierarchyName = val
+}
+
+// SetHierarchyNodeID sets the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelReport) SetHierarchyNodeID(val uuid.UUID) {
+	s.HierarchyNodeID = val
+}
+
+// SetLevelsNamed sets the value of LevelsNamed.
+func (s *HierarchyMarginLevelReport) SetLevelsNamed(val bool) {
+	s.LevelsNamed = val
+}
+
+// SetLines sets the value of Lines.
+func (s *HierarchyMarginLevelReport) SetLines(val []MarginLevelLine) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *HierarchyMarginLevelReport) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *HierarchyMarginLevelReport) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+// SetOutsideNode sets the value of OutsideNode.
+func (s *HierarchyMarginLevelReport) SetOutsideNode(val MarginLevelFigures) {
+	s.OutsideNode = val
+}
+
+func (*HierarchyMarginLevelReport) getHierarchyMarginLevelReportRes() {}
+
+// A row of the margin levels by hierarchy node (ADR-0075 As built V164): a node's amount of each group
+// and level, those of the profit centers placed at it and below it; in the legal entity's local
+// currency.
+// Ref: #/components/schemas/HierarchyMarginLevelRow
+type HierarchyMarginLevelRow struct {
+	// The node.
+	HierarchyNodeID uuid.UUID `json:"hierarchy_node_id"`
+	// The node's parent; absent on the root.
+	ParentNodeID OptUUID `json:"parent_node_id"`
+	// The node's code.
+	Code string `json:"code"`
+	// The node's name.
+	Name string `json:"name"`
+	// The node's depth in the tree, the root's 1.
+	Level int32 `json:"level"`
+	// The node's amount of each group and level, in the order of the report's `lines`.
+	Lines []MarginLevelAmount `json:"lines"`
+	// The node's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The node's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetHierarchyNodeID returns the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelRow) GetHierarchyNodeID() uuid.UUID {
+	return s.HierarchyNodeID
+}
+
+// GetParentNodeID returns the value of ParentNodeID.
+func (s *HierarchyMarginLevelRow) GetParentNodeID() OptUUID {
+	return s.ParentNodeID
+}
+
+// GetCode returns the value of Code.
+func (s *HierarchyMarginLevelRow) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *HierarchyMarginLevelRow) GetName() string {
+	return s.Name
+}
+
+// GetLevel returns the value of Level.
+func (s *HierarchyMarginLevelRow) GetLevel() int32 {
+	return s.Level
+}
+
+// GetLines returns the value of Lines.
+func (s *HierarchyMarginLevelRow) GetLines() []MarginLevelAmount {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *HierarchyMarginLevelRow) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *HierarchyMarginLevelRow) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetHierarchyNodeID sets the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelRow) SetHierarchyNodeID(val uuid.UUID) {
+	s.HierarchyNodeID = val
+}
+
+// SetParentNodeID sets the value of ParentNodeID.
+func (s *HierarchyMarginLevelRow) SetParentNodeID(val OptUUID) {
+	s.ParentNodeID = val
+}
+
+// SetCode sets the value of Code.
+func (s *HierarchyMarginLevelRow) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *HierarchyMarginLevelRow) SetName(val string) {
+	s.Name = val
+}
+
+// SetLevel sets the value of Level.
+func (s *HierarchyMarginLevelRow) SetLevel(val int32) {
+	s.Level = val
+}
+
+// SetLines sets the value of Lines.
+func (s *HierarchyMarginLevelRow) SetLines(val []MarginLevelAmount) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *HierarchyMarginLevelRow) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *HierarchyMarginLevelRow) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
 
 // A node of a hierarchy (SAP cost or profit center group) with the centers placed at it; only leaves
 // hold centers.
@@ -83995,6 +84329,183 @@ type MapCatalogItemMaterialsUnprocessableEntity Problem
 
 func (*MapCatalogItemMaterialsUnprocessableEntity) mapCatalogItemMaterialsRes() {}
 
+// A row's amount of an account group or a margin level (ADR-0075 As built V164), by the code of the
+// report's line it belongs to.
+// Ref: #/components/schemas/MarginLevelAmount
+type MarginLevelAmount struct {
+	// The group's or the level's code, as in the report's `lines`.
+	Code string `json:"code"`
+	// A revenue group's credits less debits, an expense group's debits less credits, a level the revenue
+	// groups less the expense groups up to it.
+	Amount Money `json:"amount"`
+}
+
+// GetCode returns the value of Code.
+func (s *MarginLevelAmount) GetCode() string {
+	return s.Code
+}
+
+// GetAmount returns the value of Amount.
+func (s *MarginLevelAmount) GetAmount() Money {
+	return s.Amount
+}
+
+// SetCode sets the value of Code.
+func (s *MarginLevelAmount) SetCode(val string) {
+	s.Code = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *MarginLevelAmount) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// What a margin level report's figures are compared with (ADR-0075 As built V165), and the
+// comparison's figures that are no line.
+// Ref: #/components/schemas/MarginLevelComparison
+type MarginLevelComparison struct {
+	// `plan`: a plan category's current plan of the same year and periods; `previous_year`: the ledger's
+	// figures of the same periods of the year before.
+	Basis string `json:"basis"`
+	// The fiscal year compared with: the report's for a plan, the one before for `previous_year`.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The plan category, set with `basis` `plan`.
+	PlanCategoryID OptUUID `json:"plan_category_id"`
+	// The plan category's code, set with `plan_category_id`.
+	PlanCategoryCode OptString `json:"plan_category_code"`
+	// The plan category's name, set with `plan_category_id`.
+	PlanCategoryName OptString `json:"plan_category_name"`
+	// Which of the plan's lines were compared, set with `plan_category_id`: those on cost centers, on
+	// profit centers or without a center.
+	PlanCenters OptString `json:"plan_centers"`
+	// The comparison's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The comparison's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetBasis returns the value of Basis.
+func (s *MarginLevelComparison) GetBasis() string {
+	return s.Basis
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *MarginLevelComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *MarginLevelComparison) GetPlanCategoryID() OptUUID {
+	return s.PlanCategoryID
+}
+
+// GetPlanCategoryCode returns the value of PlanCategoryCode.
+func (s *MarginLevelComparison) GetPlanCategoryCode() OptString {
+	return s.PlanCategoryCode
+}
+
+// GetPlanCategoryName returns the value of PlanCategoryName.
+func (s *MarginLevelComparison) GetPlanCategoryName() OptString {
+	return s.PlanCategoryName
+}
+
+// GetPlanCenters returns the value of PlanCenters.
+func (s *MarginLevelComparison) GetPlanCenters() OptString {
+	return s.PlanCenters
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *MarginLevelComparison) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *MarginLevelComparison) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetBasis sets the value of Basis.
+func (s *MarginLevelComparison) SetBasis(val string) {
+	s.Basis = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *MarginLevelComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *MarginLevelComparison) SetPlanCategoryID(val OptUUID) {
+	s.PlanCategoryID = val
+}
+
+// SetPlanCategoryCode sets the value of PlanCategoryCode.
+func (s *MarginLevelComparison) SetPlanCategoryCode(val OptString) {
+	s.PlanCategoryCode = val
+}
+
+// SetPlanCategoryName sets the value of PlanCategoryName.
+func (s *MarginLevelComparison) SetPlanCategoryName(val OptString) {
+	s.PlanCategoryName = val
+}
+
+// SetPlanCenters sets the value of PlanCenters.
+func (s *MarginLevelComparison) SetPlanCenters(val OptString) {
+	s.PlanCenters = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *MarginLevelComparison) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *MarginLevelComparison) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+// Margin levels of a part of a legal entity's figures (ADR-0075 As built V164): each group's and
+// level's amount, what no group holds and the result.
+// Ref: #/components/schemas/MarginLevelFigures
+type MarginLevelFigures struct {
+	// Each group's and level's amount, in the order of the report's `lines`.
+	Lines []MarginLevelAmount `json:"lines"`
+	// Credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// Credits less debits on every revenue and expense account: the last level plus `not_grouped`.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetLines returns the value of Lines.
+func (s *MarginLevelFigures) GetLines() []MarginLevelAmount {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *MarginLevelFigures) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *MarginLevelFigures) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetLines sets the value of Lines.
+func (s *MarginLevelFigures) SetLines(val []MarginLevelAmount) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *MarginLevelFigures) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *MarginLevelFigures) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
 // An account group with its amount, or a margin level (ADR-0075 As built V163).
 // Ref: #/components/schemas/MarginLevelLine
 type MarginLevelLine struct {
@@ -84012,6 +84523,15 @@ type MarginLevelLine struct {
 	// A revenue group's credits less debits, an expense group's debits less credits, a level the revenue
 	// groups less the expense groups up to it.
 	Amount Money `json:"amount"`
+	// Set with `compare_with`: the line's amount in the comparison, signed as `amount` (ADR-0075 As built
+	// V165).
+	ComparisonAmount OptMoney `json:"comparison_amount"`
+	// Set with `compare_with`: `amount` less `comparison_amount`; on an expense group a positive variance
+	// is more cost.
+	Variance OptMoney `json:"variance"`
+	// Set with `compare_with` when `comparison_amount` is not zero: `variance` in percent of the
+	// comparison's absolute value, two places, computed exactly and rounded half away from zero.
+	VariancePercent OptDecimal `json:"variance_percent"`
 }
 
 // GetKind returns the value of Kind.
@@ -84044,6 +84564,21 @@ func (s *MarginLevelLine) GetAmount() Money {
 	return s.Amount
 }
 
+// GetComparisonAmount returns the value of ComparisonAmount.
+func (s *MarginLevelLine) GetComparisonAmount() OptMoney {
+	return s.ComparisonAmount
+}
+
+// GetVariance returns the value of Variance.
+func (s *MarginLevelLine) GetVariance() OptMoney {
+	return s.Variance
+}
+
+// GetVariancePercent returns the value of VariancePercent.
+func (s *MarginLevelLine) GetVariancePercent() OptDecimal {
+	return s.VariancePercent
+}
+
 // SetKind sets the value of Kind.
 func (s *MarginLevelLine) SetKind(val string) {
 	s.Kind = val
@@ -84074,6 +84609,21 @@ func (s *MarginLevelLine) SetAmount(val Money) {
 	s.Amount = val
 }
 
+// SetComparisonAmount sets the value of ComparisonAmount.
+func (s *MarginLevelLine) SetComparisonAmount(val OptMoney) {
+	s.ComparisonAmount = val
+}
+
+// SetVariance sets the value of Variance.
+func (s *MarginLevelLine) SetVariance(val OptMoney) {
+	s.Variance = val
+}
+
+// SetVariancePercent sets the value of VariancePercent.
+func (s *MarginLevelLine) SetVariancePercent(val OptDecimal) {
+	s.VariancePercent = val
+}
+
 // A legal entity's margin by levels (ADR-0075 As built V163): the configured account groups and margin
 // levels in order, with what no group holds and the period's result.
 // Ref: #/components/schemas/MarginLevelReport
@@ -84098,6 +84648,8 @@ type MarginLevelReport struct {
 	NotGrouped Money `json:"not_grouped"`
 	// Credits less debits on every revenue and expense account: the last level plus `not_grouped`.
 	PeriodResult Money `json:"period_result"`
+	// Set with `compare_with`: what the figures are compared with (V165).
+	Comparison OptMarginLevelComparison `json:"comparison"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -84145,6 +84697,11 @@ func (s *MarginLevelReport) GetPeriodResult() Money {
 	return s.PeriodResult
 }
 
+// GetComparison returns the value of Comparison.
+func (s *MarginLevelReport) GetComparison() OptMarginLevelComparison {
+	return s.Comparison
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *MarginLevelReport) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -84188,6 +84745,11 @@ func (s *MarginLevelReport) SetNotGrouped(val Money) {
 // SetPeriodResult sets the value of PeriodResult.
 func (s *MarginLevelReport) SetPeriodResult(val Money) {
 	s.PeriodResult = val
+}
+
+// SetComparison sets the value of Comparison.
+func (s *MarginLevelReport) SetComparison(val OptMarginLevelComparison) {
+	s.Comparison = val
 }
 
 func (*MarginLevelReport) getMarginLevelReportRes() {}
@@ -99545,6 +100107,52 @@ func (o OptLiquidityForecastVariancePeriod) Get() (v LiquidityForecastVariancePe
 
 // Or returns value if set, or given parameter if does not.
 func (o OptLiquidityForecastVariancePeriod) Or(d LiquidityForecastVariancePeriod) LiquidityForecastVariancePeriod {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMarginLevelComparison returns new OptMarginLevelComparison with value set to v.
+func NewOptMarginLevelComparison(v MarginLevelComparison) OptMarginLevelComparison {
+	return OptMarginLevelComparison{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMarginLevelComparison is optional MarginLevelComparison.
+type OptMarginLevelComparison struct {
+	Value MarginLevelComparison
+	Set   bool
+}
+
+// IsSet returns true if OptMarginLevelComparison was set.
+func (o OptMarginLevelComparison) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMarginLevelComparison) Reset() {
+	var v MarginLevelComparison
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMarginLevelComparison) SetTo(v MarginLevelComparison) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMarginLevelComparison) Get() (v MarginLevelComparison, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMarginLevelComparison) Or(d MarginLevelComparison) MarginLevelComparison {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -139832,6 +140440,315 @@ func (s *SegmentHeaders) SetResponse(val Segment) {
 
 func (*SegmentHeaders) createSegmentRes() {}
 
+// One page of a legal entity's margin levels by profitability segment (ADR-0075 As built V164), with
+// the selection's figures on every page.
+// Ref: #/components/schemas/SegmentMarginLevelReport
+type SegmentMarginLevelReport struct {
+	// The rows on this page: segments by id, then the `unassigned` row.
+	Items []SegmentMarginLevelRow `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Fiscal year of the selection.
+	FiscalYear int32 `json:"fiscal_year"`
+	// First period of the selection.
+	FiscalPeriodFrom int32 `json:"fiscal_period_from"`
+	// Last period of the selection.
+	FiscalPeriodTo int32 `json:"fiscal_period_to"`
+	// The legal entity's local currency, which every amount is in.
+	Currency string `json:"currency"`
+	// Whether the configuration names account groups for the legal entity's chart; false: every `lines` is
+	// empty.
+	LevelsNamed bool `json:"levels_named"`
+	// The account groups and the margin levels in the configuration's order, a level after the group that
+	// closes it, each with the selection's amount: the same on every page.
+	Lines []MarginLevelLine `json:"lines"`
+	// The selection's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The selection's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetItems returns the value of Items.
+func (s *SegmentMarginLevelReport) GetItems() []SegmentMarginLevelRow {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *SegmentMarginLevelReport) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SegmentMarginLevelReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *SegmentMarginLevelReport) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriodFrom returns the value of FiscalPeriodFrom.
+func (s *SegmentMarginLevelReport) GetFiscalPeriodFrom() int32 {
+	return s.FiscalPeriodFrom
+}
+
+// GetFiscalPeriodTo returns the value of FiscalPeriodTo.
+func (s *SegmentMarginLevelReport) GetFiscalPeriodTo() int32 {
+	return s.FiscalPeriodTo
+}
+
+// GetCurrency returns the value of Currency.
+func (s *SegmentMarginLevelReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetLevelsNamed returns the value of LevelsNamed.
+func (s *SegmentMarginLevelReport) GetLevelsNamed() bool {
+	return s.LevelsNamed
+}
+
+// GetLines returns the value of Lines.
+func (s *SegmentMarginLevelReport) GetLines() []MarginLevelLine {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *SegmentMarginLevelReport) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *SegmentMarginLevelReport) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetItems sets the value of Items.
+func (s *SegmentMarginLevelReport) SetItems(val []SegmentMarginLevelRow) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *SegmentMarginLevelReport) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SegmentMarginLevelReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *SegmentMarginLevelReport) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriodFrom sets the value of FiscalPeriodFrom.
+func (s *SegmentMarginLevelReport) SetFiscalPeriodFrom(val int32) {
+	s.FiscalPeriodFrom = val
+}
+
+// SetFiscalPeriodTo sets the value of FiscalPeriodTo.
+func (s *SegmentMarginLevelReport) SetFiscalPeriodTo(val int32) {
+	s.FiscalPeriodTo = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *SegmentMarginLevelReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetLevelsNamed sets the value of LevelsNamed.
+func (s *SegmentMarginLevelReport) SetLevelsNamed(val bool) {
+	s.LevelsNamed = val
+}
+
+// SetLines sets the value of Lines.
+func (s *SegmentMarginLevelReport) SetLines(val []MarginLevelLine) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *SegmentMarginLevelReport) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *SegmentMarginLevelReport) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+func (*SegmentMarginLevelReport) getSegmentMarginLevelReportRes() {}
+
+// A row of the margin levels by profitability segment (ADR-0075 As built V164): a segment's amount of
+// each group and level, or, as `unassigned`, those of the lines that carry no segment; in the legal
+// entity's local currency.
+// Ref: #/components/schemas/SegmentMarginLevelRow
+type SegmentMarginLevelRow struct {
+	// The profitability segment; absent on the `unassigned` row.
+	ProfitabilitySegmentID OptUUID `json:"profitability_segment_id"`
+	// The segment's customer (business partner); absent on the `unassigned` row and on a segment without
+	// one.
+	CustomerID OptUUID `json:"customer_id"`
+	// The customer's number, set with `customer_id`.
+	CustomerNumber OptString `json:"customer_number"`
+	// The customer's name as it is now, set with `customer_id`.
+	CustomerName OptString `json:"customer_name"`
+	// The segment's item key (ADR-0075 §6); absent on the `unassigned` row and on a segment without one.
+	ItemKey OptString `json:"item_key"`
+	// The segment's region (ADR-0075 As built V159); absent on the `unassigned` row and on a segment
+	// without one.
+	Region OptString `json:"region"`
+	// The segment's sales organization (ADR-0075 As built V159); absent on the `unassigned` row and on a
+	// segment without one.
+	SalesOrganizationID OptUUID `json:"sales_organization_id"`
+	// The sales organization's code as it is now, set with `sales_organization_id`.
+	SalesOrganizationCode OptString `json:"sales_organization_code"`
+	// The segment's product group (ADR-0075 As built V159); absent on the `unassigned` row and on a
+	// segment without one.
+	ProductGroup OptString `json:"product_group"`
+	// True on the one row of the lines that carry no segment.
+	Unassigned bool `json:"unassigned"`
+	// The row's amount of each group and level, in the order of the report's `lines`.
+	Lines []MarginLevelAmount `json:"lines"`
+	// The row's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The row's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetProfitabilitySegmentID returns the value of ProfitabilitySegmentID.
+func (s *SegmentMarginLevelRow) GetProfitabilitySegmentID() OptUUID {
+	return s.ProfitabilitySegmentID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *SegmentMarginLevelRow) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *SegmentMarginLevelRow) GetCustomerNumber() OptString {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *SegmentMarginLevelRow) GetCustomerName() OptString {
+	return s.CustomerName
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *SegmentMarginLevelRow) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// GetRegion returns the value of Region.
+func (s *SegmentMarginLevelRow) GetRegion() OptString {
+	return s.Region
+}
+
+// GetSalesOrganizationID returns the value of SalesOrganizationID.
+func (s *SegmentMarginLevelRow) GetSalesOrganizationID() OptUUID {
+	return s.SalesOrganizationID
+}
+
+// GetSalesOrganizationCode returns the value of SalesOrganizationCode.
+func (s *SegmentMarginLevelRow) GetSalesOrganizationCode() OptString {
+	return s.SalesOrganizationCode
+}
+
+// GetProductGroup returns the value of ProductGroup.
+func (s *SegmentMarginLevelRow) GetProductGroup() OptString {
+	return s.ProductGroup
+}
+
+// GetUnassigned returns the value of Unassigned.
+func (s *SegmentMarginLevelRow) GetUnassigned() bool {
+	return s.Unassigned
+}
+
+// GetLines returns the value of Lines.
+func (s *SegmentMarginLevelRow) GetLines() []MarginLevelAmount {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *SegmentMarginLevelRow) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *SegmentMarginLevelRow) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetProfitabilitySegmentID sets the value of ProfitabilitySegmentID.
+func (s *SegmentMarginLevelRow) SetProfitabilitySegmentID(val OptUUID) {
+	s.ProfitabilitySegmentID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *SegmentMarginLevelRow) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *SegmentMarginLevelRow) SetCustomerNumber(val OptString) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *SegmentMarginLevelRow) SetCustomerName(val OptString) {
+	s.CustomerName = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *SegmentMarginLevelRow) SetItemKey(val OptString) {
+	s.ItemKey = val
+}
+
+// SetRegion sets the value of Region.
+func (s *SegmentMarginLevelRow) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetSalesOrganizationID sets the value of SalesOrganizationID.
+func (s *SegmentMarginLevelRow) SetSalesOrganizationID(val OptUUID) {
+	s.SalesOrganizationID = val
+}
+
+// SetSalesOrganizationCode sets the value of SalesOrganizationCode.
+func (s *SegmentMarginLevelRow) SetSalesOrganizationCode(val OptString) {
+	s.SalesOrganizationCode = val
+}
+
+// SetProductGroup sets the value of ProductGroup.
+func (s *SegmentMarginLevelRow) SetProductGroup(val OptString) {
+	s.ProductGroup = val
+}
+
+// SetUnassigned sets the value of Unassigned.
+func (s *SegmentMarginLevelRow) SetUnassigned(val bool) {
+	s.Unassigned = val
+}
+
+// SetLines sets the value of Lines.
+func (s *SegmentMarginLevelRow) SetLines(val []MarginLevelAmount) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *SegmentMarginLevelRow) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *SegmentMarginLevelRow) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
 // One page of a legal entity's contribution margin by profitability segment (ADR-0075 As built V157),
 // with the selection, the accounts counted as cost of sales and the totals on every page.
 // Ref: #/components/schemas/SegmentMarginReport
@@ -149612,6 +150529,7 @@ func (*TooManyRequestsHeaders) getForecastVarianceCommentRes()                  
 func (*TooManyRequestsHeaders) getGoodsReceiptRes()                             {}
 func (*TooManyRequestsHeaders) getGrIrClearingRes()                             {}
 func (*TooManyRequestsHeaders) getGroupLiquidityForecastRes()                   {}
+func (*TooManyRequestsHeaders) getHierarchyMarginLevelReportRes()               {}
 func (*TooManyRequestsHeaders) getHierarchyNodeRes()                            {}
 func (*TooManyRequestsHeaders) getHierarchyRes()                                {}
 func (*TooManyRequestsHeaders) getIncomingPaymentRes()                          {}
@@ -149691,6 +150609,7 @@ func (*TooManyRequestsHeaders) getSalesOrderRes()                               
 func (*TooManyRequestsHeaders) getSalesOrderUploadRes()                         {}
 func (*TooManyRequestsHeaders) getSalesPriceRes()                               {}
 func (*TooManyRequestsHeaders) getSchemaRes()                                   {}
+func (*TooManyRequestsHeaders) getSegmentMarginLevelReportRes()                 {}
 func (*TooManyRequestsHeaders) getSegmentMarginReportRes()                      {}
 func (*TooManyRequestsHeaders) getSegmentRes()                                  {}
 func (*TooManyRequestsHeaders) getSerialNumberRes()                             {}
@@ -150716,6 +151635,7 @@ func (*UnauthorizedHeaders) getForecastVarianceCommentRes()                  {}
 func (*UnauthorizedHeaders) getGoodsReceiptRes()                             {}
 func (*UnauthorizedHeaders) getGrIrClearingRes()                             {}
 func (*UnauthorizedHeaders) getGroupLiquidityForecastRes()                   {}
+func (*UnauthorizedHeaders) getHierarchyMarginLevelReportRes()               {}
 func (*UnauthorizedHeaders) getHierarchyNodeRes()                            {}
 func (*UnauthorizedHeaders) getHierarchyRes()                                {}
 func (*UnauthorizedHeaders) getIncomingPaymentRes()                          {}
@@ -150795,6 +151715,7 @@ func (*UnauthorizedHeaders) getSalesOrderRes()                               {}
 func (*UnauthorizedHeaders) getSalesOrderUploadRes()                         {}
 func (*UnauthorizedHeaders) getSalesPriceRes()                               {}
 func (*UnauthorizedHeaders) getSchemaRes()                                   {}
+func (*UnauthorizedHeaders) getSegmentMarginLevelReportRes()                 {}
 func (*UnauthorizedHeaders) getSegmentMarginReportRes()                      {}
 func (*UnauthorizedHeaders) getSegmentRes()                                  {}
 func (*UnauthorizedHeaders) getSerialNumberRes()                             {}

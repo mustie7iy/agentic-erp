@@ -1185,6 +1185,10 @@ type GetGroupLiquidityForecastRes interface {
 	getGroupLiquidityForecastRes()
 }
 
+type GetHierarchyMarginLevelReportRes interface {
+	getHierarchyMarginLevelReportRes()
+}
+
 type GetHierarchyNodeRes interface {
 	getHierarchyNodeRes()
 }
@@ -1499,6 +1503,10 @@ type GetSalesPriceRes interface {
 
 type GetSchemaRes interface {
 	getSchemaRes()
+}
+
+type GetSegmentMarginLevelReportRes interface {
+	getSegmentMarginLevelReportRes()
 }
 
 type GetSegmentMarginReportRes interface {

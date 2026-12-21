@@ -473,8 +473,8 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"the ledger's account groups": func(ctx context.Context) error {
-			_, err := ledger.AssignmentBalances{}.GroupBalances(ctx, ledger.GroupsQuery{LegalEntityID: c.DE, FiscalYear: 2026, PeriodFrom: 1, PeriodTo: 16,
-				Groups: []ledger.AccountGroup{{Numbers: []string{"400000"}, Revenue: true}}})
+			_, _, err := ledger.AssignmentBalances{}.ComparedGroupBalances(ctx, ledger.GroupsQuery{LegalEntityID: c.DE, FiscalYear: 2026, PeriodFrom: 1, PeriodTo: 16,
+				Groups: []ledger.AccountGroup{{Numbers: []string{"400000"}, Revenue: true}}}, &ledger.Comparison{PreviousYear: true})
 			return err
 		},
 	}
