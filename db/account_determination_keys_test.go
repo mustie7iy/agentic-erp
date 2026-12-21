@@ -56,7 +56,7 @@ func TestDiscountAccountKeys(t *testing.T) {
 		failsWith(t, err, "the previous version cannot hold them")
 	}
 	// The keys of later migrations go too (customer_down_payment, 000562;
-	// lease_modification_gain and _loss, 000590): 000460's check knows none
+	// lease_modification_gain and _loss, 000632): 000460's check knows none
 	// of them, and another test may have committed one.
 	if err := exec(tx, `DELETE FROM ledger.account_determination WHERE key IN ('cash_discount_granted', 'supplier_rebate', 'customer_down_payment',
 		'lease_modification_gain', 'lease_modification_loss')`); err != nil {

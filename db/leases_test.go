@@ -248,7 +248,7 @@ func TestLeaseContractFixedForTheOwner(t *testing.T) {
 }
 
 // TestLeaseAccountsAndJournal (T88b, T88c, V105, migrations 000327, 000328,
-// 000332, 000333, 000590 and 000591; ADR-0073 §7, §9, §12): the account
+// 000332, 000333, 000632 and 000633; ADR-0073 §7, §9, §12): the account
 // determination takes the right-of-use asset and lease liability keys, the
 // lease run's three and a modification's gain and loss, and the journal takes entries of the leases
 // context; both checks are validated, the journal's on every partition.

@@ -3669,7 +3669,7 @@
        {
         "s": "D",
         "t": "A lease accountant modifies or reassesses an active lease contract's rent or term from a payment interval no run posted, as agreed on an effective date: the lease liability is remeasured at the revised or unchanged discount rate, the right-of-use asset adjusted (a decrease in scope and an asset below zero with a gain or loss), the schedule's new version stored and the adjustment posted (POST/GET /v1/lease-contracts/{id}/modifications)",
-        "r": "V093, V105 (one slice) · db/migrations/000590, 000591 · leases.modification · schedule_version on leases.contract, schedule_line, run_posting · account determination lease_modification_gain, lease_modification_loss · leases.contract.modify · ledger.PeriodRuns.Hold · LeaseContractChanged schedule_version, modification_* · TestModifyRent, TestModifyTerm, TestModifyHoldsRuns, TestRemeasureByHand, TestLeaseModificationRules · walkthrough step_lease (lease_modified) · ADR-0073 §12, As built V093 and V105",
+        "r": "V093, V105 (one slice) · db/migrations/000632, 000633 · leases.modification · schedule_version on leases.contract, schedule_line, run_posting · account determination lease_modification_gain, lease_modification_loss · leases.contract.modify · ledger.PeriodRuns.Hold · LeaseContractChanged schedule_version, modification_* · TestModifyRent, TestModifyTerm, TestModifyHoldsRuns, TestRemeasureByHand, TestLeaseModificationRules · walkthrough step_lease (lease_modified) · ADR-0073 §12, As built V093 and V105",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0073",
         "c": []
        },
@@ -3711,7 +3711,7 @@
        {
         "s": "D",
         "t": "A lease accountant enters a lease contract whose payments the lease run posts (payment_posting run): each run posts the payments due by its period's end that no run posted as the lessor's open item, due on the payment's date, the lease liability debited, which a payment run pays; a modification is refused from an interval whose payment is posted (POST /v1/lease-runs, the contract's payments)",
-        "r": "V102 part 1 (the run half; matching the lessor's invoice not built) · db/migrations/000592 · leases.contract.payment_posting · leases.payment_posting · leases.run payment_count, payment_amount · LeaseRun.payments, LeasePayment.posting · LeaseContractChanged payment_posting, LeaseRunPosted payment_count, payment_amount · TestRunPostsPayments, TestRunCatchesUpPayments, TestModifyAfterPaymentPosted, TestLeasePaymentPostingRules · walkthrough step_lease (lease_run_payment) · ADR-0073 §13, As built V102",
+        "r": "V102 part 1 (the run half; matching the lessor's invoice not built) · db/migrations/000634 · leases.contract.payment_posting · leases.payment_posting · leases.run payment_count, payment_amount · LeaseRun.payments, LeasePayment.posting · LeaseContractChanged payment_posting, LeaseRunPosted payment_count, payment_amount · TestRunPostsPayments, TestRunCatchesUpPayments, TestModifyAfterPaymentPosted, TestLeasePaymentPostingRules · walkthrough step_lease (lease_run_payment) · ADR-0073 §13, As built V102",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0073",
         "c": []
        },

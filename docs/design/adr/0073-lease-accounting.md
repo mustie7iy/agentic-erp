@@ -716,9 +716,9 @@ terms are (§10).
 
 - Built as one slice: the modification (V093) is not usable without the
   remeasured schedule and its entry (V105). `POST` and `GET
-  /v1/lease-contracts/{id}/modifications` as §12 says; migrations 000590
+  /v1/lease-contracts/{id}/modifications` as §12 says; migrations 000632
   (versions of the schedule, `leases.modification`, the permission, the
-  two keys NOT VALID) and 000591 (validates them). `ledger.PeriodRuns`
+  two keys NOT VALID) and 000633 (validates them). `ledger.PeriodRuns`
   gained `Hold`, the company's run lock alone, which a modification takes
   after the contract's row lock; a run takes no contract row lock, so the
   two never wait in opposite order (TestModifyHoldsRuns), and the run
@@ -760,7 +760,7 @@ terms are (§10).
 
 ### V102 part 1 (2026-12-21)
 
-- Built: §13's `run` half as one slice. Migration 000592 adds
+- Built: §13's `run` half as one slice. Migration 000634 adds
   `leases.contract.payment_posting` (`invoice` for every contract
   entered before), the run's `payment_count` and `payment_amount`, and
   `leases.payment_posting` with its trigger (`lease_payment_posted_by_run`,

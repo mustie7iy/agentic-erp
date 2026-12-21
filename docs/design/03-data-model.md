@@ -7131,7 +7131,7 @@ the lease liability and stores its schedule. T88c (migrations 000332,
 depreciation per company and period. V092 (migration 000580) corrects a
 contract entered wrong: a draft's terms, its payments written again as
 a new revision, and an active contract's lessor and cost center. V102
-(migration 000592) lets the lease run post a contract's payments as the
+(migration 000634) lets the lease run post a contract's payments as the
 lessor's open item.
 
 ```mermaid
@@ -7340,7 +7340,7 @@ erDiagram
   and the payment difference keys `payment_difference_expense` and
   `payment_difference_revenue` (T75f, validated by 000351); and a
   modification's `lease_modification_gain` and `lease_modification_loss`
-  (V105, validated by 000591).
+  (V105, validated by 000633).
 - `leases.modification` (V093, V105): a modification or reassessment of
   a contract (`modification_contract_fkey`), one per schedule version it
   made (2 or more, `modification_version_check`, the contract's,

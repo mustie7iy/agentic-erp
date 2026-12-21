@@ -53,7 +53,7 @@ func payRun(s payScene, payments, amount int) stmt {
 		VALUES ($1, gen_random_uuid(), $1, 2026, 2, '2026-02-28', 'EUR', 1, 0, 0, 0, $2, $3, $1)`, s.tenant, payments, amount)
 }
 
-// TestLeasePaymentPostingRules (V102, migration 000592; ADR-0073 §13): a
+// TestLeasePaymentPostingRules (V102, migration 000634; ADR-0073 §13): a
 // contract's payments are posted by the invoice or by the run, that way
 // fixed once it is active; a run counts its payment postings within its
 // contracts and posts an amount exactly when it posted payments; a payment
@@ -152,7 +152,7 @@ func TestLeasePaymentPostingRules(t *testing.T) {
 	}
 }
 
-// TestLeasePaymentPostingForTheOwner (V102, migration 000592): the owner,
+// TestLeasePaymentPostingForTheOwner (V102, migration 000634): the owner,
 // whom no grant holds back, posts no payment twice, none of a contract the
 // invoice posts and none of a superseded version either.
 func TestLeasePaymentPostingForTheOwner(t *testing.T) {
@@ -185,14 +185,14 @@ func TestLeasePaymentPostingForTheOwner(t *testing.T) {
 	}
 }
 
-// TestLeasePaymentPostingRevert (V102, migration 000592's down): the revert
+// TestLeasePaymentPostingRevert (V102, migration 000634's down): the revert
 // is refused while a contract's payments are posted by the run, a payment
 // posting is kept or a run counted payments, each alone: the previous
 // version would read such a contract as one the invoice posts and lose
 // which payments were posted.
 func TestLeasePaymentPostingRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000592_lease_payment_posting").Down
+	down := migrationNamed(t, "000634_lease_payment_posting").Down
 	for name, scene := range map[string]func(s payScene) []stmt{
 		"a contract posted by the run": func(s payScene) []stmt { return s.leaseRunScene.setup()[:1] },
 		"a payment posting kept":       func(s payScene) []stmt { return []stmt{payPosting(s, s.run, nil)} },

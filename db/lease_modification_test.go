@@ -59,7 +59,7 @@ func modification(s modScene, version int, set map[string]string) stmt {
 		s.tenant, s.contract, version)
 }
 
-// TestLeaseModificationRules (V093, V105, migration 000590; ADR-0073 §12):
+// TestLeaseModificationRules (V093, V105, migration 000632; ADR-0073 §12):
 // an active contract moves to its next schedule version only with its
 // next payments' revision, which takes payments until the version's lines
 // are written; lines and a modification are of the version the contract
@@ -199,7 +199,7 @@ func TestLeaseModificationRules(t *testing.T) {
 	}
 }
 
-// TestLeaseModificationForTheOwner (V093, V105, migration 000590): the
+// TestLeaseModificationForTheOwner (V093, V105, migration 000632): the
 // owner, whom no grant holds back, writes no line of a superseded version
 // and posts no run of one either.
 func TestLeaseModificationForTheOwner(t *testing.T) {
@@ -224,14 +224,14 @@ func TestLeaseModificationForTheOwner(t *testing.T) {
 	}
 }
 
-// TestLeaseModificationRevert (V093, V105, migration 000590's down): the
+// TestLeaseModificationRevert (V093, V105, migration 000632's down): the
 // revert is refused while a contract was remeasured, a modification is
 // kept, or a company names or named a gain or loss account, each alone;
 // the previous version would not tell superseded schedule lines from
 // current ones, and its key check cannot hold the accounts.
 func TestLeaseModificationRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000590_lease_modification").Down
+	down := migrationNamed(t, "000632_lease_modification").Down
 	for name, scene := range map[string]func(s modScene) []stmt{
 		"a contract remeasured": func(s modScene) []stmt { return append(s.setup(), remeasured(s)) },
 		"a modification kept":   func(s modScene) []stmt { return []stmt{modification(s, 2, nil)} },

@@ -13,7 +13,7 @@
 -- Expand only (06 §6.4): columns with a default of 1, the version every
 -- existing schedule, line and posting is; the lines' key and the postings'
 -- foreign keys widened by it; a new table, a permission, two more account
--- determination keys (the check added NOT VALID, 000591 validates it) and
+-- determination keys (the check added NOT VALID, 000633 validates it) and
 -- rules that hold the new columns, which the previous version neither reads
 -- nor writes.
 

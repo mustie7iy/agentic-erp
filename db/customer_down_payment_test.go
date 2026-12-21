@@ -176,7 +176,7 @@ func TestCustomerDownPaymentsRevert(t *testing.T) {
 		failsWith(t, err, "the previous version cannot hold them")
 	}
 	// Every test's rows, this tenant's key among them: the guard reads all.
-	// 000562's check knows no key of a later migration either (000590's,
+	// 000562's check knows no key of a later migration either (000632's,
 	// which other packages' tests commit).
 	if err := exec(tx, `DELETE FROM ledger.account_determination WHERE key IN ('customer_down_payment', 'lease_modification_gain', 'lease_modification_loss');
 		DELETE FROM receivables.down_payment_clearing;

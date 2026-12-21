@@ -1,5 +1,5 @@
 -- A validated check cannot be marked unvalidated again: the down restores
--- 000590's state by adding it back NOT VALID.
+-- 000632's state by adding it back NOT VALID.
 ALTER TABLE ledger.account_determination DROP CONSTRAINT account_determination_key_check;
 ALTER TABLE ledger.account_determination ADD CONSTRAINT account_determination_key_check
   CHECK (key IN ('ap_reconciliation', 'ar_reconciliation', 'input_tax', 'output_tax', 'bank', 'gr_ir', 'price_difference',
