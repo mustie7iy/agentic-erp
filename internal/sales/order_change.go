@@ -351,7 +351,7 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 // stand added up, and, for a confirmed order not blocked whose value the
 // change raises, the credit check of the increase (increaseCheck).
 func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *changed) error {
-	kept := standing(c.items)
+	kept := itemsOf(standing(c.items))
 	nets := make([]money.Minor, len(kept))
 	for i, it := range kept {
 		nets[i] = it.Net
@@ -360,11 +360,7 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if c.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return errTooLarge()
 	}
-	items := make([]Item, len(kept))
-	for i, it := range kept {
-		items[i] = it.Item
-	}
-	if err := headersInRange(o.Headers, items); err != nil {
+	if err := headersInRange(o.Headers, kept); err != nil {
 		return err
 	}
 	if o.Status == Confirmed && o.CreditBlock != Blocked && c.net > o.Net {

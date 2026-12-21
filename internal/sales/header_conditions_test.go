@@ -104,10 +104,10 @@ func TestHeaderConditions(t *testing.T) {
 			t.Errorf("header conditions: got %s, want %s", got, want)
 		}
 	}
-	check(t, got)
+	t.Run("the quotation as created", func(t *testing.T) { check(t, got) })
 	id := got["id"].(string)
 	read, _ := e.Must(200, "GET", "/v1/quotations/"+id, "", "")
-	check(t, read)
+	t.Run("the quotation as read", func(t *testing.T) { check(t, read) })
 	e.Must(200, "POST", "/v1/quotations/"+id+":accept", "", `"1"`)
 	order, _ := e.Must(201, "POST", "/v1/sales-orders", fromQuotation(id), "")
 	t.Run("the order from the quotation", func(t *testing.T) { check(t, order) })
@@ -118,6 +118,17 @@ func TestHeaderConditions(t *testing.T) {
 	}
 	if got, want := headersShown(t, direct), "HB00 discount_amount 1.00 EUR = -1.00 EUR"; got != want {
 		t.Errorf("an order made directly: got %s, want %s", got, want)
+	}
+	// 10.00 by three items of 20.00 is 3.333… each: the remainders tie,
+	// and the unit left goes to the earlier item.
+	tied, _ := e.Must(201, "POST", "/v1/sales-orders", withHeaders(e.direct(e.customer, "", e.unpriced(line{key: "CLIP"}), e.unpriced(line{key: "CLIP"}),
+		e.unpriced(line{key: "CLIP"})), headerAmount("HB00", "10.00", "EUR")), "")
+	var shares []string
+	for _, it := range items(t, tied) {
+		shares = append(shares, amount(t, it, "net_amount"))
+	}
+	if got, want := strings.Join(shares, " "), "16.66 EUR 16.67 EUR 16.67 EUR"; got != want {
+		t.Errorf("an amount whose shares tie: got nets %s, want %s, the earlier item taking the unit left", got, want)
 	}
 	plain, _ := e.Must(201, "POST", "/v1/quotations", e.body(e.customer, far, e.unpriced(line{})), "")
 	if got := plain["header_conditions"]; fmt.Sprint(got) != "[]" {

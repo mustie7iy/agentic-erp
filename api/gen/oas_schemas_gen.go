@@ -119214,16 +119214,16 @@ type QuotationCreate struct {
 	// of the pricing procedure, named once, applied in the procedure's order once the items are priced, to
 	// the items priced from the price records only (an entered price is the item's final net price, T80c):
 	// a percentage to each item's value before it, rounded half away from zero to the minor unit; an
-	// amount shared out among the items by their values before it, largest remainder first, so the shares
-	// add up to it exactly. Each item keeps its part as a condition marked `header`, so its net value, and
-	// the tax and revenue on it, are exact in minor units. An unknown or non-header type is refused (422
-	// `sales.unknown_condition_type` naming `header_conditions[i].condition_type`), as is a type named
-	// twice (`request.validation_failed`), a rate of the other kind or none (`sales.price_or_percent`), a
-	// percent out of range (`sales.invalid_percent`), an amount in another currency
-	// (`sales.currency_mismatch`) or not more than zero (`sales.amount_not_positive`), a condition with no
-	// item priced from the price records to apply to (`sales.header_condition_unapplied`) and one that
-	// leaves an item's net value at nothing or less (`sales.amount_not_positive` naming
-	// `header_conditions[i]`). Absent: none.
+	// amount shared out among the items by their values before it, largest remainder first, ties to the
+	// earlier item in item-number order, so the shares add up to it exactly. Each item keeps its part as a
+	// condition marked `header`, so its net value, and the tax and revenue on it, are exact in minor
+	// units. An unknown or non-header type is refused (422 `sales.unknown_condition_type` naming
+	// `header_conditions[i].condition_type`), as is a type named twice (`request.validation_failed`), a
+	// rate of the other kind or none (`sales.price_or_percent`), a percent out of range
+	// (`sales.invalid_percent`), an amount in another currency (`sales.currency_mismatch`) or not more
+	// than zero (`sales.amount_not_positive`), a condition with no item priced from the price records to
+	// apply to (`sales.header_condition_unapplied`) and one that leaves an item's net value at nothing or
+	// less (`sales.amount_not_positive` naming `header_conditions[i]`). Absent: none.
 	HeaderConditions []SalesHeaderConditionCreate `json:"header_conditions"`
 }
 
@@ -135636,17 +135636,18 @@ type SalesOrderCreate struct {
 	// of the pricing procedure, named once, applied in the procedure's order once the items are priced, to
 	// the items priced from the price records only (an entered price is the item's final net price, T80c):
 	// a percentage to each item's value before it, rounded half away from zero to the minor unit; an
-	// amount shared out among the items by their values before it, largest remainder first, so the shares
-	// add up to it exactly. Each item keeps its part as a condition marked `header`, so its net value, and
-	// the tax and revenue on it, are exact in minor units. An unknown or non-header type is refused (422
-	// `sales.unknown_condition_type` naming `header_conditions[i].condition_type`), as is a type named
-	// twice (`request.validation_failed`), a rate of the other kind or none (`sales.price_or_percent`), a
-	// percent out of range (`sales.invalid_percent`), an amount in another currency
-	// (`sales.currency_mismatch`) or not more than zero (`sales.amount_not_positive`), a condition with no
-	// item priced from the price records to apply to (`sales.header_condition_unapplied`) and one that
-	// leaves an item's net value at nothing or less (`sales.amount_not_positive` naming
-	// `header_conditions[i]`). Given only without `quotation_id`: an order from a quotation takes the
-	// quotation's (422 `sales.quotation_or_items` naming `header_conditions`). Absent: none.
+	// amount shared out among the items by their values before it, largest remainder first, ties to the
+	// earlier item in item-number order, so the shares add up to it exactly. Each item keeps its part as a
+	// condition marked `header`, so its net value, and the tax and revenue on it, are exact in minor
+	// units. An unknown or non-header type is refused (422 `sales.unknown_condition_type` naming
+	// `header_conditions[i].condition_type`), as is a type named twice (`request.validation_failed`), a
+	// rate of the other kind or none (`sales.price_or_percent`), a percent out of range
+	// (`sales.invalid_percent`), an amount in another currency (`sales.currency_mismatch`) or not more
+	// than zero (`sales.amount_not_positive`), a condition with no item priced from the price records to
+	// apply to (`sales.header_condition_unapplied`) and one that leaves an item's net value at nothing or
+	// less (`sales.amount_not_positive` naming `header_conditions[i]`). Given only without `quotation_id`:
+	// an order from a quotation takes the quotation's (422 `sales.quotation_or_items` naming
+	// `header_conditions`). Absent: none.
 	HeaderConditions []SalesHeaderConditionCreate `json:"header_conditions"`
 }
 

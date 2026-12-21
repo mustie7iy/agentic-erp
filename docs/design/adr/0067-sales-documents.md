@@ -2757,8 +2757,9 @@ specialist list).
   the percentage alone. `conditioned` skips the header steps. A price
   record of a header type is refused.
 - Migration 000591: `header_conditions` on `sales.quotation` and
-  `sales.sales_order` (a list, as entered). Schema tests in
-  `db/sales_header_conditions_test.go`.
+  `sales.sales_order` (a list, as entered). Down is refused while a
+  document holds header conditions (`header_conditions_kept`, review
+  round 4). Schema tests in `db/sales_header_conditions_test.go`.
 - Contract: `header_conditions` on `QuotationCreate`, `SalesOrderCreate`,
   `Quotation` and `SalesOrder` (`SalesHeaderConditionCreate`,
   `SalesHeaderCondition` with its `total` over the standing items),
@@ -2781,7 +2782,8 @@ specialist list).
   (T80c), as for item conditions and V265's fixed amounts; a header
   condition no item takes is refused rather than ignored; (2) an amount
   is shared by the items' net values before its step, largest remainder
-  first, the rule `money.ShareOut` already applies to tax (ADR-0005); (3)
+  first, ties to the earlier item in item-number order, the rule
+  `money.ShareOut` already applies to tax (ADR-0005); (3)
   the shares are fixed when the document is made: a changed item keeps
   its share, an added item takes none, a removed item's share goes
   with it and an item a change gives an entered price drops its header

@@ -94,11 +94,7 @@ func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 		plant := plants[*o.PlantID] // a stored order's plant exists
 		doc.plant = &plant
 	}
-	kept := make([]Item, len(o.Items))
-	for i, it := range o.Items {
-		kept[i] = it.Item
-	}
-	return e.keptCheck(ctx, tx, doc, kept, added)
+	return e.keptCheck(ctx, tx, doc, itemsOf(o.Items), added)
 }
 
 // removeItems removes the items the request names (T78e), each once and

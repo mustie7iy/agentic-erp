@@ -23,11 +23,7 @@ func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, 
 	docs := make([]named, len(orders))
 	var plants []uuid.UUID
 	for i, o := range orders {
-		items := make([]Item, len(o.Items))
-		for j, it := range o.Items {
-			items[j] = it.Item
-		}
-		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: items}
+		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: itemsOf(o.Items)}
 		if o.PlantID != nil {
 			plants = append(plants, *o.PlantID)
 		}
@@ -75,12 +71,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 	for i, it := range o.Items {
 		out.Items[i] = orderItemAPI(it, o, refs)
 	}
-	kept := standing(o.Items)
-	items := make([]Item, len(kept))
-	for i, it := range kept {
-		items[i] = it.Item
-	}
-	out.HeaderConditions = headersAPI(o.Headers, items, o.Currency, o.Exponent)
+	out.HeaderConditions = headersAPI(o.Headers, itemsOf(standing(o.Items)), o.Currency, o.Exponent)
 	return out
 }
 

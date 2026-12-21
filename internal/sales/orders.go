@@ -105,6 +105,15 @@ func standing(items []OrderItem) []OrderItem {
 	return out
 }
 
+// itemsOf are the order items as document items, in their order.
+func itemsOf(ois []OrderItem) []Item {
+	out := make([]Item, len(ois))
+	for i, it := range ois {
+		out[i] = it.Item
+	}
+	return out
+}
+
 // Order is a row of sales.sales_order with its items. Amounts are minor
 // units of Currency, whose minor-unit digits are Exponent; Net is the sum
 // of the items' net values. QuotationID and QuotationNumber name the

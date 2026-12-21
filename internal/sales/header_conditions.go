@@ -39,8 +39,9 @@ type HeaderCondition struct {
 // headerConditions checks the header conditions entered on a document
 // against its pricing procedure (V266) and returns them in the
 // procedure's order, an empty list for none, as the database keeps it;
-// the contract bounds how many there are. Each names a header condition type of the procedure
-// (422 sales.unknown_condition_type naming its condition_type), once
+// the contract bounds how many there are. Each names a header condition
+// type of the procedure (422 sales.unknown_condition_type naming its
+// condition_type), once
 // (request.validation_failed), with the rate of its kind alone
 // (sales.price_or_percent naming the field given or missing): a percent
 // more than 0 and less than 100 (sales.invalid_percent), or an amount in
@@ -140,7 +141,8 @@ func (e *Endpoints) headedItems(ctx context.Context, tx pgx.Tx, doc document, in
 // percentage to each item's value before it, rounded half away from zero
 // to the minor unit as an item's discount is (money.Scale); an amount
 // shared out among the items by their values before it, largest
-// remainder first (money.ShareOut), so the shares add up to it exactly.
+// remainder first, ties to the earlier item in item-number order
+// (money.ShareOut), so the shares add up to it exactly.
 // Each item keeps what it took as an item condition of the type, marked
 // Header; its net value stays more than zero (422
 // sales.amount_not_positive naming the header condition). An item whose
