@@ -21573,7 +21573,8 @@ serial_transport() {
 # his own requisition, alone. A stock transport order within the company
 # counts on both sides (ADR-0084 As built, stock transport orders): Mira
 # creates the G20 gasket, kept at Toronto and Montreal, Wade enters 100 at
-# Toronto, Mira plans it at both plants and Pablo orders 80 from Toronto
+# Toronto, Mira plans it at both plants, which its read shows plant by
+# plant (V311), and Pablo orders 80 from Toronto
 # to Montreal; he cancels an order of 30 more he entered by mistake
 # (review:batch92), which is not cancelled again. Toronto's run counts the
 # open order as its demand, and Montreal's as its receipt, and neither the
@@ -21599,7 +21600,7 @@ serial_transport() {
 # by the Monday of its order's week (both after today), the requisition
 # by the first, and its line names the plan's day.
 step_mrp() {
-  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
+  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a gasket planned differently at two plants shows each plant's planning on its read; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
   local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts second_by
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -21710,6 +21711,10 @@ step_mrp() {
       -body "{\"plant_id\": \"${plant%%:*}\", \"material_id\": \"$gasket\", \"mrp_type\": \"reorder_point\", \"reorder_point\": \"${plant##*:}\",
       \"account_id\": \"$(account 6000)\"}"
   done
+  say "The gasket's read shows how each plant plans it (V311), with the plan to change; Toronto's lead time is not set:"
+  api 200 '.plants[] | "  \(.plant_code): \(.planning.mrp_type), reorder point \(.planning.reorder_point.value) \(.planning.reorder_point.unit), \(.planning.lot_size) lots"' \
+    getMaterial -p "id=$gasket"
+  expect "the gasket's planning by plant" "$(field '[.plants[] | "\(.plant_code) \(.planning.reorder_point.value)"] | join(", ")')" "P100 10, P200 50"
   as pablo
   say "Pablo orders 80 gaskets from Toronto's main store to the Montreal store; the order is open, not issued:"
   api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' createStockTransportOrder \

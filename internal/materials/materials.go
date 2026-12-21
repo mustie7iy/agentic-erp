@@ -89,7 +89,8 @@ type Endpoints struct {
 	Numbers       Numbers
 	Calendar      Calendar
 	Settings      Settings
-	Approvals     Opener // opens the approval requests of material changes (workflow context)
+	Approvals     Opener   // opens the approval requests of material changes (workflow context)
+	Planning      Planning // reads materials' planning data at their plants (mrp context; As built V311)
 	// Now is the clock a material is numbered by, in its company's time
 	// zone; nil: the wall clock.
 	Now func() time.Time

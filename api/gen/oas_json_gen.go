@@ -228398,9 +228398,15 @@ func (s *MaterialPlant) encodeFields(e *jx.Encoder) {
 		e.FieldStart("receipts_to_quality_inspection")
 		e.Bool(s.ReceiptsToQualityInspection)
 	}
+	{
+		if s.Planning.Set {
+			e.FieldStart("planning")
+			s.Planning.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialPlant = [9]string{
+var jsonFieldsNameOfMaterialPlant = [10]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "plant_name",
@@ -228410,6 +228416,7 @@ var jsonFieldsNameOfMaterialPlant = [9]string{
 	6: "status",
 	7: "planned_delivery_days",
 	8: "receipts_to_quality_inspection",
+	9: "planning",
 }
 
 // Decode decodes MaterialPlant from json.
@@ -228530,6 +228537,16 @@ func (s *MaterialPlant) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"receipts_to_quality_inspection\"")
+			}
+		case "planning":
+			if err := func() error {
+				s.Planning.Reset()
+				if err := s.Planning.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planning\"")
 			}
 		default:
 			return d.Skip()
@@ -228778,6 +228795,185 @@ func (s *MaterialPlantInput) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *MaterialPlantInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *MaterialPlantPlanning) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *MaterialPlantPlanning) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("material_plan_id")
+		json.EncodeUUID(e, s.MaterialPlanID)
+	}
+	{
+		e.FieldStart("mrp_type")
+		e.Str(s.MrpType)
+	}
+	{
+		e.FieldStart("reorder_point")
+		s.ReorderPoint.Encode(e)
+	}
+	{
+		e.FieldStart("lot_size")
+		e.Str(s.LotSize)
+	}
+	{
+		if s.ReplenishmentLeadTimeDays.Set {
+			e.FieldStart("replenishment_lead_time_days")
+			s.ReplenishmentLeadTimeDays.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("version")
+		e.Int32(s.Version)
+	}
+}
+
+var jsonFieldsNameOfMaterialPlantPlanning = [6]string{
+	0: "material_plan_id",
+	1: "mrp_type",
+	2: "reorder_point",
+	3: "lot_size",
+	4: "replenishment_lead_time_days",
+	5: "version",
+}
+
+// Decode decodes MaterialPlantPlanning from json.
+func (s *MaterialPlantPlanning) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode MaterialPlantPlanning to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "material_plan_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.MaterialPlanID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"material_plan_id\"")
+			}
+		case "mrp_type":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.MrpType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mrp_type\"")
+			}
+		case "reorder_point":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.ReorderPoint.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reorder_point\"")
+			}
+		case "lot_size":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.LotSize = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lot_size\"")
+			}
+		case "replenishment_lead_time_days":
+			if err := func() error {
+				s.ReplenishmentLeadTimeDays.Reset()
+				if err := s.ReplenishmentLeadTimeDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"replenishment_lead_time_days\"")
+			}
+		case "version":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int32()
+				s.Version = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"version\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode MaterialPlantPlanning")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00101111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfMaterialPlantPlanning) {
+					name = jsonFieldsNameOfMaterialPlantPlanning[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *MaterialPlantPlanning) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *MaterialPlantPlanning) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -246537,6 +246733,39 @@ func (s OptMaterialMeasures) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptMaterialMeasures) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes MaterialPlantPlanning as json.
+func (o OptMaterialPlantPlanning) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes MaterialPlantPlanning from json.
+func (o *OptMaterialPlantPlanning) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptMaterialPlantPlanning to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptMaterialPlantPlanning) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptMaterialPlantPlanning) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

@@ -87470,6 +87470,10 @@ type MaterialPlant struct {
 	// goes into quality inspection stock (As built S1c4), where it is not available until a transfer
 	// posting (`321`) releases it.
 	ReceiptsToQualityInspection bool `json:"receipts_to_quality_inspection"`
+	// How the material is planned at the plant (ADR-0084 As built V311): its planning data there, which a
+	// planner keeps through `createMaterialPlan` and `updateMaterialPlan`. Absent when the material has
+	// none at the plant, or the caller may not read planning data (`mrp.plan.read`).
+	Planning OptMaterialPlantPlanning `json:"planning"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -87517,6 +87521,11 @@ func (s *MaterialPlant) GetReceiptsToQualityInspection() bool {
 	return s.ReceiptsToQualityInspection
 }
 
+// GetPlanning returns the value of Planning.
+func (s *MaterialPlant) GetPlanning() OptMaterialPlantPlanning {
+	return s.Planning
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -87560,6 +87569,11 @@ func (s *MaterialPlant) SetPlannedDeliveryDays(val OptInt32) {
 // SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
 func (s *MaterialPlant) SetReceiptsToQualityInspection(val bool) {
 	s.ReceiptsToQualityInspection = val
+}
+
+// SetPlanning sets the value of Planning.
+func (s *MaterialPlant) SetPlanning(val OptMaterialPlantPlanning) {
+	s.Planning = val
 }
 
 // A plant a material is extended to, with the storage locations it is kept in there.
@@ -87655,6 +87669,87 @@ func (s *MaterialPlantInput) SetPlannedDeliveryDays(val OptNilInt32) {
 // SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
 func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
 	s.ReceiptsToQualityInspection = val
+}
+
+// A material's planning data at a plant as its read shows it (ADR-0084 As built V311; SAP MARC's MRP
+// view): how it is planned, its reorder point and lot sizing procedure and its replenishment lead
+// time. `getMaterialPlan` gives the rest (lot size quantities, account).
+// Ref: #/components/schemas/MaterialPlantPlanning
+type MaterialPlantPlanning struct {
+	// The planning data (`GET /v1/material-plans/{id}`).
+	MaterialPlanID uuid.UUID `json:"material_plan_id"`
+	// `reorder_point` or `no_planning`, as `MaterialPlan` has it. Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
+	MrpType string `json:"mrp_type"`
+	// The reorder point, in the material's base unit.
+	ReorderPoint Quantity `json:"reorder_point"`
+	// The lot sizing procedure, as `MaterialPlan` has it. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	LotSize string `json:"lot_size"`
+	// The replenishment lead time at the plant in calendar days (S2j2); absent: none.
+	ReplenishmentLeadTimeDays OptInt32 `json:"replenishment_lead_time_days"`
+	// The planning data's version, which `updateMaterialPlan` takes as its `If-Match`.
+	Version int32 `json:"version"`
+}
+
+// GetMaterialPlanID returns the value of MaterialPlanID.
+func (s *MaterialPlantPlanning) GetMaterialPlanID() uuid.UUID {
+	return s.MaterialPlanID
+}
+
+// GetMrpType returns the value of MrpType.
+func (s *MaterialPlantPlanning) GetMrpType() string {
+	return s.MrpType
+}
+
+// GetReorderPoint returns the value of ReorderPoint.
+func (s *MaterialPlantPlanning) GetReorderPoint() Quantity {
+	return s.ReorderPoint
+}
+
+// GetLotSize returns the value of LotSize.
+func (s *MaterialPlantPlanning) GetLotSize() string {
+	return s.LotSize
+}
+
+// GetReplenishmentLeadTimeDays returns the value of ReplenishmentLeadTimeDays.
+func (s *MaterialPlantPlanning) GetReplenishmentLeadTimeDays() OptInt32 {
+	return s.ReplenishmentLeadTimeDays
+}
+
+// GetVersion returns the value of Version.
+func (s *MaterialPlantPlanning) GetVersion() int32 {
+	return s.Version
+}
+
+// SetMaterialPlanID sets the value of MaterialPlanID.
+func (s *MaterialPlantPlanning) SetMaterialPlanID(val uuid.UUID) {
+	s.MaterialPlanID = val
+}
+
+// SetMrpType sets the value of MrpType.
+func (s *MaterialPlantPlanning) SetMrpType(val string) {
+	s.MrpType = val
+}
+
+// SetReorderPoint sets the value of ReorderPoint.
+func (s *MaterialPlantPlanning) SetReorderPoint(val Quantity) {
+	s.ReorderPoint = val
+}
+
+// SetLotSize sets the value of LotSize.
+func (s *MaterialPlantPlanning) SetLotSize(val string) {
+	s.LotSize = val
+}
+
+// SetReplenishmentLeadTimeDays sets the value of ReplenishmentLeadTimeDays.
+func (s *MaterialPlantPlanning) SetReplenishmentLeadTimeDays(val OptInt32) {
+	s.ReplenishmentLeadTimeDays = val
+}
+
+// SetVersion sets the value of Version.
+func (s *MaterialPlantPlanning) SetVersion(val int32) {
+	s.Version = val
 }
 
 // A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
@@ -99225,6 +99320,52 @@ func (o OptMaterialMeasures) Get() (v MaterialMeasures, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptMaterialMeasures) Or(d MaterialMeasures) MaterialMeasures {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialPlantPlanning returns new OptMaterialPlantPlanning with value set to v.
+func NewOptMaterialPlantPlanning(v MaterialPlantPlanning) OptMaterialPlantPlanning {
+	return OptMaterialPlantPlanning{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialPlantPlanning is optional MaterialPlantPlanning.
+type OptMaterialPlantPlanning struct {
+	Value MaterialPlantPlanning
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialPlantPlanning was set.
+func (o OptMaterialPlantPlanning) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialPlantPlanning) Reset() {
+	var v MaterialPlantPlanning
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialPlantPlanning) SetTo(v MaterialPlantPlanning) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialPlantPlanning) Get() (v MaterialPlantPlanning, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialPlantPlanning) Or(d MaterialPlantPlanning) MaterialPlantPlanning {
 	if v, ok := o.Get(); ok {
 		return v
 	}

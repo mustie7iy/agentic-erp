@@ -28743,7 +28743,7 @@ paths:
       tags:
         - materials
       summary: Get a material
-      description: "One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description, base unit, type, group and status, its plants and their storage locations in the companies the caller may act in, each with its code and name, and its alternative units with their conversions; its descriptions in every language it has, and its `description` in the `language` asked for, else its default (S1a2)."
+      description: "One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description, base unit, type, group and status, its plants and their storage locations in the companies the caller may act in, each with its code and name and, for a caller who may read planning data, how the material is planned there (ADR-0084 As built V311), and its alternative units with their conversions; its descriptions in every language it has, and its `description` in the `language` asked for, else its default (S1a2)."
       x-permission: materials.material.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -76916,6 +76916,26 @@ components:
         status: {$ref: "#/components/schemas/MaterialPlantStatus", description: "The material's status at the plant (As built S1a5); absent when it has none."}
         planned_delivery_days: {type: integer, format: int32, description: "The material's planned delivery time at the plant, in calendar days (ADR-0084 As built S2l2), which the planning run dates its proposals back by; absent when it has none.", readOnly: true}
         receipts_to_quality_inspection: {type: boolean, description: "Whether a purchase order's goods receipt of the material at the plant that names no `stock_type` goes into quality inspection stock (As built S1c4), where it is not available until a transfer posting (`321`) releases it.", readOnly: true}
+        planning: {$ref: "#/components/schemas/MaterialPlantPlanning", description: "How the material is planned at the plant (ADR-0084 As built V311): its planning data there, which a planner keeps through `createMaterialPlan` and `updateMaterialPlan`. Absent when the material has none at the plant, or the caller may not read planning data (`mrp.plan.read`)."}
+    MaterialPlantPlanning:
+      type: object
+      description: "A material's planning data at a plant as its read shows it (ADR-0084 As built V311; SAP MARC's MRP view): how it is planned, its reorder point and lot sizing procedure and its replenishment lead time. `getMaterialPlan` gives the rest (lot size quantities, account)."
+      required: [material_plan_id, mrp_type, reorder_point, lot_size, version]
+      properties:
+        material_plan_id: {type: string, format: uuid, description: "The planning data (`GET /v1/material-plans/{id}`).", readOnly: true}
+        mrp_type:
+          type: string
+          x-extensible-enum: [reorder_point, no_planning]
+          description: "`reorder_point` or `no_planning`, as `MaterialPlan` has it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        reorder_point: {$ref: "#/components/schemas/Quantity", description: "The reorder point, in the material's base unit."}
+        lot_size:
+          type: string
+          x-extensible-enum: [lot_for_lot, fixed, replenish_to_maximum, daily, weekly, monthly]
+          description: "The lot sizing procedure, as `MaterialPlan` has it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        replenishment_lead_time_days: {type: integer, format: int32, description: "The replenishment lead time at the plant in calendar days (S2j2); absent: none.", readOnly: true}
+        version: {type: integer, format: int32, description: "The planning data's version, which `updateMaterialPlan` takes as its `If-Match`.", readOnly: true}
     MaterialPlantStatus:
       type: object
       description: "A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the plant company's day; at once when absent), refusing what `blocks` names of the material at the plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant (`sales`), the plant's planning run planning it (`planning`), a goods movement of it there posted on that day or later, whichever document posts it, but for a reversal and a count's differences (`goods_movements`, As built V330). Documents made before keep the material, though a status refusing goods movements refuses their receipts and issues too."

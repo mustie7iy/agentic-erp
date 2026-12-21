@@ -8430,6 +8430,9 @@ erDiagram
   `first_requirement`, the default, or `period_start`
   (`material_plan_period_lot_date_check`), the latter with `daily`,
   `weekly` or `monthly` alone (`material_plan_period_lot_date_fields`).
+  A material's read shows its plans at its plants (V311), read for a page
+  of materials by `material_plan_by_material` (000599, built
+  concurrently), without a lock.
 - `mrp.run`: a planning run of a plant with its Operation, `queued`,
   `completed` or `failed` (`run_status_check`), one queued per plant
   (`run_one_at_a_time`); a completed run names its day and counts, not

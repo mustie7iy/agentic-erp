@@ -6978,9 +6978,10 @@ func (UnimplementedHandler) GetMatchResult(ctx context.Context, params GetMatchR
 //
 // One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description,
 // base unit, type, group and status, its plants and their storage locations in the companies the
-// caller may act in, each with its code and name, and its alternative units with their conversions;
-// its descriptions in every language it has, and its `description` in the `language` asked for, else
-// its default (S1a2).
+// caller may act in, each with its code and name and, for a caller who may read planning data, how the
+// material is planned there (ADR-0084 As built V311), and its alternative units with their
+// conversions; its descriptions in every language it has, and its `description` in the `language`
+// asked for, else its default (S1a2).
 //
 // GET /v1/materials/{id}
 func (UnimplementedHandler) GetMaterial(ctx context.Context, params GetMaterialParams) (r GetMaterialRes, _ error) {
