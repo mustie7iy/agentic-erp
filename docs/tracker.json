@@ -6636,8 +6636,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V400 Batches named at picking: a pick of a delivery's item of a batch-managed material names the batches what is picked and not issued leaves from, one line per batch, adding up to it and checked against each batch's unrestricted stock at the storage location (a read, nothing reserved); the goods issue issues them unless its body names the item, checking each batch again under inventory's locks; a pick naming none, or a partial goods issue of the item, drops them",
+      "r": "V400 · ADR-0083 As built V400 · db/migrations/000599 · shipping.outbound_delivery_pick_line, outbound_delivery_item.pick_no · lines on POST /v1/outbound-deliveries/{id}:pick's items, picked_lines on a delivery's items and on OutboundDeliveryChanged · inventory.Endpoints.HeldBatches · shipping.batch_repeated, .unknown_batch, .pick_quantity_mismatch, .insufficient_batch_stock · TestPickBatches, TestPickBatchesReplaced, TestPickBatchesRefused, TestPickBatchesInexact, TestPickBatchesPartlyIssued, TestPickBatchesGoneAtIssue, TestDeliveryPickLines · walkthrough step_picking_tracked (step 180)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5, batches named at picking as V400)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []

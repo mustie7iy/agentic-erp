@@ -19679,6 +19679,76 @@ goods_issue_tracked() {
   expect "the wrenches in stock" "$(field '[.items[] | "\(.number):\(.in_stock)"] | sort | join(" ")')" "TW-5001:true TW-5002:true"
 }
 
+# step_picking_tracked is V400 (ADR-0083 As built V400): Wade receives
+# two more lots of step 130's cutting oil, CO-2701 (8 cans) and CO-2702
+# (4 cans), and Sally sells Northwind 10 cans. Wade picks them naming the
+# lots they leave from, 7 cans from CO-2701 and 3 from CO-2702; a pick
+# naming a lot the oil has not, lots that do not add up to what is picked
+# and more than a lot holds are refused first. The goods issue names
+# nothing: it issues the lots the pick named, which hold a can each after.
+step_picking_tracked() {
+  heading "Step 180 — Batches named at picking: the oil picked naming the lots it leaves from, a lot the oil has not, lots not adding up to what is picked and more than a lot holds refused; the goods issue, naming nothing, issues the lots the pick named"
+  local sales order delivery tag made lot_a lot_b
+  [ -n "${OIL:-}" ] || fail "step 130's oil is not there"
+  as wade
+  made=$(date_add "$TODAY" -10)
+  say "Wade creates two more lots of the cutting oil and receives them into the main store without an order (501):"
+  QUIET=1 api 201 '' createBatch -body "{\"material_id\": \"$OIL\", \"number\": \"CO-2701\", \"manufacture_date\": \"$made\"}"
+  lot_a=$(field .id)
+  QUIET=1 api 201 '' createBatch -body "{\"material_id\": \"$OIL\", \"number\": \"CO-2702\", \"manufacture_date\": \"$made\"}"
+  lot_b=$(field .id)
+  api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit)")' \
+    createMaterialDocument -body "{\"movement_type\": \"501\", \"items\": [{\"material_id\": \"$OIL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"batch_id\": \"$lot_a\", \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"96.00\", \"currency\": \"CAD\"}},
+      {\"material_id\": \"$OIL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$lot_b\",
+      \"quantity\": {\"value\": \"4\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"48.00\", \"currency\": \"CAD\"}}]}"
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 10 cans of the oil:"
+  api 201 '"sales order \(.document_number)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit)")' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\", \"items\": [
+      {\"material_id\": \"$OIL\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"18.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+    \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  delivery=$(field .id) tag=$ETAG
+  say "Wade picks the 10 cans naming the lots they leave from; a lot the oil has not, lots that do not add up to the 10"
+  say "cans and more cans than CO-2702 holds are refused, naming the field:"
+  refused 422 shipping.unknown_batch pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1,
+    "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}},
+    {"batch_number": "CO-2799", "quantity": {"value": "3", "unit": "EA"}}]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[1].batch_number"
+  refused 422 shipping.pick_quantity_mismatch pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1,
+    "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}},
+    {"batch_number": "CO-2702", "quantity": {"value": "2", "unit": "EA"}}]}]}'
+  refused 422 shipping.insufficient_batch_stock pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1,
+    "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "5", "unit": "EA"}},
+    {"batch_number": "CO-2702", "quantity": {"value": "5", "unit": "EA"}}]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[1].quantity.value"
+  say "7 cans from CO-2701 and 3 from CO-2702 are picked; the delivery's item names them:"
+  api 200 '"outbound delivery \(.number): \(.picking_status)", (.items[] | "  item \(.item_no) \(.material_number): picked \(.picked_quantity.value) \(.picked_quantity.unit), \([.picked_lines[] | "\(.quantity.value) from batch \(.batch_number)"] | join(", "))")' \
+    pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1, "quantity": {"value": "10", "unit": "EA"},
+    "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}}, {"batch_number": "CO-2702", "quantity": {"value": "3", "unit": "EA"}}]}]}'
+  expect "the picked lines" "$(field '[.items[0].picked_lines[] | "\(.batch_number) \(.quantity.value)"] | join(", ")')" "CO-2701 7, CO-2702 3"
+  say "The goods issue names nothing: it issues the lots the pick named, a line of the 601 each:"
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number)", (.items[] | "  item \(.item_no) \(.material_number): \([.issue_lines[] | "line \(.line_no) \(.quantity.value) \(.quantity.unit) from batch \(.batch_number)"] | join(", ")), cost \(.cost.amount)")' \
+    postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+  expect "the oil's issue lines" "$(field '[.items[0].issue_lines[] | "\(.batch_number) \(.quantity.value)"] | join(", ")')" "CO-2701 7, CO-2702 3"
+  api 200 '.items[] | select(.batch_number == "CO-2701" or .batch_number == "CO-2702") | "  \(.storage_location_code) batch \(.batch_number): \(.quantity.value) \(.quantity.unit)"' \
+    listBatchStock -p "material_id=$OIL" -p "storage_location_id=$MAIN_STORE"
+  expect "the lots' stock" "$(field '[.items[] | select(.batch_number == "CO-2701" or .batch_number == "CO-2702") | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "CO-2701 1, CO-2702 1"
+  passed
+}
+
 # goods_issue_reversal is S2b3's part of step_goods_issue (ADR-0083 As
 # built S2b3; SAP VL09): the billed delivery's goods issue is not
 # reversed until its billing document is cancelled. Sally sells
@@ -27593,7 +27663,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_picking_tracked step_close'
 
 main() {
   stop_unseen

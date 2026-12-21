@@ -39,6 +39,44 @@ func (e *Endpoints) Held(ctx context.Context, material, plant, storageLocation u
 	return q, nil
 }
 
+// BatchOnHand is a batch of a material and what a storage location holds of
+// it now, unrestricted, in the base unit as a plain decimal, "0" when it
+// holds none.
+type BatchOnHand struct {
+	ID       uuid.UUID
+	Number   string
+	Quantity string
+}
+
+// HeldBatches reads the material's batches numbered numbers and what the
+// storage location of the plant holds of each now, unrestricted (S1c3:
+// quality inspection and blocked stock are not picked), by number; a
+// number the material has no batch of is left out. It locks nothing, as
+// Held: a pick naming batches (V400; ADR-0083 As built V400) reserves
+// nothing, and the goods issue takes each batch under its locks.
+func (e *Endpoints) HeldBatches(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) (map[string]BatchOnHand, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT b.id, b.number, coalesce(trim_scale(s.quantity)::text, '0') FROM inventory.batch b
+		LEFT JOIN inventory.batch_stock s ON s.tenant_id = b.tenant_id AND s.batch_id = b.id AND s.material_id = b.material_id AND s.plant_id = $2
+			AND s.storage_location_id = $3
+		WHERE b.material_id = $1 AND b.number = ANY($4) ORDER BY b.number COLLATE "C"`, material, plant, storageLocation, numbers)
+	held, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (BatchOnHand, error) {
+		var h BatchOnHand
+		return h, r.Scan(&h.ID, &h.Number, &h.Quantity)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inventory: %d batches of material %s at storage location %s: %w", len(numbers), material, storageLocation, err)
+	}
+	out := make(map[string]BatchOnHand, len(held))
+	for _, h := range held {
+		out[h.Number] = h
+	}
+	return out, nil
+}
+
 // DeliveryItem is an item of an outbound delivery's goods issue: a
 // positive quantity of a material in the order item's unit, out of a
 // storage location of a plant; of a batch-managed material, the number of

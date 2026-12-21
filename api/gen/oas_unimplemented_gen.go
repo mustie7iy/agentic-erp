@@ -11246,8 +11246,20 @@ func (UnimplementedHandler) PauseWebhookSubscription(ctx context.Context, params
 // when every item is picked in full, `partly_picked` between. Audited, and published as
 // OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
 // issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
-// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
-// Human-only (`x-agent: false`).
+// held against the stock. Batches named at picking (V400; ADR-0083 As built V400): an item of a
+// batch-managed material without a serial number profile may name, in `lines`, the batches what is
+// picked and not issued leaves from, one line per batch (422 `shipping.batch_repeated`), each a
+// quantity more than zero in the item's unit (422 `shipping.invalid_quantity`,
+// `shipping.unit_mismatch`, `shipping.inexact_quantity`) of a batch of the material by number (422
+// `shipping.unknown_batch`), together the quantity picked less what its partial goods issues took (422
+// `shipping.pick_quantity_mismatch`), and, with the delivery's other lines naming the batch, at most
+// what the storage location holds of it now, unrestricted, in the base unit (422
+// `shipping.insufficient_batch_stock`); an item of another material, or of one with a serial number
+// profile too, whose batches and serial numbers are named at the goods issue, names none (422
+// `shipping.item_not_tracked`). Nothing is reserved: the goods issue checks each batch again under
+// inventory's locks. The item's `picked_lines` show them, and its goods issue issues them unless its
+// body names the item; a pick of the item without `lines` drops them. A retry with the same
+// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`).
 //
 // POST /v1/outbound-deliveries/{id}:pick
 func (UnimplementedHandler) PickOutboundDelivery(ctx context.Context, req *OutboundDeliveryPick, params PickOutboundDeliveryParams) (r PickOutboundDeliveryRes, _ error) {
@@ -11691,16 +11703,19 @@ func (UnimplementedHandler) PostJournalEntry(ctx context.Context, req *JournalEn
 // date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued.
 // No batch is chosen for the person (batch determination is Later). The delivery's items name what
 // each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
-// `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
-// item and they did not take, which is what an item's entries add up to, and gives back to the order
-// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
-// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
-// material whose status at a plant the movement moves it at is in force on the posting date and
-// refuses goods movements is refused, naming the material, the plant and the status (422
-// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-// are posted whatever the status.
+// serial number yet, so such an item is refused there too (its report re-picks the item naming no
+// batches, which drops any a person's pick named, V400). An item whose latest pick named its batches
+// (V400, `picked_lines`) and that the body does not name issues them, each checked as an entry naming
+// it is (a refusal of one names no field of the request); naming it in the body issues what the body
+// names instead. After partial goods issues (S2b5; `postOutboundDeliveryPartialGoodsIssue`,
+// `partial_goods_issues`) it issues what is picked of each item and they did not take, which is what
+// an item's entries add up to, and gives back to the order what the delivery still holds and does not
+// issue (`open_quantity`); one with nothing picked left to issue is refused (409
+// `shipping.nothing_picked`). It closes the delivery: `material_document_id`, `cost_of_goods_sold` and
+// the items' `cost` are its own, the partial goods issues' are theirs. A material whose status at a
+// plant the movement moves it at is in force on the posting date and refuses goods movements is
+// refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`;
+// ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, req OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (r PostOutboundDeliveryGoodsIssueRes, _ error) {
