@@ -3829,6 +3829,20 @@
        },
        {
         "s": "T",
+        "t": "V102 part 2: the lessor's invoice matched to the payment the lease run posted: payables' published API names an invoice's supplier and status but not its amount, entry or open item, so the match needs a payables port and an operation of its own; until then a person clears the lessor's invoice against the run's open item",
+        "r": "ADR-0073 §13, As built V102 (Not built) · payables.Invoices · leases.payment_posting",
+        "src": "adr:ADR-0073 · review:batch142",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "The lease run's payment posting reads the contract's lessor and cost center as they are at the run, not as they were when the payment fell due: a lessor corrected while a payment is unposted gets that payment's open item; decide whether the run posts to the lessor of the payment's day and test it (the product owner's question AC)",
+        "r": "internal/leases runPostings · leases.payment_posting · ADR-0073 As built V102",
+        "src": "review:batch142",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: lease schedule variants: the payment matched to the lessor's invoice automatically (V102 part 1 posts it by the run), a reclassification posting of the current lease liability (V103 reads the split), the right-of-use asset as an asset of asset accounting and in the asset history sheet, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
