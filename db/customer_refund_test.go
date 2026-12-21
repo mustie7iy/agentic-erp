@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestCustomerRefunds (migration 000590, V011): a customer refund is
+// TestCustomerRefunds (migration 000627, V011): a customer refund is
 // requested first, for more than zero, a payment method one character, a
 // reference not blank, its number once in its company; a cancelled one
 // names its reason and a paid one its run, payment, entry and day, all of
@@ -111,7 +111,7 @@ func TestCustomerRefunds(t *testing.T) {
 	})
 }
 
-// TestRefundPayments (migrations 000590–000592, V011): a payment of kind
+// TestRefundPayments (migrations 000627–000629, V011): a payment of kind
 // refund names its refund, and only such a payment names one; a run pays a
 // refund once. A refund a run leaves out is excluded once, for a reason a
 // refund can have, with an amount, in a run that exists.
@@ -162,10 +162,10 @@ func TestRefundPayments(t *testing.T) {
 	}
 }
 
-// TestCustomerRefundsRevert: 000592's and 000591's downs undo the index and
-// the validation (000593's down first, refused while a refund names a
+// TestCustomerRefundsRevert: 000629's and 000628's downs undo the index and
+// the validation (000630's down first, refused while a refund names a
 // credit memo); a reservation is the ledger's payments' or receivables'
-// alone; 000590's down is refused while a refund, a refund's payment or
+// alone; 000627's down is refused while a refund, a refund's payment or
 // exclusion or a refund's reservation exists, and with none drops the
 // tables and the column and restores the kinds and owners, validated.
 func TestCustomerRefundsRevert(t *testing.T) {
@@ -185,14 +185,14 @@ func TestCustomerRefundsRevert(t *testing.T) {
 		f.tenant, id(), f.entity, f.supplier, f.actor, id()); err != nil {
 		t.Fatal(err)
 	}
-	// 000593's down is refused while a refund names a credit memo (V015).
-	memo := migrationNamed(t, "000593_customer_refund_invoice").Down
+	// 000630's down is refused while a refund names a credit memo (V015).
+	memo := migrationNamed(t, "000630_customer_refund_invoice").Down
 	failsWith(t, savepoint(tx, memo), "customer refunds name credit memos")
 	if err := exec(tx, `UPDATE receivables.customer_refund SET customer_invoice_id = NULL`); err != nil { // the trigger is off in replica mode
 		t.Fatal(err)
 	}
 	if err := exec(tx, memo); err != nil {
-		t.Fatalf("000593's down without a credit memo named: %v", err)
+		t.Fatalf("000630's down without a credit memo named: %v", err)
 	}
 	var column bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'receivables' AND table_name = 'customer_refund'
@@ -200,9 +200,9 @@ func TestCustomerRefundsRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 	if column {
-		t.Error("after reverting 000593: got customer_invoice_id, want it dropped")
+		t.Error("after reverting 000630: got customer_invoice_id, want it dropped")
 	}
-	for _, name := range []string{"000592_payment_refund_once", "000591_customer_refunds_validate"} {
+	for _, name := range []string{"000629_payment_refund_once", "000628_customer_refunds_validate"} {
 		if err := exec(tx, migrationNamed(t, name).Down); err != nil {
 			t.Fatalf("%s's down: %v", name, err)
 		}
@@ -217,9 +217,9 @@ func TestCustomerRefundsRevert(t *testing.T) {
 		t.Errorf("a reservation by receivables: %v", err)
 	}
 	failsOn(t, reserve("sales"), "item_reservation_owner_context_check")
-	down := migrationNamed(t, "000590_customer_refunds").Down
+	down := migrationNamed(t, "000627_customer_refunds").Down
 	if err := savepoint(tx, down); err == nil {
-		t.Fatal("000590's down with a refund: got it reverted, want it refused")
+		t.Fatal("000627's down with a refund: got it reverted, want it refused")
 	} else {
 		failsWith(t, err, "the previous version cannot hold them")
 	}
@@ -229,14 +229,14 @@ func TestCustomerRefundsRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := exec(tx, down); err != nil {
-		t.Fatalf("000590's down without refunds: %v", err)
+		t.Fatalf("000627's down without refunds: %v", err)
 	}
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('receivables.customer_refund') IS NOT NULL OR to_regclass('payments.refund_exclusion') IS NOT NULL`).Scan(&exists); err != nil {
 		t.Fatal(err)
 	}
 	if exists {
-		t.Error("after reverting 000590: got its tables, want them dropped")
+		t.Error("after reverting 000627: got its tables, want them dropped")
 	}
 	for _, c := range []struct{ name, table, want string }{
 		{"payment_kind_check", "payments.payment", "CHECK ((kind = ANY (ARRAY['items'::text, 'down_payment'::text])))"},
@@ -249,7 +249,7 @@ func TestCustomerRefundsRevert(t *testing.T) {
 			t.Fatal(err)
 		}
 		if def != c.want || !validated {
-			t.Errorf("after reverting 000590, %s: got %s (validated %t), want %s validated", c.name, def, validated, c.want)
+			t.Errorf("after reverting 000627, %s: got %s (validated %t), want %s validated", c.name, def, validated, c.want)
 		}
 	}
 }

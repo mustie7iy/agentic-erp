@@ -2680,5 +2680,5 @@ once answered.
   receivables' act, so a tenant can keep posting a credit and paying it
   out apart (the walkthrough's Ruth holds both). A request not posted is refused (409 `sales.invalid_status`).
 - Tests: sales' `TestCreditMemoRequestRefund`,
-  `TestCreditMemoRequestRefundFailures`. Walkthrough step 177
+  `TestCreditMemoRequestRefundFailures`. Walkthrough step 191
   (`step_credit_memo_request_refund`).

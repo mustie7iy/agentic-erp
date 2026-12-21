@@ -8,8 +8,8 @@
 --
 -- Expand only (06 §6.4): new tables and a permission the previous version
 -- neither reads nor writes; payments.payment's kind check widened and its
--- refund check added NOT VALID (000591 validates them), a column the
--- previous version never writes; the run's index by refund is 000592.
+-- refund check added NOT VALID (000628 validates them), a column the
+-- previous version never writes; the run's index by refund is 000629.
 CREATE TABLE receivables.customer_refund (
   tenant_id        uuid NOT NULL,
   id               uuid NOT NULL,

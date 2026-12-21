@@ -1667,8 +1667,8 @@ and the events.
 - **Proposal**: a refund of the run's company and currency, requested on
   or before the run date, none of whose items was posted after it, and not
   paid by another live run, is paid as a payment of its own, kind `refund`
-  (`payments.payment.customer_refund_id`, migration 000590; once per run,
-  000592), whole and never netted, to the customer's bank account valid on
+  (`payments.payment.customer_refund_id`, migration 000627; once per run,
+  000629), whole and never netted, to the customer's bank account valid on
   the run date (`partner.Payees.CustomerPayees`). `supplier_id` is the
   customer, the business partner paid. Its items are the refund's credit
   items; they stay reserved for the refund, not for the run, so a run

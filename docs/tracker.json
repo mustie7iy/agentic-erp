@@ -1256,14 +1256,14 @@
        {
         "s": "D",
         "t": "An AR accountant requests a refund of a customer's credit balance (its open credit items, held for the refund), which the next payment run pays to the customer's bank account through the run's release and approval, its posting clearing the credits against the bank; cancelled while no run pays it",
-        "r": "V011 · db/migrations/000590-000592 · POST /v1/customer-refunds, GET /v1/customer-refunds, GET /v1/customer-refunds/{id}, :cancel · payment kind refund, customer_refund_id on Payment and PaymentExclusion · CustomerRefundChanged · payments.Refunds (internal/app/refunds.go), partner.Payees.CustomerPayees · walkthrough step 175 (step_customer_refund) · ADR-0063 and ADR-0038 As built V011",
+        "r": "V011 · db/migrations/000627-000629 · POST /v1/customer-refunds, GET /v1/customer-refunds, GET /v1/customer-refunds/{id}, :cancel · payment kind refund, customer_refund_id on Payment and PaymentExclusion · CustomerRefundChanged · payments.Refunds (internal/app/refunds.go), partner.Payees.CustomerPayees · walkthrough step 189 (step_customer_refund) · ADR-0063 and ADR-0038 As built V011",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
         "c": []
        },
        {
         "s": "D",
         "t": "An AR accountant pays a posted customer credit memo out: :refund requests the refund of its open credit items, naming the memo, which the next payment run pays to the customer's bank account as any refund; a memo not posted, not a credit memo or with nothing open is refused",
-        "r": "V015 · db/migrations/000593 · POST /v1/customer-invoices/{id}:refund · customer_invoice_id and customer_invoice_number on CustomerRefund and CustomerRefundChanged · TestRefundCreditMemo, db TestCustomerRefunds, TestCustomerRefundsRevert · walkthrough step 176 (step_credit_memo_refund) · ADR-0063 As built V015",
+        "r": "V015 · db/migrations/000630 · POST /v1/customer-invoices/{id}:refund · customer_invoice_id and customer_invoice_number on CustomerRefund and CustomerRefundChanged · TestRefundCreditMemo, db TestCustomerRefunds, TestCustomerRefundsRevert · walkthrough step 190 (step_credit_memo_refund) · ADR-0063 As built V015",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
         "c": []
        },
@@ -3613,7 +3613,7 @@
        {
         "s": "D",
         "t": "An AR accountant opens a dispute case from a customer's short payment: createDisputeCase with incoming_payment_id takes the residual items the payment (or an application of its credit on account) left its customer that are still open, each at what is still owed of it, and names the payment; a payment that paid in full is refused (422 collections.no_short_payment)",
-        "r": "V078 · db/migrations/000594 · DisputeCaseCreate.incoming_payment_id · incoming_payment_id and incoming_payment_number on DisputeCase and DisputeCaseChanged · collections.Payments port (internal/collections/shortpay.go), receivables Endpoints.Payment · TestDisputeFromShortPayment, TestTooManyShortItems, db TestDisputeCasePayment · walkthrough step 178 (step_short_payment_dispute) · ADR-0065 As built V078",
+        "r": "V078 · db/migrations/000631 · DisputeCaseCreate.incoming_payment_id · incoming_payment_id and incoming_payment_number on DisputeCase and DisputeCaseChanged · collections.Payments port (internal/collections/shortpay.go), receivables Endpoints.Payment · TestDisputeFromShortPayment, TestTooManyShortItems, db TestDisputeCasePayment · walkthrough step 192 (step_short_payment_dispute) · ADR-0065 As built V078",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0065",
         "c": []
        },
@@ -6063,7 +6063,7 @@
        {
         "s": "D",
         "t": "An AR accountant pays the credit of a posted credit memo request out to the customer instead of leaving it to be cleared: :refund requests the refund of the request's credit memo, which the next payment run pays to the customer's bank account; a request not posted is refused",
-        "r": "V306 · POST /v1/credit-memo-requests/{id}:refund · sales.Refunds port (internal/sales/credit_refund.go), receivables RefundCreditMemo and RefundAnswer · TestCreditMemoRequestRefund, TestCreditMemoRequestRefundFailures · walkthrough step 177 (step_credit_memo_request_refund) · ADR-0067 As built V306",
+        "r": "V306 · POST /v1/credit-memo-requests/{id}:refund · sales.Refunds port (internal/sales/credit_refund.go), receivables RefundCreditMemo and RefundAnswer · TestCreditMemoRequestRefund, TestCreditMemoRequestRefundFailures · walkthrough step 191 (step_credit_memo_request_refund) · ADR-0067 As built V306",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },

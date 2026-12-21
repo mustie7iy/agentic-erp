@@ -1,4 +1,4 @@
--- 000590's checks, unvalidated again: dropped and added NOT VALID.
+-- 000627's checks, unvalidated again: dropped and added NOT VALID.
 ALTER TABLE payments.payment DROP CONSTRAINT payment_customer_refund;
 ALTER TABLE payments.payment ADD CONSTRAINT payment_customer_refund CHECK ((kind = 'refund') = (customer_refund_id IS NOT NULL)) NOT VALID;
 ALTER TABLE payments.payment DROP CONSTRAINT payment_kind_check;

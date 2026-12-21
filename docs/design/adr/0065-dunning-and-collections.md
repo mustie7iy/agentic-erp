@@ -1459,7 +1459,7 @@ items out as `blocked_items` (§T76e), with nothing new in the run.
   (`receivables.Endpoints.Payment`, GetPayment: company access, another
   company's payment not found), wired in `internal/app`. The case names
   the payment (`incoming_payment_id`, `incoming_payment_number`,
-  migration 000594) and DisputeCaseChanged carries both.
+  migration 000631) and DisputeCaseChanged carries both.
 - Decided by default: every residual of the payer is taken, whatever its
   reason code (short_payment, disputed, deduction, a company's own): the
   accountant opening the case decides it is disputed. The residuals of
@@ -1476,5 +1476,5 @@ items out as `blocked_items` (§T76e), with nothing new in the run.
 - Tests: receivables' `TestDisputeFromShortPayment` (through the API: an
   earlier accepted case, an application's residual, its failures under
   FailingTx); collections' `TestTooManyShortItems`; db's
-  `TestDisputeCasePayment`. Walkthrough step 178
+  `TestDisputeCasePayment`. Walkthrough step 192
   (`step_short_payment_dispute`).

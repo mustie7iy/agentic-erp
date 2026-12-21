@@ -1,4 +1,4 @@
--- 000593 reverted: the function as 000590 made it, the column dropped.
+-- 000630 reverted: the function as 000627 made it, the column dropped.
 -- Refused while a refund names a credit memo: the previous version cannot
 -- hold the link, and a down migration loses no data (06 §6.4).
 SET LOCAL row_security = off; -- the guard reads every tenant's rows (06 §6.4)

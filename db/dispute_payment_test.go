@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestDisputeCasePayment (migration 000594, V078): a dispute case names
+// TestDisputeCasePayment (migration 000631, V078): a dispute case names
 // the incoming payment it was opened from by id and number, both or
 // neither, the number 1 to 40 characters; the application cannot change
-// either once the case is opened. 000594's down is refused while a case
+// either once the case is opened. 000631's down is refused while a case
 // names a payment, and with none drops the columns.
 func TestDisputeCasePayment(t *testing.T) {
 	need(t)
@@ -64,13 +64,13 @@ func TestDisputeCasePayment(t *testing.T) {
 		if err := exec(tx, "SET LOCAL session_replication_role = replica"); err != nil { // a closed case's trigger aside: the guard is what is tested
 			t.Fatal(err)
 		}
-		down := migrationNamed(t, "000594_dispute_case_payment").Down
+		down := migrationNamed(t, "000631_dispute_case_payment").Down
 		failsWith(t, savepoint(tx, down), "dispute cases name incoming payments")
 		if err := exec(tx, `UPDATE collections.dispute_case SET incoming_payment_id = NULL, incoming_payment_number = NULL`); err != nil { // every test's rows
 			t.Fatal(err)
 		}
 		if err := exec(tx, down); err != nil {
-			t.Fatalf("000594's down without a payment named: %v", err)
+			t.Fatalf("000631's down without a payment named: %v", err)
 		}
 		var column bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'collections' AND table_name = 'dispute_case'
@@ -78,7 +78,7 @@ func TestDisputeCasePayment(t *testing.T) {
 			t.Fatal(err)
 		}
 		if column {
-			t.Error("after reverting 000594: got incoming_payment_id, want it dropped")
+			t.Error("after reverting 000631: got incoming_payment_id, want it dropped")
 		}
 	})
 }

@@ -394,7 +394,7 @@ type Payment struct {
 // request (T46c, ADR-0037), paid whole and never netted, or one customer
 // refund (V011), the customer's credit items it names. The SQL here
 // names them as literals too ('items', 'down_payment', 'refund'), the
-// values of payments.payment.kind's check (000080, 000590).
+// values of payments.payment.kind's check (000080, 000627).
 const (
 	KindItems       = "items"
 	KindDownPayment = "down_payment"

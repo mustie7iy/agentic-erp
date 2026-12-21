@@ -2358,7 +2358,7 @@ blocked customer is left out of the dunning proposal. docs/migration.md
 
 A customer's credit (a payment on account, a credit memo) is paid back to
 it as a **customer refund** (SAP F110 paying a customer's credit balance,
-from memory), a receivables document of its own (migration 000590,
+from memory), a receivables document of its own (migration 000627,
 `receivables.customer_refund` and its items):
 
 - **Request** (`createCustomerRefund`, permission
@@ -2378,7 +2378,7 @@ from memory), a receivables document of its own (migration 000590,
   refund as owner (`ledger.Postings.Reserve`, owner context `receivables`),
   so no incoming payment, clearing, reversal or run takes them while it
   waits (`ledger.item_reservation.owner_context` takes `receivables`
-  beside `payments`, migrations 000590–000591) (409 `ledger.item_reserved` names the refund); a second refund of
+  beside `payments`, migrations 000627–000628) (409 `ledger.item_reserved` names the refund); a second refund of
   one is refused the same way. The credit still counts in the customer's
   credit exposure and aging until paid.
 - **Paid** by a payment run (ADR-0038 As built V011): the run's payment
@@ -2400,7 +2400,7 @@ from memory), a receivables document of its own (migration 000590,
   `TestRefundItemsRefused`, `TestRefundPorts`; payments'
   `TestRefundPaidByRun`, `TestRejectedRunFreesRefund`,
   `TestRefundNamingMethod`; db's `TestCustomerRefunds`,
-  `TestRefundPayments`, `TestCustomerRefundsRevert`. Walkthrough step 175
+  `TestRefundPayments`, `TestCustomerRefundsRevert`. Walkthrough step 189
   (`step_customer_refund`).
 - **Gaps recorded** (not built): the liquidity forecast does not show a
   requested refund as an outflow; a customer's own payment methods (SAP
@@ -2421,7 +2421,7 @@ from memory), a receivables document of its own (migration 000590,
   SAP pays a credit memo out the same way, as the customer's open credit a
   payment run picks up (F110, from memory); there is no separate document.
 - The refund names the memo (`customer_refund.customer_invoice_id`,
-  migration 000593, fixed once requested) and shows its number; without a
+  migration 000630, fixed once requested) and shows its number; without a
   reference of its own it takes the memo's number, which the payment's
   remittance then carries.
 - Refusals: not a credit memo (422 `receivables.not_a_credit_memo`), not
@@ -2436,5 +2436,5 @@ from memory), a receivables document of its own (migration 000590,
   its line; a down-payment (special G/L) line of a memo is not paid out by this
   route; refunding a memo needs only the refund permission, as V011.
 - Tests: receivables' `TestRefundCreditMemo`; db's
-  `TestCustomerRefunds` and `TestCustomerRefundsRevert`. Walkthrough step 176
+  `TestCustomerRefunds` and `TestCustomerRefundsRevert`. Walkthrough step 190
   (`step_credit_memo_refund`).

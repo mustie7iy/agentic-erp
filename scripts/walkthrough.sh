@@ -24614,7 +24614,7 @@ refund_paid_by_run() {
 # limit): its posting clears the credit against the bank, the refund is
 # paid naming the run and the entry, and Harbour has nothing open.
 step_customer_refund() {
-  heading "Step 175 — Refund of a customer's credit balance: requested from the customer's credit, held for the refund, paid by a payment run to the customer's bank account through the run's release, the credit cleared against the bank"
+  heading "Step 189 — Refund of a customer's credit balance: requested from the customer's credit, held for the refund, paid by a payment run to the customer's bank account through the run's release, the credit cleared against the bank"
   local ar base cr customer day memo credit refund number
   ar=$(account 1200)
   day=$(company_day)
@@ -24668,15 +24668,15 @@ step_customer_refund() {
 }
 
 # step_credit_memo_refund is V015 (ADR-0063 As built V015): a posted credit
-# memo paid out. Ruth credits Harbour Outfitters (step 175's customer) CAD
+# memo paid out. Ruth credits Harbour Outfitters (step 189's customer) CAD
 # 45.00 for a late delivery; Harbour asks for the money rather than a
 # deduction from its next order. A draft memo is refused: only a posted
 # one is paid out. Ruth pays the posted memo out with :refund: the refund
 # names the memo, takes its number as its reference and holds its credit,
-# so a second :refund of it is refused. The next run pays it as step 175's
+# so a second :refund of it is refused. The next run pays it as step 189's
 # was.
 step_credit_memo_refund() {
-  heading "Step 176 — A posted credit memo paid out: :refund requests the refund of the memo's open credit, naming the memo, which the next payment run pays to the customer's bank account"
+  heading "Step 190 — A posted credit memo paid out: :refund requests the refund of the memo's open credit, naming the memo, which the next payment run pays to the customer's bank account"
   local customer day draft etag memo number refund refund_number
   customer=$(cat "$WORK/harbour.id")
   day=$(company_day)
@@ -24711,9 +24711,9 @@ step_credit_memo_refund() {
 # posted. A second payout is refused, the credit being held. Northwind
 # then takes the credit against its next order after all, and Ruth
 # cancels the refund, which frees the credit; how a run pays a refund is
-# steps 175 and 176.
+# steps 189 and 190.
 step_credit_memo_request_refund() {
-  heading "Step 177 — A credit memo request's credit paid out: the posted request's credit memo refunded to the customer instead of cleared, the request unchanged"
+  heading "Step 191 — A credit memo request's credit paid out: the posted request's credit memo refunded to the customer instead of cleared, the request unchanged"
   local doc=$BILLING_DOCUMENT request tag memo number refund
   [ -n "$doc" ] || fail "step 64's billing document is not there"
   as sally
@@ -24732,7 +24732,7 @@ step_credit_memo_request_refund() {
   api 200 '"credit memo request \(.document_number): \(.status) as \(.customer_invoice_number)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
   tag=$ETAG memo=$(field .customer_invoice_id) number=$(field .customer_invoice_number)
   say "Northwind wants the money rather than a deduction. Ruth pays the request's credit out; the refund names the credit"
-  say "memo and takes its number as its reference, and the next payment run would pay it as steps 175 and 176's:"
+  say "memo and takes its number as its reference, and the next payment run would pay it as steps 189 and 190's:"
   api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency)"' \
     refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
   refund=$(field .id)
@@ -24758,7 +24758,7 @@ step_credit_memo_request_refund() {
 # case from it is refused, the residual being in the first, and a payment
 # that paid its invoice in full has nothing short to dispute.
 step_short_payment_dispute() {
-  heading "Step 178 — A dispute case opened from a short payment: the residual item the payment left, disputed in full, the case naming the payment"
+  heading "Step 192 — A dispute case opened from a short payment: the residual item the payment left, disputed in full, the case naming the payment"
   local item payment number clearing full
   [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
   say "Maple invoices Northwind CAD 300.00; Northwind pays 250.00, its remittance saying the freight was not agreed:"
