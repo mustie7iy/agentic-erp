@@ -73,6 +73,11 @@ type ItemChange struct {
 	NetAfter        money.Minor `json:"net_amount_after"`
 	ReasonCode      string      `json:"rejection_reason_code,omitempty"`
 	ReasonText      string      `json:"rejection_reason,omitempty"`
+	// ConditionsBefore are an ItemRejected item's conditions as priced,
+	// which a withdrawal of the rejection gives back (T78g); none for any
+	// other kind and for a rejection kept before the rejected rest kept
+	// its conditions' shares, whose item kept its conditions as priced.
+	ConditionsBefore []Condition `json:"conditions_before,omitempty"`
 }
 
 // OrderChange is a row of sales.sales_order_change: a change of an order,

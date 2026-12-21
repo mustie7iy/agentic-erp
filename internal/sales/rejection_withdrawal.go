@@ -17,12 +17,12 @@ import (
 // Withdrawing the rejection of an order item's rest (T78g; ADR-0067, As
 // built T78g), as SAP's VA02 clears an item's reason for rejection (from
 // memory). The withdrawal is a change of the order, kept, audited and
-// published as every change is (keep): the item takes back the quantity
-// and the net value the rejection's change kept as its values before,
-// read from that change, which is written once, so nothing drifts; the
-// returned quantity is then what a raise of the item's quantity is to
-// the credit check of an increase, the plant rule and the availability
-// check (keep), and no rule of its own is added. The rejection stays on
+// published as every change is (keep): the item takes back the quantity,
+// the net value and the conditions the rejection's change kept as its
+// values before, read from that change, which is written once, so
+// nothing drifts; the returned quantity is then what a raise of the
+// item's quantity is to the credit check of an increase, the plant rule
+// and the availability check (keep), and no rule of its own is added. The rejection stays on
 // the item, marked withdrawn with the change, who, when and why.
 
 // ItemRejectionWithdrawn is what a change did to an item whose rejection
@@ -54,8 +54,8 @@ func init() {
 // caller read: the order is read under its row lock (ADR-0008) and a
 // cancelled one refused (409 sales.invalid_status, changeableOrder); the
 // item must be one whose rejection stands (withdrawable). It takes back
-// the quantity and the net value the rejection's change kept as before
-// (rejectionOf, withdrawnItem), and the change is kept as every change
+// the quantity, net value and conditions the rejection's change kept as
+// before (rejectionOf, withdrawnItem), and the change is kept as every change
 // (keep) under sales.sales_order.withdraw_item_rejection.
 func (e *Endpoints) WithdrawRejection(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, n int32, reason string) (Order, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -145,18 +145,22 @@ func rejectionOf(ctx context.Context, tx pgx.Tx, o Order, it OrderItem) (ItemCha
 }
 
 // withdrawnItem is the item with its rejection withdrawn by w, and that
-// change: its quantity and net value those the rejection's entry kept as
-// before, its price, which a rejection keeps, as it is.
+// change: its quantity, net value and conditions those the rejection's
+// entry kept as before (conditions it kept as they were when the entry
+// has none), its price, which a rejection keeps, as it is.
 func withdrawnItem(it OrderItem, rejection ItemChange, w RejectionWithdrawal) (OrderItem, ItemChange) {
 	after := it
 	after.Quantity, after.Net, after.RejectionWithdrawal = rejection.QuantityBefore, rejection.NetBefore, &w
+	if rejection.ConditionsBefore != nil {
+		after.Conditions = rejection.ConditionsBefore
+	}
 	ch := changedRecord(it.Item, after.Item)
 	ch.Kind = ItemRejectionWithdrawn
 	return after, ch
 }
 
 // writeWithdrawn writes the items whose rejection the change withdraws:
-// their quantity and net value back and the withdrawal. It runs after the
+// their quantity, net value and conditions back and the withdrawal. It runs after the
 // change is kept: the items' rule finds it
 // (sales_order_item_rejection_withdrawn_kept) and checks the figures
 // against the rejection's change (sales_order_item_rejection_withdrawn_figures).
@@ -168,8 +172,10 @@ func writeWithdrawn(ctx context.Context, tx pgx.Tx, o Order, c changed) error {
 		it := c.items[ch.ItemNo-1]
 		w := it.RejectionWithdrawal
 		if _, err := tx.Exec(ctx, `UPDATE sales.sales_order_item SET quantity = $3::numeric, net_amount = $4, rejection_withdrawn_in_change = $5,
-				rejection_withdrawn_at = $6, rejection_withdrawn_by = $7, rejection_withdrawn_by_name = $8, rejection_withdrawal_reason = $9
-			WHERE sales_order_id = $1 AND item_no = $2`, o.ID, it.ItemNo, it.Quantity, it.Net, w.InChange, w.At, w.By, w.ByName, w.Reason); err != nil {
+				rejection_withdrawn_at = $6, rejection_withdrawn_by = $7, rejection_withdrawn_by_name = $8, rejection_withdrawal_reason = $9,
+				conditions = $10
+			WHERE sales_order_id = $1 AND item_no = $2`,
+			o.ID, it.ItemNo, it.Quantity, it.Net, w.InChange, w.At, w.By, w.ByName, w.Reason, conditionsOf(it.Item)); err != nil {
 			return fmt.Errorf("sales: withdraw the rejection of item %d of sales order %s: %w", it.ItemNo, o.ID, err)
 		}
 	}

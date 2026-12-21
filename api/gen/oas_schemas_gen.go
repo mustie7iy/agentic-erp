@@ -19915,8 +19915,10 @@ type BillingDocumentItem struct {
 	// The conditions the tenant's pricing procedure applied to the item when it was created, in the
 	// procedure's order: the price, then, for an item priced from the price records (`price_source`
 	// `price_list`), each discount and fixed amount found for the item key (ADR-0067 §11, V265); an item
-	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty
-	// for an item priced without a pricing procedure.
+	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`; on an
+	// order item whose rest a change rejects (T78f), each keeps its share of what is delivered, the shares
+	// rounded together by largest remainder, so they still do, and a withdrawal of the rejection gives
+	// them back as priced. Empty for an item priced without a pricing procedure.
 	Conditions []SalesCondition `json:"conditions"`
 	// The item's net value: quantity × unit price ÷ price unit, rounded half away from zero to the
 	// currency's minor unit, less its discounts and with its fixed amounts (`conditions`).
@@ -133915,8 +133917,8 @@ type SalesHeaderCondition struct {
 	// What the condition takes off the document's standing items in all, negative: the sum of their
 	// conditions of its type marked `header`, as the items were priced. An amount's total is the amount
 	// entered until an item that took a share is removed or given an entered price by a change; an item
-	// whose rest a change rejects keeps its conditions as priced, so the total does not move with the
-	// rejection.
+	// whose rest a change rejects keeps the share of its parts that what is delivered takes, so the total
+	// falls by the rest's, and takes them back when the rejection is withdrawn.
 	Total Money `json:"total"`
 }
 
@@ -134053,8 +134055,10 @@ type SalesItem struct {
 	// The conditions the tenant's pricing procedure applied to the item when it was created, in the
 	// procedure's order: the price, then, for an item priced from the price records (`price_source`
 	// `price_list`), each discount and fixed amount found for the item key (ADR-0067 §11, V265); an item
-	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty
-	// for an item priced without a pricing procedure.
+	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`; on an
+	// order item whose rest a change rejects (T78f), each keeps its share of what is delivered, the shares
+	// rounded together by largest remainder, so they still do, and a withdrawal of the rejection gives
+	// them back as priced. Empty for an item priced without a pricing procedure.
 	Conditions []SalesCondition `json:"conditions"`
 	// The item's net value: quantity × unit price ÷ price unit, rounded half away from zero to the
 	// currency's minor unit, less its discounts and with its fixed amounts (`conditions`).
@@ -134465,7 +134469,8 @@ type SalesOrder struct {
 	// percentage to its new value and keeps the share of an amount it took; an item a change gives an
 	// entered price drops its header parts (an entered price is the final net price, T80c), and the totals
 	// fall by them; an item a change adds takes a percentage and no share of an amount, which was shared
-	// out when the document was made.
+	// out when the document was made. An item whose rest a change rejects keeps of its header parts what
+	// is delivered takes, and the totals fall by the rest's until the rejection is withdrawn.
 	HeaderConditions []SalesHeaderCondition `json:"header_conditions"`
 	Capture          OptSalesOrderCaptured  `json:"capture"`
 	// Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and
@@ -135818,8 +135823,10 @@ type SalesOrderItem struct {
 	// The conditions the tenant's pricing procedure applied to the item when it was created, in the
 	// procedure's order: the price, then, for an item priced from the price records (`price_source`
 	// `price_list`), each discount and fixed amount found for the item key (ADR-0067 §11, V265); an item
-	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty
-	// for an item priced without a pricing procedure.
+	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`; on an
+	// order item whose rest a change rejects (T78f), each keeps its share of what is delivered, the shares
+	// rounded together by largest remainder, so they still do, and a withdrawal of the rejection gives
+	// them back as priced. Empty for an item priced without a pricing procedure.
 	Conditions []SalesCondition `json:"conditions"`
 	// The item's net value: quantity × unit price ÷ price unit, rounded half away from zero to the
 	// currency's minor unit, less its discounts and with its fixed amounts (`conditions`).

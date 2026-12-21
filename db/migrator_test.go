@@ -109,7 +109,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // TestTenantUnitDownRestoresForeignKeys's), askrun's of 000587 (agent
 // runs), askrun2's of 000588 (agent runs claimed and settled) and
 // askrun3's of 000589 (agent runs' leases) and pricing's of 000590 (fixed
-// amounts) and 000591 (header conditions) revert what their ups added,
+// amounts) and 000591 (header conditions), and prices2's of 000593 (a
+// rejected rest's conditions) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -208,6 +209,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000590_sales_price_fixed_amount"}, "sales", "price", "amount", ""},
 		{[]string{"000591_sales_header_conditions"}, "sales", "quotation", "header_conditions", ""},
 		{[]string{"000591_sales_header_conditions"}, "sales", "sales_order", "header_conditions", ""},
+		{names: []string{"000593_sales_rejected_rest_conditions"}, check: `SELECT EXISTS (SELECT FROM pg_proc WHERE proname = 'conditions_shared')`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

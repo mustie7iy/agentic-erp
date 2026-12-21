@@ -5726,6 +5726,13 @@
         "c": []
        },
        {
+        "s": "T",
+        "t": "fix: a rejected rest (T78f) kept its conditions as priced, so with header conditions (V266) or a discount they no longer added up to the net value kept, and header totals, billing items and segment margins read the priced figures; now each condition keeps its share (amount × delivered ÷ ordered, largest remainder to the cent) and the rejecting change keeps them as priced for a withdrawal (T78g) to give back; nothing posted changes",
+        "r": "internal/sales/rejection.go keptConditions · internal/sales/rejection_withdrawal.go withdrawnItem · migration 000593 sales.conditions_shared · TestRejectedRestKeepsConditionShares · TestSalesOrderItemRejectedRestConditions · ADR-0067 As built, the rejected rest's conditions",
+        "src": "review:T78f",
+        "c": []
+       },
+       {
         "s": "D",
         "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
         "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000550 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",

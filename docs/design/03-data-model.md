@@ -6303,6 +6303,17 @@ erDiagram
   something billed does not stop it. The item then changes as any other,
   while its rejection and withdrawal stay as they were made
   (`sales_order_item_rejection_kept`), for the tables' owner too.
+  Migration 000593 (ADR-0067 As built, the rejected rest's conditions)
+  goes by the rejecting change's entry for the item: with
+  `conditions_before`, which must be the item's conditions, a rejection
+  sets its `conditions` to the same conditions in the same order with
+  only each amount changed, a whole number of minor units less than one
+  from its share (amount × delivered ÷ ordered), their amounts adding up
+  to the new `net_amount` (`sales_order_item_rejected_rest`, through
+  `sales.conditions_shared`), and a withdrawal sets them back to
+  `conditions_before` (`sales_order_item_rejection_withdrawn_figures`);
+  without it, as the previous version keeps an entry, both leave the
+  conditions as they are.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the

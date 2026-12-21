@@ -14,6 +14,12 @@ import (
 // general 5% K007, CLIP's 20.00 EUR.
 func setupHeaders(t *testing.T) env {
 	t.Helper()
+	return setupHeadersWith(t, func(*config.Config) {})
+}
+
+// setupHeadersWith is setupHeaders, then more changes the configuration.
+func setupHeadersWith(t *testing.T, more func(*config.Config)) env {
+	t.Helper()
 	e := setupWith(t, func(doc *config.Config) {
 		outputCodes(doc)
 		doc.Pricing.ConditionTypes = append(append([]config.ConditionType(nil), conditionTypes...),
@@ -22,6 +28,7 @@ func setupHeaders(t *testing.T) env {
 		for _, s := range []string{"PR00", "K007", "HA00", "HB00"} {
 			doc.Pricing.Procedure = append(doc.Pricing.Procedure, config.ProcedureStep{ConditionType: s})
 		}
+		more(doc)
 	})
 	e.priced(t, rec{amount: "10.00"})
 	e.priced(t, rec{condition: "K007", percent: "5"})

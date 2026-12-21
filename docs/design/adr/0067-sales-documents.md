@@ -2791,8 +2791,9 @@ specialist list).
   billed or confirmed; the document shows each condition's `total`, the
   sum of its standing items' parts as priced (an item whose rest is
   rejected keeps its conditions as priced, as item conditions do, so the
-  total does not move with a rejection), and a change that would take a
-  total out of range is refused (`sales.amount_too_large`); (4) header conditions are entered when the document is made and
+  total moves with a rejection as the item's parts do, and back with its
+  withdrawal: As built, the rejected rest's conditions), and a change
+  that would take a total out of range is refused (`sales.amount_too_large`); (4) header conditions are entered when the document is made and
   are not changed afterwards (changing them on a document stays later);
   (5) header conditions are discounts only in this slice; header
   surcharges and freight are V272's.
@@ -2851,3 +2852,40 @@ type B on a new pricing date; from memory, for the specialist list).
   the document and in the audit detail (`repriced_on`); the pricing date
   before and after on the change and revision records themselves stays
   later.
+
+### The rejected rest's conditions (review:batch-pricing; migration 000593)
+Found by lane pricing (20 Dec 2026) and fixed by lane prices2: an order
+item whose undelivered rest a change rejects (T78f) kept what is
+delivered as its quantity and the value of that as its net value, but
+its conditions as priced, so they no longer added up to its net value,
+as the contract says they do; a header condition's total and the
+profitability report's discount (`segmentsSQL`, the price condition less
+the net value) read those conditions.
+
+- `internal/sales/rejection.go`: `OrderItem.rejected` gives the item
+  `keptConditions(delivered)`: each condition's amount × delivered ÷
+  ordered, the shares rounded together by largest remainder, ties to the
+  earlier condition (`money.Allocate`), so they add up to `valueOf`, the
+  net value kept, to the minor unit; rates (a unit price, a percent, a
+  fixed amount, a scale level) stay as priced. The rejection's change
+  entry keeps the conditions as priced (`ItemChange.ConditionsBefore`,
+  `conditions_before` in `sales.sales_order_change.items`; not in the
+  API), and a withdrawal (`withdrawnItem`) gives them back; an entry
+  without it, a rejection made before this fix, leaves the conditions as
+  they are, which then are the ones priced.
+- Migration 000593: `sales.conditions_shared` and the item rule
+  replaced, as 03-data-model §3.29 says: the rule goes by the change's
+  entry, so an entry with `conditions_before` (which must be the item's
+  conditions) takes the shares and a withdrawal gives them back, and one
+  without, as the previous version keeps it, leaves the conditions as
+  they are (review round 1); down refused while a rejection with shared
+  conditions stands. Schema tests in
+  `db/sales_rejected_rest_conditions_test.go`.
+- **Decided by default:** (1) the conditions are shared in proportion to
+  the quantity kept, the rule the net value already follows (`valueOf`,
+  T78f), so a fixed amount is shared too rather than kept whole, as the
+  net value it entered already is; (2) a header condition's total
+  follows its items' parts and so drops with a rejection (V266 decision
+  3 amended); (3) rejections made before the fix keep their conditions
+  as priced: no migration rewrites them, and nothing posted changes,
+  since billing posts net values, not conditions.

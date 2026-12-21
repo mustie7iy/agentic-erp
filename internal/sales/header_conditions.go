@@ -240,9 +240,10 @@ func reheaded(headers []HeaderCondition, it Item, before *Item, field string) (I
 
 // headerTotals are what each header condition of a document takes off its
 // standing items in all: the sum of its items' conditions of the type,
-// marked Header, as they were priced; an error for a sum out of range,
-// which a change refuses before it is kept (headersInRange), so a
-// document read back sums in range.
+// marked Header, as the items stand (an item whose rest is rejected keeps
+// its parts' shares); an error for a sum out of range, which a change
+// refuses before it is kept (headersInRange), so a document read back
+// sums in range.
 func headerTotals(headers []HeaderCondition, items []Item) ([]money.Minor, error) {
 	out := make([]money.Minor, len(headers))
 	for i, h := range headers {
