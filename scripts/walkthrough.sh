@@ -17431,8 +17431,10 @@ as_at_query() {
 # is received naming a new batch, which the receipt creates with its
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
+# Last (V376), ten brackets bought above the moving price go back naming
+# their goods receipt, at its value (stock_receipt_named_return).
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377); ten brackets bought above the moving price returned naming their goods receipt, at its value, the valuation as it was after (V376)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17507,8 +17509,60 @@ step_stock_receipt() {
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
   stock_receipt_tolerances
+  stock_receipt_completed_by_hand
   stock_receipt_inspection
+  stock_receipt_named_return
   passed
+}
+
+# stock_receipt_named_return is step_stock_receipt's return naming its
+# goods receipt (V376, ADR-0082 As built V376): Ben orders ten brackets
+# from Tyrell at 3.00, above the bracket's moving price; four go back
+# naming the receipt, out of the main store at the receipt's 12.00 rather
+# than at the stock's moving price, GR/IR debited the same, no price
+# difference; the receipt is not reversed while they are out; the other
+# six go back too, the two returns taking back exactly the receipt's
+# 30.00, so the bracket's valuation is as it was before the order.
+stock_receipt_named_return() {
+  local po gr before
+  as ben
+  before=$(valuation "$MATERIAL")
+  say "Ben orders ten brackets from Tyrell's new shop at 3.00 CAD, above the bracket's moving price, and receives them:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\",
+      \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [{\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\",
+      \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets from the new shop"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number)"' postGoodsReceipt \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  gr=$(field .id)
+  named_return() { # quantity: a return of the order's item naming the receipt's item 1
+    printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "movement_type": "122", "reason": "Out of tolerance", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "%s", "unit": "EA"}, "returned_receipt": {"goods_receipt_id": "%s", "item_no": 1}}]}' \
+      "$LE" "$TODAY" "$TODAY" "$po" "$1" "$gr"
+  }
+  say "Four are out of tolerance. Ben returns them naming the goods receipt they came in on (V376): they leave the main"
+  say "store at what that receipt valued them at, 3.00 each, not at the moving price, so GR/IR's debit at the order"
+  say "price leaves no price difference and the moving price follows:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) of goods receipt \(.returned_receipt.document_number) item \(.returned_receipt.item_no)")' \
+    postGoodsReceipt -body "$(named_return 4)"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.quantity.value) worth \(.amount.amount), price difference \(.price_difference.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-4/-12.00/0.00"
+  say "The receipt is not reversed while goods that went back against it are out:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$gr"
+  refused 409 procurement.goods_receipt_returned reverseGoodsReceipt -p "id=$gr" -if-match "$ETAG" -body '{}'
+  say "The other six fail too and go back the same way: the two returns take back exactly the receipt's 30.00, so the"
+  say "bracket's valuation is what it was before the order:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)"' postGoodsReceipt -body "$(named_return 6)"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the second named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-6/-18.00/0.00"
+  expect "the bracket's valuation after both" "$(valuation "$MATERIAL")" "$before"
 }
 
 # stock_receipt_quality_return is stock_receipt_inspection's return out of
@@ -17657,6 +17711,41 @@ stock_receipt_tolerances() {
   refused 409 procurement.over_delivery postGoodsReceipt -body "$(tape_receipt 1)"
   QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
   expect "the tape received" "$(field '"\(.items[0].received_quantity.value) \(.items[0].open_quantity.value) \(.items[0].delivery_completed)"')" "22 0 true"
+}
+
+# stock_receipt_completed_by_hand is step_stock_receipt's delivery
+# completed indicator set by hand (V381): Tyrell will deliver only 6 of
+# an item's 10 boxes of labels, beyond its tolerance of 0, so Ben sets it
+# delivery completed: nothing of it is open and the order, still
+# released, is delivered completely; taken off, its 4 are open again.
+stock_receipt_completed_by_hand() {
+  local po
+  as ben
+  say "Ben orders 10 boxes of shipping labels at 3.00 CAD from Tyrell (no tolerance), and Tyrell delivers 6:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+      {\"description\": \"Shipping labels, box of 500\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Shipping labels"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number)"' postGoodsReceipt -body "$(printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "6", "unit": "EA"}}]}' \
+    "$LE" "$TODAY" "$TODAY" "$po")"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  expect "the labels after 6" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value)"')" "false 4"
+  say "Tyrell has discontinued the labels: Ben sets the item delivery completed by hand (V381), so nothing more of it is"
+  say "expected and the order, still released for Tyrell's invoice of the 6, is delivered completely:"
+  api 200 '"order \(.document_number): \(.status), delivered completely \(.delivery_completed)", (.items[] | "  item \(.item_no): \(.received_quantity.value) received, \(.open_quantity.value) open, by hand \(.delivery_completed_by_hand)")' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  expect "the labels set by hand" "$(field '"\(.status) \(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "released true 0 true"
+  refused 409 procurement.delivery_completed_unchanged setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  say "Tyrell finds stock after all: Ben takes the setting off, and the 4 are open again:"
+  api 200 '"  item \(.items[0].item_no): \(.items[0].open_quantity.value) open, delivered completely \(.items[0].delivery_completed)"' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": false}'
+  expect "the labels taken off" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "false 4 false"
 }
 
 # supplier_return is a request returning n brackets of the order's item 1
@@ -24012,9 +24101,12 @@ cost_object_order() {
 # cost their goods issue took, its WA entry crediting the cost of goods
 # sold 5016 and debiting the stock 1416; the store holds 2 more, the
 # valuation their value, and the washers' cost of sales by segment falls by
-# it. The 653 is not reversed by hand.
+# it. The 653 is not reversed by hand. A third washer comes back by a
+# receipt naming the delivery it returns (V433,
+# return_into_stock_of_delivery), and a fourth's receipt, wrong, is
+# reversed (V432, return_receipt_reversed).
 step_return_into_stock() {
-  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand"
+  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand; a third washer's receipt names the delivery it returns, at that delivery's cost, and its goods issue is not reversed since; a wrong receipt is reversed by a 654 at its 653's value"
   local order delivery doc returns number receipt cost issued md before after stock costs tag
   [ -n "${M10_WASHER:-}" ] && [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's washers and Montreal store are not there"
   accounts
@@ -24091,13 +24183,92 @@ step_return_into_stock() {
     getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
   expect "the cost of sales in cents" "$(cents "$(field .totals.cost_of_sales.amount)")" "$(( $(cents "$costs") - $(cents "$cost") ))"
   as ines
-  say "The 653 is not reversed by hand (a reversal of a return is Later):"
+  say "The 653 is not reversed by hand: reversing its return receipt reverses it (V432):"
   refused 409 inventory.reverse_customer_return reverseMaterialDocument -p "id=$md" -if-match "$tag"
   say "The returns moved the valuations (step 130's 122 in Toronto, this 653 in Montreal): the stock metrics read them"
   say "as the valuations list them, in both plants:"
   stock_analytics
   stock_analytics "$MONTREAL"
+  return_into_stock_of_delivery "$order" "$delivery" "$doc" "$issued"
+  return_receipt_reversed "$doc"
   passed
+}
+
+# return_into_stock_of_delivery is V433 (ADR-0083 As built V433): of the
+# washers step_return_into_stock delivered, billed and took 2 back of,
+# Sally takes one more back by a returns order whose receipt names the
+# delivery it returns. It goes back at its share of that delivery's goods
+# issue's cost: 1 of the 3 it delivered that are not back, of what the 2
+# back did not take. Wade's reversal of that goods issue is refused while the
+# receipt names it.
+return_into_stock_of_delivery() {
+  local order=$1 delivery=$2 doc=$3 issued=$4 returns sales cost
+  as sally
+  say "Northwind sends a third washer back. Its receipt names the delivery it returns (V433), so it goes back at its"
+  say "share of that delivery's goods issue's cost: 1 of the 3 not back, of what the 2 back did not take:"
+  QUIET=1 api 200 '' listSalesDeliveries -p "id=$order"
+  sales=$(field "[.items[] | select(.outbound_delivery_id == \"$delivery\") | .id][0]")
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of delivery \(.delivery_no), cost \(.cost.amount) \(.cost.currency)")' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\", \"delivery_id\": \"$sales\"}]}"
+  cost=$(field '.items[0].cost.amount')
+  expect "the delivery the item names" "$(field '.items[0].delivery_id')" "$sales"
+  expect "the washer's cost in cents, its share of what the 2 back left of the $issued the delivery's goods issue took" "$(cents "$cost")" \
+    "$(jq -rn --argjson c "$(cents "$issued")" '($c - ($c * 2 / 5 | round)) / 3 | round')"
+  as wade
+  say "Wade cannot reverse that goods issue now: a return receipt names it and took its washer back at its cost:"
+  QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
+  refused 409 sales.delivery_returned reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+}
+
+# return_receipt_reversed is V432 (ADR-0083 As built V432): a receipt
+# of a fourth washer was confirmed in error (it never arrived); Sally
+# reverses it at the returns order's version: a 654 takes the washer out
+# of Montreal's store at the value its 653 put in, the cost of goods sold
+# debited again, the valuation and the cost of sales by segment are as
+# before, nothing is received any more, and the receipt is reversed once.
+return_receipt_reversed() {
+  local doc=$1 returns number receipt cost before md tag costs
+  as carla
+  QUIET=1 api 200 '' getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  costs=$(field '.totals.cost_of_sales.amount')
+  as sally
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id) number=$(field .document_number)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  before=$(QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"; field '.items[0] | "\(.quantity.value) \(.value.amount)"')
+  say "Sally confirms a fourth washer's receipt into Montreal's store, by mistake: it never arrived:"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number), cost \(.items[0].cost.amount) \(.items[0].cost.currency)"' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  receipt=$(field .id) cost=$(field '.items[0].cost.amount')
+  say "She reverses the receipt at the returns order's version (V432): a 654 takes the washer out at the value its 653 put in:"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  tag=$ETAG
+  api 200 '"receipt \(.receipt_no) reversed on \(.reversal_date) by material document \(.reversal_material_document_number)"' \
+    reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$tag"
+  md=$(field .reversal_material_document_id)
+  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.quantity.value) \(.quantity.unit) worth \(.amount.amount)")' \
+    getMaterialDocument -p "id=$md"
+  expect "the 654" "$(field '"\(.movement_type) \(.reference) \(.lines[0].quantity.value)"')" "654 $number -1"
+  expect "its value in cents, what the 653 put in" "$(cents "$(field '.lines[0].amount.amount')")" "-$(cents "$cost")"
+  say "Its WA entry debits the cost of goods sold again and credits the stock:"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the cost of goods sold, 5016" "$(field "[.lines[] | select(.account_id == \"$(account 5016)\") | .amount.amount] | join(\" \")")" "$cost"
+  QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"
+  expect "the washers' valuation in Montreal, as before the receipt" "$(field '.items[0] | "\(.quantity.value) \(.value.amount)"')" "$before"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  expect "what is received of the returns order" "$(field '.items[0].received_quantity.value')" "0"
+  say "A receipt is reversed once:"
+  refused 409 sales.receipt_reversed reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$ETAG"
+  as carla
+  say "Northwind's cost of sales by segment is as before the wrong receipt: the reversal gave back what it took:"
+  api 200 '"  totals: cost of sales \(.totals.cost_of_sales.amount) \(.totals.cost_of_sales.currency)"' \
+    getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  expect "the cost of sales" "$(field .totals.cost_of_sales.amount)" "$costs"
 }
 
 # one_flow_page fails when the forecast flows just read have a further

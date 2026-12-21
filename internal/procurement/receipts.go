@@ -61,6 +61,12 @@ type ReceiptItem struct {
 	// document's line moved, a reversal's its original's; "" on another
 	// item.
 	StockType string `json:"stock_type"`
+	// ReceiptID and ReceiptItemNo are the goods receipt (101) item a
+	// return's item gives goods back of, and its reversal's (V376), and
+	// ReceiptNumber that goods receipt's number; nil on another item.
+	ReceiptID     *uuid.UUID `json:"receipt_id"`
+	ReceiptItemNo *int32     `json:"receipt_item_no"`
+	ReceiptNumber *string    `json:"receipt_number"`
 }
 
 // GoodsReceipt is a row of procurement.goods_movement with its items.
@@ -90,6 +96,10 @@ type GoodsReceipt struct {
 	// reverses is the material document a reversal reverses, its
 	// original's (postStock).
 	reverses *uuid.UUID
+	// receipts are what inventory values a return's items at, each that
+	// names its goods receipt (returnedReceipts, V376), by the goods
+	// items' index; nil on another movement.
+	receipts []*inventory.ReturnedReceipt
 }
 
 const receiptSelect = `SELECT m.id, m.document_number, m.legal_entity_id, m.plant_id, m.movement_type, m.document_date, m.posting_date, m.reference,
@@ -97,7 +107,9 @@ const receiptSelect = `SELECT m.id, m.document_number, m.legal_entity_id, m.plan
 		m.posted_at, m.posted_by, m.journal_entry_year, m.journal_entry_id, m.reason, m.material_document_id, m.material_document_number,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'purchase_order_id', i.purchase_order_id, 'po_item_no', i.po_item_no,
 			'quantity', trim_scale(i.quantity)::text, 'unit', i.uom_code, 'batch_id', i.batch_id, 'batch_number', i.batch_number,
-			'serial_numbers', i.serial_numbers, 'stock_type', coalesce(i.stock_type, CASE WHEN m.material_document_id IS NOT NULL AND EXISTS (SELECT
+			'serial_numbers', i.serial_numbers, 'receipt_id', i.receipt_movement_id, 'receipt_item_no', i.receipt_item_no,
+			'receipt_number', (SELECT g.document_number FROM procurement.goods_movement g WHERE g.tenant_id = i.tenant_id AND g.id = i.receipt_movement_id),
+			'stock_type', coalesce(i.stock_type, CASE WHEN m.material_document_id IS NOT NULL AND EXISTS (SELECT
 				FROM procurement.purchase_order_item p WHERE p.tenant_id = i.tenant_id AND p.purchase_order_id = i.purchase_order_id
 					AND p.item_no = i.po_item_no AND p.storage_location_id IS NOT NULL) THEN 'unrestricted' END, '')) ORDER BY i.item_no)
 		 FROM procurement.goods_movement_item i WHERE i.tenant_id = m.tenant_id AND i.goods_movement_id = m.id)
@@ -234,17 +246,20 @@ func (e *Endpoints) insertMovement(ctx context.Context, tx pgx.Tx, p reqctx.Prin
 	n := len(g.Items)
 	nos, orders, poItems, quantities, units := make([]int32, n), make([]uuid.UUID, n), make([]int32, n), make([]string, n), make([]string, n)
 	batches, batchNumbers, serials, types := make([]*uuid.UUID, n), make([]*string, n), make([]string, n), make([]string, n)
+	receipts, receiptItems := make([]*uuid.UUID, n), make([]*int32, n)
 	for i, it := range g.Items {
 		nos[i], orders[i], poItems[i], quantities[i], units[i] = int32(i+1), it.PurchaseOrderID, it.POItemNo, it.Quantity, it.Unit
 		// A serial number is capitals, digits, '-' and '_' (inventory's
 		// serial_number_check), so a comma joins them unambiguously.
 		batches[i], batchNumbers[i], serials[i], types[i] = it.BatchID, it.BatchNumber, strings.Join(it.SerialNumbers, ","), it.StockType
+		receipts[i], receiptItems[i] = it.ReceiptID, it.ReceiptItemNo
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO procurement.goods_movement_item (tenant_id, goods_movement_id, item_no, purchase_order_id, po_item_no, quantity, uom_code,
-			batch_id, batch_number, serial_numbers, stock_type)
-		SELECT $1, $2, n, o, pi, q::numeric, u, b, bn, string_to_array(nullif(s, ''), ','), nullif(t, '')
-		FROM unnest($3::int[], $4::uuid[], $5::int[], $6::text[], $7::text[], $8::uuid[], $9::text[], $10::text[], $11::text[]) AS x(n, o, pi, q, u, b, bn, s, t)`,
-		p.TenantID, id, nos, orders, poItems, quantities, units, batches, batchNumbers, serials, types); err != nil {
+			batch_id, batch_number, serial_numbers, stock_type, receipt_movement_id, receipt_item_no)
+		SELECT $1, $2, n, o, pi, q::numeric, u, b, bn, string_to_array(nullif(s, ''), ','), nullif(t, ''), r, ri
+		FROM unnest($3::int[], $4::uuid[], $5::int[], $6::text[], $7::text[], $8::uuid[], $9::text[], $10::text[], $11::text[], $12::uuid[], $13::int[])
+			AS x(n, o, pi, q, u, b, bn, s, t, r, ri)`,
+		p.TenantID, id, nos, orders, poItems, quantities, units, batches, batchNumbers, serials, types, receipts, receiptItems); err != nil {
 		return GoodsReceipt{}, fmt.Errorf("procurement: insert items of goods movement %s: %w", number, err)
 	}
 	return getReceipt(ctx, tx, id)
@@ -257,9 +272,13 @@ func movementItems(g GoodsReceipt) []map[string]any {
 		if it.StockType != "" {
 			stockType = &it.StockType
 		}
+		var receipt map[string]any // null on an item that names no goods receipt (V376)
+		if it.ReceiptID != nil {
+			receipt = map[string]any{"goods_receipt_id": it.ReceiptID, "item_no": it.ReceiptItemNo, "document_number": it.ReceiptNumber}
+		}
 		items[i] = map[string]any{"item_no": it.No, "purchase_order_id": it.PurchaseOrderID, "po_item_no": it.POItemNo,
 			"quantity": map[string]string{"value": it.Quantity, "unit": it.Unit}, "batch_id": it.BatchID, "batch_number": it.BatchNumber,
-			"serial_numbers": it.SerialNumbers, "stock_type": stockType}
+			"serial_numbers": it.SerialNumbers, "stock_type": stockType, "returned_receipt": receipt}
 	}
 	return items
 }
@@ -314,13 +333,17 @@ func (e *Endpoints) postReceipt(ctx context.Context, in ReceiptInput, post bool)
 	if err != nil {
 		return GoodsReceipt{}, err
 	}
+	var receipts []*inventory.ReturnedReceipt
 	if mt == Return {
 		if err := e.returnKeepsInvoiced(ctx, items, current, left); err != nil {
 			return GoodsReceipt{}, err
 		}
+		if receipts, err = returnedReceipts(ctx, tx, items, current); err != nil {
+			return GoodsReceipt{}, err
+		}
 	}
 	g, err := e.insertMovement(ctx, tx, p, GoodsReceipt{LegalEntityID: le.ID, PlantID: in.PlantID, MovementType: mt, DocumentDate: in.DocumentDate,
-		PostingDate: in.PostingDate, Reference: in.Reference, Reason: in.Reason, Items: items}, current, post)
+		PostingDate: in.PostingDate, Reference: in.Reference, Reason: in.Reason, Items: items, receipts: receipts}, current, post)
 	if err != nil {
 		return GoodsReceipt{}, err
 	}
@@ -392,6 +415,9 @@ func itemRefused(field string, it ReceiptItem, oi orderItem, mt string, le uuid.
 		return problem.Invalid("procurement.unit_mismatch", field+".quantity.unit", "the purchase order item's unit "+oi.unit)
 	case oi.storageLocation == nil && (it.Batch != nil || len(it.SerialNumbers) > 0 || it.StockType != ""):
 		return notStockItem(field, it, oi)
+	case it.ReceiptID != nil && (mt != Return || oi.storageLocation == nil):
+		return problem.Invalid("procurement.returned_receipt_not_allowed", field+".returned_receipt", fmt.Sprintf("Item %d of order %s: only a return "+
+			"(122) of a stock item names the goods receipt it gives goods back of.", it.POItemNo, oi.documentNumber))
 	case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
 		return problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
 			"the batch's dates are its own.")
@@ -573,6 +599,13 @@ func (e *Endpoints) reverseReceipt(ctx context.Context, id uuid.UUID, ifMatch fu
 	current, err := lockItems(ctx, tx, orig.Items)
 	if err != nil {
 		return GoodsReceipt{}, err
+	}
+	if reversal == Reversal {
+		// Before the received quantity's bounds: a return naming the
+		// receipt is what keeps it from being reversed (V376).
+		if err := notReturned(ctx, tx, orig); err != nil {
+			return GoodsReceipt{}, err
+		}
 	}
 	items, left, err := reversedItems(orig.Items, reversal, current)
 	if err != nil {

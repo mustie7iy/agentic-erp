@@ -1919,6 +1919,11 @@ erDiagram
     uuid cost_center_id "T56e"
     date delivery_date "T53g"
     uuid catalog_item_id "V219" }
+  purchase_order_item ||--o{ purchase_order_item_completion : "is set delivery completed by hand (V381)"
+  purchase_order_item_completion { uuid purchase_order_id PK
+    int item_no PK
+    int setting_no PK
+    boolean completed }
   goods_movement { uuid id PK
     text movement_type "101 | 102 | 122 | 123"
     date posting_date
@@ -1933,7 +1938,9 @@ erDiagram
     uuid batch_id "S2f1: inventory.batch, by id"
     text batch_number "S2f1"
     text_array serial_numbers "S2g1"
-    text stock_type "S1c4: unrestricted, quality_inspection, blocked" }
+    text stock_type "S1c4: unrestricted, quality_inspection, blocked"
+    uuid receipt_movement_id "V376: the 101 a return names"
+    int receipt_item_no "V376" }
   rfq { uuid id PK
     text document_number
     uuid legal_entity_id
@@ -2048,6 +2055,15 @@ and 000531; ADR-0082 As built S1c4), one of inventory's three
 (`goods_movement_item_stock_type`), a reversal's its original's; an item
 that is no stock item, and one received before 000530 (read as
 unrestricted), names none.
+A return's (122) item may name the goods receipt item it gives goods
+back of (V376, migrations 000621 and 000622; ADR-0082 As built V376):
+`receipt_movement_id` and `receipt_item_no` together or neither
+(`goods_movement_item_receipt_pair`), an item of a goods movement
+(`goods_movement_item_receipt_fkey`); the trigger
+`goods_movement_item_returned_receipt` lets only a 122 or 123 name one,
+of a 101 of its own order item, and keeps what the items naming it move
+together between nothing and what it received (its reversal's item
+names it too).
 `check_receipt` keeps the received quantity, the net of every movement,
 between zero and the tolerance, so a return never exceeds what was
 received (409 `procurement.return_exceeds_receipts`) and a 123 never
@@ -6135,6 +6151,19 @@ erDiagram
     int item_no PK "an item of the receipt"
     bigint cost_amount "at least zero"
   }
+  return_receipt_item_cost ||--o| return_receipt_item_delivery : "names its delivery (V433)"
+  delivery ||--o{ return_receipt_item_delivery : "is returned by"
+  return_receipt_item_delivery { uuid receipt_id PK
+    int item_no PK "an item received into stock"
+    uuid delivery_id "a goods issue's, not reversed"
+  }
+  return_receipt ||--o| return_receipt_reversal : "is reversed by (V432)"
+  return_receipt_reversal { uuid receipt_id PK
+    uuid returns_order_id "the receipt's"
+    date reversal_date "on or after the receipt's"
+    uuid material_document_id "the 654, exactly for a receipt into stock"
+    text material_document_number
+  }
   billing_document ||--o{ credit_memo_request : "is credited by"
   returns_order |o--o{ credit_memo_request : "is credited by"
   credit_memo_request ||--|{ credit_memo_request_item : "has"
@@ -8366,6 +8395,31 @@ erDiagram
   (`return_receipt_item_cost_check`), once per item (the primary key).
   Both insert-only (`platform.forbid_mutation`), even for the tables'
   owner.
+- V433 (migration 000623; ADR-0083 As built V433): a return receipt
+  naming the delivery it returns. `sales.return_receipt_item_delivery`:
+  the delivery (`return_receipt_item_delivery_delivery_fkey`) an item
+  received into stock (`return_receipt_item_delivery_cost_fkey`, its
+  cost's row) returns, once per item (the primary key); the trigger
+  `return_receipt_item_delivery_returned` takes only a delivery by a goods
+  issue not reversed of the sales order and order item the item's returns
+  order item bills, and keeps what the receipt items naming it take back
+  of that order item within what it delivered. Insert-only
+  (`platform.forbid_mutation`), even for the table's owner.
+- V432 (migrations 000624, 000625; ADR-0083 As built V432): a return
+  receipt reversed. `sales.return_receipt_reversal`: the receipt of its
+  returns order (`return_receipt_reversal_receipt_fkey`) reversed, once
+  (the primary key), dated on or after it
+  (`return_receipt_reversal_after_receipt`), naming the 654 that reversed
+  its stock posting exactly when it has one
+  (`return_receipt_reversal_posted`, `return_receipt_reversal_document`),
+  each 654 once (`return_receipt_reversal_document_once`), its number of
+  1 to 40 characters; its trigger takes the receipt's quantities off the
+  returns order's items and moves the returns order's version. 000623's
+  trigger counts only receipts not reversed. `inventory.material_document`
+  takes movement type 654, the reversal of a 653 referencing its returns
+  order (the movement type, reversal and reference checks, widened NOT
+  VALID by 000624 and validated by 000625). Insert-only
+  (`platform.forbid_mutation`), even for the table's owner.
 - S2b5 (migration 000508; ADR-0083 As built S2b5): partial goods issues.
   `shipping.outbound_delivery_partial_issue`: a goods issue of part of a
   delivery's picked quantities (`outbound_delivery_partial_issue_delivery_fkey`),
@@ -8473,6 +8527,16 @@ erDiagram
   item is delivered completely, which the order's read derives from what
   is received and nothing stores. Its down refuses while an item has a
   tolerance other than 0.
+- V381 (migration 000626; ADR-0082 As built V381): the delivery-completed
+  indicator set by hand. `procurement.purchase_order_item_completion`:
+  each setting or taking off of an order item's indicator
+  (`purchase_order_item_completion_item_fkey`), numbered from 1
+  (`purchase_order_item_completion_setting_no_check`, the primary key),
+  the latest the item's; its trigger
+  (`purchase_order_item_completion_changes`) holds each to the next
+  number and to changing what the one before left (none: not set).
+  Insert-only (`platform.forbid_mutation`; the application role may only
+  insert and read). Its down refuses while a setting exists.
 
 ## 3.37 Material requirements planning (`mrp`)
 

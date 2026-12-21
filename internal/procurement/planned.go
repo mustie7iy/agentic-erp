@@ -34,7 +34,8 @@ type OnOrder struct {
 // received (receipts less reversals), an item received in full, or
 // delivered completely within its under-delivery tolerance (S1e3, as
 // Item.deliveryCompleted: something received, and at least the ordered
-// quantity less the tolerance), counting nothing. A planning run counts
+// quantity less the tolerance), or set delivery completed by hand
+// (V381), counting nothing. A planning run counts
 // a receipt from its day (ADR-0084 As built, dated receipts). Draft and
 // pending orders count, as released ones do (SAP's MRP counts a purchase
 // order item whatever its release, from memory). It reads the orders as
@@ -47,10 +48,11 @@ func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uui
 	}
 	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(quantity - received))::text FROM (
 			SELECT i.material_id, i.uom_code, coalesce(i.delivery_date, o.order_date) AS due, i.quantity, i.under_delivery_pct,
+				`+completedByHand+` AS by_hand,
 				coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS received
 			FROM procurement.purchase_order_item i JOIN procurement.purchase_order o ON o.tenant_id = i.tenant_id AND o.id = i.purchase_order_id
 			WHERE i.plant_id = $1 AND i.material_id = ANY($2) AND NOT i.is_removed AND o.status NOT IN ('closed', 'cancelled')) items
-		WHERE quantity > received AND NOT (received > 0 AND received >= quantity * (1 - under_delivery_pct / 100))
+		WHERE quantity > received AND NOT (received > 0 AND received >= quantity * (1 - under_delivery_pct / 100)) AND NOT by_hand
 		GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[DueOnOrder])
 	if err != nil {
