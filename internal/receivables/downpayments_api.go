@@ -6,15 +6,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
-	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
-	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -194,31 +191,15 @@ func (e *Endpoints) ReverseCustomerDownPaymentClearing(ctx context.Context,
 
 var downPaymentSort = pagination.Sort{Default: "due_date", Fields: []pagination.Field{{Name: "due_date", Column: "d.due_date", Type: "date"}}}
 
+// downPaymentList lists down payments by due date.
+var downPaymentList = documentList[DownPayment, downPaymentReferences, gen.CustomerDownPayment]{op: "listCustomerDownPayments", sort: downPaymentSort,
+	query: downPaymentSelect, scan: scanDownPayment, key: func(d DownPayment) (string, uuid.UUID) { return d.DueDate.Format(time.DateOnly), d.ID },
+	refs: (*Endpoints).downPaymentReferences, toAPI: downPaymentToAPI}
+
 // ListCustomerDownPayments implements GET /v1/customer-down-payments.
 func (e *Endpoints) ListCustomerDownPayments(ctx context.Context, params gen.ListCustomerDownPaymentsParams) (gen.ListCustomerDownPaymentsRes, error) {
-	tx, _, err := reqctx.Request(ctx)
-	if err != nil {
-		return nil, err
-	}
-	le, customer := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.CustomerID)
-	scope := fmt.Sprintf("listCustomerDownPayments|%s|%s|%s", le, customer, params.Status.Value)
-	ks, err := e.Pages.Keyset(downPaymentSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
-	if err != nil {
-		return nil, err
-	}
-	access, err := authz.Companies(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("receivables: company access: %w", err)
-	}
-	q, args := ks.SQL(downPaymentSelect+` WHERE ($1 OR d.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR d.legal_entity_id = $3)
-		AND ($4::uuid IS NULL OR d.customer_id = $4) AND ($5 = '' OR d.status = $5)`, []any{access.All, access.IDs, le, customer, params.Status.Value})
-	rows, _ := tx.Query(ctx, q, args...)
-	ds, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (DownPayment, error) { return scanDownPayment(r) })
-	if err != nil {
-		return nil, fmt.Errorf("receivables: list customer down payments: %w", err)
-	}
-	items, next, err := apitypes.PageWith(ks, ds, func(d DownPayment) (string, uuid.UUID) { return d.DueDate.Format(time.DateOnly), d.ID },
-		func(ds []DownPayment) (downPaymentReferences, error) { return e.downPaymentReferences(ctx, ds) }, downPaymentToAPI)
+	items, next, err := downPaymentList.page(ctx, e, documentFilter{params.LegalEntityID, params.CustomerID, params.Status.Value, params.OrderBy,
+		params.PageToken, params.PageSize})
 	if err != nil {
 		return nil, err
 	}

@@ -1167,7 +1167,8 @@ Rules enforced in the database:
   through the ledger; entries of any other context (receivables, assets) are
   refused with the same code until a reversal path is decided for them.
 - An open item another context is about to settle is reserved in
-  `item_reservation` (owner context, owner document and its reference;
+  `item_reservation` (owner context, `payments` or, since V011's 000627, a
+  customer refund's `receivables`; owner document and its reference;
   migration 000034): at most one active reservation per line (partial unique
   index `item_reserved_once`), and a reservation is only ever released, once
   (trigger, `UPDATE` granted on `released_at`/`released_by` only). The ledger's
@@ -3554,6 +3555,18 @@ the database or by a row lock:
   stayed releasing for good: `:reject` needs `proposed`, and every resumed
   release failed again. `:release` of a proposed run re-checks the items as
   well as the suppliers (409 `payments.proposal_outdated`).
+- **Customer refunds paid by a run** (V011, migrations 000627–000629;
+  ADR-0038 As built V011): `payments.payment.kind` takes `refund`, with
+  `customer_refund_id` naming the receivables refund it pays exactly for
+  that kind (`payment_customer_refund`) and once per run
+  (`payment_refund_once`, unique on tenant, refund and run where the kind
+  is `refund`); its `supplier_id` is the customer paid.
+  `payments.refund_exclusion` (key tenant, run and refund; the customer,
+  the reason, one of a supplier's own with `customer_blocked` for
+  `supplier_blocked`, `refund_exclusion_reason_code_check`, and the amount,
+  more than zero) records a refund a run left out or a resumed release
+  dropped (`dropped` reads it). The down migration of 000627 is refused
+  while a refund, a refund's payment or an exclusion exists.
 
 ## 3.11 Workflow (`workflow`)
 
@@ -5416,6 +5429,28 @@ erDiagram
   `bad_debt_recharge_entry_number_check`). Insert-only
   (`bad_debt_recharge_immutable`). The down migration is refused while
   one is recorded.
+- `receivables.customer_refund` (V011, migration 000627; ADR-0063 As
+  built V011): a refund of a customer's credit balance. Key tenant and id;
+  its number once per company (`customer_refund_number`), the company,
+  customer, currency (ref.currency), amount (more than zero, its items'
+  credits), an optional payment method (one character), reference (1 to 40
+  characters, not blank), the day requested, status `requested`, `paid` or
+  `cancelled`, the cancellation's reason exactly when cancelled
+  (`customer_refund_cancel_reason`), and the run (with its number),
+  payment, entry and day that paid it, all or none and exactly when paid (`customer_refund_paid`).
+  It is requested first and moves only to paid or cancelled
+  (`customer_refund_lifecycle`); what was requested, and how it was paid
+  or why cancelled, never change (`customer_refund_fixed`).
+  `receivables.customer_refund_item` (key tenant, refund, item number from
+  1): the open credit item (fiscal year, entry, line; once per refund,
+  `customer_refund_item_once`), the credit paid out (more than zero) and
+  its posting date; insert-only. Permission `receivables.refund.request`.
+  A refund of a credit memo (V015, migration 000630) names it
+  (`customer_invoice_id`, a customer invoice of the tenant,
+  `customer_refund_invoice_fkey`), fixed once requested.
+  The refund reserves its items in `ledger.item_reservation`, whose
+  `owner_context` takes `receivables` beside `payments` (000627, validated
+  by 000628).
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,
@@ -5772,7 +5807,11 @@ erDiagram
   `dispute_case_close_reason_check`); `open`, `accepted` or `rejected`
   (`dispute_case_status_check`), a closed case with its close reason,
   time and person and an open one with none of them
-  (`dispute_case_closed_check`); version from 1
+  (`dispute_case_closed_check`); the incoming payment a case was opened
+  from (V078, migration 000631), its id (receivables context, no foreign
+  key across contexts) and its number, both or neither
+  (`dispute_case_payment_check`, `dispute_case_payment_number_check`),
+  fixed once opened; version from 1
   (`dispute_case_version_check`). An item has one open case at a time
   (the partial unique index `dispute_case_one_open`); a dunning run and
   the worklist read a company's open cases (`dispute_case_open_by_company`); the list reads

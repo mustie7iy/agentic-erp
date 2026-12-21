@@ -21208,7 +21208,7 @@ paths:
       tags:
         - collections
       summary: Open a dispute case on a customer's open items
-      description: "Opens a dispute case (ADR-0065 As built, T86a, T86c): the customer disputes amounts of one or more of its open items, invoices, for a reason. Each item is named by its journal line (`fiscal_year`, `journal_entry_id`, `line_no`, as a dunning notice's item names it), with the amount disputed of it: one item by the request's own fields, or 1 to 50 in `items`, not both (422 `collections.items_or_item`, naming `items`); in a list each line once (422 `request.validation_failed` naming `items[n].journal_entry_id`). Each must be an open item on a customer reconciliation account of the company in the leading ledger, one the customer owes (422 `collections.item_not_open` naming its `journal_entry_id`); the first item's customer is the case's, and every other item is that customer's (422 `collections.item_not_open`) and in the first item's currency (422 `collections.currency_mismatch` naming its `journal_entry_id`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`). An item's disputed amount is in the item's currency (422 `collections.currency_mismatch` naming its `disputed_amount.currency`), more than zero and at most what is still owed of the item: its open amount less what resolved cases accepted of it, by credit memo or write-off, which leave the item open beside their credit (422 `collections.invalid_disputed_amount` naming its `disputed_amount.amount`); the case also keeps each item's share of its amount in the company's currency, as the item was booked (the item's local amount × the disputed amount ÷ its amount, rounded half away from zero). The case's `disputed_amount` and `local_disputed_amount` are its items' totals (more than an amount holds: 422 `collections.amount_too_large`), and its own journal line is its first item's. An item is in one open case at a time: an item in another open case is refused, whether the case comes after the other or races it (409 `collections.dispute_exists`). An assignee, if named, is an active person of the tenant who may act in the company (422 `collections.assignee_invalid` naming `assignee_id`). `reason` and `note` are texts of more than white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by id and number. A retry with the same `Idempotency-Key` answers the case opened. Human-only (`x-agent: false`)."
+      description: "Opens a dispute case (ADR-0065 As built, T86a, T86c): the customer disputes amounts of one or more of its open items, invoices, for a reason. Each item is named by its journal line (`fiscal_year`, `journal_entry_id`, `line_no`, as a dunning notice's item names it), with the amount disputed of it: one item by the request's own fields, or 1 to 50 in `items`, not both (422 `collections.items_or_item`, naming `items`); in a list each line once (422 `request.validation_failed` naming `items[n].journal_entry_id`). Each must be an open item on a customer reconciliation account of the company in the leading ledger, one the customer owes (422 `collections.item_not_open` naming its `journal_entry_id`); the first item's customer is the case's, and every other item is that customer's (422 `collections.item_not_open`) and in the first item's currency (422 `collections.currency_mismatch` naming its `journal_entry_id`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`). An item's disputed amount is in the item's currency (422 `collections.currency_mismatch` naming its `disputed_amount.currency`), more than zero and at most what is still owed of the item: its open amount less what resolved cases accepted of it, by credit memo or write-off, which leave the item open beside their credit (422 `collections.invalid_disputed_amount` naming its `disputed_amount.amount`); the case also keeps each item's share of its amount in the company's currency, as the item was booked (the item's local amount × the disputed amount ÷ its amount, rounded half away from zero). The case's `disputed_amount` and `local_disputed_amount` are its items' totals (more than an amount holds: 422 `collections.amount_too_large`), and its own journal line is its first item's. An item is in one open case at a time: an item in another open case is refused, whether the case comes after the other or races it (409 `collections.dispute_exists`). An assignee, if named, is an active person of the tenant who may act in the company (422 `collections.assignee_invalid` naming `assignee_id`). `reason` and `note` are texts of more than white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by id and number. A retry with the same `Idempotency-Key` answers the case opened. A case is also opened from a customer's short payment (V078; ADR-0065 As built V078): `incoming_payment_id` names an incoming payment of the company, checked before the company itself (else 422 `request.reference_not_found` naming `incoming_payment_id`), and the case's items are the residual items the payment left of its customer's items it paid in part, by the payment itself or by an application of its credit on account (each a line of that application's clearing entry), those still open, each disputed at what is still owed of it: its open amount less what resolved cases accepted of it, a residual owing nothing being left out. The request then names no items of its own (422 `collections.items_or_item`, naming `incoming_payment_id`); a payment that left its customer more than 50 residuals still open is refused (422 `collections.too_many_short_items`), and one that left it none still owed (422 `collections.no_short_payment`), both naming `incoming_payment_id`. The residuals of other customers the payment paid (`other_customer_ids`) are not taken: each customer's are a case of its own, opened by naming them. The case names the payment (`incoming_payment_id`, `incoming_payment_number`). Human-only (`x-agent: false`)."
       x-permission: collections.dispute.write
       x-agent: false
       x-problem-codes:
@@ -21219,6 +21219,8 @@ paths:
         - collections.invalid_disputed_amount
         - collections.item_not_open
         - collections.items_or_item
+        - collections.no_short_payment
+        - collections.too_many_short_items
         - request.invalid_amount
         - request.validation_failed
       parameters:
@@ -25804,6 +25806,284 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /v1/customer-refunds:
+    get:
+      operationId: listCustomerRefunds
+      tags:
+        - receivables
+      summary: List customer refunds
+      description: "The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status. Sortable by: `requested_on`."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only this customer's refunds (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Only refunds in this status.
+          schema:
+            type: string
+            x-extensible-enum: [requested, paid, cancelled]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of customer refunds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefundPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCustomerRefund
+      tags:
+        - receivables
+      summary: Request a refund of a customer's credit balance
+      description: "Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing itself (status `requested`). The customer is one that may be posted in the company (422 `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`), is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a credit (422 `receivables.refund_item_not_credit`), all in one currency (422 `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing, reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and one already reserved, by a payment run or another refund, is refused the same way. A payment method, when named, is an active payment method of the company (422 `receivables.unknown_payment_method`) that the refund is paid by, as an item fixing it is; without one the run chooses, as for a supplier's items. The number is from the company's `customer_refund` number range of the fiscal year of the company's today, the day the refund is requested on. The refund is paid by the next payment run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the customer's bank account valid on the run date, through the run's release, approval and bank file; the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited and published as CustomerRefundChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.entry_reversed
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.no_fiscal_period
+        - ledger.not_an_open_item
+        - ledger.special_gl_item
+        - receivables.amount_too_large
+        - receivables.customer_not_usable
+        - receivables.invalid_reference
+        - receivables.refund_currency_mismatch
+        - receivables.refund_item_not_credit
+        - receivables.refund_item_not_open
+        - receivables.refund_item_special
+        - receivables.refund_item_twice
+        - receivables.refund_items_required
+        - receivables.unknown_payment_method
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The refund requested.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerRefundCreate"
+      responses:
+        "201":
+          description: "Created; the refund requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-refunds/{id}":
+    get:
+      operationId: getCustomerRefund
+      tags:
+        - receivables
+      summary: Get a customer refund
+      description: "Returns one customer refund. One of a company the caller may not act in is not found."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The customer refund.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/customer-refunds/{id}:cancel":
+    post:
+      operationId: cancelCustomerRefund
+      tags:
+        - receivables
+      summary: Cancel a customer refund
+      description: "Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`; status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first); `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - ledger.item_reserved
+        - receivables.invalid_status
+        - receivables.refund_in_payment_run
+        - receivables.refund_reason_required
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the refund is cancelled.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The refund cancelled.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-invoices/{id}:refund":
+    post:
+      operationId: refundCustomerCreditMemo
+      tags:
+        - receivables
+      summary: Pay a posted customer credit memo out to the customer
+      description: "Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`, its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo itself is not changed): the memo's open credit items in the customer's account become the refund's items, held for it, and the next payment run pays them to the customer's bank account. The refund names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its own, takes the memo's number as its reference. The document is a credit memo (422 `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose own credit items is open any longer, cleared against the invoice, netted with a payment or already refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part is a residual item of the payment's entry, not the memo's, refunded by naming it in `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the company, the payment method, the number range. Audited and published as CustomerRefundChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.entry_reversed
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.no_fiscal_period
+        - ledger.not_an_open_item
+        - ledger.special_gl_item
+        - receivables.amount_too_large
+        - receivables.customer_not_usable
+        - receivables.invalid_reference
+        - receivables.invalid_status
+        - receivables.not_a_credit_memo
+        - receivables.nothing_to_refund
+        - receivables.refund_currency_mismatch
+        - receivables.refund_item_not_credit
+        - receivables.refund_item_not_open
+        - receivables.refund_item_special
+        - receivables.refund_item_twice
+        - receivables.refund_items_required
+        - receivables.unknown_payment_method
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: How the credit is paid out.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerCreditMemoRefund"
+      responses:
+        "201":
+          description: "Created; the refund requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -35873,6 +36153,85 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-memo-requests/{id}:refund":
+    post:
+      operationId: refundCreditMemoRequest
+      tags:
+        - sales
+      summary: Pay a posted credit memo request's credit out to the customer
+      description: "Pays the credit a posted credit memo request gave the customer out to it instead of leaving it to be cleared (V306; ADR-0067 As built V306): the request's credit memo (`customer_invoice_id`) is refunded as `refundCustomerCreditMemo` refunds one (V015), at the request's version (`If-Match`, its ETag; 412 `request.version_mismatch` otherwise), and the refund (`CustomerRefund`, naming the memo) is answered. The request itself is not changed: it stays `posted`. A request that is not `posted` is refused (409 `sales.invalid_status`); the rest is `refundCustomerCreditMemo`'s, answered with its codes: the memo's own open credit items held for the refund, which the next payment run pays to the customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`, not the billing clerk's. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.entry_reversed
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.no_fiscal_period
+        - ledger.not_an_open_item
+        - ledger.special_gl_item
+        - receivables.amount_too_large
+        - receivables.customer_not_usable
+        - receivables.invalid_reference
+        - receivables.invalid_status
+        - receivables.not_a_credit_memo
+        - receivables.nothing_to_refund
+        - receivables.refund_currency_mismatch
+        - receivables.refund_item_not_credit
+        - receivables.refund_item_not_open
+        - receivables.refund_item_special
+        - receivables.refund_item_twice
+        - receivables.refund_items_required
+        - receivables.unknown_payment_method
+        - request.version_mismatch
+        - sales.invalid_status
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: How the credit is paid out.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerCreditMemoRefund"
+      responses:
+        "201":
+          description: "Created; the refund requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/credit-memo-requests/{id}:post":
     post:
       operationId: postCreditMemoRequest
@@ -70052,7 +70411,7 @@ components:
           due_date: "2026-10-09"
           is_active: false
     Payment:
-      description: "One payment to one supplier within a run: of its open items, netted, or of one down payment request (T46c)."
+      description: "One payment to one supplier within a run: of its open items, netted, or of one down payment request (T46c); or to one customer, of one customer refund (V011)."
       allOf:
         - $ref: "#/components/schemas/InsertOnlyFields"
         - type: object
@@ -70073,16 +70432,16 @@ components:
             supplier_id:
               type: string
               format: uuid
-              description: Supplier.
+              description: "The business partner paid: the supplier; for a payment of `kind` `refund`, the customer the refund pays back (V011), whose business partner the same id names."
               readOnly: true
             supplier_name:
               type: string
-              description: "The supplier's name (its business partner's `name`), as it is now."
+              description: "The name of the business partner paid (its `name`), as it is now: the supplier's, or a refund's customer's."
               readOnly: true
             bank_account_id:
               type: string
               format: uuid
-              description: "Supplier bank account valid on the run date. Given to every caller, as the payment's own reference; reading the account (`getBankAccount`) needs `partner.supplier.read`."
+              description: "The payee's bank account valid on the run date. Given to every caller, as the payment's own reference; reading the account (`getBankAccount`) needs `partner.supplier.read`."
               readOnly: true
             bank_account_last4:
               type: string
@@ -70149,10 +70508,11 @@ components:
               readOnly: true
             kind:
               type: string
-              description: "What the payment pays: `items`, the supplier's open items netted (at most one such payment per supplier and run for its items that fix no payment method, and one per payment method its items fix, `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and never netted, whose posting puts the down payment on the down payment account. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "What the payment pays: `items`, the supplier's open items netted (at most one such payment per supplier and run for its items that fix no payment method, and one per payment method its items fix, `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and never netted, whose posting puts the down payment on the down payment account, or `refund`, one customer refund (V011; `customer_refund_id`), paid whole to the customer (`supplier_id`), whose posting clears the refund's credit items on the customer's account against the house bank and records the refund paid. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               x-extensible-enum:
                 - items
                 - down_payment
+                - refund
               readOnly: true
             down_payment_request_id:
               type: string
@@ -70162,6 +70522,15 @@ components:
             down_payment_request_number:
               type: string
               description: "The request's document number; present exactly when `down_payment_request_id` is."
+              readOnly: true
+            customer_refund_id:
+              type: string
+              format: uuid
+              description: "The customer refund a payment of kind `refund` pays (`getCustomerRefund`)."
+              readOnly: true
+            customer_refund_number:
+              type: string
+              description: "The refund's document number; present exactly when `customer_refund_id` is."
               readOnly: true
             house_bank_id:
               type: string
@@ -70178,16 +70547,17 @@ components:
               readOnly: true
             payment_method_source:
               type: string
-              description: "Why the payment is paid by its `payment_method`; present exactly when `payment_method` is. `run_order`: the first method of the company's run order that the supplier may be paid by and a ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`), which wins over the run order and over the supplier's `payment_methods`; such a payment holds the supplier's items fixing that method alone. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "Why the payment is paid by its `payment_method`; present exactly when `payment_method` is. `run_order`: the first method of the company's run order that the supplier may be paid by and a ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`), which wins over the run order and over the supplier's `payment_methods`; such a payment holds the supplier's items fixing that method alone. `refund`: a payment of kind `refund`, paid by the method the customer refund names (its `payment_method`), which wins over the run order, or, when it names none, in a run without a house bank by the first method of the company's run order that a ranked house bank pays with. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               x-extensible-enum:
                 - run_order
                 - item
+                - refund
               readOnly: true
             items:
               type: array
               items:
                 $ref: "#/components/schemas/PaymentItem"
-              description: "Settled open items; none on a down payment's payment."
+              description: "Settled open items; none on a down payment's payment; a refund's are the customer's credit items it pays out."
               readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d41"
@@ -70291,7 +70661,7 @@ components:
                   is_active: false
     PaymentExclusion:
       type: object
-      description: A supplier excluded from a payment run, with the reason.
+      description: "A supplier excluded from a payment run, with the reason; or a customer refund left out (V011), whose customer `supplier_id` names."
       required:
         - supplier_id
         - supplier_name
@@ -70301,17 +70671,18 @@ components:
         supplier_id:
           type: string
           format: uuid
-          description: Supplier.
+          description: "The supplier; for a refund's exclusion (`customer_refund_id`), the customer."
           readOnly: true
         supplier_name:
           type: string
-          description: "The supplier's name (its business partner's `name`), as it is now."
+          description: "The business partner's `name`, as it is now: the supplier's, or a refund's customer's."
           readOnly: true
         reason_code:
           type: string
-          description: "Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. A release also excludes, with `item_reversed` or `item_not_open`, a supplier whose payment it dropped because an item can no longer be paid; a release resumed after its operation failed or was cancelled with payments posted excludes, for the reasons a proposal would and with `bank_account_changed` when the bank account in force on the run date is not the one the payment was proposed to, a supplier whose payment not yet posted it dropped because the supplier can no longer be paid as proposed (a down payment's by its request), and, with `tax_code_invalid`, a down payment request whose payment not yet posted it dropped because its tax can no longer be paid on the run date. `tax_code_invalid` leaves out a down payment request whose input tax code is not valid on the run date (T46c), or whose stated tax no longer matches the tax at the run date's rate (ADR-0049 §4), naming the code and both rates (`tax_code`, `request_tax_rate_percent`, `run_date_tax_rate_percent`); a request's exclusion names it (`down_payment_request_id`, `down_payment_request_number`), and the supplier's items may still be paid. `no_house_bank` leaves out a supplier, or a request, of a run proposed without a house bank when none of the supplier's payment methods has a house bank ranked for the run currency (T45c). A supplier's items that fix a payment method are judged apart from its others, per fixed method (`payment_method`), for every reason here, and are left out when the method cannot pay them, never paid by another: `method_not_active` (the method is not an active payment method of the company), `no_house_bank` (no active house bank in the run currency is ranked for it) and `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method: propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by it."
+          description: "Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. A release also excludes, with `item_reversed` or `item_not_open`, a supplier whose payment it dropped because an item can no longer be paid; a release resumed after its operation failed or was cancelled with payments posted excludes, for the reasons a proposal would and with `bank_account_changed` when the bank account in force on the run date is not the one the payment was proposed to, a supplier whose payment not yet posted it dropped because the supplier can no longer be paid as proposed (a down payment's by its request), and, with `tax_code_invalid`, a down payment request whose payment not yet posted it dropped because its tax can no longer be paid on the run date. `tax_code_invalid` leaves out a down payment request whose input tax code is not valid on the run date (T46c), or whose stated tax no longer matches the tax at the run date's rate (ADR-0049 §4), naming the code and both rates (`tax_code`, `request_tax_rate_percent`, `run_date_tax_rate_percent`); a request's exclusion names it (`down_payment_request_id`, `down_payment_request_number`), and the supplier's items may still be paid. `no_house_bank` leaves out a supplier, or a request, of a run proposed without a house bank when none of the supplier's payment methods has a house bank ranked for the run currency (T45c). A supplier's items that fix a payment method are judged apart from its others, per fixed method (`payment_method`), for every reason here, and are left out when the method cannot pay them, never paid by another: `method_not_active` (the method is not an active payment method of the company), `no_house_bank` (no active house bank in the run currency is ranked for it) and `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method: propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by it. A customer refund (V011; `customer_refund_id`) is left out, and stays requested for a later run, for the reasons a supplier's items would be, its customer's reasons named `customer_blocked` (not active, not set up in the company or blocked for posting there) where a supplier's are `supplier_blocked`; with `item_reversed` or `item_not_open` when one of its items can no longer be paid; and, when it names a payment method, with `method_not_active`, `no_house_bank` or `fixed_method_in_bank_run` as an item fixing that method would be."
           x-extensible-enum:
             - supplier_blocked
+            - customer_blocked
             - payment_blocked
             - no_bank_account
             - bank_change_pending
@@ -70337,6 +70708,15 @@ components:
         down_payment_request_number:
           type: string
           description: "The request's document number; present exactly when `down_payment_request_id` is."
+          readOnly: true
+        customer_refund_id:
+          type: string
+          format: uuid
+          description: "The customer refund left out, when the exclusion is a refund's (V011): one exclusion per refund, keyed by it."
+          readOnly: true
+        customer_refund_number:
+          type: string
+          description: "The refund's document number; present exactly when `customer_refund_id` is."
           readOnly: true
         amount:
           $ref: "#/components/schemas/Money"
@@ -75166,6 +75546,7 @@ components:
         reason: {type: string, minLength: 1, maxLength: 500, description: "Why the customer disputes the amount."}
         assignee_id: {type: string, format: uuid, description: "The person who works the case: an active person of the tenant who may act in the company. Absent: nobody yet."}
         note: {type: string, minLength: 1, maxLength: 2000, description: "A note on the case, for whoever works it."}
+        incoming_payment_id: {type: string, format: uuid, description: "A customer's incoming payment of the company that paid items short (`getIncomingPayment`, V078): the case is opened on the residual items it left its customer that are still open, each at what is still owed of it; with it the request names no items."}
     DisputeCaseItemCreate:
       type: object
       description: "An item of a dispute case to open: an open item of the case's customer by its journal line, and the amount disputed of it."
@@ -75279,6 +75660,8 @@ components:
             write_off_journal_entry_id: {type: string, format: uuid, description: "The write-off's journal entry (`GET /v1/journal-entries/{id}`); absent unless the resolution is `write_off`.", readOnly: true}
             write_off_journal_entry_year: {type: integer, format: int32, description: "The write-off entry's fiscal year; absent with it.", readOnly: true}
             write_off_journal_entry_number: {type: string, description: "The write-off entry's document number; absent with it.", readOnly: true}
+            incoming_payment_id: {type: string, format: uuid, description: "The customer's short payment the case was opened from (`getIncomingPayment`, V078); absent for a case opened on items named one by one.", readOnly: true}
+            incoming_payment_number: {type: string, description: "That payment's document number; absent with it.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
           version: 2
@@ -76468,6 +76851,129 @@ components:
           type: array
           items: {$ref: "#/components/schemas/CustomerDownPayment"}
           description: The down payments on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CustomerCreditMemoRefund:
+      type: object
+      description: "How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`, `refundCreditMemoRequest`)."
+      properties:
+        payment_method: {type: string, pattern: "^[A-Z0-9]$", description: "The company's payment method the refund is paid by; left out, the run chooses by its order."}
+        reference: {type: string, minLength: 1, maxLength: 40, description: "A reference, such as the customer's request; left out, the credit memo's number."}
+      additionalProperties: false
+      examples:
+        - payment_method: "T"
+    CustomerRefundCreate:
+      type: object
+      description: "A refund of a customer's credit balance requested (`createCustomerRefund`)."
+      required: [legal_entity_id, customer_id, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company that pays the refund."}
+        customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`)."}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: "#/components/schemas/ClearingItemRef"}
+          description: "The customer's open credit items the refund pays out, whole (`listCustomerOpenItems`)."
+        payment_method: {type: string, pattern: "^[A-Z0-9]$", description: "The company's payment method the refund is paid by; left out, the run chooses by its order."}
+        reference: {type: string, minLength: 1, maxLength: 40, description: "A reference, such as the customer's request."}
+      additionalProperties: false
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          items:
+            - fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              line_no: 1
+          reference: Overpayment of INV-1042
+    CustomerRefundItem:
+      type: object
+      description: "A credit item a refund pays out."
+      required: [fiscal_year, journal_entry_id, journal_entry_number, line_no, amount, posting_date]
+      properties:
+        fiscal_year: {type: integer, format: int32, description: "Fiscal year of the item's journal entry."}
+        journal_entry_id: {type: string, format: uuid, description: "The item's journal entry (`GET /v1/journal-entries/{id}`)."}
+        journal_entry_number: {type: string, description: "That entry's document number."}
+        line_no: {type: integer, format: int32, description: "The item's line in the entry."}
+        amount: {$ref: "#/components/schemas/Money", description: "The credit paid out, positive."}
+        posting_date: {type: string, format: date, description: "The item's posting date."}
+    CustomerRefund:
+      description: "A refund of a customer's credit balance (V011; ADR-0063 As built V011): the customer's open credit items paid back to it by a payment run."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [document_number, status, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, amount, requested_on, items]
+          properties:
+            document_number: {type: string, description: "The document number, from the company's `customer_refund` number range of the requested day's fiscal year.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [requested, paid, cancelled]
+              description: "`requested`: its items held for it until a payment run pays it; `paid`: a run's payment posted it; `cancelled`: cancelled with its items freed (`:cancel`). Open enumeration: clients accept values they do not know."
+              readOnly: true
+            legal_entity_id: {type: string, format: uuid, description: "The company that pays the refund.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+            customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            amount: {$ref: "#/components/schemas/Money", description: "What is paid back: the items' credits."}
+            payment_method: {type: string, description: "The payment method named; absent when the run chooses.", readOnly: true}
+            reference: {type: string, description: "The reference given.", readOnly: true}
+            requested_on: {type: string, format: date, description: "The company's day it was requested on; a run dated before it does not pay it.", readOnly: true}
+            cancel_reason: {type: string, description: "Why it was cancelled; with status `cancelled`.", readOnly: true}
+            payment_run_id: {type: string, format: uuid, description: "The payment run that paid it (`GET /v1/payment-runs/{id}`); with status `paid`.", readOnly: true}
+            payment_run_number: {type: string, description: "`payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.", readOnly: true}
+            customer_invoice_id: {type: string, format: uuid, description: "The credit memo the refund pays out (`refundCustomerCreditMemo`, V015); absent for a refund of items named one by one.", readOnly: true}
+            customer_invoice_number: {type: string, description: "`customer_invoice_id`'s document number.", readOnly: true}
+            payment_id: {type: string, format: uuid, description: "The run's payment that paid it.", readOnly: true}
+            journal_entry_id: {type: string, format: uuid, description: "That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).", readOnly: true}
+            journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+            journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+            paid_on: {type: string, format: date, description: "The run date it was paid on.", readOnly: true}
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/CustomerRefundItem"}
+              description: "The credit items it pays out, in the order named."
+              readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
+          version: 2
+          created_at: "2026-12-03T09:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-08T10:00:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+          document_number: RF000001
+          status: paid
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Trading Ltd
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Oasis Office Supplies
+          amount: {amount: "250.00", currency: CAD}
+          reference: Overpayment of INV-1042
+          requested_on: "2026-12-03"
+          payment_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d92"
+          payment_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d93"
+          journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d94"
+          journal_entry_year: 2026
+          journal_entry_number: ZP000012
+          paid_on: "2026-12-08"
+          items:
+            - fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              journal_entry_number: DZ000003
+              line_no: 2
+              amount: {amount: "250.00", currency: CAD}
+              posting_date: "2026-12-01"
+    CustomerRefundPage:
+      type: object
+      description: One page of customer refunds.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerRefund"}
+          description: The refunds on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     IncomingPaymentPage:
       type: object

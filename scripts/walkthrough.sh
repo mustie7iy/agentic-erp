@@ -871,7 +871,7 @@ job_roles() {
     ledger.cost_center.read inventory.valuation.read receivables.invoice.read sales.billing.read collections.worklist.read \
     collections.worklist.write config.change.read config.version.read audit.event.read agents.session.read agents.recommendation.decide
   job ar_accountant "Accounts receivable accountant" receivables.invoice.read receivables.invoice.write receivables.invoice.post \
-    receivables.payment.apply receivables.down_payment.request collections.worklist.read collections.worklist.write \
+    receivables.payment.apply receivables.down_payment.request receivables.refund.request collections.worklist.read collections.worklist.write \
     collections.dunning.read collections.dunning.run collections.dunning.block collections.dispute.read collections.dispute.write \
     collections.dispute.resolve credit.limit.read credit.limit.write sales.order.read sales.customer_sales_data.read \
     sales.billing.read sales.billing.write \
@@ -25354,6 +25354,250 @@ screens_sales() {
   expect "the order in Ruth's worklist" "$(field "[.items[] | select(.document_number == \"$number\")] | length")" 1
 }
 
+# refund_paid_by_run is the payment of customer refund $1 (number $2) of
+# customer $3 for CAD $4 (V011): Tom's run from RBC pays it as a payment
+# of its own to the customer's bank account, Tara releases the run with
+# comment $5 (Fiona approving above the dual limit), and the refund is paid
+# naming the run, its number and the entry clearing the customer's credit,
+# leaving it nothing open. With $6 cancel, Ruth's cancellation is refused
+# while the run holds the refund.
+refund_paid_by_run() {
+  local run run_number etag total pay entry day
+  day=$(company_day)
+  as tom
+  say "Tom proposes a run from RBC for what is due today; it pays the refund as a payment of its own to Harbour:"
+  api 202 '"\(.kind) \(.status)"' proposePaymentRun \
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$day\", \"due_by\": \"$day\"}"
+  wait_op
+  run=$(field .resource | sed 's|.*/||')
+  QUIET=1 api 200 '' listPayments -p "id=$run" -p page_size=100
+  api 200 '.items[] | select(.kind == "refund") | "payment to \(.supplier_name): \(.kind) \(.customer_refund_number), \(.amount.amount) \(.amount.currency), method source \(.payment_method_source // "the run'"'"'s bank")"' \
+    listPayments -p "id=$run" -p page_size=100
+  pay=$(field "[.items[] | select(.customer_refund_id == \"$1\") | .id][0] // \"\"")
+  [ -n "$pay" ] || fail "the run pays no refund $2"
+  expect "the refund's payment" "$(field "[.items[] | select(.customer_refund_id == \"$1\") | \"\(.kind) \(.amount.amount) \(.supplier_id)\"][0]")" "refund $4 $3"
+  if [ "${6:-}" = cancel ]; then
+    as ruth
+    say "While the run holds the refund, Ruth cannot cancel it:"
+    QUIET=1 api 200 '' getCustomerRefund -p "id=$1"
+    refused 409 receivables.refund_in_payment_run cancelCustomerRefund -p "id=$1" -if-match "$ETAG" -body '{"reason": "Harbour changed its mind"}'
+  fi
+  as tom
+  api 200 '"run \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)"' getPaymentRun -p "id=$run"
+  etag=$ETAG total=$(field .total_amount.amount) run_number=$(field .document_number)
+  if [ "$(cents "$total")" -gt 400000 ]; then
+    as tara
+    api 200 '"run \(.document_number): release approval \(.release_approval.status)"' submitPaymentRun -p "id=$run" -if-match "$etag"
+    approve fiona "$(field .release_approval.request_id)" "Within the cash plan"
+    QUIET=1 api 200 '' getPaymentRun -p "id=$run"
+    etag=$ETAG
+  fi
+  as tara
+  say "Tara, not the proposer, releases the run; its posting clears Harbour's credit against RBC:"
+  api 202 '"\(.kind) \(.status)"' releasePaymentRun -p "id=$run" -if-match "$etag" -body "{\"comment\": \"$5\"}"
+  wait_op
+  api 200 '"run \(.document_number): \(.status)"' getPaymentRun -p "id=$run"
+  expect "the run" "$(field .status)" released
+  as ruth
+  api 200 '"customer refund \(.document_number): \(.status) on \(.paid_on), journal entry \(.journal_entry_number)"' getCustomerRefund -p "id=$1"
+  expect "the refund paid by the run" "$(field '"\(.status) \(.payment_run_id) \(.payment_id) \(.version)"')" "paid $run $pay 2"
+  expect "the run's number on the refund" "$(field .payment_run_number)" "$run_number"
+  entry=$(field .journal_entry_id)
+  api 200 '"journal entry \(.document_number) (\(.document_type)): \([.lines[] | "\(.amount.amount)"] | join(" / "))"' getJournalEntry -p "id=$entry"
+  expect "Harbour debited, clearing its credit" "$(field "[.lines[] | select(.partner_id == \"$3\") | .amount.amount] | join(\" \")")" "$4"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$3" -p page_size=100
+  expect "Harbour's open items" "$(field '.items | length')" 0
+}
+
+# step_customer_refund is V011 (ADR-0063 and ADR-0038 As built V011): a
+# customer's credit balance paid back by a payment run. Ada gives Maple
+# the customer_refund number range (RF) through a tier-1 change. Ruth
+# creates Harbour Outfitters, a customer with a bank account, and credits
+# it CAD 120.00 for returned goods; Harbour asks for its money back. She
+# requests a refund of the credit: a payment method Maple does not have is
+# refused, the refund holds the credit, and a second refund of it is
+# refused. Tom's run from RBC pays the refund as a payment of its own to
+# Harbour's bank account; Ruth cannot cancel the refund while the run
+# holds it. Tara releases the run (with Fiona's approval above the dual
+# limit): its posting clears the credit against the bank, the refund is
+# paid naming the run and the entry, and Harbour has nothing open.
+step_customer_refund() {
+  heading "Step 189 — Refund of a customer's credit balance: requested from the customer's credit, held for the refund, paid by a payment run to the customer's bank account through the run's release, the credit cleared against the bank"
+  local ar base cr customer day memo credit refund number
+  ar=$(account 1200)
+  day=$(company_day)
+  as ada
+  say "Ada gives Maple the number range of customer refunds, RF (V011), a number range like any other change (tier 1):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Customer refunds\", rationale: \"Maple pays customers' credit balances back (V011)\", base_version: $base,
+    proposed: (.items[0].document
+      | .number_ranges += [{company: \"$CC\", document_type: \"customer_refund\", fiscal_year: $YEAR, prefix: \"RF\", first: 1, last: 99999}])}" \
+    "$WORK/last.json" >"$WORK/refunds.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @refunds.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change" "$(field '"\(.tier) \([.items[].path] | join(" "))"')" "1 number_ranges[$CC/customer_refund/$YEAR]"
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as ruth
+  say "Harbour Outfitters buys from Maple. Ruth creates it as a customer, with its bank account, and Carla approves it:"
+  api 201 '"business partner \(.number) \(.name): \(.status), \(.roles | join(", "))"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Harbour Outfitters\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$ar\", \"payment_term_code\": \"NT30\"}], \"bank_accounts\": [{\"purpose\": \"payments\", \"account_scheme\": \"ca\", \"institution_number\": \"003\", \"transit_number\": \"00002\", \"account_number\": \"7000789\", \"bank_country_code\": \"CA\", \"holder_name\": \"Harbour Outfitters\", \"valid_from\": \"$day\"}], \"reason\": \"Outdoor retailer, buys tents\"}"
+  customer=$(field .id)
+  echo "$customer" >"$WORK/harbour.id" # step_credit_memo_refund credits Harbour again
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$customer" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  say "Harbour returned goods it had paid for. Ruth credits it CAD 120.00; the credit is Harbour's open item:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"invoice_date\": \"$day\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Returned tents\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"120.00\", \"currency\": \"CAD\"}}]}"
+  api 200 '"credit memo \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$day\"}"
+  memo=$(field .journal_entry_id)
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
+  expect "Harbour's open credit" "$(field '[.items[] | "\(.amount.amount)"] | join(" ")')" -120.00
+  credit="{\"fiscal_year\": $(field '.items[0].fiscal_year'), \"journal_entry_id\": \"$memo\", \"line_no\": $(field '.items[0].line_no')}"
+  say "Harbour buys nothing more this season and asks for its money back. A refund names a payment method Maple has,"
+  say "or none:"
+  refused 422 receivables.unknown_payment_method createCustomerRefund \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit], \"payment_method\": \"Z\"}"
+  say "Ruth requests the refund of the credit; it holds the credit for itself, posting nothing yet:"
+  api 201 '"customer refund \(.document_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency), items \([.items[] | .journal_entry_number] | join(", "))"' \
+    createCustomerRefund -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit], \"reference\": \"Returned tents\"}"
+  refund=$(field .id) number=$(field .document_number)
+  expect "the refund" "$(field '"\(.status) \(.amount.amount) \(.version)"')" "requested 120.00 1"
+  expect "its number, from range RF" "${number:0:2}" RF
+  say "A second refund of the same credit is refused: the first holds it."
+  refused 409 ledger.item_reserved createCustomerRefund -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit]}"
+  refund_paid_by_run "$refund" "$number" "$customer" 120.00 "Harbour refund and what is due" cancel
+  passed
+}
+
+# step_credit_memo_refund is V015 (ADR-0063 As built V015): a posted credit
+# memo paid out. Ruth credits Harbour Outfitters (step 189's customer) CAD
+# 45.00 for a late delivery; Harbour asks for the money rather than a
+# deduction from its next order. A draft memo is refused: only a posted
+# one is paid out. Ruth pays the posted memo out with :refund: the refund
+# names the memo, takes its number as its reference and holds its credit,
+# so a second :refund of it is refused. The next run pays it as step 189's
+# was.
+step_credit_memo_refund() {
+  heading "Step 190 — A posted credit memo paid out: :refund requests the refund of the memo's open credit, naming the memo, which the next payment run pays to the customer's bank account"
+  local customer day draft etag memo number refund refund_number
+  customer=$(cat "$WORK/harbour.id")
+  day=$(company_day)
+  as ruth
+  say "Harbour's delivery came a week late. Ruth enters a credit memo of CAD 45.00; a draft is not paid out:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"invoice_date\": \"$day\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Late delivery\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}}]}"
+  draft=$(field .id) etag=$ETAG
+  refused 409 receivables.invalid_status refundCustomerCreditMemo -p "id=$draft" -if-match "$etag" -body '{}'
+  api 200 '"credit memo \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postCustomerInvoice -p "id=$draft" -if-match "$etag" -body "{\"posting_date\": \"$day\"}"
+  memo=$draft number=$(field .document_number) etag=$ETAG
+  say "Harbour wants the money, not a deduction from its next order. Ruth pays the memo out; the refund names it"
+  say "and takes its number as its reference:"
+  api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number): \(.status), \(.amount.amount) \(.amount.currency), reference \(.reference)"' \
+    refundCustomerCreditMemo -p "id=$memo" -if-match "$etag" -body '{}'
+  refund=$(field .id) refund_number=$(field .document_number)
+  expect "the refund of the memo" "$(field '"\(.status) \(.amount.amount) \(.customer_invoice_id) \(.reference)"')" "requested 45.00 $memo $number"
+  say "The refund holds the memo's credit: paying it out again is refused."
+  refused 409 ledger.item_reserved refundCustomerCreditMemo -p "id=$memo" -if-match "$etag" -body '{}'
+  refund_paid_by_run "$refund" "$refund_number" "$customer" 45.00 "Harbour's late-delivery credit"
+  passed
+}
+
+# step_credit_memo_request_refund is V306 (ADR-0067 As built V306): a
+# posted credit memo request's credit paid out instead of cleared. Sally
+# asks a goodwill credit of CAD 5.00 on step 64's billing document for
+# Northwind, Carla approves it and Ruth posts it as a credit memo. An
+# approved request has nothing to pay out yet. Northwind asks for the
+# money: Ruth pays the request's credit out with :refund, which requests
+# the refund of its credit memo (V015), naming the memo; the request stays
+# posted. A second payout is refused, the credit being held. Northwind
+# then takes the credit against its next order after all, and Ruth
+# cancels the refund, which frees the credit; how a run pays a refund is
+# steps 189 and 190.
+step_credit_memo_request_refund() {
+  heading "Step 191 — A credit memo request's credit paid out: the posted request's credit memo refunded to the customer instead of cleared, the request unchanged"
+  local doc=$BILLING_DOCUMENT request tag memo number refund
+  [ -n "$doc" ] || fail "step 64's billing document is not there"
+  as sally
+  say "Sally asks a goodwill credit of CAD 5.00 for Northwind on step 64's billing document; Carla approves it:"
+  api 201 '"credit memo request \(.document_number): \(.status), \(.net_amount.amount) \(.net_amount.currency)"' createCreditMemoRequest \
+    -body "{\"billing_document_id\": \"$doc\", \"reason\": \"Goodwill: late delivery\", \"items\": [{\"billing_item_no\": 1, \"net_amount\": {\"amount\": \"5.00\", \"currency\": \"CAD\"}}]}"
+  request=$(field .id)
+  as carla
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  api 200 '"credit memo request \(.document_number): \(.status)"' releaseCreditMemoRequest -p "id=$request" -if-match "$ETAG"
+  tag=$ETAG
+  as ruth
+  say "An approved request has no credit memo yet, so nothing to pay out:"
+  refused 409 sales.invalid_status refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  say "Ruth posts it; the credit memo is Northwind's open credit:"
+  api 200 '"credit memo request \(.document_number): \(.status) as \(.customer_invoice_number)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
+  tag=$ETAG memo=$(field .customer_invoice_id) number=$(field .customer_invoice_number)
+  say "Northwind wants the money rather than a deduction. Ruth pays the request's credit out; the refund names the credit"
+  say "memo and takes its number as its reference, and the next payment run would pay it as steps 189 and 190's:"
+  api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency)"' \
+    refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  refund=$(field .id)
+  expect "the refund of the request's memo" "$(field '"\(.status) \(.customer_invoice_id) \(.reference)"')" "requested $memo $number"
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  expect "the request, unchanged" "$(field '"\(.status) \(.version)"')" "posted 3"
+  say "The refund holds the credit: paying it out again is refused."
+  refused 409 ledger.item_reserved refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  say "Northwind takes the credit against its next order after all; Ruth cancels the refund, freeing the credit:"
+  QUIET=1 api 200 '' getCustomerRefund -p "id=$refund"
+  api 200 '"customer refund \(.document_number): \(.status), \(.cancel_reason)"' cancelCustomerRefund -p "id=$refund" -if-match "$ETAG" \
+    -body '{"reason": "Northwind deducts it from its next order"}'
+  expect "the refund" "$(field .status)" cancelled
+  passed
+}
+
+# step_short_payment_dispute is V078 (ADR-0065 As built V078): a dispute
+# case opened from a customer's short payment. Maple invoices Northwind
+# CAD 300.00; Northwind pays 250.00, its remittance saying the freight was
+# not agreed. Ruth applies the receipt, leaving CAD 50.00 open as a
+# residual item, reason short_payment, then opens a dispute case from the
+# payment: it takes the residual in full and names the payment. A second
+# case from it is refused, the residual being in the first, and a payment
+# that paid its invoice in full has nothing short to dispute.
+step_short_payment_dispute() {
+  heading "Step 192 — A dispute case opened from a short payment: the residual item the payment left, disputed in full, the case naming the payment"
+  local item payment number clearing full
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  say "Maple invoices Northwind CAD 300.00; Northwind pays 250.00, its remittance saying the freight was not agreed:"
+  northwind_invoice 300.00
+  northwind_receipt 250.00
+  as ruth
+  say "Ruth applies the receipt and leaves the CAD 50.00 short open as a residual item, reason short_payment:"
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}, \"reason\": \"short_payment\", \"reason_text\": \"Freight not agreed\"}}"
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), residual \(.items[0].residual.amount.amount) (\(.items[0].residual.reason))"' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  payment=$(field .id) number=$(field .document_number) clearing=$(field .journal_entry_id)
+  say "Ruth opens a dispute case from the payment (V078): it takes the residual the payment left, in full, and names"
+  say "the payment:"
+  api 201 '"dispute case on \(.customer_name): \(.status), \(.disputed_amount.amount) \(.disputed_amount.currency), from payment \(.incoming_payment_number), items \([.items[] | "\(.document_number) line \(.line_no) \(.disputed_amount.amount)"] | join(", "))"' \
+    createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Northwind disputes the freight it was charged\"}"
+  expect "the case" "$(field '"\(.status) \(.disputed_amount.amount) \(.incoming_payment_id) \(.incoming_payment_number) \(.journal_entry_id) \(.line_no)"')" \
+    "open 50.00 $payment $number $clearing 3"
+  say "A second case from the payment is refused: its residual is in the first."
+  refused 409 collections.dispute_exists createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Again\"}"
+  say "A payment that paid its invoice in full has nothing short to dispute:"
+  northwind_invoice 120.00
+  northwind_receipt 120.00
+  as ruth
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1}"
+  QUIET=1 api 201 '' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  full=$(field .id)
+  refused 422 collections.no_short_payment createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$full\", \"reason\": \"Nothing short\"}"
+  passed
+}
+
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
 # ADR-0086, S1): Ada asks for a run of the risk agent through the API,
 # which queues it with its Operation for the operator-run runner (S3) to
@@ -28544,7 +28788,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_close'
 
 main() {
   stop_unseen

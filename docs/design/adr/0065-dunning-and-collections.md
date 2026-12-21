@@ -1441,3 +1441,40 @@ else SAP's key in a fixed text, a warning. `collections.Migration.Blocks`
 reads the unreleased customer-level blocks ending on `LastKeyDate` for
 the run's reconciliation. A dunning run leaves the blocked customer's
 items out as `blocked_items` (§T76e), with nothing new in the run.
+
+### As built V078: a dispute case opened from a customer's short payment (po:2026-12-02 · po:2026-12-20)
+
+- `createDisputeCase` takes `incoming_payment_id` in place of items: the
+  case's items are the residual items (T75f) the payment left of its
+  customer's items it paid in part, by the payment itself or by an
+  application of its credit on account (T75g; each such residual a line
+  of that application's clearing entry, `IncomingPayment.ResidualRef`),
+  those still open, each disputed at what is still owed of it: its open
+  amount less what resolved cases accepted of it (the rule `stillOwed`
+  holds, through the shared `acceptedSoFar`), a residual owing nothing left
+  out. The approved variant's reason is that short payments are the
+  usual start of a dispute; the case is opened from the payment by the
+  AR accountant who reads it.
+- Collections reads the payment through the port `collections.Payments`
+  (`receivables.Endpoints.Payment`, GetPayment: company access, another
+  company's payment not found), wired in `internal/app`. The case names
+  the payment (`incoming_payment_id`, `incoming_payment_number`,
+  migration 000631) and DisputeCaseChanged carries both.
+- Decided by default: every residual of the payer is taken, whatever its
+  reason code (short_payment, disputed, deduction, a company's own): the
+  accountant opening the case decides it is disputed. The residuals of
+  other customers the payment paid (T75h) are left out, each customer's
+  case being its own. The payment is checked before the company: a
+  payment of another company, or none, is 422
+  `request.reference_not_found` naming `incoming_payment_id`. More than
+  50 residuals still open (a case's limit) is 422
+  `collections.too_many_short_items`, none still owed 422
+  `collections.no_short_payment`, a request naming items as well 422
+  `collections.items_or_item`, all naming `incoming_payment_id`. A
+  residual already in an open case is refused as any item is (409
+  `collections.dispute_exists`).
+- Tests: receivables' `TestDisputeFromShortPayment` (through the API: an
+  earlier accepted case, an application's residual, its failures under
+  FailingTx); collections' `TestTooManyShortItems`; db's
+  `TestDisputeCasePayment`. Walkthrough step 192
+  (`step_short_payment_dispute`).

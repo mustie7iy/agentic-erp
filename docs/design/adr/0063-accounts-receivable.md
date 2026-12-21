@@ -2556,3 +2556,88 @@ default, for the product owner to overrule in the batch digest:
   `TestChangeDraftRefused`, `TestCancelDraft`,
   `TestDatabaseFailures` (change and cancel a draft). Walkthrough
   `step_invoice_draft_change`.
+
+### As built V011: a customer's credit balance refunded by a payment run (po:2026-12-02 · po:2026-12-20)
+
+A customer's credit (a payment on account, a credit memo) is paid back to
+it as a **customer refund** (SAP F110 paying a customer's credit balance,
+from memory), a receivables document of its own (migration 000627,
+`receivables.customer_refund` and its items):
+
+- **Request** (`createCustomerRefund`, permission
+  `receivables.refund.request`, human-only): the company, the customer (one
+  that may be posted there), one or more of its open items, each named once,
+  an ordinary item (not a special G/L item: a down payment is cleared, not
+  refunded), a credit, all in one currency; the refund's amount is their
+  credits, whole (a part of a credit is not refunded: decided by default).
+  An optional payment method of the company, which then pays it as an item
+  fixing it would, and a reference. Numbered from the company's
+  `customer_refund` range (RF) of the fiscal year of the company's day, the
+  day it is requested on. Refusals: 422 `receivables.refund_items_required`,
+  `refund_item_twice`, `refund_item_not_open`, `refund_item_special`,
+  `refund_item_not_credit`, `refund_currency_mismatch`, `amount_too_large`,
+  `unknown_payment_method`, `invalid_reference`, `customer_not_usable`.
+- **Held for the refund**: the items are reserved in the ledger with the
+  refund as owner (`ledger.Postings.Reserve`, owner context `receivables`),
+  so no incoming payment, clearing, reversal or run takes them while it
+  waits (`ledger.item_reservation.owner_context` takes `receivables`
+  beside `payments`, migrations 000627–000628) (409 `ledger.item_reserved` names the refund); a second refund of
+  one is refused the same way. The credit still counts in the customer's
+  credit exposure and aging until paid.
+- **Paid** by a payment run (ADR-0038 As built V011): the run's payment
+  posts the clearing of the items against the house bank and records the
+  refund `paid` with the run and its number (`payment_run_number`, so a
+  consumer reconciles it with the bank file without reading the run), the
+  payment, the entry and the run date, in
+  the same transaction (`Refunds.Paid`, idempotent on the same entry).
+- **Cancelled** (`:cancel`, with a reason): frees the items; refused while a
+  live run pays the refund (409 `receivables.refund_in_payment_run`, naming
+  the run: reject it first).
+- Each change is audited and publishes `CustomerRefundChanged`
+  (`change`: request, pay, cancel), naming the customer by number.
+- The payments context reads and records refunds through the port
+  `payments.Refunds`, adapted in `internal/app/refunds.go`; neither context
+  imports the other.
+- Tests: receivables' `TestRequestRefund`, `TestRefundRefusals`,
+  `TestRefundsForPayments`, `TestRefundDatabaseFailures`,
+  `TestRefundItemsRefused`, `TestRefundPorts`; payments'
+  `TestRefundPaidByRun`, `TestRejectedRunFreesRefund`,
+  `TestRefundNamingMethod`; db's `TestCustomerRefunds`,
+  `TestRefundPayments`, `TestCustomerRefundsRevert`. Walkthrough step 189
+  (`step_customer_refund`).
+- **Gaps recorded** (not built): the liquidity forecast does not show a
+  requested refund as an outflow; a customer's own payment methods (SAP
+  KNB1-ZWELS) are not held, so a refund naming none is paid by the run's
+  bank or the first method of the run order; no tax document is issued for
+  a refund. **For the specialist**: whether refunding a taxed advance or a
+  credit that carried output tax needs a tax document (a credit note or
+  refund voucher) in the UAE or Canada.
+
+### As built V015: a posted credit memo paid out (po:2026-12-02 · po:2026-12-20)
+
+- `POST /v1/customer-invoices/{id}:refund` (`refundCustomerCreditMemo`,
+  permission `receivables.refund.request`, human-only) requests the V011
+  refund of the open credit items of a posted credit memo: its credit
+  items in the customer's account, read through the ledger's
+  `OpenItems.Receivable` and matched by the memo's entry. Everything after
+  is V011's: the items held, the next run paying them, the cancellation.
+  SAP pays a credit memo out the same way, as the customer's open credit a
+  payment run picks up (F110, from memory); there is no separate document.
+- The refund names the memo (`customer_refund.customer_invoice_id`,
+  migration 000630, fixed once requested) and shows its number; without a
+  reference of its own it takes the memo's number, which the payment's
+  remittance then carries.
+- Refusals: not a credit memo (422 `receivables.not_a_credit_memo`), not
+  posted (409 `receivables.invalid_status`), nothing of it open (cleared,
+  netted with a payment, refunded; 422 `receivables.nothing_to_refund`),
+  its credit held by a refund or a run (409 `ledger.item_reserved`).
+- Decided by default: the memo's own items are what is paid out. The
+  ledger clears an item whole, so a memo a payment applied in part has
+  nothing of its own entry open: what is left is a residual item of the
+  payment's entry, which `:refund` refuses (422
+  `receivables.nothing_to_refund`) and `createCustomerRefund` refunds by
+  its line; a down-payment (special G/L) line of a memo is not paid out by this
+  route; refunding a memo needs only the refund permission, as V011.
+- Tests: receivables' `TestRefundCreditMemo`; db's
+  `TestCustomerRefunds` and `TestCustomerRefundsRevert`. Walkthrough step 190
+  (`step_credit_memo_refund`).

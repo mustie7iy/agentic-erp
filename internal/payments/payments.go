@@ -140,6 +140,9 @@ type Payees interface {
 	BankDetails(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.BankDetail, error)
 	Names(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.Named, error)              // what a payment shows beside its supplier's id, and a refusal names it by
 	BankAccounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.BankAccount, error) // masked: what a payment shows beside its bank account's id
+	// CustomerPayees are the customers a run pays refunds to (V011), read
+	// as Payees reads suppliers.
+	CustomerPayees(ctx context.Context, legalEntity uuid.UUID, partners []uuid.UUID, on time.Time) (map[uuid.UUID]partner.Payee, error)
 }
 
 // Numbers issues document numbers (configuration context).
@@ -204,6 +207,7 @@ type Endpoints struct {
 	Retention     time.Duration       // how long statement files are locked against deletion (ERP_OBJECT_RETENTION); 0: not locked
 	Accounts      Accounts            // the cash discount account a run with discounts posts to
 	DownPayments  DownPayments        // the down payment requests runs pay (T46c)
+	Refunds       Refunds             // the customer refunds runs pay (V011)
 	Approvals     Approvals           // the approval of statement lines' postings (T49f) and of large runs' releases (ADR-0038)
 	Sessions      Sessions            // the agent sessions proposals are made in (T49g)
 	Now           func() time.Time    // the release's day; nil: time.Now
@@ -370,8 +374,11 @@ type Payment struct {
 	CreatedAt        time.Time
 	CreatedBy        uuid.UUID
 	Excluded         bool       // dropped by the release (dropPayment): the supplier is excluded with the reason
-	Kind             string     // KindItems or KindDownPayment (T46c)
+	Kind             string     // KindItems, KindDownPayment (T46c) or KindRefund (V011)
 	RequestID        *uuid.UUID // the down payment request a KindDownPayment payment pays
+	// RefundID is the customer refund a KindRefund payment pays; its
+	// SupplierID is then the customer, the business partner paid.
+	RefundID *uuid.UUID
 	// HouseBankID and Method are the house bank that pays it and the
 	// payment method, in a run proposed without a house bank (T45c); nil
 	// in one proposed for a bank, whose bank pays it (payingBank).
@@ -383,13 +390,15 @@ type Payment struct {
 	MethodFixed bool
 }
 
-// Payment kinds: a supplier's open items, netted, or one down payment
-// request (T46c, ADR-0037), paid whole and never netted. The SQL here
-// names them as literals too ('items', 'down_payment'), the values of
-// payments.payment.kind's check (000080).
+// Payment kinds: a supplier's open items, netted, one down payment
+// request (T46c, ADR-0037), paid whole and never netted, or one customer
+// refund (V011), the customer's credit items it names. The SQL here
+// names them as literals too ('items', 'down_payment', 'refund'), the
+// values of payments.payment.kind's check (000080, 000627).
 const (
 	KindItems       = "items"
 	KindDownPayment = "down_payment"
+	KindRefund      = "refund"
 )
 
 // dropped says whether payment p was dropped by its run's release: a
@@ -408,9 +417,14 @@ const (
 // the items paid. A resumed release drops a down payment's payment whose
 // supplier, or whose tax, can no longer be paid (dropUnpayable) with an
 // exclusion of its request there, as the proposal would have left it out.
+// A refund's payment is dropped with an exclusion of its refund in
+// payments.refund_exclusion (V011).
 const dropped = `(CASE WHEN p.kind = 'down_payment'
 		THEN EXISTS (SELECT FROM payments.request_exclusion x WHERE x.tenant_id = p.tenant_id
 			AND x.payment_run_id = p.payment_run_id AND x.down_payment_request_id = p.down_payment_request_id)
+		WHEN p.kind = 'refund'
+		THEN EXISTS (SELECT FROM payments.refund_exclusion x WHERE x.tenant_id = p.tenant_id
+			AND x.payment_run_id = p.payment_run_id AND x.customer_refund_id = p.customer_refund_id)
 		WHEN p.method_fixed
 		THEN EXISTS (SELECT FROM payments.method_exclusion x WHERE x.tenant_id = p.tenant_id
 			AND x.payment_run_id = p.payment_run_id AND x.supplier_id = p.supplier_id AND x.payment_method = p.payment_method)
@@ -423,13 +437,13 @@ const paymentSelect = `SELECT p.id, p.payment_run_id, p.supplier_id, p.bank_acco
 			'is_active', i.is_active)
 			ORDER BY i.item_fiscal_year, i.item_entry_id, i.item_line_no)
 		 FROM payments.payment_item i WHERE i.tenant_id = p.tenant_id AND i.payment_id = p.id), p.created_at, p.created_by,
-		` + dropped + ` AS is_dropped, p.kind, p.down_payment_request_id, p.house_bank_id, p.payment_method, p.method_fixed
+		` + dropped + ` AS is_dropped, p.kind, p.down_payment_request_id, p.house_bank_id, p.payment_method, p.method_fixed, p.customer_refund_id
 	FROM payments.payment p`
 
 func scanPayment(row pgx.Row) (Payment, error) {
 	var p Payment
 	err := row.Scan(&p.ID, &p.RunID, &p.SupplierID, &p.BankAccountID, &p.Amount, &p.Discount, &p.Withholding, &p.DiscountUntil, &p.EndToEndID, &p.JournalEntryYear, &p.JournalEntryID,
-		&p.Items, &p.CreatedAt, &p.CreatedBy, &p.Excluded, &p.Kind, &p.RequestID, &p.HouseBankID, &p.Method, &p.MethodFixed)
+		&p.Items, &p.CreatedAt, &p.CreatedBy, &p.Excluded, &p.Kind, &p.RequestID, &p.HouseBankID, &p.Method, &p.MethodFixed, &p.RefundID)
 	return p, errs.Wrapf(err, "scan payment")
 }
 
@@ -449,6 +463,7 @@ type Exclusion struct {
 	ID         uuid.UUID // the supplier, the request of a request's exclusion, or the row of one of items fixing a method: the listing's key
 	SupplierID uuid.UUID
 	RequestID  *uuid.UUID // the down payment request left out, or nil for the supplier's items
+	RefundID   *uuid.UUID // the customer refund left out (V011), its customer the SupplierID; or nil
 	Method     *string    // the payment method the items left out fix, or nil
 	Reason     string
 	Amount     money.Minor
@@ -646,12 +661,34 @@ func (Reservations) RunOf(ctx context.Context, legalEntity uuid.UUID, fiscalYear
 // release under way, or stopped with some payments posted, to be resumed).
 const liveRun = `(r.status IN ('proposing', 'proposed') OR (r.status = 'releasing' AND p.journal_entry_id IS NULL))`
 
+// RefundRunOf returns the document number of the live run that pays the
+// customer refund (V011): its payment there not dropped. It takes the
+// legal entity's proposals lock first, as RunOf does, so a proposal under
+// way is waited for and none takes the refund until the caller (cancelling
+// it) commits.
+func (Reservations) RefundRunOf(ctx context.Context, legalEntity, refund uuid.UUID) (string, bool, error) {
+	return runPaying(ctx, legalEntity, KindRefund, refund, "customer refund")
+}
+
 // RequestRunOf returns the document number of the live run that pays the
 // legal entity's down payment request (liveRun). It takes the legal
 // entity's proposals lock first, held until the caller's transaction ends,
 // so a proposal under way is waited for and none chooses the request until
 // the caller (cancelling it) commits.
 func (Reservations) RequestRunOf(ctx context.Context, legalEntity, request uuid.UUID) (string, bool, error) {
+	return runPaying(ctx, legalEntity, KindDownPayment, request, "down payment request")
+}
+
+// paidBy is when payment p pays document $1, by its kind: each matches a
+// partial index of the kind (payment_by_request, payment_refund_once).
+var paidBy = map[string]string{KindDownPayment: `p.kind = 'down_payment' AND p.down_payment_request_id = $1`,
+	KindRefund: `p.kind = 'refund' AND p.customer_refund_id = $1`}
+
+// runPaying is the document number of the live run whose payment of the
+// kind, not dropped, pays the document (a down payment request or a
+// customer refund, each a payment of its own), after the legal entity's
+// proposals lock.
+func runPaying(ctx context.Context, legalEntity uuid.UUID, kind string, document uuid.UUID, what string) (string, bool, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return "", false, err
@@ -662,12 +699,12 @@ func (Reservations) RequestRunOf(ctx context.Context, legalEntity, request uuid.
 	var number string
 	err = tx.QueryRow(ctx, `SELECT r.document_number FROM payments.payment p
 		JOIN payments.payment_run r ON r.tenant_id = p.tenant_id AND r.id = p.payment_run_id
-		WHERE p.kind = 'down_payment' AND p.down_payment_request_id = $1 AND `+liveRun+` AND NOT `+dropped+` LIMIT 1`, request).Scan(&number)
+		WHERE `+paidBy[kind]+` AND `+liveRun+` AND NOT `+dropped+` LIMIT 1`, document).Scan(&number)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
 	if err != nil {
-		return number, false, fmt.Errorf("payments: find the run paying down payment request %s: %w", request, err)
+		return number, false, fmt.Errorf("payments: find the run paying %s %s: %w", what, document, err)
 	}
 	return number, true, nil
 }

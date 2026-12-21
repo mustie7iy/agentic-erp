@@ -46,17 +46,40 @@ type Payee struct {
 // Payees returns the partners that are suppliers set up in the legal
 // entity, keyed by id; others are left out.
 func (Payees) Payees(ctx context.Context, legalEntity uuid.UUID, partners []uuid.UUID, on time.Time) (map[uuid.UUID]Payee, error) {
+	return payees(ctx, "payees", `sc.is_posting_blocked, sc.is_payment_blocked, t.net_days`, `sc.payment_methods, coalesce(sc.planning_group, '')`,
+		`JOIN partner.supplier_company sc ON sc.tenant_id = p.tenant_id AND sc.partner_id = p.id AND sc.legal_entity_id = $2
+		JOIN partner.payment_term t ON t.tenant_id = sc.tenant_id AND t.code = sc.payment_term_code`, legalEntity, partners, on)
+}
+
+// CustomerPayees returns the partners that are customers set up in the
+// legal entity, keyed by id, as a payment run pays them a refund of their
+// credit balance (V011, ADR-0038 As built V011): their status, their
+// posting block in the company and their payments bank account on the
+// date with its change state, read as a supplier's are. A customer has no
+// payment block, payment methods or planning group of its own (SAP
+// KNB1-ZWELS is not held, from memory): those stay zero, and NetDays too,
+// since a refund is due when it is requested. Others are left out.
+func (Payees) CustomerPayees(ctx context.Context, legalEntity uuid.UUID, partners []uuid.UUID, on time.Time) (map[uuid.UUID]Payee, error) {
+	return payees(ctx, "customer payees", `cc.is_posting_blocked, false, 0`, `'{}'::text[], ''`,
+		`JOIN partner.customer_company cc ON cc.tenant_id = p.tenant_id AND cc.partner_id = p.id AND cc.legal_entity_id = $2`, legalEntity, partners, on)
+}
+
+// payees reads the payees the company join selects of legal entity $2
+// among partners $1 on date $3, with their blocks and terms (blocks:
+// posting blocked, payment blocked, net days) and their methods and
+// planning group (methods), each a constant SQL fragment; what names them
+// in an error.
+func payees(ctx context.Context, what, blocks, methods, company string, legalEntity uuid.UUID, partners []uuid.UUID, on time.Time) (map[uuid.UUID]Payee, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT p.id, p.status, sc.is_posting_blocked, sc.is_payment_blocked, t.net_days, b.id, b.valid_from,
+	rows, _ := tx.Query(ctx, `SELECT p.id, p.status, `+blocks+`, b.id, b.valid_from,
 			coalesce(c.kind <> 'create', false),
 			EXISTS (SELECT FROM partner.partner_change pc WHERE pc.tenant_id = p.tenant_id AND pc.partner_id = p.id AND pc.kind = 'bank_change' AND pc.status = 'pending'),
-			sc.payment_methods, coalesce(sc.planning_group, '')
+			`+methods+`
 		FROM partner.business_partner p
-		JOIN partner.supplier_company sc ON sc.tenant_id = p.tenant_id AND sc.partner_id = p.id AND sc.legal_entity_id = $2
-		JOIN partner.payment_term t ON t.tenant_id = sc.tenant_id AND t.code = sc.payment_term_code
+		`+company+`
 		LEFT JOIN partner.bank_account b ON b.tenant_id = p.tenant_id AND b.partner_id = p.id AND b.purpose = 'payments'
 			AND b.valid_from <= $3 AND (b.valid_to IS NULL OR b.valid_to > $3)
 		LEFT JOIN partner.partner_change c ON c.tenant_id = b.tenant_id AND c.id = b.partner_change_id
@@ -67,6 +90,7 @@ func (Payees) Payees(ctx context.Context, legalEntity uuid.UUID, partners []uuid
 	var validFrom *time.Time
 	_, err = pgx.ForEachRow(rows, []any{&id, &p.Status, &p.PostingBlocked, &p.PaymentBlocked, &p.NetDays, &p.BankAccountID, &validFrom,
 		&p.BankChanged, &p.BankChangePending, &p.PaymentMethods, &p.PlanningGroup}, func() error {
+		p.BankValidFrom = time.Time{}
 		if validFrom != nil {
 			p.BankValidFrom = *validFrom
 		}
@@ -74,7 +98,7 @@ func (Payees) Payees(ctx context.Context, legalEntity uuid.UUID, partners []uuid
 		return nil
 	})
 	if err != nil {
-		return out, fmt.Errorf("partner: read the payees of legal entity %s: %w", legalEntity, err)
+		return out, fmt.Errorf("partner: read the %s of legal entity %s: %w", what, legalEntity, err)
 	}
 	return out, nil
 }
