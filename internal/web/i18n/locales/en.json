@@ -3145,7 +3145,6 @@
   "gr.problem.unit_mismatch": "A quantity's unit is not its order item's.",
   "gr.problem.stock_item_return": "The stock items of an intercompany stock transport order are not returned.",
   "gr.problem.not_stock_item": "A batch, serial numbers or a stock type were given for an item that is no stock item.",
-  "gr.problem.stock_type_not_allowed": "A return takes unrestricted stock: it names no stock type.",
   "gr.problem.batch_required": "An item's material is batch-managed: enter its batch.",
   "gr.problem.batch_not_allowed": "A batch was given for a material that is not batch-managed.",
   "gr.problem.batch_invalid": "A batch number is not valid, or the material has no batch of this number.",

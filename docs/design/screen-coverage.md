@@ -429,7 +429,7 @@ An operation without a screen is in one of four categories:
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, `GET /customer-invoices/{id}/e-invoice/content`, and 3 more |
-| `createOutgoingEInvoice` | Render a posted customer invoice or credit memo as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
+| `createOutgoingEInvoice` | Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
 | `getOutgoingEInvoiceContent` | Download an outgoing e-invoice's XML | `GET /customer-invoices/{id}/e-invoice/content` |
 | `sendOutgoingEInvoice` | Send a valid e-invoice to the company's accredited provider | `POST /customer-invoices/{id}/e-invoice/send` |
 

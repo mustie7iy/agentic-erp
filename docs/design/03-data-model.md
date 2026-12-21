@@ -7557,7 +7557,7 @@ erDiagram
     uuid legal_entity_id "tenancy: its plants' company"
     smallint fiscal_year
     text number "material_document range, once per company and year"
-    text movement_type "101 501 561 201 551 311 301 and their reversals"
+    text movement_type "101 501 561 201 551 553 555 311 301 and their reversals"
     text reference "a goods receipt's number (101, 102)"
     date posting_date "the company's date"
     text header_text "1 to 200"

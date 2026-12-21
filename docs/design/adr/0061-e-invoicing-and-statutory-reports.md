@@ -2343,8 +2343,9 @@ as the [L] facts said. No fact differs.
     balance brought forward.
 13. TransactionCountTotal counts distinct TransactionIDs, a row being a
     line (pp. 29, 31, 32).
-14. Appendix 3's mapping above; the appendix lets a vendor use its own
-    codes if it lists them with their description (p. 20), which would
+14. Appendix 3's mapping above; the appendix, according to the copy the
+    product owner supplied (SHA 7b6ef0a4…; to be confirmed), lets a vendor
+    use its own codes if it lists them with their description (p. 20), which would
     let OS be written as itself: refused instead, never guessed.
     Superseded by A003 (po:2026-12-03): OS is written as itself.
 15. Journal entries carrying tax codes without a tax document (manual
@@ -2768,9 +2769,10 @@ Page numbers are those T65g cites.
   OA; pp. 20-23) and purchases into three (SR, RC, amendments IA; pp.
   24-25). It names supplies that "fall outside the scope of VAT" beside
   zero rating and exemption (p. 20) but gives them no type and no code.
-- Its codes "are recommended codes. In case the software uses a
-  different code, the vendor should mention all the codes used along
-  with the description of the codes" (p. 20).
+- According to the copy the product owner supplied (SHA 7b6ef0a4…; to
+  be confirmed, see A013), its codes "are recommended codes. In case the
+  software uses a different code, the vendor should mention all the codes
+  used along with the description of the codes" (p. 20).
 - Appendix 1's customer file treats the customer's location as an
   "Indicator for zero rating/out of scope" (p. 14): out-of-scope supplies
   are among those the file describes.
@@ -2820,7 +2822,8 @@ shows it for the story's company.
 Decided by default (ADR-0053 d), for the product owner and the UAE tax
 specialist to overrule:
 
-1. **OS is the vendor's code for out of scope** (p. 20), the code the UAE
+1. **OS is the vendor's code for out of scope** (p. 20, according to the
+   copy the product owner supplied, SHA 7b6ef0a4…; to be confirmed), the code the UAE
    pack gives it, rather than leaving the lines out (the listings and
    their totals hold every line, pp. 28-31) or writing an empty TaxCode.
    Where the vendor must "mention" its codes (p. 20: the declaration of
