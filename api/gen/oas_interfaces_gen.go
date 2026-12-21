@@ -137,6 +137,10 @@ type CancelCustomerDownPaymentRes interface {
 	cancelCustomerDownPaymentRes()
 }
 
+type CancelCustomerInvoiceRes interface {
+	cancelCustomerInvoiceRes()
+}
+
 type CancelDownPaymentRequestRes interface {
 	cancelDownPaymentRequestRes()
 }
@@ -2853,6 +2857,10 @@ type ReverseOutboundDeliveryPartialGoodsIssueRes interface {
 	reverseOutboundDeliveryPartialGoodsIssueRes()
 }
 
+type ReverseRevenueRecognitionRunRes interface {
+	reverseRevenueRecognitionRunRes()
+}
+
 type ReverseSupplierInvoiceRes interface {
 	reverseSupplierInvoiceRes()
 }
@@ -3027,6 +3035,10 @@ type UpdateCostCenterRes interface {
 
 type UpdateCreditLimitRes interface {
 	updateCreditLimitRes()
+}
+
+type UpdateCustomerInvoiceRes interface {
+	updateCustomerInvoiceRes()
 }
 
 type UpdateCustomerSalesDataRes interface {

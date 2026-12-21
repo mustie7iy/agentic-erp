@@ -146,10 +146,14 @@ type Buyer struct {
 // customers' numbers and names by id, Issued a company's posted invoices
 // and credit memos dated in a period, and its received advances where
 // its rule issues them a tax invoice (the worklist of documents not
-// transmitted, As built E3, A005). The TRNs are opened from their sealed
-// columns, as a tax invoice prints them.
+// transmitted, As built E3, A005), Hold a customer invoice's or credit
+// memo's status held FOR SHARE to the end of the transaction
+// (receivables.HoldInvoice: a reversal waits for the e-invoice written,
+// or the e-invoice for the reversal). The TRNs are opened from their
+// sealed columns, as a tax invoice prints them.
 type Sales interface {
 	Sale(ctx context.Context, id uuid.UUID) (Sale, bool, error)
+	Hold(ctx context.Context, id uuid.UUID) (string, error)
 	Seller(ctx context.Context, company uuid.UUID, day time.Time) (Seller, error)
 	Buyer(ctx context.Context, customer uuid.UUID, day time.Time) (Buyer, bool, error)
 	Customers(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]CustomerName, error)

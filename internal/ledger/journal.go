@@ -1671,12 +1671,18 @@ func requireOwnEntry(orig Entry) error {
 			":reverse, and an allocation cycle's run with POST /v1/allocation-runs/"+orig.SourceDocumentID.String()+":reverse.")
 	case orig.SourceContext == "receivables" && orig.SourceDocumentID != nil:
 		// A customer invoice's, credit memo's or debit memo's, or an
-		// incoming payment's application (ADR-0063 §5, As built T75i, T75k).
+		// incoming payment's application (ADR-0063 §5, As built T75i, T75k,
+		// V001).
 		return problem.Conflict("ledger.entry_owned_elsewhere", "The journal entry was posted for receivables document "+orig.SourceDocumentID.String()+
-			"; a customer credit memo or debit memo is reversed with POST /v1/customer-invoices/"+orig.SourceDocumentID.String()+
-			":reverse, a customer invoice is corrected by a credit memo, and an incoming payment's application is undone with POST /v1/incoming-payments/{id}:reset.")
+			"; a customer invoice, credit memo or debit memo is reversed with POST /v1/customer-invoices/"+orig.SourceDocumentID.String()+
+			":reverse, and an incoming payment's application is undone with POST /v1/incoming-payments/{id}:reset.")
 	case orig.SourceContext == "inventory" && orig.SourceDocumentID != nil:
 		return inventoryOwned(orig)
+	case orig.SourceContext == "revenue" && orig.SourceDocumentID != nil:
+		// A recognition run's posting (ADR-0068 §9, As built V047).
+		return problem.Conflict("ledger.entry_owned_elsewhere", "The journal entry was posted for revenue recognition posting "+
+			orig.SourceDocumentID.String()+"; a recognition run is reversed as a whole with POST /v1/revenue-recognition-runs/{run id}:reverse "+
+			"(GET /v1/revenue-recognition-runs?legal_entity_id=&fiscal_year=&fiscal_period= finds the run).")
 	case orig.SourceContext == "assets" && orig.SourceDocumentID != nil:
 		// The entry does not say which kind of assets document posted it,
 		// so the document's paths are named (ADR-0057 §4).

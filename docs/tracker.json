@@ -1191,8 +1191,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V001: an AR accountant reverses a wrong customer invoice from the invoice, as a credit or debit memo is reversed: the reversal turns its DR entry on its own posting date or the one asked and clears its item; refused while a posted credit memo names it, a down payment clearing in force takes from it, its item is cleared, its e-invoice was issued or another context entered it, each naming what to undo first; a draft credit memo naming the reversed invoice no longer posts",
+        "r": "V001 · ADR-0063 As built V001 · migrations 000615, 000616 (customer_invoice_reversed) · POST /v1/customer-invoices/{id}:reverse (reverseCustomerInvoice; receivables.invoice_has_corrections, receivables.down_payments_cleared) · receivables.Endpoints.invoiceReversible, receivables.HoldInvoice, receivables.EInvoices, einvoicing.Documents, einvoicing.Sales.Hold · TestReverseInvoice, TestReverseInvoiceStoodOn, TestReverseInvoiceWithAdvanceCleared, TestReverseInvoiceEInvoiced, TestIssuedInvoiceNotReversed, TestHoldInvoice, TestRenderOfADocumentReversedMeanwhile, TestCustomerMemoReversal, TestCustomerInvoiceReversalRevert · walkthrough step_invoice_reversal",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V002: an AR accountant changes a draft customer invoice, credit memo or debit memo a person entered (its dates, currency, payment term, the invoice a memo names and its items, its tax calculated again, its number, company, customer and kind kept, its date in the fiscal year its number was drawn in) or cancels it once with a reason, keeping its number and posting nothing; a posted, reversed or cancelled document, or a draft another context entered, is refused",
+        "r": "V002 · ADR-0063 As built V002 · migrations 000617, 000618 (customer_invoice status cancelled, cancellation_reason, customer_invoice_cancelled, customer_invoice_posted_once widened, customer_invoice_item_of_draft) · PATCH /v1/customer-invoices/{id} (updateCustomerInvoice; receivables.invoice_date_other_year), POST /v1/customer-invoices/{id}:cancel (cancelCustomerInvoice) · receivables.Endpoints.UpdateInvoice, receivables.Endpoints.CancelInvoice · TestChangeDraft, TestChangeDraftRefused, TestCancelDraft, TestCustomerInvoiceDraftChange · walkthrough step_invoice_draft_change",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "Next release after V002: an AR accountant removes items from a draft customer invoice, credit memo or debit memo: a change giving fewer items marks those past its count removed (is_removed, granted to erp_app then), once no running version reads the items without the flag's filter",
+        "r": "V002 follow-up · ADR-0063 As built V002 (two releases) · docs/design/06-engineering-process.md §6.4 · receivables.customer_invoice_item.is_removed · receivables.draft_items_not_removable lifted",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063 · design:06 §6.4",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "For the tax specialist: a credit memo whose tax credit note (e-invoice) was issued can still be reversed (POST /v1/customer-invoices/{id}:reverse refuses an invoice whose e-invoice was issued, not a credit memo); decide whether the reversal of such a memo is refused or needs a document of its own; behaviour unchanged until decided",
+        "r": "V001 review note · ADR-0063 As built V001 · internal/receivables/reverse.go (invoiceReversible applies to invoices only) · ADR-0061 (e-invoicing)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: customer open item variants: parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -3311,8 +3339,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V047: the revenue accountant reverses the company's latest revenue recognition run in force: each of its entries reversed on the run's posting date, the run kept and marked reversed with who and why, so the period is run again; an earlier run while a later one is in force, a second reversal and a run's entry through the ledger are refused",
+        "r": "V047 · ADR-0068 As built V047 · migrations 000619, 000620 (recognition_run_reversed, recognition_run_reversed_once, recognition_posting_reversal) · POST /v1/revenue-recognition-runs/{id}:reverse (reverseRevenueRecognitionRun; revenue.recognition_run_not_latest, revenue.recognition_run_reversed) · RevenueRecognitionReversed · ledger.PeriodRuns.Reversed · internal/revenue/reversal.go · TestRecognitionRunReversal, TestRecognitionRunReversalAtOnce, TestRevenueRecognitionReversalRules · walkthrough step_recognition_reversal",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0068",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: recognition variants: measures of progress other than time elapsed, recognition at a point other than the delivery confirmation, reversing a run, the run as a close task and as a workflow for large volumes, reclassifying between contract asset and receivable, remaining performance obligations and the other IFRS 15 disclosures, contract balances in the cash forecast and analytics, a parallel ledger under another accounting principle (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
+        "r": "V047 review round 1 (data shown) · internal/web/revrec_runs.go · ADR-0068 As built V047",
+        "src": "po:2026-12-09 · adr:ADR-0068",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Data check: revenue recognition entries reversed through POST /v1/journal-entries/{id}:reverse before V047 refused them, which leaves the runs' cumulative figures apart from the ledger; find and report them per tenant",
+        "r": "V047 review round 1 (pre-existing) · internal/ledger/journal.go requireOwnEntry · ADR-0068 As built V047",
+        "src": "po:2026-12-20 · adr:ADR-0068",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Contract step after V047 (expand → migrate → contract): a release that stops writing revenue.recognition_run.reads_in_force once no version before V047 runs, then a migration that drops the column and the check in check_recognition_run that refuses a run without it",
+        "r": "V047 review round 3 · migration 000619 · internal/revenue/run.go · ADR-0068 As built V047",
+        "src": "adr:ADR-0068 · design:06 §6.4",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: recognition variants: measures of progress other than time elapsed, recognition at a point other than the delivery confirmation, the run as a close task and as a workflow for large volumes, reclassifying between contract asset and receivable, remaining performance obligations and the other IFRS 15 disclosures, contract balances in the cash forecast and analytics, a parallel ledger under another accounting principle (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T81d, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

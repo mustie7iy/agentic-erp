@@ -40,7 +40,9 @@ import (
 // last posting posts nothing, and a delivery or a billing document dated
 // into a period already run is caught up by the next run. A company's
 // runs follow one another under one lock, one per period, each for a
-// later period than the last; a run is not reversed.
+// later period than the last. The company's latest run in force is
+// reversed as a whole (V047, reversal.go); a reversed run is not among
+// the runs that follow one another, and what it posted is not taken off.
 //
 // That a contract is presented as one contract asset or one contract
 // liability is ADR-0068 §2's statement 6 about IFRS 15, from memory and
@@ -104,6 +106,9 @@ type Posting struct {
 	EntryYear        int16
 	DocumentNumber   string
 	Obligations      []ObligationFigures
+	// Reversal is the entry reversing the posting's, nil while its run
+	// is in force (V047).
+	Reversal *PostingReversal
 }
 
 // position splits recognized less billed into the contract asset and the
@@ -138,7 +143,11 @@ type Run struct {
 	Revenue       money.Minor
 	CreatedAt     time.Time
 	CreatedBy     uuid.UUID
-	Postings      []Posting
+	// Reversal is how the run was reversed, nil while it is in force
+	// (V047). Version is 1 until then and 2 after: the run's ETag.
+	Reversal *RunReversal
+	Version  int32
+	Postings []Posting
 }
 
 // runBasis is what a run is made on: the company, the period, and the
@@ -227,7 +236,8 @@ func (e *Endpoints) basisOfRun(ctx context.Context, tx pgx.Tx, p reqctx.Principa
 // (recognition_run_in_order). A second run for the last run's period is
 // 409 revenue.recognition_run_exists, one for an earlier period 409
 // revenue.recognition_period_not_later.
-var recognitionRuns = ledger.PeriodRuns{Table: pgx.Identifier{"revenue", "recognition_run"}, Lock: "revenue.recognition", Name: "revenue: recognition runs"}
+var recognitionRuns = ledger.PeriodRuns{Table: pgx.Identifier{"revenue", "recognition_run"}, Lock: "revenue.recognition", Name: "revenue: recognition runs",
+	Reversed: "reversed_at"}
 
 // inOrder holds the company's recognition runs and refuses a run that
 // does not follow them (recognitionRuns).
@@ -268,7 +278,7 @@ func (e *Endpoints) activeContracts(ctx context.Context, tx pgx.Tx, le tenancy.E
 		AND (k.ended_at IS NULL OR (SELECT EXISTS (SELECT FROM revenue.recognition_posting_obligation o WHERE o.tenant_id = p.tenant_id
 				AND o.run_id = p.run_id AND o.contract_id = p.contract_id AND o.recognized_amount <> o.billed_amount)
 			FROM revenue.recognition_posting p
-			JOIN revenue.recognition_run r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
+			JOIN revenue.recognition_run r ON r.tenant_id = p.tenant_id AND r.id = p.run_id AND r.reversed_at IS NULL
 			WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id ORDER BY r.posting_date DESC, r.id DESC LIMIT 1))
 		ORDER BY k.sales_order_number, k.id LIMIT $3`, le.ID, Active, limit+1)
 	contracts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Contract, error) { return scanContract(r) })
@@ -283,7 +293,8 @@ func (e *Endpoints) activeContracts(ctx context.Context, tx pgx.Tx, le tenancy.E
 }
 
 // posted is, per contract the run reads and obligation, what the runs so
-// far posted for the obligation: its recognized less billed at the
+// far posted for the obligation and still stand (a reversed run's
+// postings do not, V047): its recognized less billed at the
 // contract's last posting, which holds every obligation of the contract.
 // The last posting of each contract is found once (DISTINCT ON, through
 // recognition_posting_by_contract), not once per obligation row; of two
@@ -297,7 +308,7 @@ func posted(ctx context.Context, tx pgx.Tx, le tenancy.Entity, contracts []Contr
 	rows, _ := tx.Query(ctx, `WITH last AS (
 			SELECT DISTINCT ON (p.contract_id) p.tenant_id, p.contract_id, p.run_id
 			FROM revenue.recognition_posting p
-			JOIN revenue.recognition_run r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
+			JOIN revenue.recognition_run r ON r.tenant_id = p.tenant_id AND r.id = p.run_id AND r.reversed_at IS NULL
 			WHERE p.contract_id = ANY ($1)
 			ORDER BY p.contract_id, r.posting_date DESC, r.id DESC)
 		SELECT o.contract_id, o.obligation_no, o.recognized_amount - o.billed_amount
@@ -474,10 +485,11 @@ func (e *Endpoints) Recognize(ctx context.Context, legalEntity uuid.UUID, year, 
 	if err != nil {
 		return Run{}, tenancy.Entity{}, err
 	}
-	run.CreatedBy = p.ID
+	run.CreatedBy, run.Version = p.ID, 1
 	err = tx.QueryRow(ctx, `INSERT INTO revenue.recognition_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, currency,
-			contract_count, posting_count, recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING created_at`, p.TenantID, run.ID, run.LegalEntityID, run.FiscalYear,
+			contract_count, posting_count, recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount, created_by,
+			reads_in_force)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, true) RETURNING created_at`, p.TenantID, run.ID, run.LegalEntityID, run.FiscalYear,
 		run.FiscalPeriod, run.PostingDate, run.Currency, run.Contracts, run.Posted, run.Recognized, run.Billed, run.Asset, run.Liability, run.Revenue,
 		run.CreatedBy).Scan(&run.CreatedAt)
 	if err != nil {

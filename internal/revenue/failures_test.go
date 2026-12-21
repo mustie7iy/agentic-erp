@@ -61,6 +61,11 @@ func TestDatabaseFailures(t *testing.T) {
 				gen.CreateRevenueRecognitionRunParams{})
 			return err
 		},
+		"reverse run": func(ctx context.Context) error {
+			_, err := h.ReverseRevenueRecognitionRun(ctx, &gen.RevenueRecognitionRunReverse{Reason: "Wrong period."},
+				gen.ReverseRevenueRecognitionRunParams{ID: ran, IfMatch: `"1"`})
+			return err
+		},
 		"get run": func(ctx context.Context) error {
 			_, err := h.GetRevenueRecognitionRun(ctx, gen.GetRevenueRecognitionRunParams{ID: ran})
 			return err

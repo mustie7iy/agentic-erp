@@ -106,8 +106,11 @@ func documentKind(ctx context.Context, tx pgx.Tx, in Input) (string, error) {
 // its invoice's and nothing locks them the other way round, so the two
 // never wait for each other in a cycle. Only posted memos count: a draft
 // is checked when it posts; whether the invoice is paid plays no part,
-// since the limit is its gross amount. The invoice is posted and stays so
-// (it was when the memo was entered, and a posted invoice never changes).
+// since the limit is its gross amount. The invoice was posted when the
+// memo was entered but may have been reversed since (V001): a reversed
+// invoice is credited no more (422 receivables.invalid_reference_invoice
+// naming reference_invoice_id), and its reversal, which locks it too,
+// refuses while a posted memo names it, so the two never both commit.
 // The amounts are in one currency (documentKind) and none is negative, so
 // the comparison subtracts and cannot overflow.
 func creditedInvoice(ctx context.Context, tx pgx.Tx, v Invoice) (*Invoice, error) {
@@ -117,6 +120,10 @@ func creditedInvoice(ctx context.Context, tx pgx.Tx, v Invoice) (*Invoice, error
 	ref, err := load(ctx, tx, *v.ReferenceInvoiceID, true)
 	if err != nil {
 		return nil, fmt.Errorf("receivables: lock invoice %s that %s credits: %w", *v.ReferenceInvoiceID, v.DocumentNumber, err)
+	}
+	if ref.Status != Posted {
+		return nil, problem.Invalid("receivables.invalid_reference_invoice", "reference_invoice_id",
+			"Customer invoice "+ref.DocumentNumber+", which the credit memo names, is "+ref.Status+"; a reversed invoice is credited no more.")
 	}
 	var credited money.Minor
 	if err := tx.QueryRow(ctx, invoiceTaken, ref.ID).Scan(&credited); err != nil {

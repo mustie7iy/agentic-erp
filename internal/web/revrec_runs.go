@@ -83,11 +83,12 @@ func (s *Server) revRecRunDoc(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	res, err := s.API.GetRevenueRecognitionRun(r.Context(), gen.GetRevenueRecognitionRunParams{ID: id})
-	run, ok := res.(*gen.RevenueRecognitionRun)
+	got, ok := res.(*gen.GetRevenueRecognitionRunOKHeaders)
 	if !ok {
 		s.revRecUnread(w, r, p, m, "getRevenueRecognitionRun", res, err, i18n.RevRecRunTitle, i18n.RevRecRunRefused, ui.RevenueRunsPath, i18n.RevRecNavRuns)
 		return
 	}
+	run := &got.Response
 	q := r.URL.Query()
 	d := ui.RevRecRunDoc{Company: run.CompanyCode + " " + run.CompanyName, Year: run.FiscalYear, Period: run.FiscalPeriod, Contracts: run.ContractCount,
 		Entries: run.PostingCount, Posted: run.PostingDate, At: run.CreatedAt, Recognized: moneyOf(run.RecognizedAmount), Billed: moneyOf(run.BilledAmount),

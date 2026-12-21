@@ -206,7 +206,7 @@ func (s *Server) reverseArInvoice(w http.ResponseWriter, r *http.Request, p *per
 // API answered it), the page with the notice done; refused, the page
 // again with the refusal and what was typed.
 func (s *Server) arActed(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, t arTyped, op, done string, res any, err error) {
-	if _, ok := res.(*gen.PostCustomerInvoiceOKHeaders); ok {
+	if _, ok := res.(*gen.UpdateCustomerInvoiceOKHeaders); ok {
 		http.Redirect(w, r, arInvoicePath(id)+"?done="+done, http.StatusSeeOther)
 		return
 	}
