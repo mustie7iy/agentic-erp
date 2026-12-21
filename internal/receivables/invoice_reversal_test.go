@@ -102,10 +102,11 @@ func TestReverseInvoiceWithAdvanceCleared(t *testing.T) {
 	is(t, "the invoice once the clearing is reversed", got["status"], "reversed")
 }
 
-// issued is the e-invoicing port answering that an e-invoice was issued.
-type issued struct{}
+// final is the e-invoicing port answering that the document's e-invoice
+// is final (issued).
+type final struct{}
 
-func (issued) Final(context.Context, uuid.UUID) (bool, error) { return true, nil }
+func (final) Final(context.Context, uuid.UUID) (bool, error) { return true, nil }
 
 // failing is the e-invoicing port failing.
 type failing struct{}
@@ -128,7 +129,7 @@ func TestReverseInvoiceEInvoiced(t *testing.T) {
 			return err
 		})
 	}
-	err := reverse(issued{})
+	err := reverse(final{})
 	if p := problem.From(err); p.Code != "receivables.invoice_not_reversible" || !strings.Contains(p.Detail, "credit memo") {
 		t.Errorf("got %v, want 409 receivables.invoice_not_reversible naming the credit memo", err)
 	}

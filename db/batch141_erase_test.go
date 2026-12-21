@@ -117,3 +117,34 @@ func TestBatch141Erasure(t *testing.T) {
 		})
 	}
 }
+
+// TestCustomerInvoiceItemErasedOnlyByItsTenants (000617): a customer
+// invoice item is deleted only while app.erasing names its own tenant;
+// the erasure of another tenant, or none, still refuses it.
+func TestCustomerInvoiceItemErasedOnlyByItsTenants(t *testing.T) {
+	need(t)
+	for name, c := range map[string]struct {
+		erasing func(tenant uuid.UUID) string
+		want    string
+	}{
+		"its own tenant's erasure": {func(tenant uuid.UUID) string { return tenant.String() }, ""},
+		"another tenant's erasure": {func(uuid.UUID) string { return id().String() }, "no item is deleted"},
+		"no erasure":               {func(uuid.UUID) string { return "" }, "no item is deleted"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tenant, invoice := id(), id()
+			err := asApp(t, tenant, asOwner(func(tx pgx.Tx) error {
+				return all(tx, step(erase141Invoice, tenant, invoice), step(erase141InvoiceItem, tenant, invoice, 1),
+					step(`SELECT set_config('app.erasing', $1, true)`, c.erasing(tenant)),
+					step(`DELETE FROM receivables.customer_invoice_item WHERE customer_invoice_id = $1`, invoice))
+			}))
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want the item deleted", err)
+			}
+		})
+	}
+}

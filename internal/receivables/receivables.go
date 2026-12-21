@@ -299,7 +299,7 @@ const invoiceSelect = `SELECT i.id, i.document_number, i.legal_entity_id, i.cust
 		i.cancellation_reason, coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'description', t.description, 'account_id', t.account_id,
 			'net_amount', t.net_amount, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction, 'goods_type', t.goods_type, 'gtin', t.gtin, 'tax_amount', t.tax_amount,
 			'cost_center_id', t.cost_center_id, 'profit_center_id', t.profit_center_id, 'item_key', t.item_key) ORDER BY t.item_no)
-		 FROM receivables.customer_invoice_item t WHERE t.tenant_id = i.tenant_id AND t.customer_invoice_id = i.id), '[]'),
+		 FROM receivables.customer_invoice_item t WHERE t.tenant_id = i.tenant_id AND t.customer_invoice_id = i.id AND NOT t.is_removed), '[]'),
 		i.version, i.created_at, i.created_by, i.updated_at, i.updated_by
 	FROM receivables.customer_invoice i JOIN ref.currency c ON c.code = i.currency`
 

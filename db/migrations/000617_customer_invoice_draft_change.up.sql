@@ -53,10 +53,10 @@ GRANT UPDATE (invoice_date, currency, net_amount, tax_amount, gross_amount, refe
 
 -- A draft's items are changed in place and added to by number, as
 -- payables' are (000015); the application deletes nothing (06 §6.3,
--- TestDesignRules). Removing items marks them is_removed, read by nobody
--- from this release and written by the next, which grants it (06 §6.4:
--- the previous version, which does not filter on it, may run beside this
--- one). An item is written or changed only while its document is a draft,
+-- TestDesignRules). Removing items marks them is_removed, which this
+-- release's reads filter on and the next release writes and grants (06
+-- §6.4: the previous version, which does not filter on it, may run
+-- beside this one). An item is written or changed only while its document is a draft,
 -- which an entry is. No item is deleted.
 ALTER TABLE receivables.customer_invoice_item ADD COLUMN is_removed boolean NOT NULL DEFAULT false;
 DROP TRIGGER customer_invoice_item_immutable ON receivables.customer_invoice_item;
