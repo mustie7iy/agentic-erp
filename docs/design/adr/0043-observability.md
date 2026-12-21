@@ -329,6 +329,7 @@ traces, and CPU and memory saturation.
   histogram's 14 buckets, +Inf, `_sum` and `_count`); the worst case
   `TestMetricsCatalog`'s `Check` computes, measured and not estimated, is
   67,575 series with the ceiling at 834 and 70,613 at 896, which 75,000
-  holds. Above
+  holds (batch 110S's 67,415 at 832 plus 2 × 49 is 67,513: the other 62
+  series are metrics added since). Above
   75,000 series the labels stay the product owner's cost question: past
   896 values, or past 75,000 series, this ADR is to be revisited again.
