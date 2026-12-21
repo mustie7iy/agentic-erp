@@ -1,9 +1,11 @@
 package ledger
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -12,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
-	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
@@ -52,26 +53,20 @@ type ProfitabilitySegment struct {
 	ItemKey    *string    `json:"item_key"`
 }
 
-// segmentAccount is what deriving a segment reads of a line's account:
-// whether its lines carry a segment and whether it is a customer
-// reconciliation account.
-type segmentAccount struct{ carries, customer bool }
-
 // deriveSegments gives the lines on accounts that carry a segment their
 // segment, as the file's comment says, writing a segment the tenant does
-// not have yet (segmentIDs).
-func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, lines []Line) error {
-	accounts, err := segmentAccounts(ctx, tx, lines)
+// not have yet (segmentIDs). accounts are the lines' accounts as the
+// entry's checks read them (draft.accounts); what they lack is read.
+func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le uuid.UUID, lines []Line, accounts map[uuid.UUID]account) error {
+	accounts, err := withAccounts(ctx, tx, le, lines, accounts)
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(lines, func(l Line) bool { return accounts[l.AccountID].carries }) {
-		return nil
-	}
 	customer := entryCustomer(lines, accounts)
 	want := make([]*Characteristics, len(lines))
+	wanted := false
 	for i, l := range lines {
-		if !accounts[l.AccountID].carries {
+		if !accounts[l.AccountID].segment {
 			continue
 		}
 		var c Characteristics
@@ -80,10 +75,10 @@ func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, lines []
 		}
 		c.CustomerID = cmp.Or(c.CustomerID, customer)
 		if c.CustomerID != nil || c.ItemKey != nil {
-			want[i] = &c
+			want[i], wanted = &c, true
 		}
 	}
-	if !slices.ContainsFunc(want, func(c *Characteristics) bool { return c != nil }) {
+	if !wanted {
 		return nil
 	}
 	ids, err := segmentIDs(ctx, tx, p.TenantID, want)
@@ -98,30 +93,29 @@ func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, lines []
 	return nil
 }
 
-// segmentAccounts reads, of the lines' accounts, those whose lines carry a
-// segment or that are customer reconciliation accounts; any other is
-// absent and its zero value says neither.
-func segmentAccounts(ctx context.Context, tx pgx.Tx, lines []Line) (map[uuid.UUID]segmentAccount, error) {
-	ids := make([]uuid.UUID, len(lines))
-	for i, l := range lines {
-		ids[i] = l.AccountID
+// withAccounts is known plus the accounts of the lines it lacks, read by
+// lineAccounts: a manual entry's posting (prepared.accounts) reads only
+// its tax lines' accounts, any other posting all of them.
+func withAccounts(ctx context.Context, tx pgx.Tx, le uuid.UUID, lines []Line, known map[uuid.UUID]account) (map[uuid.UUID]account, error) {
+	missing := slices.DeleteFunc(slices.Clone(lines), func(l Line) bool { _, ok := known[l.AccountID]; return ok })
+	if len(missing) == 0 {
+		return known, nil
 	}
-	rows, _ := tx.Query(ctx, `SELECT id, profitability_segment, reconciliation_kind = 'customer' FROM ledger.gl_account
-		WHERE id = ANY($1) AND (profitability_segment OR reconciliation_kind = 'customer')`, ids)
-	accounts := map[uuid.UUID]segmentAccount{}
-	var id uuid.UUID
-	var a segmentAccount
-	_, err := pgx.ForEachRow(rows, []any{&id, &a.carries, &a.customer}, func() error { accounts[id] = a; return nil })
-	return accounts, errs.Wrapf(err, "ledger: profitability segment accounts of the lines")
+	read, err := lineAccounts(ctx, tx, le, missing)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(read, known)
+	return read, nil
 }
 
 // entryCustomer is the business partner every customer reconciliation line
 // of the entry names, nil when it has none or names several (a collective
 // entry's).
-func entryCustomer(lines []Line, accounts map[uuid.UUID]segmentAccount) *uuid.UUID {
+func entryCustomer(lines []Line, accounts map[uuid.UUID]account) *uuid.UUID {
 	var customer *uuid.UUID
 	for _, l := range lines {
-		if !accounts[l.AccountID].customer || l.PartnerID == nil {
+		if accounts[l.AccountID].kind != "customer" || l.PartnerID == nil {
 			continue
 		}
 		if customer != nil && *customer != *l.PartnerID {
@@ -149,19 +143,16 @@ func key(c Characteristics) segmentKey {
 }
 
 // segmentIDs are the ids of the tenant's segments of the characteristics
-// wanted (nil entries skipped), each written first if the tenant does not
-// have it. The new ones are inserted in key order and ON CONFLICT DO
-// NOTHING, so two postings writing the same segment at once take one row,
-// the second waiting for the first; they are then read in a statement of
-// their own, which sees a row another transaction committed while this
-// one waited (a posting runs at READ COMMITTED; were one ever to run at a
-// stricter level, the key missing from the map would name the nil uuid,
-// which journal_line_profitability_segment_fkey refuses: no line is ever
-// written with a wrong segment). The order holds within one posting: a
-// transaction posting several entries (a revenue recognition run) writes
-// each entry's new segments in turn, so two such runs writing the same new
-// segments in opposite orders can deadlock; PostgreSQL ends one, which
-// answers 503 and is retried, and nothing is written twice or wrong.
+// wanted (nil entries skipped). Those the tenant does not have yet are
+// written in key order, ON CONFLICT DO NOTHING, and read again: a
+// concurrent posting of the same combination waits for the first and
+// then reads its row (READ COMMITTED, TestProfitabilitySegmentWrittenOnce;
+// at a stricter level the insert fails with a serialization error instead,
+// so every key is found, and journal_line_profitability_segment_fkey
+// would refuse a line without one).
+// Two transactions each posting several entries (revenue recognition
+// runs) that write the same new segments in opposite orders can deadlock;
+// PostgreSQL ends one, answered 503 and retried, nothing written twice.
 func segmentIDs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, want []*Characteristics) (map[segmentKey]uuid.UUID, error) {
 	var keys []segmentKey
 	for _, c := range want {
@@ -170,21 +161,42 @@ func segmentIDs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, want []*Charac
 		}
 	}
 	slices.SortFunc(keys, func(a, b segmentKey) int {
-		return cmp.Or(strings.Compare(a.customer.String(), b.customer.String()), strings.Compare(a.itemKey, b.itemKey))
+		return cmp.Or(bytes.Compare(a.customer[:], b.customer[:]), strings.Compare(a.itemKey, b.itemKey))
 	})
+	found, err := readSegments(ctx, tx, tenant, keys)
+	if err != nil || len(found) == len(keys) {
+		return found, err
+	}
+	keys = slices.DeleteFunc(keys, func(k segmentKey) bool { _, ok := found[k]; return ok })
 	customers, items, ids := make([]uuid.UUID, len(keys)), make([]string, len(keys)), make([]uuid.UUID, len(keys))
 	for i, k := range keys {
 		customers[i], items[i], ids[i] = k.customer, k.itemKey, uuid.Must(uuid.NewV7())
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key)
-		SELECT $1, i, nullif(c, '00000000-0000-0000-0000-000000000000'::uuid), nullif(k, '')
+		SELECT $1, i, nullif(c, $5), nullif(k, '')
 		FROM unnest($2::uuid[], $3::uuid[], $4::text[]) WITH ORDINALITY AS w(i, c, k, n) ORDER BY n
-		ON CONFLICT DO NOTHING`, tenant, ids, customers, items); err != nil {
+		ON CONFLICT DO NOTHING`, tenant, ids, customers, items, uuid.Nil); err != nil {
 		return nil, fmt.Errorf("ledger: write profitability segments: %w", err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT w.c, w.k, s.id FROM unnest($1::uuid[], $2::text[]) AS w(c, k)
-		JOIN ledger.profitability_segment s ON coalesce(s.customer_id, '00000000-0000-0000-0000-000000000000') = w.c AND coalesce(s.item_key, '') = w.k`,
-		customers, items)
+	written, err := readSegments(ctx, tx, tenant, keys)
+	maps.Copy(found, written)
+	return found, err
+}
+
+// readSegments reads the tenant's segments of the keys, keyed by them, as
+// the unique index profitability_segment_values compares them; a key the
+// tenant has no segment of is absent.
+func readSegments(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, keys []segmentKey) (map[segmentKey]uuid.UUID, error) {
+	customers, items := make([]uuid.UUID, len(keys)), make([]string, len(keys))
+	for i, k := range keys {
+		customers[i], items[i] = k.customer, k.itemKey
+	}
+	// The literal, not a parameter, so that a generic plan still matches
+	// the unique index's expression.
+	rows, _ := tx.Query(ctx, `SELECT w.c, w.k, s.id FROM unnest($2::uuid[], $3::text[]) AS w(c, k)
+		JOIN ledger.profitability_segment s ON s.tenant_id = $1
+			AND coalesce(s.customer_id, '00000000-0000-0000-0000-000000000000'::uuid) = w.c AND coalesce(s.item_key, '') = w.k`,
+		tenant, customers, items)
 	found := map[segmentKey]uuid.UUID{}
 	var k segmentKey
 	var id uuid.UUID
@@ -195,20 +207,17 @@ func segmentIDs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, want []*Charac
 }
 
 // checkEnteredSegments checks the characteristics a manual entry's lines
-// enter (ADR-0075 As built V158) before it is posted: at least one, on an
-// account whose lines carry a segment, an item key of 1 to 40 characters
-// and a customer that may be posted to in the legal entity, as a customer
-// line's partner must be (422 ledger.profitability_segment_invalid, naming
-// the line's field and why).
-func (e *Endpoints) checkEnteredSegments(ctx context.Context, tx pgx.Tx, le uuid.UUID, lines []Line) error {
-	if !slices.ContainsFunc(lines, func(l Line) bool { return l.enteredSegment != nil }) {
-		return nil
-	}
-	accounts, err := segmentAccounts(ctx, tx, lines)
-	if err != nil {
-		return err
-	}
-	for i, l := range lines {
+// enter (ADR-0075 As built V158) before it is posted, against the accounts
+// its checks read (prepared.accounts): at least one, on an account whose
+// lines carry a segment, an item key of 1 to 40 characters and a customer
+// that may be posted to in the legal entity, as a customer line's partner
+// must be, asked once per customer (422
+// ledger.profitability_segment_invalid, naming the line's field and why).
+// The contract refuses a blank or long item key first; the check here
+// holds the ledger's other callers of NewLine.Profitability to it.
+func (e *Endpoints) checkEnteredSegments(ctx context.Context, v prepared) error {
+	blocks := map[uuid.UUID]string{}
+	for i, l := range v.lines {
 		s := l.enteredSegment
 		field := fmt.Sprintf("lines[%d].profitability_segment", i)
 		switch {
@@ -216,18 +225,21 @@ func (e *Endpoints) checkEnteredSegments(ctx context.Context, tx pgx.Tx, le uuid
 			continue
 		case s.CustomerID == nil && s.ItemKey == nil:
 			return segmentInvalid(field, "empty", fmt.Sprintf("Line %d enters a profitability segment without a customer or an item key.", i+1))
-		case !accounts[l.AccountID].carries:
+		case !v.accounts[l.AccountID].segment:
 			return segmentInvalid(field, "not_on_account", fmt.Sprintf("Line %d enters a profitability segment on an account whose lines carry none "+
 				"(controlling.profitability_segments).", i+1))
 		case s.ItemKey != nil && (strings.TrimSpace(*s.ItemKey) == "" || utf8.RuneCountInString(*s.ItemKey) > 40):
 			return segmentInvalid(field+".item_key", "invalid", fmt.Sprintf("Line %d's item key is blank or longer than 40 characters.", i+1))
-		}
-		if s.CustomerID == nil {
+		case s.CustomerID == nil:
 			continue
 		}
-		block, err := e.Partners.PostingBlock(ctx, *s.CustomerID, le, "customer")
-		if err != nil {
-			return fmt.Errorf("ledger: customer %s of line %d's profitability segment: %w", *s.CustomerID, i+1, err)
+		block, ok := blocks[*s.CustomerID]
+		if !ok {
+			var err error
+			if block, err = e.Partners.PostingBlock(ctx, *s.CustomerID, v.le.ID, "customer"); err != nil {
+				return fmt.Errorf("ledger: customer %s of line %d's profitability segment: %w", *s.CustomerID, i+1, err)
+			}
+			blocks[*s.CustomerID] = block
 		}
 		if block != "" {
 			return segmentInvalid(field+".customer_id", "customer", fmt.Sprintf("Line %d's profitability segment names a customer that cannot be posted to: %s.", i+1, block))
@@ -281,8 +293,8 @@ func (e *Endpoints) nameSegmentCustomers(ctx context.Context, reps []*gen.Journa
 	var ids []uuid.UUID
 	for _, rep := range reps {
 		for _, l := range rep.Lines {
-			if id, ok := l.ProfitabilitySegment.Value.CustomerID.Get(); ok && l.ProfitabilitySegment.Set && !slices.Contains(ids, id) {
-				ids = append(ids, id)
+			if s, ok := l.ProfitabilitySegment.Get(); ok && s.CustomerID.Set {
+				ids = append(ids, s.CustomerID.Value)
 			}
 		}
 	}
@@ -296,7 +308,10 @@ func (e *Endpoints) nameSegmentCustomers(ctx context.Context, reps []*gen.Journa
 	for _, rep := range reps {
 		for i := range rep.Lines {
 			s := &rep.Lines[i].ProfitabilitySegment.Value
-			if n, ok := names[s.CustomerID.Value]; ok && s.CustomerID.Set {
+			if !rep.Lines[i].ProfitabilitySegment.Set || !s.CustomerID.Set {
+				continue
+			}
+			if n, ok := names[s.CustomerID.Value]; ok {
 				s.CustomerNumber, s.CustomerName = gen.NewOptString(n.Number), gen.NewOptString(n.Name)
 			}
 		}

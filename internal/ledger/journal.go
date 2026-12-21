@@ -309,6 +309,10 @@ type draft struct {
 	// collective: the entry gathers unrelated lines (Posting.Collective),
 	// so its partner lines' trading partner is not given to its others.
 	collective bool
+	// accounts are the lines' accounts a manual entry's checks read
+	// (prepared.accounts); nil, or an account missing (a tax line added
+	// since): deriveSegments reads what it lacks.
+	accounts map[uuid.UUID]account
 }
 
 // target is a ledger a posting goes to, with the status of its period.
@@ -443,7 +447,7 @@ func (e *Endpoints) postAll(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 		if err := e.deriveTradingPartners(ctx, d.entity.ID, d.lines, !d.collective); err != nil {
 			return nil, err
 		}
-		if err := deriveSegments(ctx, tx, p, d.lines); err != nil {
+		if err := deriveSegments(ctx, tx, p, d.entity.ID, d.lines, d.accounts); err != nil {
 			return nil, err
 		}
 	} else if err := e.holdOrders(ctx, d.lines); err != nil {
@@ -831,6 +835,9 @@ type account struct {
 	set          bool               // has settings in the legal entity
 	blocked      bool
 	downPayment  bool // the legal entity's down payment account (ADR-0037)
+	// segment: its lines carry a profitability segment (ADR-0075 As built
+	// V158, gl_account.profitability_segment).
+	segment bool
 }
 
 // checkAccounts requires every line's account to be postable in the legal
@@ -894,13 +901,13 @@ func lineAccounts(ctx context.Context, tx pgx.Tx, le uuid.UUID, lines []Line) (m
 	}
 	rows, _ := tx.Query(ctx, `SELECT a.id, a.reconciliation_kind, a.status, a.cost_element, ca.account_id IS NOT NULL, coalesce(ca.is_posting_blocked, false),
 			EXISTS (SELECT FROM ledger.account_determination d WHERE d.tenant_id = a.tenant_id AND d.legal_entity_id = $2
-				AND d.key IN ('down_payment', 'customer_down_payment') AND d.account_id = a.id)
+				AND d.key IN ('down_payment', 'customer_down_payment') AND d.account_id = a.id), a.profitability_segment
 		FROM ledger.gl_account a LEFT JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $2
 		WHERE a.id = ANY($1)`, ids, le)
 	accounts := map[uuid.UUID]account{}
 	var id uuid.UUID
 	var a account
-	if _, err := pgx.ForEachRow(rows, []any{&id, &a.kind, &a.status, &a.element, &a.set, &a.blocked, &a.downPayment}, func() error { accounts[id] = a; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &a.kind, &a.status, &a.element, &a.set, &a.blocked, &a.downPayment, &a.segment}, func() error { accounts[id] = a; return nil }); err != nil {
 		return nil, fmt.Errorf("ledger: check accounts in %s: %w", le, err)
 	}
 	return accounts, nil
@@ -1217,6 +1224,9 @@ type prepared struct {
 	exps   currency.Exponents
 	expTC  int
 	lines  []Line // amounts in transaction currency only
+	// accounts are the lines' accounts as checkedAccounts read them, which
+	// the segments are checked and derived by without reading them again.
+	accounts map[uuid.UUID]account
 }
 
 // prepare checks a manual entry as parking and posting both need it, in a
@@ -1280,7 +1290,7 @@ func (e *Endpoints) prepareFor(ctx context.Context, tx pgx.Tx, le tenancy.Entity
 	if err := checkOutputTax(ctx, le.ID, in.taxDay(), lines, expTC); err != nil {
 		return prepared{}, err
 	}
-	return prepared{le: le, choice: choice, group: group, exps: exps, expTC: expTC, lines: lines}, nil
+	return prepared{le: le, choice: choice, group: group, exps: exps, expTC: expTC, lines: lines, accounts: accounts}, nil
 }
 
 // postJournalEntry validates and posts an entry another context posts
@@ -1321,7 +1331,7 @@ func (e *Endpoints) postPrepared(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 	posted, err := e.post(ctx, tx, p, draft{entity: v.le, ledgers: v.choice.ledgers, ledgerGroup: v.choice.group, documentType: in.DocumentType, documentDate: in.DocumentDate,
 		postingDate: in.PostingDate, special: in.specialNumber(), taxDate: in.taxDay(), taxDocument: in.TaxDocument, hold: e.holding(v.le.ID, in.heldTaxDate(), in.taxDay(), v.lines), currencyTC: in.Currency, currencyLC: v.le.LocalCurrency, currencyGC: v.group, rateTCLC: rateLC.shown,
 		rateLCGC: rateGC.shown, reference: in.Reference, headerText: in.HeaderText, sourceContext: cmp.Or(in.SourceContext, "ledger"),
-		sourceDocumentID: in.SourceDocumentID, lines: v.lines, givenItems: in.taxItems, collective: in.collective})
+		sourceDocumentID: in.SourceDocumentID, lines: v.lines, givenItems: in.taxItems, collective: in.collective, accounts: v.accounts})
 	if err != nil {
 		return Entry{}, err
 	}

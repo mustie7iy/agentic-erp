@@ -407,9 +407,11 @@ digest:
   what a person enters there is refused (422
   `ledger.profitability_segment_invalid`, `not_on_account`), as is an
   empty segment and a customer that is not one the company may post to.
-  The row is found or written in the same transaction (`INSERT … ON
-  CONFLICT DO NOTHING` in key order, then read), so concurrent postings
-  of a new combination take one row. The key order holds within one
+  The row is found or written in the same transaction (read first; the
+  missing ones `INSERT … ON CONFLICT DO NOTHING` in key order, then read),
+  so concurrent postings of a new combination take one row. The derivation
+  and the entered segment's checks use the accounts the posting's own
+  checks read (review round 3). The key order holds within one
   posting; a transaction posting several entries (a revenue recognition
   run) writes each entry's new segments in turn, so two such runs first
   writing the same combinations in opposite orders can deadlock: one is

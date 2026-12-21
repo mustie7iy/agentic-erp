@@ -63,7 +63,7 @@ func (e *Endpoints) postDirect(ctx context.Context, in NewEntry) (je Entry, park
 	if err := checkSpecial(ctx, tx, v, in); err != nil {
 		return Entry{}, nil, err
 	}
-	if err := e.checkEnteredSegments(ctx, tx, v.le.ID, v.lines); err != nil {
+	if err := e.checkEnteredSegments(ctx, v); err != nil {
 		return Entry{}, nil, err
 	}
 	if p.Kind != reqctx.KindService { // a person's: measured against the manual entry approval limit

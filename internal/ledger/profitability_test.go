@@ -327,13 +327,13 @@ func TestProfitabilitySegmentWrittenOnce(t *testing.T) {
 	revenue, bank := e.account(t, "2000", "400000"), e.account(t, "2000", "100000")
 	body := segmentEntry(e.de, segmentLine{account: revenue, amount: "-1.00", segment: `{"item_key": "SAME"}`}, segmentLine{account: bank, amount: "1.00"})
 	var wg sync.WaitGroup
-	codes := make([]int, 4)
+	codes, bodies := make([]int, 4), make([]map[string]any, 4)
 	for i := range codes {
-		wg.Go(func() { codes[i], _, _ = e.Do("POST", "/v1/journal-entries", body, "") })
+		wg.Go(func() { codes[i], bodies[i], _ = e.Do("POST", "/v1/journal-entries", body, "") })
 	}
 	wg.Wait()
 	if fmt.Sprint(codes) != "[201 201 201 201]" {
-		t.Errorf("statuses: got %v, want four 201", codes)
+		t.Errorf("statuses: got %v, want four 201 (%v)", codes, bodies)
 	}
 	if got := segmentRows(t, e); got != 1 {
 		t.Errorf("segments: got %d, want 1", got)
