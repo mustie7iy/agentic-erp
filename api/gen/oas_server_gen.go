@@ -10384,6 +10384,22 @@ type Handler interface {
 	//
 	// POST /v1/webhook-subscriptions/{id}/deliveries/{delivery_id}:redeliver
 	RedeliverWebhookDelivery(ctx context.Context, params RedeliverWebhookDeliveryParams) (RedeliverWebhookDeliveryRes, error)
+	// RefundCreditMemoRequest implements refundCreditMemoRequest operation.
+	//
+	// Pays the credit a posted credit memo request gave the customer out to it instead of leaving it to be
+	// cleared (V306; ADR-0067 As built V306): the request's credit memo (`customer_invoice_id`) is
+	// refunded as `refundCustomerCreditMemo` refunds one (V015), at the request's version (`If-Match`, its
+	// ETag; 412 `request.version_mismatch` otherwise), and the refund (`CustomerRefund`, naming the memo)
+	// is answered. The request itself is not changed: it stays `posted`. A request that is not `posted` is
+	// refused (409 `sales.invalid_status`); the rest is `refundCustomerCreditMemo`'s, answered with its
+	// codes: the memo's own open credit items held for the refund, which the next payment run pays to the
+	// customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another
+	// refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment
+	// method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`,
+	// not the billing clerk's. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-memo-requests/{id}:refund
+	RefundCreditMemoRequest(ctx context.Context, req *CustomerCreditMemoRefund, params RefundCreditMemoRequestParams) (RefundCreditMemoRequestRes, error)
 	// RefundCustomerCreditMemo implements refundCustomerCreditMemo operation.
 	//
 	// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built

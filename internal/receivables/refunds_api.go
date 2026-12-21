@@ -69,8 +69,10 @@ func refundToAPI(r Refund, refs downPaymentReferences) gen.CustomerRefund {
 	return out
 }
 
-// refundResponse is the refund with what it names, and its entity tag.
-func (e *Endpoints) refundResponse(ctx context.Context, r Refund) (gen.CustomerRefund, gen.OptString, error) {
+// RefundAnswer is the refund as the API answers it, with what it names,
+// and its entity tag: receivables' own handlers' and sales' when it pays a
+// credit memo request's credit out (V306).
+func (e *Endpoints) RefundAnswer(ctx context.Context, r Refund) (gen.CustomerRefund, gen.OptString, error) {
 	refs, err := e.refundReferences(ctx, []Refund{r})
 	if err != nil {
 		return gen.CustomerRefund{}, gen.OptString{}, err
@@ -90,7 +92,7 @@ func (e *Endpoints) CreateCustomerRefund(ctx context.Context, req *gen.CustomerR
 	if err != nil {
 		return nil, err
 	}
-	out, tag, err := e.refundResponse(ctx, r)
+	out, tag, err := e.RefundAnswer(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +107,7 @@ func (e *Endpoints) RefundCustomerCreditMemo(ctx context.Context, req *gen.Custo
 	if err != nil {
 		return nil, err
 	}
-	out, tag, err := e.refundResponse(ctx, r)
+	out, tag, err := e.RefundAnswer(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +120,7 @@ func (e *Endpoints) GetCustomerRefund(ctx context.Context, params gen.GetCustome
 	if err != nil {
 		return nil, err
 	}
-	out, tag, err := e.refundResponse(ctx, r)
+	out, tag, err := e.RefundAnswer(ctx, r)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +134,7 @@ func (e *Endpoints) CancelCustomerRefund(ctx context.Context, req *gen.ReasonInp
 	if err != nil {
 		return nil, err
 	}
-	out, tag, err := e.refundResponse(ctx, r)
+	out, tag, err := e.RefundAnswer(ctx, r)
 	if err != nil {
 		return nil, err
 	}

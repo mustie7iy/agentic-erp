@@ -34870,6 +34870,85 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-memo-requests/{id}:refund":
+    post:
+      operationId: refundCreditMemoRequest
+      tags:
+        - sales
+      summary: Pay a posted credit memo request's credit out to the customer
+      description: "Pays the credit a posted credit memo request gave the customer out to it instead of leaving it to be cleared (V306; ADR-0067 As built V306): the request's credit memo (`customer_invoice_id`) is refunded as `refundCustomerCreditMemo` refunds one (V015), at the request's version (`If-Match`, its ETag; 412 `request.version_mismatch` otherwise), and the refund (`CustomerRefund`, naming the memo) is answered. The request itself is not changed: it stays `posted`. A request that is not `posted` is refused (409 `sales.invalid_status`); the rest is `refundCustomerCreditMemo`'s, answered with its codes: the memo's own open credit items held for the refund, which the next payment run pays to the customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`, not the billing clerk's. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.entry_reversed
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.no_fiscal_period
+        - ledger.not_an_open_item
+        - ledger.special_gl_item
+        - receivables.amount_too_large
+        - receivables.customer_not_usable
+        - receivables.invalid_reference
+        - receivables.invalid_status
+        - receivables.not_a_credit_memo
+        - receivables.nothing_to_refund
+        - receivables.refund_currency_mismatch
+        - receivables.refund_item_not_credit
+        - receivables.refund_item_not_open
+        - receivables.refund_item_special
+        - receivables.refund_item_twice
+        - receivables.refund_items_required
+        - receivables.unknown_payment_method
+        - request.version_mismatch
+        - sales.invalid_status
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: How the credit is paid out.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerCreditMemoRefund"
+      responses:
+        "201":
+          description: "Created; the refund requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/credit-memo-requests/{id}:post":
     post:
       operationId: postCreditMemoRequest
@@ -74404,7 +74483,7 @@ components:
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     CustomerCreditMemoRefund:
       type: object
-      description: "How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`)."
+      description: "How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`, `refundCreditMemoRequest`)."
       properties:
         payment_method: {type: string, pattern: "^[A-Z0-9]$", description: "The company's payment method the refund is paid by; left out, the run chooses by its order."}
         reference: {type: string, minLength: 1, maxLength: 40, description: "A reference, such as the customer's request; left out, the credit memo's number."}

@@ -6054,8 +6054,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant pays the credit of a posted credit memo request out to the customer instead of leaving it to be cleared: :refund requests the refund of the request's credit memo, which the next payment run pays to the customer's bank account; a request not posted is refused",
+        "r": "V306 · POST /v1/credit-memo-requests/{id}:refund · sales.Refunds port (internal/sales/credit_refund.go), receivables RefundCreditMemo and RefundAnswer · TestCreditMemoRequestRefund, TestCreditMemoRequestRefundFailures · walkthrough step 177 (step_credit_memo_request_refund) · ADR-0067 As built V306",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, a credit paid out to the customer in place of clearing, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []

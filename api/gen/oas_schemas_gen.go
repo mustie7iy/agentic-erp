@@ -31961,6 +31961,7 @@ func (*ConflictHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*ConflictHeaders) redateCostCenterRes()                            {}
 func (*ConflictHeaders) redateProfitCenterRes()                          {}
 func (*ConflictHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*ConflictHeaders) refundCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) refundCustomerCreditMemoRes()                    {}
 func (*ConflictHeaders) rejectAccrualProposalRes()                       {}
 func (*ConflictHeaders) rejectApprovalRequestRes()                       {}
@@ -45445,7 +45446,8 @@ func (s *CustomerCreditLimitUpdate) SetNextReviewOn(val OptNilDate) {
 	s.NextReviewOn = val
 }
 
-// How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`).
+// How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`,
+// `refundCreditMemoRequest`).
 // Ref: #/components/schemas/CustomerCreditMemoRefund
 type CustomerCreditMemoRefund struct {
 	// The company's payment method the refund is paid by; left out, the run chooses by its order.
@@ -47790,6 +47792,7 @@ func (s *CustomerRefundHeaders) SetResponse(val CustomerRefund) {
 }
 
 func (*CustomerRefundHeaders) createCustomerRefundRes()     {}
+func (*CustomerRefundHeaders) refundCreditMemoRequestRes()  {}
 func (*CustomerRefundHeaders) refundCustomerCreditMemoRes() {}
 
 // A credit item a refund pays out.
@@ -121606,6 +121609,30 @@ type RedeliverWebhookDeliveryUnprocessableEntity Problem
 
 func (*RedeliverWebhookDeliveryUnprocessableEntity) redeliverWebhookDeliveryRes() {}
 
+type RefundCreditMemoRequestBadRequest Problem
+
+func (*RefundCreditMemoRequestBadRequest) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestForbidden Problem
+
+func (*RefundCreditMemoRequestForbidden) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestNotFound Problem
+
+func (*RefundCreditMemoRequestNotFound) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestPreconditionFailed Problem
+
+func (*RefundCreditMemoRequestPreconditionFailed) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestPreconditionRequired Problem
+
+func (*RefundCreditMemoRequestPreconditionRequired) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestUnprocessableEntity Problem
+
+func (*RefundCreditMemoRequestUnprocessableEntity) refundCreditMemoRequestRes() {}
+
 type RefundCustomerCreditMemoBadRequest Problem
 
 func (*RefundCustomerCreditMemoBadRequest) refundCustomerCreditMemoRes() {}
@@ -139084,6 +139111,7 @@ func (*ServiceUnavailableHeaders) recordAgentToolCallRes()                   {}
 func (*ServiceUnavailableHeaders) redateCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) redateProfitCenterRes()                    {}
 func (*ServiceUnavailableHeaders) redeliverWebhookDeliveryRes()              {}
+func (*ServiceUnavailableHeaders) refundCreditMemoRequestRes()               {}
 func (*ServiceUnavailableHeaders) refundCustomerCreditMemoRes()              {}
 func (*ServiceUnavailableHeaders) rejectAccrualProposalRes()                 {}
 func (*ServiceUnavailableHeaders) rejectApprovalRequestRes()                 {}
@@ -148136,6 +148164,7 @@ func (*TooManyRequestsHeaders) recountPhysicalInventoryItemsRes()               
 func (*TooManyRequestsHeaders) redateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) redateProfitCenterRes()                          {}
 func (*TooManyRequestsHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*TooManyRequestsHeaders) refundCreditMemoRequestRes()                     {}
 func (*TooManyRequestsHeaders) refundCustomerCreditMemoRes()                    {}
 func (*TooManyRequestsHeaders) rejectAccrualProposalRes()                       {}
 func (*TooManyRequestsHeaders) rejectApprovalRequestRes()                       {}
@@ -149234,6 +149263,7 @@ func (*UnauthorizedHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*UnauthorizedHeaders) redateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) redateProfitCenterRes()                          {}
 func (*UnauthorizedHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*UnauthorizedHeaders) refundCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) refundCustomerCreditMemoRes()                    {}
 func (*UnauthorizedHeaders) rejectAccrualProposalRes()                       {}
 func (*UnauthorizedHeaders) rejectApprovalRequestRes()                       {}

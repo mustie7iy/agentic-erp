@@ -79,7 +79,7 @@ const (
 	uContract       = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO            = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uCustomerDP     = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
-	uCustomerRefund = "No screen yet, and no tracker leaf plans one: customer refunds (V011, V015)." + gapOfADR
+	uCustomerRefund = "No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306)." + gapOfADR
 	uReset          = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
 	uRecords        = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 	uMemoRequests   = "No screen yet, and no tracker leaf plans one: credit memo requests."
@@ -268,6 +268,7 @@ var unscreened = map[string]noScreen{
 	"getCustomerRefund":                  {catUndecided, uCustomerRefund, ""},
 	"cancelCustomerRefund":               {catUndecided, uCustomerRefund, ""},
 	"refundCustomerCreditMemo":           {catUndecided, uCustomerRefund, ""},
+	"refundCreditMemoRequest":            {catUndecided, uCustomerRefund, ""},
 	"clearCustomerDownPayment":           {catUndecided, uCustomerDP, ""},
 	"receiveCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
 	"reverseCustomerDownPayment":         {catUndecided, uCustomerDP, ""},

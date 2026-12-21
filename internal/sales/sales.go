@@ -173,6 +173,7 @@ type Endpoints struct {
 	Accounts      Accounts
 	References    References
 	Invoices      Invoices
+	Refunds       Refunds
 	Entries       Entries
 	Numbers       Numbers
 	Calendar      Calendar

@@ -44,12 +44,12 @@ An operation without a screen is in one of four categories:
 | receivables | 30 | 13 | 0 | 0 | 3 | 14 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 9 | 9 | 0 | 0 | 0 | 0 |
-| sales | 50 | 27 | 2 | 0 | 0 | 21 |
+| sales | 51 | 27 | 2 | 0 | 0 | 22 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 794 | 598 | 22 | 5 | 18 | 151 |
+| **All** | 795 | 598 | 22 | 5 | 18 | 152 |
 
 ## agents
 
@@ -993,11 +993,11 @@ An operation without a screen is in one of four categories:
 | `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCustomerRefunds` | List customer refunds | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCustomerRefund` | Request a refund of a customer's credit balance | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCustomerRefund` | Get a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `cancelCustomerRefund` | Cancel a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCustomerRefunds` | List customer refunds | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCustomerRefund` | Request a refund of a customer's credit balance | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCustomerRefund` | Get a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `cancelCustomerRefund` | Cancel a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## records
@@ -1077,7 +1077,7 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (23)
+### Without a screen (24)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1086,6 +1086,7 @@ An operation without a screen is in one of four categories:
 | `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
+| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `releaseCreditMemoRequest` | Approve a credit memo request (release it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `createCustomerSalesData` | Set up a customer's sales data in a company | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
