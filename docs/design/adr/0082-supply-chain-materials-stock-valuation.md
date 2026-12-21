@@ -5698,3 +5698,96 @@ to be moved to unrestricted in SAP before the cutover.
   `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
   `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
   go-live run (`migrated_stock_types`).
+
+### V445 Planned receipts in the availability check (2026-12-21)
+
+An item of "later: ATP variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V445, lane mrp;
+plan-supply-chain.md §S2j, Later: "planned receipts"). Before it the
+check counted the plant's stock alone (S2j), so an order could be
+promised nothing although a purchase order would bring the goods before
+its requested date. Decided by default, for the product owner's review
+(SAP's checking rule, which names the receipt elements an availability
+check includes, purchase orders among them, and its cumulative ATP,
+**from memory**, for the SAP specialist):
+
+- **Off by default, per company**: the configuration's
+  `companies[].availability.planned_receipts` (tier 2, operational, as
+  `later_confirmation` is: it posts nothing and decides what new
+  confirmations promise). Off, every answer is as before; a company
+  turns it on when its buyers' dates can be relied on.
+- **What counts**: what the plant's purchase orders not closed or
+  cancelled still have to receive of the material, draft, pending and
+  released alike, as the planning run counts them (ADR-0084 §2; the
+  query is the planning run's, `procurement.Orders.OpenReceipts`, shared
+  as `openItemsSQL`), due on or before the date the check is for: each
+  item by its delivery date, else its order's date, overdue ones
+  included. The date is the order's requested delivery date, or the
+  company's date today for an order asked for no date (S2j2 reads no
+  date as today). A receipt due later is not counted: what is confirmed
+  is available on the requested date. An intercompany order the plant
+  receives is a purchase order (S2h) and counts, as in the planning
+  run. Requisitions and stock transport orders within the company
+  (`TransportReceipts`) are not counted (the item names purchase orders;
+  Later). A receipt in a unit the material no longer has is not
+  counted.
+- **How it counts** (cumulative, never more than is there): the
+  receipts are added to the stock, and what every other confirmed order
+  promised and has not delivered is taken off, whatever its date, as
+  S2j counts promises. An order asked for sooner therefore gets nothing
+  that an order asked for later was promised out of the stock, even
+  where the later order could have waited for the receipt (SAP's
+  backward consumption of later receipts, from memory, which would give
+  it more): the check can promise less than the cumulative ATP, never
+  more, so at the check every promise is covered by stock and receipts
+  due by its date. Everything after the count is S2j-S2j5's: the lead time, a later
+  schedule line and a kept promise work on what the stock and receipts
+  reach.
+- **A delivery still takes stock, whenever it is made**: a goods issue
+  needs the stock, so an item confirmed on a receipt is delivered from
+  stock (normally once the goods receipt is posted). A delivery is not
+  checked against other orders' promises (S2j): an order confirmed on a
+  later receipt can be delivered early from stock that an order asked
+  for sooner was promised, leaving that promise short until the receipt
+  arrives, as an order confirmed on S2j2's lead time already can (found
+  in review). Holding a receipt-backed confirmation back from delivery
+  until its date, or checking deliveries against promises, is Later
+  (review:V445). A buyer who moves or cancels the purchase order
+  afterwards leaves the promise as it is: a recheck when a receipt moves
+  is back-order processing (Later).
+- **Locks** (ADR-0008): `procurement.Orders.ReceiptsDueBy` takes a share
+  lock on each purchase order item it counts (`FOR SHARE OF i SKIP
+  LOCKED`, in the order a goods receipt's `lockItems` takes its locks,
+  order and item number) and counts only the items it locked; the check
+  reads it after the promises and before the stock, under the materials'
+  advisory locks. A goods receipt, its reversal or a return to the
+  supplier of a counted item waits for the check's transaction, so its
+  stock cannot be counted both as a receipt and as stock; one already
+  in flight holds its item, which `SKIP LOCKED` leaves out uncounted, so
+  the check never waits for a writer of purchase orders and no cycle can
+  form (the writer never waits for a sales lock); a receipt whose item
+  was not counted and that is posted before the stock is read counts as
+  stock once. Leaving a held item out promises less for that moment,
+  never more. Two checks share the locks (`FOR SHARE`) and are
+  serialized by the materials' advisory locks as before.
+- Audited in the confirmation's and the change's `availability` detail:
+  each item checked where the company counts receipts names
+  `planned_receipts` (the quantity counted for its material, in the base
+  unit, and the day the receipts are due by). No migration, no new
+  operation, event, permission or problem code; `confirmSalesOrder`'s
+  description says what is counted.
+- Tests: `TestConfirmationOnPlannedReceipts`, `TestPlannedReceiptsOff`,
+  `TestPlannedReceiptsHeld` (a goods receipt's lock waits for the check;
+  an item held by one is not counted), `TestRaiseCountsPlannedReceipts`
+  (a raised quantity's check, a purchase order in boxes counted in the
+  base unit), `TestPlannedReceiptsDatabaseFailures`
+  (shipping); `TestPublishedReadsOutsideARequest` (mrp); the setting's
+  default and tier in `TestInventoryAccounts` (config). Walkthrough
+  `step_atp_receipts` (step 180): Maple counts planned receipts; an order
+  of 60 brackets asked for in two weeks is confirmed 50 on a purchase
+  order due in ten days, one asked for in five days none.
+- Left in the tracker's "later: ATP variants": a later schedule line on
+  a receipt's day (a confirmation on the date a receipt arrives rather
+  than the lead time's end), requisitions and stock transport orders as
+  receipts, back-order processing when a receipt moves, beside the items
+  left before.

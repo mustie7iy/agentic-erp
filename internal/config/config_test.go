@@ -1067,6 +1067,16 @@ func TestInventoryAccounts(t *testing.T) {
 	if got := classify("companies[1000].availability.later_confirmation"); got != TierOperational {
 		t.Errorf("later confirmation's tier: got %v, want %v", got, TierOperational)
 	}
+	if none.CountsReceipts() || cfg.Companies[0].CountsReceipts() {
+		t.Error("a company the configuration lacks, and one naming no availability: got planned receipts counted, want none (the default)")
+	}
+	cfg.Companies[0].Availability.PlannedReceipts = true
+	if !cfg.Companies[0].CountsReceipts() {
+		t.Error("a company counting planned receipts: got none counted, want them")
+	}
+	if got := classify("companies[1000].availability.planned_receipts"); got != TierOperational {
+		t.Errorf("planned receipts' tier: got %v, want %v", got, TierOperational)
+	}
 	if none.ChecksBatchExpiry() || cfg.Companies[0].ChecksBatchExpiry() {
 		t.Error("a company the configuration lacks, and one naming no batches: got the expiry check, want none (the default)")
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -306,7 +307,11 @@ func TestPublishedReadsOutsideARequest(t *testing.T) {
 			return err
 		},
 		"requisitions": func() error { _, err := procurement.Orders{}.Requisitions(ctx, ids); return err },
-		"withdraw":     func() error { _, err := pr.WithdrawProposal(ctx, ids[0], 1); return err },
+		"receipts due by": func() error {
+			_, err := procurement.Orders{}.ReceiptsDueBy(ctx, ids[0], ids, time.Time{})
+			return err
+		},
+		"withdraw": func() error { _, err := pr.WithdrawProposal(ctx, ids[0], 1); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := call(); err == nil {

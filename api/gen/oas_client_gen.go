@@ -1411,29 +1411,38 @@ type Invoker interface {
 	// each item is confirmed as far as the plant has the material available, its unrestricted stock at the
 	// plant's storage locations (stock in quality inspection or blocked is not available, S1c3), in the
 	// base unit, less what the other confirmed orders of the plant confirmed and have not yet delivered,
-	// item after item in the order's item order. An item may be confirmed in full, in part or not at all
-	// (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a shortage refuses
-	// nothing. The check is of stock on hand, so what it confirms is available on the requested delivery
-	// date as it is today, unless the material has a replenishment lead time at the plant (S2j2,
-	// `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the replenishment lead
-	// time): an item of such a material whose order asks for delivery on or after the company's date today
-	// plus the lead time is confirmed in full, what the stock does not cover resting on the lead time,
-	// which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery
-	// date, or one asked for sooner, is checked against the stock alone, unless its company confirms on a
-	// later date than asked for (S2j3, its configuration's `companies[].availability.later_confirmation`,
-	// off by default): then an item of such a material asked for sooner is confirmed in full all the same,
-	// in two schedule lines (`schedule_lines`): what the stock covers on the requested delivery date and
-	// the rest on the day the lead time ends, later than asked for (`lead_time_quantity`,
-	// `lead_time_date`). Its outbound deliveries take at most what is confirmed
-	// (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed at once for
-	// the same material and plant are checked one after the other, so the last quantity is confirmed once.
-	// Audited, with the amount checked, the limit and the exposure when the customer has a limit and each
-	// item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when
-	// the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order
-	// without a plant that has an item of a material kept in stock is not confirmed (422
-	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-	// checked; such a draft is cancelled and created again with its `plant_id`. An order of services and
-	// non-stock items needs none. Human-only (`x-agent: false`).
+	// item after item in the order's item order. Where its company counts planned receipts (V445, its
+	// configuration's `companies[].availability.planned_receipts`, off by default; SAP's checking rule
+	// with purchase orders), the plant also has available what its purchase orders not closed or cancelled
+	// have still to receive of the material (draft, pending and released alike, intercompany ones
+	// included, as the planning run counts them) and due, by their items' delivery dates or else their
+	// orders' dates, on or before the requested delivery date, or the company's date today for an order
+	// asked for no date; a receipt due later is not counted. A delivery still takes stock whenever it is
+	// made and is not checked against other orders' promises, so an order confirmed on a later receipt and
+	// delivered before it arrives can leave an order asked for sooner short until it does; a purchase
+	// order item that a goods receipt or a change is writing at that moment is not counted. An item may be
+	// confirmed in full, in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to
+	// six decimals); a shortage refuses nothing. The check is of stock on hand, so what it confirms is
+	// available on the requested delivery date as it is today, unless the material has a replenishment
+	// lead time at the plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check
+	// with the replenishment lead time): an item of such a material whose order asks for delivery on or
+	// after the company's date today plus the lead time is confirmed in full, what the stock does not
+	// cover resting on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An
+	// order without a requested delivery date, or one asked for sooner, is checked against the stock
+	// alone, unless its company confirms on a later date than asked for (S2j3, its configuration's
+	// `companies[].availability.later_confirmation`, off by default): then an item of such a material
+	// asked for sooner is confirmed in full all the same, in two schedule lines (`schedule_lines`): what
+	// the stock covers on the requested delivery date and the rest on the day the lead time ends, later
+	// than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound deliveries take at most what
+	// is confirmed (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed
+	// at once for the same material and plant are checked one after the other, so the last quantity is
+	// confirmed once. Audited, with the amount checked, the limit and the exposure when the customer has a
+	// limit and each item's confirmed quantity, and published as SalesOrderChanged, and as
+	// SalesOrderCreditBlocked when the order is blocked. A retry with the same `Idempotency-Key` answers
+	// the confirmed order. An order without a plant that has an item of a material kept in stock is not
+	// confirmed (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability
+	// could not be checked; such a draft is cancelled and created again with its `plant_id`. An order of
+	// services and non-stock items needs none. Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:confirm
 	ConfirmSalesOrder(ctx context.Context, params ConfirmSalesOrderParams) (ConfirmSalesOrderRes, error)
@@ -25556,29 +25565,38 @@ func (c *Client) sendConfirmSalesDelivery(ctx context.Context, request *SalesDel
 // each item is confirmed as far as the plant has the material available, its unrestricted stock at the
 // plant's storage locations (stock in quality inspection or blocked is not available, S1c3), in the
 // base unit, less what the other confirmed orders of the plant confirmed and have not yet delivered,
-// item after item in the order's item order. An item may be confirmed in full, in part or not at all
-// (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a shortage refuses
-// nothing. The check is of stock on hand, so what it confirms is available on the requested delivery
-// date as it is today, unless the material has a replenishment lead time at the plant (S2j2,
-// `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the replenishment lead
-// time): an item of such a material whose order asks for delivery on or after the company's date today
-// plus the lead time is confirmed in full, what the stock does not cover resting on the lead time,
-// which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery
-// date, or one asked for sooner, is checked against the stock alone, unless its company confirms on a
-// later date than asked for (S2j3, its configuration's `companies[].availability.later_confirmation`,
-// off by default): then an item of such a material asked for sooner is confirmed in full all the same,
-// in two schedule lines (`schedule_lines`): what the stock covers on the requested delivery date and
-// the rest on the day the lead time ends, later than asked for (`lead_time_quantity`,
-// `lead_time_date`). Its outbound deliveries take at most what is confirmed
-// (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed at once for
-// the same material and plant are checked one after the other, so the last quantity is confirmed once.
-// Audited, with the amount checked, the limit and the exposure when the customer has a limit and each
-// item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when
-// the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order
-// without a plant that has an item of a material kept in stock is not confirmed (422
-// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-// checked; such a draft is cancelled and created again with its `plant_id`. An order of services and
-// non-stock items needs none. Human-only (`x-agent: false`).
+// item after item in the order's item order. Where its company counts planned receipts (V445, its
+// configuration's `companies[].availability.planned_receipts`, off by default; SAP's checking rule
+// with purchase orders), the plant also has available what its purchase orders not closed or cancelled
+// have still to receive of the material (draft, pending and released alike, intercompany ones
+// included, as the planning run counts them) and due, by their items' delivery dates or else their
+// orders' dates, on or before the requested delivery date, or the company's date today for an order
+// asked for no date; a receipt due later is not counted. A delivery still takes stock whenever it is
+// made and is not checked against other orders' promises, so an order confirmed on a later receipt and
+// delivered before it arrives can leave an order asked for sooner short until it does; a purchase
+// order item that a goods receipt or a change is writing at that moment is not counted. An item may be
+// confirmed in full, in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to
+// six decimals); a shortage refuses nothing. The check is of stock on hand, so what it confirms is
+// available on the requested delivery date as it is today, unless the material has a replenishment
+// lead time at the plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check
+// with the replenishment lead time): an item of such a material whose order asks for delivery on or
+// after the company's date today plus the lead time is confirmed in full, what the stock does not
+// cover resting on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An
+// order without a requested delivery date, or one asked for sooner, is checked against the stock
+// alone, unless its company confirms on a later date than asked for (S2j3, its configuration's
+// `companies[].availability.later_confirmation`, off by default): then an item of such a material
+// asked for sooner is confirmed in full all the same, in two schedule lines (`schedule_lines`): what
+// the stock covers on the requested delivery date and the rest on the day the lead time ends, later
+// than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound deliveries take at most what
+// is confirmed (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed
+// at once for the same material and plant are checked one after the other, so the last quantity is
+// confirmed once. Audited, with the amount checked, the limit and the exposure when the customer has a
+// limit and each item's confirmed quantity, and published as SalesOrderChanged, and as
+// SalesOrderCreditBlocked when the order is blocked. A retry with the same `Idempotency-Key` answers
+// the confirmed order. An order without a plant that has an item of a material kept in stock is not
+// confirmed (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability
+// could not be checked; such a draft is cancelled and created again with its `plant_id`. An order of
+// services and non-stock items needs none. Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders/{id}:confirm
 func (c *Client) ConfirmSalesOrder(ctx context.Context, params ConfirmSalesOrderParams) (ConfirmSalesOrderRes, error) {

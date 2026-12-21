@@ -405,6 +405,20 @@ type CompanyAvailability struct {
 	// the lead time ends, later than asked for. Off, the default: the
 	// stock alone, as before it existed.
 	LaterConfirmation bool `yaml:"later_confirmation,omitempty" json:"later_confirmation,omitempty"`
+	// PlannedReceipts counts, beside the stock, the open quantities of
+	// the plant's purchase orders due on or before the date the check is
+	// for (V445; ADR-0082 As built V445; SAP's checking rule with
+	// purchase orders, from memory). Off, the default: the stock alone,
+	// as before it existed.
+	PlannedReceipts bool `yaml:"planned_receipts,omitempty" json:"planned_receipts,omitempty"`
+}
+
+// CountsReceipts is whether the company's availability check counts the
+// plant's purchase orders due by the date it checks for
+// (CompanyAvailability.PlannedReceipts); false for a company the document
+// does not name (nil).
+func (co *Company) CountsReceipts() bool {
+	return co != nil && co.Availability.PlannedReceipts
 }
 
 // ConfirmsLater is whether the company confirms on a later date than
