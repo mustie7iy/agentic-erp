@@ -16,8 +16,9 @@ import (
 // reserved line, 409 ledger.item_reserved, and nothing changes); the refund
 // cancelled, the memo is reversed as any other, and a refund of the
 // reversed memo is refused by its status. A memo the run has paid out is
-// cleared and refused as any cleared one (receivables.document_cleared,
-// TestReverseRefusals' "a memo cleared against its invoice"). A draft memo
+// cleared by the run's payment, and a cleared memo is refused reversal
+// (receivables.document_cleared, as TestReverseRefusals' "a memo cleared
+// against its invoice" shows for another clearing). A draft memo
 // is never refunded (TestRefundCreditMemo's draft case), so a draft's
 // change (V002) never meets a refund. Then the tenant is erased
 // (erase_tenant over V011's tables): no refund or refund item is left.

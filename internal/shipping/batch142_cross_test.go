@@ -10,9 +10,10 @@ import (
 // TestReturnReceiptAcrossStockTypesAndSegments (batch 142's cross check,
 // V433 and V432 x V354/V377's stock types and V158/V157's segments): a
 // receipt of 2 cans of oil naming the delivery that issued them (V433)
-// goes into unrestricted stock (a customer's return names no stock type)
-// at the delivery's cost, its cost of goods sold line on the returns
-// order's segment. Moved to blocked stock (344), the cans are not there
+// goes into unrestricted stock (a customer's return names no stock type),
+// its cost of goods sold line on the returns order's segment (the value
+// at the delivery's cost rather than the current price is the lane's
+// TestCustomerReturnOfADelivery: here both are 1.00). Moved to blocked stock (344), the cans are not there
 // to reverse: the receipt's reversal (V432) is refused with
 // inventory.insufficient_stock and nothing changes; moved back (343), it
 // is reversed and its 654 takes the cost of goods sold back onto the same
