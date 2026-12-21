@@ -940,6 +940,37 @@ type Invoker interface {
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)
+	// ChangeSalesPrices invokes changeSalesPrices operation.
+	//
+	// Records a mass change of a company's prices (ADR-0067 As built V276), such as a yearly price
+	// increase: for each price record valid on `valid_from` that the change selects, a new record of the
+	// same key (item key, customer or price group, condition type, unit, currency and price unit) valid
+	// from `valid_from` until `valid_to` or, without one, the record's own last day, its price changed by
+	// `percent` (the price times (100 + percent) / 100, rounded half away from zero to the currency's
+	// minor unit) or by `amount` (added; negative to lower it), and a scaled price's levels' prices alike.
+	// Records are never changed (ADR-0067 §10): the new records are preferred from `valid_from` on by
+	// their later `valid_from`, and the items priced before keep their prices. The change selects the
+	// records of the company valid on `valid_from` of `condition_type` (absent: the prices recorded
+	// without a type), a price's or a fixed amount's type (a percentage discount's or a header type's is
+	// refused, 422 `sales.price_change_kind`; one the configuration does not have 422
+	// `sales.unknown_condition_type`), narrowed by `item_keys`, `customer_id`, `price_group` and
+	// `currency`, and of each key the one record a determination takes (the latest `valid_from`, then the
+	// one recorded last). A change by `amount` selects the records in the amount's currency, which
+	// `currency`, when given, is (422 `sales.currency_mismatch`). Exactly one of `percent` and `amount`,
+	// not zero (422 `sales.price_change_rate`); `percent` a signed decimal of at most six decimals, more
+	// than -100 and at most 1000 (422 `sales.invalid_percent`). A change that selects no record is refused
+	// (422 `sales.price_change_empty`), one that selects more than 5,000 too (422
+	// `sales.price_batch_too_large`), both naming `valid_from`. Each new record is checked as
+	// `createSalesPrice` checks one; if any is wrong (a price changed to zero or less, a customer that can
+	// no longer be sold to) nothing is recorded and the 422 `sales.price_change_invalid` names each wrong
+	// field as `prices[<id>].<field>`, the id the record changed (at most 100). All records are recorded
+	// in one transaction, each audited and published as SalesPriceChanged with the batch's id
+	// (`batch_id`), and the batch itself is audited with its reason; the records are listed by
+	// `listSalesPrices` with `batch_id`. Preview it first with `previewSalesPriceChange`. A retry with the
+	// same `Idempotency-Key` answers the batch recorded. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-price-changes
+	ChangeSalesPrices(ctx context.Context, request *SalesPriceChangeCreate, params ChangeSalesPricesParams) (ChangeSalesPricesRes, error)
 	// CheckCloseTask invokes checkCloseTask operation.
 	//
 	// Runs a check task's check now and records its result on the task (ADR-0058 §6, T64c):
@@ -8848,9 +8879,10 @@ type Invoker interface {
 	// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265),
 	// prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and
 	// name and, for a customer's record, the customer's number and name. Filtered by company, item key,
-	// customer (the records for that customer; general ones have none), price group (T80f), condition type
-	// and `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
-	// with a later `valid_from`. Sortable by: `item_key`, `valid_from`.
+	// customer (the records for that customer; general ones have none), price group (T80f), condition
+	// type, `valid_on`, a day the record is valid on, and `batch_id`, the mass change or upload that
+	// recorded them (V276). Records are never changed: a new price is a new record with a later
+	// `valid_from`. Sortable by: `item_key`, `valid_from`.
 	//
 	// GET /v1/sales-prices
 	ListSalesPrices(ctx context.Context, params ListSalesPricesParams) (ListSalesPricesRes, error)
@@ -10113,6 +10145,22 @@ type Invoker interface {
 	//
 	// POST /v1/revaluation-runs/preview
 	PreviewRevaluation(ctx context.Context, request *RevaluationPreviewRequest, params PreviewRevaluationParams) (PreviewRevaluationRes, error)
+	// PreviewSalesPriceChange invokes previewSalesPriceChange operation.
+	//
+	// Checks a mass change as `changeSalesPrices` makes it and answers the records it would record,
+	// writing nothing (ADR-0067 As built V276): each with the record it is changed from (`based_on`).
+	// Every refusal of `changeSalesPrices` applies alike.
+	//
+	// POST /v1/sales-price-changes/preview
+	PreviewSalesPriceChange(ctx context.Context, request *SalesPriceChangeCreate, params PreviewSalesPriceChangeParams) (PreviewSalesPriceChangeRes, error)
+	// PreviewSalesPriceUpload invokes previewSalesPriceUpload operation.
+	//
+	// Checks a CSV file of price records as `uploadSalesPrices` loads it and answers the records it would
+	// record, each with its file line (`line`), writing nothing (ADR-0067 As built V276). Every refusal of
+	// `uploadSalesPrices` applies alike.
+	//
+	// POST /v1/sales-price-uploads/preview
+	PreviewSalesPriceUpload(ctx context.Context, request *SalesPriceUploadMultipart, params PreviewSalesPriceUploadParams) (PreviewSalesPriceUploadRes, error)
 	// ProposeAccrual invokes proposeAccrual operation.
 	//
 	// The close agent proposes one expense the close's period bore and the ledger does not show yet
@@ -12729,6 +12777,29 @@ type Invoker interface {
 	//
 	// POST /v1/plan-uploads
 	UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error)
+	// UploadSalesPrices invokes uploadSalesPrices operation.
+	//
+	// Records a company's price records from a CSV file a spreadsheet or another system wrote (ADR-0067 As
+	// built V276), a record per row. The file is UTF-8 (a byte order mark is dropped), at most 1 MB and
+	// 5,000 rows, with a header row naming its columns in any order: `item_key` and `valid_from`
+	// (YYYY-MM-DD), required; and as the record needs them `valid_to`, `customer_number` (a business
+	// partner's number) or `price_group`, `condition_type`, `unit`, `unit_price` and `price_unit` for a
+	// price, `percent` for a discount, `amount` for a fixed amount, and `currency`, the currency of
+	// `unit_price` or `amount` (amounts are plain decimals, a point before at most the currency's
+	// minor-unit digits); another column is refused. A scaled record is recorded alone
+	// (`createSalesPrice`). Each row is checked as `createSalesPrice` checks a record, in two passes:
+	// first what a row says (its dates, price unit, customer number and amounts), then, when every row
+	// reads, each record as a whole; the findings of a pass are reported at once: if any row is wrong
+	// nothing is recorded and the 422 `sales.price_upload_invalid` names every wrong field as
+	// `rows[N].column`, N the file's line (at most 100); a file the reader cannot read, or without a row,
+	// is refused naming `file`. All records are recorded in one transaction in the file's order, each
+	// audited and published as SalesPriceChanged with the batch's id (`batch_id`), and the batch itself is
+	// audited with its reason; the records are listed by `listSalesPrices` with `batch_id`. Preview it
+	// first with `previewSalesPriceUpload`. A retry with the same `Idempotency-Key` answers the batch
+	// recorded. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-price-uploads
+	UploadSalesPrices(ctx context.Context, request *SalesPriceUploadMultipart, params UploadSalesPricesParams) (UploadSalesPricesRes, error)
 	// VerifyAuditChain invokes verifyAuditChain operation.
 	//
 	// Recomputes the tenant's hash chain over a range and compares it with the stored hashes and the
@@ -21884,6 +21955,161 @@ func (c *Client) sendChangeSalesOrder(ctx context.Context, request *SalesOrderCh
 
 	stage = "DecodeResponse"
 	result, err := decodeChangeSalesOrderResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ChangeSalesPrices invokes changeSalesPrices operation.
+//
+// Records a mass change of a company's prices (ADR-0067 As built V276), such as a yearly price
+// increase: for each price record valid on `valid_from` that the change selects, a new record of the
+// same key (item key, customer or price group, condition type, unit, currency and price unit) valid
+// from `valid_from` until `valid_to` or, without one, the record's own last day, its price changed by
+// `percent` (the price times (100 + percent) / 100, rounded half away from zero to the currency's
+// minor unit) or by `amount` (added; negative to lower it), and a scaled price's levels' prices alike.
+// Records are never changed (ADR-0067 §10): the new records are preferred from `valid_from` on by
+// their later `valid_from`, and the items priced before keep their prices. The change selects the
+// records of the company valid on `valid_from` of `condition_type` (absent: the prices recorded
+// without a type), a price's or a fixed amount's type (a percentage discount's or a header type's is
+// refused, 422 `sales.price_change_kind`; one the configuration does not have 422
+// `sales.unknown_condition_type`), narrowed by `item_keys`, `customer_id`, `price_group` and
+// `currency`, and of each key the one record a determination takes (the latest `valid_from`, then the
+// one recorded last). A change by `amount` selects the records in the amount's currency, which
+// `currency`, when given, is (422 `sales.currency_mismatch`). Exactly one of `percent` and `amount`,
+// not zero (422 `sales.price_change_rate`); `percent` a signed decimal of at most six decimals, more
+// than -100 and at most 1000 (422 `sales.invalid_percent`). A change that selects no record is refused
+// (422 `sales.price_change_empty`), one that selects more than 5,000 too (422
+// `sales.price_batch_too_large`), both naming `valid_from`. Each new record is checked as
+// `createSalesPrice` checks one; if any is wrong (a price changed to zero or less, a customer that can
+// no longer be sold to) nothing is recorded and the 422 `sales.price_change_invalid` names each wrong
+// field as `prices[<id>].<field>`, the id the record changed (at most 100). All records are recorded
+// in one transaction, each audited and published as SalesPriceChanged with the batch's id
+// (`batch_id`), and the batch itself is audited with its reason; the records are listed by
+// `listSalesPrices` with `batch_id`. Preview it first with `previewSalesPriceChange`. A retry with the
+// same `Idempotency-Key` answers the batch recorded. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-price-changes
+func (c *Client) ChangeSalesPrices(ctx context.Context, request *SalesPriceChangeCreate, params ChangeSalesPricesParams) (ChangeSalesPricesRes, error) {
+	res, err := c.sendChangeSalesPrices(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendChangeSalesPrices(ctx context.Context, request *SalesPriceChangeCreate, params ChangeSalesPricesParams) (res ChangeSalesPricesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("changeSalesPrices"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-price-changes"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ChangeSalesPricesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/sales-price-changes"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeChangeSalesPricesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ChangeSalesPricesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeChangeSalesPricesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -115683,9 +115909,10 @@ func (c *Client) sendListSalesOrders(ctx context.Context, params ListSalesOrders
 // The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265),
 // prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and
 // name and, for a customer's record, the customer's number and name. Filtered by company, item key,
-// customer (the records for that customer; general ones have none), price group (T80f), condition type
-// and `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
-// with a later `valid_from`. Sortable by: `item_key`, `valid_from`.
+// customer (the records for that customer; general ones have none), price group (T80f), condition
+// type, `valid_on`, a day the record is valid on, and `batch_id`, the mass change or upload that
+// recorded them (V276). Records are never changed: a new price is a new record with a later
+// `valid_from`. Sortable by: `item_key`, `valid_from`.
 //
 // GET /v1/sales-prices
 func (c *Client) ListSalesPrices(ctx context.Context, params ListSalesPricesParams) (ListSalesPricesRes, error) {
@@ -115832,6 +116059,23 @@ func (c *Client) sendListSalesPrices(ctx context.Context, params ListSalesPrices
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.ValidOn.Get(); ok {
 				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "batch_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "batch_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.BatchID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -128281,6 +128525,270 @@ func (c *Client) sendPreviewRevaluation(ctx context.Context, request *Revaluatio
 
 	stage = "DecodeResponse"
 	result, err := decodePreviewRevaluationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PreviewSalesPriceChange invokes previewSalesPriceChange operation.
+//
+// Checks a mass change as `changeSalesPrices` makes it and answers the records it would record,
+// writing nothing (ADR-0067 As built V276): each with the record it is changed from (`based_on`).
+// Every refusal of `changeSalesPrices` applies alike.
+//
+// POST /v1/sales-price-changes/preview
+func (c *Client) PreviewSalesPriceChange(ctx context.Context, request *SalesPriceChangeCreate, params PreviewSalesPriceChangeParams) (PreviewSalesPriceChangeRes, error) {
+	res, err := c.sendPreviewSalesPriceChange(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPreviewSalesPriceChange(ctx context.Context, request *SalesPriceChangeCreate, params PreviewSalesPriceChangeParams) (res PreviewSalesPriceChangeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("previewSalesPriceChange"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-price-changes/preview"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PreviewSalesPriceChangeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/sales-price-changes/preview"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePreviewSalesPriceChangeRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PreviewSalesPriceChangeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePreviewSalesPriceChangeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PreviewSalesPriceUpload invokes previewSalesPriceUpload operation.
+//
+// Checks a CSV file of price records as `uploadSalesPrices` loads it and answers the records it would
+// record, each with its file line (`line`), writing nothing (ADR-0067 As built V276). Every refusal of
+// `uploadSalesPrices` applies alike.
+//
+// POST /v1/sales-price-uploads/preview
+func (c *Client) PreviewSalesPriceUpload(ctx context.Context, request *SalesPriceUploadMultipart, params PreviewSalesPriceUploadParams) (PreviewSalesPriceUploadRes, error) {
+	res, err := c.sendPreviewSalesPriceUpload(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPreviewSalesPriceUpload(ctx context.Context, request *SalesPriceUploadMultipart, params PreviewSalesPriceUploadParams) (res PreviewSalesPriceUploadRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("previewSalesPriceUpload"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-price-uploads/preview"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PreviewSalesPriceUploadOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/sales-price-uploads/preview"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePreviewSalesPriceUploadRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PreviewSalesPriceUploadOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePreviewSalesPriceUploadResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -153464,6 +153972,153 @@ func (c *Client) sendUploadPlanLines(ctx context.Context, request *PlanUploadMul
 
 	stage = "DecodeResponse"
 	result, err := decodeUploadPlanLinesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UploadSalesPrices invokes uploadSalesPrices operation.
+//
+// Records a company's price records from a CSV file a spreadsheet or another system wrote (ADR-0067 As
+// built V276), a record per row. The file is UTF-8 (a byte order mark is dropped), at most 1 MB and
+// 5,000 rows, with a header row naming its columns in any order: `item_key` and `valid_from`
+// (YYYY-MM-DD), required; and as the record needs them `valid_to`, `customer_number` (a business
+// partner's number) or `price_group`, `condition_type`, `unit`, `unit_price` and `price_unit` for a
+// price, `percent` for a discount, `amount` for a fixed amount, and `currency`, the currency of
+// `unit_price` or `amount` (amounts are plain decimals, a point before at most the currency's
+// minor-unit digits); another column is refused. A scaled record is recorded alone
+// (`createSalesPrice`). Each row is checked as `createSalesPrice` checks a record, in two passes:
+// first what a row says (its dates, price unit, customer number and amounts), then, when every row
+// reads, each record as a whole; the findings of a pass are reported at once: if any row is wrong
+// nothing is recorded and the 422 `sales.price_upload_invalid` names every wrong field as
+// `rows[N].column`, N the file's line (at most 100); a file the reader cannot read, or without a row,
+// is refused naming `file`. All records are recorded in one transaction in the file's order, each
+// audited and published as SalesPriceChanged with the batch's id (`batch_id`), and the batch itself is
+// audited with its reason; the records are listed by `listSalesPrices` with `batch_id`. Preview it
+// first with `previewSalesPriceUpload`. A retry with the same `Idempotency-Key` answers the batch
+// recorded. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-price-uploads
+func (c *Client) UploadSalesPrices(ctx context.Context, request *SalesPriceUploadMultipart, params UploadSalesPricesParams) (UploadSalesPricesRes, error) {
+	res, err := c.sendUploadSalesPrices(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUploadSalesPrices(ctx context.Context, request *SalesPriceUploadMultipart, params UploadSalesPricesParams) (res UploadSalesPricesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("uploadSalesPrices"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-price-uploads"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UploadSalesPricesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/sales-price-uploads"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUploadSalesPricesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UploadSalesPricesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUploadSalesPricesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

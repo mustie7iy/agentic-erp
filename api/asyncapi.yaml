@@ -6880,6 +6880,7 @@ components:
         price_unit: {type: [integer, 'null'], description: "The quantity a price's unit price refers to; null for a discount."}
         percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price and a fixed amount."}
         amount: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A fixed amount (V265): the amount an item takes off or adds once, whatever its quantity; null for a price and a discount. Always sent from V265; optional, as a field added to a published event is (ADR-0041)."}
+        batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded the record (V276, `SalesPriceBatch`); absent for a record recorded alone. Optional, as a field added to a published event is (ADR-0041)."}
         valid_from: {$ref: '#/components/schemas/Date', description: 'The first day the price is valid.'}
         valid_to: {type: [string, 'null'], format: date, description: 'The last day the price is valid; null: no last day.'}
         scale_basis: {type: [string, 'null'], description: "What the record's scale is read by (ADR-0067 §12, T80e); null: no scale. Open enum: quantity, value. Always sent from T80e, with scale; optional, as a field added to a published event is (ADR-0041)."}

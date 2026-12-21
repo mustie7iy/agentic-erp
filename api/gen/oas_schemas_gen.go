@@ -27372,6 +27372,22 @@ type ChangeSalesOrderUnprocessableEntity Problem
 
 func (*ChangeSalesOrderUnprocessableEntity) changeSalesOrderRes() {}
 
+type ChangeSalesPricesBadRequest Problem
+
+func (*ChangeSalesPricesBadRequest) changeSalesPricesRes() {}
+
+type ChangeSalesPricesForbidden Problem
+
+func (*ChangeSalesPricesForbidden) changeSalesPricesRes() {}
+
+type ChangeSalesPricesPreconditionRequired Problem
+
+func (*ChangeSalesPricesPreconditionRequired) changeSalesPricesRes() {}
+
+type ChangeSalesPricesUnprocessableEntity Problem
+
+func (*ChangeSalesPricesUnprocessableEntity) changeSalesPricesRes() {}
+
 type CheckCloseTaskBadRequest Problem
 
 func (*CheckCloseTaskBadRequest) checkCloseTaskRes() {}
@@ -31623,6 +31639,7 @@ func (*ConflictHeaders) captureSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) changeMaterialPriceRes()                         {}
 func (*ConflictHeaders) changeQuotationRes()                             {}
 func (*ConflictHeaders) changeSalesOrderRes()                            {}
+func (*ConflictHeaders) changeSalesPricesRes()                           {}
 func (*ConflictHeaders) checkCloseTaskRes()                              {}
 func (*ConflictHeaders) checkYearCloseTaskRes()                          {}
 func (*ConflictHeaders) claimAgentRunRes()                               {}
@@ -31897,6 +31914,8 @@ func (*ConflictHeaders) prepareTaxReturnRes()                            {}
 func (*ConflictHeaders) previewDepreciationRunRes()                      {}
 func (*ConflictHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*ConflictHeaders) previewRevaluationRes()                          {}
+func (*ConflictHeaders) previewSalesPriceChangeRes()                     {}
+func (*ConflictHeaders) previewSalesPriceUploadRes()                     {}
 func (*ConflictHeaders) proposeAccrualRes()                              {}
 func (*ConflictHeaders) proposeBankStatementLineRes()                    {}
 func (*ConflictHeaders) proposeForecastVarianceCommentRes()              {}
@@ -32045,6 +32064,7 @@ func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
 func (*ConflictHeaders) uploadPlanLinesRes()                             {}
+func (*ConflictHeaders) uploadSalesPricesRes()                           {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
@@ -101701,6 +101721,52 @@ func (o OptSalesOrderCaptured) Or(d SalesOrderCaptured) SalesOrderCaptured {
 	return d
 }
 
+// NewOptSalesPriceChangeSource returns new OptSalesPriceChangeSource with value set to v.
+func NewOptSalesPriceChangeSource(v SalesPriceChangeSource) OptSalesPriceChangeSource {
+	return OptSalesPriceChangeSource{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSalesPriceChangeSource is optional SalesPriceChangeSource.
+type OptSalesPriceChangeSource struct {
+	Value SalesPriceChangeSource
+	Set   bool
+}
+
+// IsSet returns true if OptSalesPriceChangeSource was set.
+func (o OptSalesPriceChangeSource) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSalesPriceChangeSource) Reset() {
+	var v SalesPriceChangeSource
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSalesPriceChangeSource) SetTo(v SalesPriceChangeSource) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSalesPriceChangeSource) Get() (v SalesPriceChangeSource, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSalesPriceChangeSource) Or(d SalesPriceChangeSource) SalesPriceChangeSource {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSalesPriceConversion returns new OptSalesPriceConversion with value set to v.
 func NewOptSalesPriceConversion(v SalesPriceConversion) OptSalesPriceConversion {
 	return OptSalesPriceConversion{
@@ -113615,6 +113681,38 @@ func (*PreviewRevaluationPreconditionRequired) previewRevaluationRes() {}
 type PreviewRevaluationUnprocessableEntity Problem
 
 func (*PreviewRevaluationUnprocessableEntity) previewRevaluationRes() {}
+
+type PreviewSalesPriceChangeBadRequest Problem
+
+func (*PreviewSalesPriceChangeBadRequest) previewSalesPriceChangeRes() {}
+
+type PreviewSalesPriceChangeForbidden Problem
+
+func (*PreviewSalesPriceChangeForbidden) previewSalesPriceChangeRes() {}
+
+type PreviewSalesPriceChangePreconditionRequired Problem
+
+func (*PreviewSalesPriceChangePreconditionRequired) previewSalesPriceChangeRes() {}
+
+type PreviewSalesPriceChangeUnprocessableEntity Problem
+
+func (*PreviewSalesPriceChangeUnprocessableEntity) previewSalesPriceChangeRes() {}
+
+type PreviewSalesPriceUploadBadRequest Problem
+
+func (*PreviewSalesPriceUploadBadRequest) previewSalesPriceUploadRes() {}
+
+type PreviewSalesPriceUploadForbidden Problem
+
+func (*PreviewSalesPriceUploadForbidden) previewSalesPriceUploadRes() {}
+
+type PreviewSalesPriceUploadPreconditionRequired Problem
+
+func (*PreviewSalesPriceUploadPreconditionRequired) previewSalesPriceUploadRes() {}
+
+type PreviewSalesPriceUploadUnprocessableEntity Problem
+
+func (*PreviewSalesPriceUploadUnprocessableEntity) previewSalesPriceUploadRes() {}
 
 // Merged schema.
 // Ref: #/components/schemas/Principal
@@ -136707,6 +136805,9 @@ type SalesPrice struct {
 	// The scale levels by `from`, the lowest first; empty for a record without a scale, whose own rate
 	// applies to every item.
 	Scale []SalesPriceScaleLevel `json:"scale"`
+	// The mass change or upload that recorded it (V276, `SalesPriceBatch`); absent for a record recorded
+	// alone.
+	BatchID OptUUID `json:"batch_id"`
 }
 
 // GetID returns the value of ID.
@@ -136839,6 +136940,11 @@ func (s *SalesPrice) GetScale() []SalesPriceScaleLevel {
 	return s.Scale
 }
 
+// GetBatchID returns the value of BatchID.
+func (s *SalesPrice) GetBatchID() OptUUID {
+	return s.BatchID
+}
+
 // SetID sets the value of ID.
 func (s *SalesPrice) SetID(val uuid.UUID) {
 	s.ID = val
@@ -136967,6 +137073,494 @@ func (s *SalesPrice) SetScaleBasis(val OptString) {
 // SetScale sets the value of Scale.
 func (s *SalesPrice) SetScale(val []SalesPriceScaleLevel) {
 	s.Scale = val
+}
+
+// SetBatchID sets the value of BatchID.
+func (s *SalesPrice) SetBatchID(val OptUUID) {
+	s.BatchID = val
+}
+
+// Merged schema.
+// Ref: #/components/schemas/SalesPriceBatch
+type SalesPriceBatch struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// How it was recorded: a mass `change` (`changeSalesPrices`) or an `upload` (`uploadSalesPrices`).
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Origin string `json:"origin"`
+	// Why it was recorded.
+	Reason string `json:"reason"`
+	// How many price records it recorded.
+	Records int32 `json:"records"`
+}
+
+// GetID returns the value of ID.
+func (s *SalesPriceBatch) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *SalesPriceBatch) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *SalesPriceBatch) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *SalesPriceBatch) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *SalesPriceBatch) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *SalesPriceBatch) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SalesPriceBatch) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *SalesPriceBatch) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *SalesPriceBatch) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetOrigin returns the value of Origin.
+func (s *SalesPriceBatch) GetOrigin() string {
+	return s.Origin
+}
+
+// GetReason returns the value of Reason.
+func (s *SalesPriceBatch) GetReason() string {
+	return s.Reason
+}
+
+// GetRecords returns the value of Records.
+func (s *SalesPriceBatch) GetRecords() int32 {
+	return s.Records
+}
+
+// SetID sets the value of ID.
+func (s *SalesPriceBatch) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *SalesPriceBatch) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *SalesPriceBatch) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *SalesPriceBatch) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *SalesPriceBatch) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *SalesPriceBatch) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SalesPriceBatch) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *SalesPriceBatch) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *SalesPriceBatch) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetOrigin sets the value of Origin.
+func (s *SalesPriceBatch) SetOrigin(val string) {
+	s.Origin = val
+}
+
+// SetReason sets the value of Reason.
+func (s *SalesPriceBatch) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetRecords sets the value of Records.
+func (s *SalesPriceBatch) SetRecords(val int32) {
+	s.Records = val
+}
+
+// SalesPriceBatchHeaders wraps SalesPriceBatch with response headers.
+type SalesPriceBatchHeaders struct {
+	IdempotentReplayed OptBool
+	Response           SalesPriceBatch
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *SalesPriceBatchHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *SalesPriceBatchHeaders) GetResponse() SalesPriceBatch {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *SalesPriceBatchHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *SalesPriceBatchHeaders) SetResponse(val SalesPriceBatch) {
+	s.Response = val
+}
+
+func (*SalesPriceBatchHeaders) changeSalesPricesRes() {}
+func (*SalesPriceBatchHeaders) uploadSalesPricesRes() {}
+
+// The records a mass change or an upload would record (V276), nothing written: each as `getSalesPrice`
+// would give it, without the id, time and person its recording gives it.
+// Ref: #/components/schemas/SalesPriceBatchPreview
+type SalesPriceBatchPreview struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// How many records it would record: every one, at most 5,000.
+	Count int32 `json:"count"`
+	// The records: a change's by item key, customer, price group, unit and currency; an upload's in the
+	// file's order.
+	Records []SalesPriceProposal `json:"records"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SalesPriceBatchPreview) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *SalesPriceBatchPreview) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *SalesPriceBatchPreview) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCount returns the value of Count.
+func (s *SalesPriceBatchPreview) GetCount() int32 {
+	return s.Count
+}
+
+// GetRecords returns the value of Records.
+func (s *SalesPriceBatchPreview) GetRecords() []SalesPriceProposal {
+	return s.Records
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SalesPriceBatchPreview) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *SalesPriceBatchPreview) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *SalesPriceBatchPreview) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCount sets the value of Count.
+func (s *SalesPriceBatchPreview) SetCount(val int32) {
+	s.Count = val
+}
+
+// SetRecords sets the value of Records.
+func (s *SalesPriceBatchPreview) SetRecords(val []SalesPriceProposal) {
+	s.Records = val
+}
+
+// SalesPriceBatchPreviewHeaders wraps SalesPriceBatchPreview with response headers.
+type SalesPriceBatchPreviewHeaders struct {
+	IdempotentReplayed OptBool
+	Response           SalesPriceBatchPreview
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *SalesPriceBatchPreviewHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *SalesPriceBatchPreviewHeaders) GetResponse() SalesPriceBatchPreview {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *SalesPriceBatchPreviewHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *SalesPriceBatchPreviewHeaders) SetResponse(val SalesPriceBatchPreview) {
+	s.Response = val
+}
+
+func (*SalesPriceBatchPreviewHeaders) previewSalesPriceChangeRes() {}
+func (*SalesPriceBatchPreviewHeaders) previewSalesPriceUploadRes() {}
+
+// A mass change of a company's prices or fixed amounts (V276): the records it selects, valid on
+// `valid_from`, and the change of their rate.
+// Ref: #/components/schemas/SalesPriceChangeCreate
+type SalesPriceChangeCreate struct {
+	// The company: a legal entity the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The day the new records are valid from; the change selects the records valid on it.
+	ValidFrom time.Time `json:"valid_from"`
+	// The new records' last day, not before `valid_from`; absent: each keeps its record's last day, or
+	// none.
+	ValidTo OptDate `json:"valid_to"`
+	// Why the prices change, kept with the batch and its audit record; not white space alone.
+	Reason string `json:"reason"`
+	// The records of this condition type, of kind `price`, `discount_amount` or `surcharge_amount`;
+	// absent: the prices recorded without a type.
+	ConditionType OptString `json:"condition_type"`
+	// Only the records of these item keys; absent: of every item key.
+	ItemKeys []string `json:"item_keys"`
+	// Only the records for this customer; absent: general records, price groups' and customers' alike.
+	CustomerID OptUUID `json:"customer_id"`
+	// Only the records for this customer price group.
+	PriceGroup OptString `json:"price_group"`
+	// Only the records in this currency.
+	Currency OptString `json:"currency"`
+	// The change as a signed percentage of each price, a decimal string of at most six decimals, more than
+	// -100 and at most 1000 and not zero: `3.5` raises a price by 3.5 percent, `-2` lowers it by 2.
+	Percent OptString `json:"percent"`
+	// The change as a signed amount added to each price or fixed amount in its currency, not zero: the
+	// records changed are in it.
+	Amount OptMoney `json:"amount"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SalesPriceChangeCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *SalesPriceChangeCreate) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *SalesPriceChangeCreate) GetValidTo() OptDate {
+	return s.ValidTo
+}
+
+// GetReason returns the value of Reason.
+func (s *SalesPriceChangeCreate) GetReason() string {
+	return s.Reason
+}
+
+// GetConditionType returns the value of ConditionType.
+func (s *SalesPriceChangeCreate) GetConditionType() OptString {
+	return s.ConditionType
+}
+
+// GetItemKeys returns the value of ItemKeys.
+func (s *SalesPriceChangeCreate) GetItemKeys() []string {
+	return s.ItemKeys
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *SalesPriceChangeCreate) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetPriceGroup returns the value of PriceGroup.
+func (s *SalesPriceChangeCreate) GetPriceGroup() OptString {
+	return s.PriceGroup
+}
+
+// GetCurrency returns the value of Currency.
+func (s *SalesPriceChangeCreate) GetCurrency() OptString {
+	return s.Currency
+}
+
+// GetPercent returns the value of Percent.
+func (s *SalesPriceChangeCreate) GetPercent() OptString {
+	return s.Percent
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesPriceChangeCreate) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SalesPriceChangeCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *SalesPriceChangeCreate) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *SalesPriceChangeCreate) SetValidTo(val OptDate) {
+	s.ValidTo = val
+}
+
+// SetReason sets the value of Reason.
+func (s *SalesPriceChangeCreate) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetConditionType sets the value of ConditionType.
+func (s *SalesPriceChangeCreate) SetConditionType(val OptString) {
+	s.ConditionType = val
+}
+
+// SetItemKeys sets the value of ItemKeys.
+func (s *SalesPriceChangeCreate) SetItemKeys(val []string) {
+	s.ItemKeys = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *SalesPriceChangeCreate) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetPriceGroup sets the value of PriceGroup.
+func (s *SalesPriceChangeCreate) SetPriceGroup(val OptString) {
+	s.PriceGroup = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *SalesPriceChangeCreate) SetCurrency(val OptString) {
+	s.Currency = val
+}
+
+// SetPercent sets the value of Percent.
+func (s *SalesPriceChangeCreate) SetPercent(val OptString) {
+	s.Percent = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *SalesPriceChangeCreate) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
+// A mass change's: the record a proposed record is changed from, with the rate it has.
+// Ref: #/components/schemas/SalesPriceChangeSource
+type SalesPriceChangeSource struct {
+	// The record changed (`getSalesPrice`).
+	PriceID uuid.UUID `json:"price_id"`
+	// A price's net price per its price unit before the change.
+	UnitPrice OptMoney `json:"unit_price"`
+	// A fixed amount before the change.
+	Amount OptMoney `json:"amount"`
+	// The first day the record changed is valid.
+	ValidFrom time.Time `json:"valid_from"`
+	// The last day the record changed is valid; absent: none.
+	ValidTo OptDate `json:"valid_to"`
+}
+
+// GetPriceID returns the value of PriceID.
+func (s *SalesPriceChangeSource) GetPriceID() uuid.UUID {
+	return s.PriceID
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *SalesPriceChangeSource) GetUnitPrice() OptMoney {
+	return s.UnitPrice
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesPriceChangeSource) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *SalesPriceChangeSource) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *SalesPriceChangeSource) GetValidTo() OptDate {
+	return s.ValidTo
+}
+
+// SetPriceID sets the value of PriceID.
+func (s *SalesPriceChangeSource) SetPriceID(val uuid.UUID) {
+	s.PriceID = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *SalesPriceChangeSource) SetUnitPrice(val OptMoney) {
+	s.UnitPrice = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *SalesPriceChangeSource) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *SalesPriceChangeSource) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *SalesPriceChangeSource) SetValidTo(val OptDate) {
+	s.ValidTo = val
 }
 
 // How an item's price was converted from a price record in the company's currency into the document's
@@ -137278,6 +137872,230 @@ func (s *SalesPricePage) SetNextPageToken(val OptString) {
 
 func (*SalesPricePage) listSalesPricesRes() {}
 
+// A record a batch would record (V276), as `SalesPrice` gives a recorded one: `kind` says which fields
+// it has.
+// Ref: #/components/schemas/SalesPriceProposal
+type SalesPriceProposal struct {
+	// An upload's: the file line of the row it is recorded from.
+	Line OptInt32 `json:"line"`
+	// The key naming what is sold.
+	ItemKey string `json:"item_key"`
+	// The customer it is for; absent for a general record and a price group's.
+	CustomerID OptUUID `json:"customer_id"`
+	// The customer's business partner number; absent with `customer_id`.
+	CustomerNumber OptString `json:"customer_number"`
+	// The customer's name (masked to a caller who may not read a blocked partner's personal data, ADR-0079
+	// §11); absent with `customer_id`.
+	CustomerName OptString `json:"customer_name"`
+	// The customer price group it is for.
+	PriceGroup OptString `json:"price_group"`
+	// What the record is, as `SalesPrice.kind`. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Kind string `json:"kind"`
+	// Its condition type; absent for a price without one.
+	ConditionType OptString `json:"condition_type"`
+	// A price's unit of measure.
+	Unit OptString `json:"unit"`
+	// A price: the net price per `price_unit`.
+	UnitPrice OptMoney `json:"unit_price"`
+	// The quantity a price's unit price refers to.
+	PriceUnit OptInt32 `json:"price_unit"`
+	// A discount's percentage.
+	Percent OptString `json:"percent"`
+	// A fixed amount.
+	Amount OptMoney `json:"amount"`
+	// The first day it is valid.
+	ValidFrom time.Time `json:"valid_from"`
+	// The last day it is valid; absent: no last day.
+	ValidTo OptDate `json:"valid_to"`
+	// What its scale is read by; absent: no scale. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	ScaleBasis OptString `json:"scale_basis"`
+	// Its scale levels, the lowest first; empty without a scale.
+	Scale   []SalesPriceScaleLevel    `json:"scale"`
+	BasedOn OptSalesPriceChangeSource `json:"based_on"`
+}
+
+// GetLine returns the value of Line.
+func (s *SalesPriceProposal) GetLine() OptInt32 {
+	return s.Line
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *SalesPriceProposal) GetItemKey() string {
+	return s.ItemKey
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *SalesPriceProposal) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *SalesPriceProposal) GetCustomerNumber() OptString {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *SalesPriceProposal) GetCustomerName() OptString {
+	return s.CustomerName
+}
+
+// GetPriceGroup returns the value of PriceGroup.
+func (s *SalesPriceProposal) GetPriceGroup() OptString {
+	return s.PriceGroup
+}
+
+// GetKind returns the value of Kind.
+func (s *SalesPriceProposal) GetKind() string {
+	return s.Kind
+}
+
+// GetConditionType returns the value of ConditionType.
+func (s *SalesPriceProposal) GetConditionType() OptString {
+	return s.ConditionType
+}
+
+// GetUnit returns the value of Unit.
+func (s *SalesPriceProposal) GetUnit() OptString {
+	return s.Unit
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *SalesPriceProposal) GetUnitPrice() OptMoney {
+	return s.UnitPrice
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *SalesPriceProposal) GetPriceUnit() OptInt32 {
+	return s.PriceUnit
+}
+
+// GetPercent returns the value of Percent.
+func (s *SalesPriceProposal) GetPercent() OptString {
+	return s.Percent
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesPriceProposal) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *SalesPriceProposal) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *SalesPriceProposal) GetValidTo() OptDate {
+	return s.ValidTo
+}
+
+// GetScaleBasis returns the value of ScaleBasis.
+func (s *SalesPriceProposal) GetScaleBasis() OptString {
+	return s.ScaleBasis
+}
+
+// GetScale returns the value of Scale.
+func (s *SalesPriceProposal) GetScale() []SalesPriceScaleLevel {
+	return s.Scale
+}
+
+// GetBasedOn returns the value of BasedOn.
+func (s *SalesPriceProposal) GetBasedOn() OptSalesPriceChangeSource {
+	return s.BasedOn
+}
+
+// SetLine sets the value of Line.
+func (s *SalesPriceProposal) SetLine(val OptInt32) {
+	s.Line = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *SalesPriceProposal) SetItemKey(val string) {
+	s.ItemKey = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *SalesPriceProposal) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *SalesPriceProposal) SetCustomerNumber(val OptString) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *SalesPriceProposal) SetCustomerName(val OptString) {
+	s.CustomerName = val
+}
+
+// SetPriceGroup sets the value of PriceGroup.
+func (s *SalesPriceProposal) SetPriceGroup(val OptString) {
+	s.PriceGroup = val
+}
+
+// SetKind sets the value of Kind.
+func (s *SalesPriceProposal) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetConditionType sets the value of ConditionType.
+func (s *SalesPriceProposal) SetConditionType(val OptString) {
+	s.ConditionType = val
+}
+
+// SetUnit sets the value of Unit.
+func (s *SalesPriceProposal) SetUnit(val OptString) {
+	s.Unit = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *SalesPriceProposal) SetUnitPrice(val OptMoney) {
+	s.UnitPrice = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *SalesPriceProposal) SetPriceUnit(val OptInt32) {
+	s.PriceUnit = val
+}
+
+// SetPercent sets the value of Percent.
+func (s *SalesPriceProposal) SetPercent(val OptString) {
+	s.Percent = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *SalesPriceProposal) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *SalesPriceProposal) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *SalesPriceProposal) SetValidTo(val OptDate) {
+	s.ValidTo = val
+}
+
+// SetScaleBasis sets the value of ScaleBasis.
+func (s *SalesPriceProposal) SetScaleBasis(val OptString) {
+	s.ScaleBasis = val
+}
+
+// SetScale sets the value of Scale.
+func (s *SalesPriceProposal) SetScale(val []SalesPriceScaleLevel) {
+	s.Scale = val
+}
+
+// SetBasedOn sets the value of BasedOn.
+func (s *SalesPriceProposal) SetBasedOn(val OptSalesPriceChangeSource) {
+	s.BasedOn = val
+}
+
 // A scale level of a price record (ADR-0067 §12): its number, where it starts and its rate.
 // Ref: #/components/schemas/SalesPriceScaleLevel
 type SalesPriceScaleLevel struct {
@@ -137397,6 +138215,47 @@ func (s *SalesPriceScaleLevelCreate) SetUnitPrice(val OptMoney) {
 // SetPercent sets the value of Percent.
 func (s *SalesPriceScaleLevelCreate) SetPercent(val OptString) {
 	s.Percent = val
+}
+
+// A CSV file of a company's price records (V276), a record per row.
+// Ref: #/components/schemas/SalesPriceUpload
+type SalesPriceUploadMultipart struct {
+	// The company: a legal entity the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Why the prices are loaded, kept with the batch and its audit record; not white space alone.
+	Reason string `json:"reason"`
+	// The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row.
+	File string `json:"file"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SalesPriceUploadMultipart) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetReason returns the value of Reason.
+func (s *SalesPriceUploadMultipart) GetReason() string {
+	return s.Reason
+}
+
+// GetFile returns the value of File.
+func (s *SalesPriceUploadMultipart) GetFile() string {
+	return s.File
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SalesPriceUploadMultipart) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetReason sets the value of Reason.
+func (s *SalesPriceUploadMultipart) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetFile sets the value of File.
+func (s *SalesPriceUploadMultipart) SetFile(val string) {
+	s.File = val
 }
 
 // Merged schema.
@@ -147245,6 +148104,7 @@ func (*TooManyRequestsHeaders) captureSupplierInvoiceRes()                      
 func (*TooManyRequestsHeaders) changeMaterialPriceRes()                         {}
 func (*TooManyRequestsHeaders) changeQuotationRes()                             {}
 func (*TooManyRequestsHeaders) changeSalesOrderRes()                            {}
+func (*TooManyRequestsHeaders) changeSalesPricesRes()                           {}
 func (*TooManyRequestsHeaders) checkCloseTaskRes()                              {}
 func (*TooManyRequestsHeaders) checkYearCloseTaskRes()                          {}
 func (*TooManyRequestsHeaders) claimAgentRunRes()                               {}
@@ -147825,6 +148685,8 @@ func (*TooManyRequestsHeaders) prepareTaxReturnRes()                            
 func (*TooManyRequestsHeaders) previewDepreciationRunRes()                      {}
 func (*TooManyRequestsHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*TooManyRequestsHeaders) previewRevaluationRes()                          {}
+func (*TooManyRequestsHeaders) previewSalesPriceChangeRes()                     {}
+func (*TooManyRequestsHeaders) previewSalesPriceUploadRes()                     {}
 func (*TooManyRequestsHeaders) proposeAccrualRes()                              {}
 func (*TooManyRequestsHeaders) proposeBankStatementLineRes()                    {}
 func (*TooManyRequestsHeaders) proposeForecastVarianceCommentRes()              {}
@@ -147974,6 +148836,7 @@ func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
 func (*TooManyRequestsHeaders) uploadPlanLinesRes()                             {}
+func (*TooManyRequestsHeaders) uploadSalesPricesRes()                           {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
@@ -148338,6 +149201,7 @@ func (*UnauthorizedHeaders) captureSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) changeMaterialPriceRes()                         {}
 func (*UnauthorizedHeaders) changeQuotationRes()                             {}
 func (*UnauthorizedHeaders) changeSalesOrderRes()                            {}
+func (*UnauthorizedHeaders) changeSalesPricesRes()                           {}
 func (*UnauthorizedHeaders) checkCloseTaskRes()                              {}
 func (*UnauthorizedHeaders) checkYearCloseTaskRes()                          {}
 func (*UnauthorizedHeaders) claimAgentRunRes()                               {}
@@ -148918,6 +149782,8 @@ func (*UnauthorizedHeaders) prepareTaxReturnRes()                            {}
 func (*UnauthorizedHeaders) previewDepreciationRunRes()                      {}
 func (*UnauthorizedHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*UnauthorizedHeaders) previewRevaluationRes()                          {}
+func (*UnauthorizedHeaders) previewSalesPriceChangeRes()                     {}
+func (*UnauthorizedHeaders) previewSalesPriceUploadRes()                     {}
 func (*UnauthorizedHeaders) proposeAccrualRes()                              {}
 func (*UnauthorizedHeaders) proposeBankStatementLineRes()                    {}
 func (*UnauthorizedHeaders) proposeForecastVarianceCommentRes()              {}
@@ -149067,6 +149933,7 @@ func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
 func (*UnauthorizedHeaders) uploadPlanLinesRes()                             {}
+func (*UnauthorizedHeaders) uploadSalesPricesRes()                           {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
@@ -152066,6 +152933,22 @@ func (*UploadPlanLinesPreconditionRequired) uploadPlanLinesRes() {}
 type UploadPlanLinesUnprocessableEntity Problem
 
 func (*UploadPlanLinesUnprocessableEntity) uploadPlanLinesRes() {}
+
+type UploadSalesPricesBadRequest Problem
+
+func (*UploadSalesPricesBadRequest) uploadSalesPricesRes() {}
+
+type UploadSalesPricesForbidden Problem
+
+func (*UploadSalesPricesForbidden) uploadSalesPricesRes() {}
+
+type UploadSalesPricesPreconditionRequired Problem
+
+func (*UploadSalesPricesPreconditionRequired) uploadSalesPricesRes() {}
+
+type UploadSalesPricesUnprocessableEntity Problem
+
+func (*UploadSalesPricesUnprocessableEntity) uploadSalesPricesRes() {}
 
 // A journal entry a variance comment cites, as it was when cited (a posted entry does not change).
 // Ref: #/components/schemas/VarianceCitation

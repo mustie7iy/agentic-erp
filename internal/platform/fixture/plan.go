@@ -59,10 +59,17 @@ func (e Env) Plan(tb testing.TB, code string, legalEntity uuid.UUID, year int, k
 // V175) and returns the status and body.
 func (e Env) UploadPlan(tb testing.TB, category string, legalEntity uuid.UUID, year int, key, file string) (int, map[string]any) {
 	tb.Helper()
+	return e.PostForm(tb, "/v1/plan-uploads", [][2]string{{"plan_category_id", category}, {"legal_entity_id", legalEntity.String()},
+		{"fiscal_year", strconv.Itoa(year)}, {"batch_key", key}, {"file", file}})
+}
+
+// PostForm posts the fields as a multipart form under a new idempotency
+// key, as a file upload is sent, and returns the status and body.
+func (e Env) PostForm(tb testing.TB, path string, fields [][2]string) (int, map[string]any) {
+	tb.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	for _, f := range [][2]string{{"plan_category_id", category}, {"legal_entity_id", legalEntity.String()}, {"fiscal_year", strconv.Itoa(year)},
-		{"batch_key", key}, {"file", file}} {
+	for _, f := range fields {
 		if err := w.WriteField(f[0], f[1]); err != nil {
 			tb.Fatal(err)
 		}
@@ -70,7 +77,7 @@ func (e Env) UploadPlan(tb testing.TB, category string, legalEntity uuid.UUID, y
 	if err := w.Close(); err != nil {
 		tb.Fatal(err)
 	}
-	r := e.API.Do(apitest.Req{Method: "POST", Path: "/v1/plan-uploads", Body: body.String(), Tenant: e.Tenant.ID, As: e.Client.As, Key: apitest.NewKey(),
+	r := e.API.Do(apitest.Req{Method: "POST", Path: path, Body: body.String(), Tenant: e.Tenant.ID, As: e.Client.As, Key: apitest.NewKey(),
 		Header: http.Header{"Content-Type": {w.FormDataContentType()}}})
 	return r.Code, apitest.JSON(tb, r)
 }

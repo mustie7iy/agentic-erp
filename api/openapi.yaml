@@ -26152,7 +26152,7 @@ paths:
       tags:
         - sales
       summary: List sales prices
-      description: "The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265), prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and name and, for a customer's record, the customer's number and name. Filtered by company, item key, customer (the records for that customer; general ones have none), price group (T80f), condition type and `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record with a later `valid_from`. Sortable by: `item_key`, `valid_from`."
+      description: "The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265), prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and name and, for a customer's record, the customer's number and name. Filtered by company, item key, customer (the records for that customer; general ones have none), price group (T80f), condition type, `valid_on`, a day the record is valid on, and `batch_id`, the mass change or upload that recorded them (V276). Records are never changed: a new price is a new record with a later `valid_from`. Sortable by: `item_key`, `valid_from`."
       x-permission: sales.price.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -26199,6 +26199,13 @@ paths:
           schema:
             type: string
             format: date
+        - name: batch_id
+          in: query
+          required: false
+          description: "Only the records of this mass change or upload (V276, `SalesPriceBatch`)."
+          schema:
+            type: string
+            format: uuid
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -26371,6 +26378,267 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/sales-price-changes/preview:
+    post:
+      operationId: previewSalesPriceChange
+      tags:
+        - sales
+      summary: Preview a mass change of sales prices
+      description: "Checks a mass change as `changeSalesPrices` makes it and answers the records it would record, writing nothing (ADR-0067 As built V276): each with the record it is changed from (`based_on`). Every refusal of `changeSalesPrices` applies alike."
+      x-permission: sales.price.read
+      x-autonomy: read
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - sales.amount_not_positive
+        - sales.currency_mismatch
+        - sales.customer_not_usable
+        - sales.customer_or_group
+        - sales.header_condition_type
+        - sales.invalid_percent
+        - sales.invalid_scale
+        - sales.invalid_validity
+        - sales.price_batch_too_large
+        - sales.price_change_empty
+        - sales.price_change_invalid
+        - sales.price_change_kind
+        - sales.price_change_rate
+        - sales.price_or_percent
+        - sales.unknown_condition_type
+        - sales.unknown_currency
+        - sales.unknown_price_group
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The mass change to preview.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesPriceChangeCreate"
+      responses:
+        "200":
+          description: The records the change would record.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesPriceBatchPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/sales-price-changes:
+    post:
+      operationId: changeSalesPrices
+      tags:
+        - sales
+      summary: Change many sales prices at once
+      description: "Records a mass change of a company's prices (ADR-0067 As built V276), such as a yearly price increase: for each price record valid on `valid_from` that the change selects, a new record of the same key (item key, customer or price group, condition type, unit, currency and price unit) valid from `valid_from` until `valid_to` or, without one, the record's own last day, its price changed by `percent` (the price times (100 + percent) / 100, rounded half away from zero to the currency's minor unit) or by `amount` (added; negative to lower it), and a scaled price's levels' prices alike. Records are never changed (ADR-0067 §10): the new records are preferred from `valid_from` on by their later `valid_from`, and the items priced before keep their prices. The change selects the records of the company valid on `valid_from` of `condition_type` (absent: the prices recorded without a type), a price's or a fixed amount's type (a percentage discount's or a header type's is refused, 422 `sales.price_change_kind`; one the configuration does not have 422 `sales.unknown_condition_type`), narrowed by `item_keys`, `customer_id`, `price_group` and `currency`, and of each key the one record a determination takes (the latest `valid_from`, then the one recorded last). A change by `amount` selects the records in the amount's currency, which `currency`, when given, is (422 `sales.currency_mismatch`). Exactly one of `percent` and `amount`, not zero (422 `sales.price_change_rate`); `percent` a signed decimal of at most six decimals, more than -100 and at most 1000 (422 `sales.invalid_percent`). A change that selects no record is refused (422 `sales.price_change_empty`), one that selects more than 5,000 too (422 `sales.price_batch_too_large`), both naming `valid_from`. Each new record is checked as `createSalesPrice` checks one; if any is wrong (a price changed to zero or less, a customer that can no longer be sold to) nothing is recorded and the 422 `sales.price_change_invalid` names each wrong field as `prices[<id>].<field>`, the id the record changed (at most 100). All records are recorded in one transaction, each audited and published as SalesPriceChanged with the batch's id (`batch_id`), and the batch itself is audited with its reason; the records are listed by `listSalesPrices` with `batch_id`. Preview it first with `previewSalesPriceChange`. A retry with the same `Idempotency-Key` answers the batch recorded. Human-only (`x-agent: false`)."
+      x-permission: sales.price.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - sales.amount_not_positive
+        - sales.currency_mismatch
+        - sales.customer_not_usable
+        - sales.customer_or_group
+        - sales.header_condition_type
+        - sales.invalid_percent
+        - sales.invalid_scale
+        - sales.invalid_validity
+        - sales.price_batch_too_large
+        - sales.price_change_empty
+        - sales.price_change_invalid
+        - sales.price_change_kind
+        - sales.price_change_rate
+        - sales.price_or_percent
+        - sales.unknown_condition_type
+        - sales.unknown_currency
+        - sales.unknown_price_group
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The mass change.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesPriceChangeCreate"
+            examples:
+              yearly:
+                summary: Every general CAD price up by 3.5 percent from January
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  valid_from: "2027-01-01"
+                  reason: Price increase 2027
+                  currency: CAD
+                  percent: "3.5"
+      responses:
+        "200":
+          description: The batch recorded; its records are listed by `listSalesPrices` with `batch_id`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesPriceBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/sales-price-uploads/preview:
+    post:
+      operationId: previewSalesPriceUpload
+      tags:
+        - sales
+      summary: Preview a file of sales prices
+      description: "Checks a CSV file of price records as `uploadSalesPrices` loads it and answers the records it would record, each with its file line (`line`), writing nothing (ADR-0067 As built V276). Every refusal of `uploadSalesPrices` applies alike."
+      x-permission: sales.price.read
+      x-autonomy: read
+      x-problem-codes:
+        # The upload refuses its rows as sales.price_upload_invalid; TestProblemCodes reads the codes of the record's
+        # check each row goes through (checkPrice), which the upload makes field errors of, so they are listed too.
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - sales.amount_not_positive
+        - sales.currency_mismatch
+        - sales.customer_not_usable
+        - sales.customer_or_group
+        - sales.header_condition_type
+        - sales.invalid_percent
+        - sales.invalid_scale
+        - sales.invalid_validity
+        - sales.price_or_percent
+        - sales.price_upload_invalid
+        - sales.unknown_condition_type
+        - sales.unknown_currency
+        - sales.unknown_price_group
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The file to preview.
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/SalesPriceUpload"
+      responses:
+        "200":
+          description: The records the file would record.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesPriceBatchPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/sales-price-uploads:
+    post:
+      operationId: uploadSalesPrices
+      tags:
+        - sales
+      summary: Load sales prices from a file
+      description: "Records a company's price records from a CSV file a spreadsheet or another system wrote (ADR-0067 As built V276), a record per row. The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000 rows, with a header row naming its columns in any order: `item_key` and `valid_from` (YYYY-MM-DD), required; and as the record needs them `valid_to`, `customer_number` (a business partner's number) or `price_group`, `condition_type`, `unit`, `unit_price` and `price_unit` for a price, `percent` for a discount, `amount` for a fixed amount, and `currency`, the currency of `unit_price` or `amount` (amounts are plain decimals, a point before at most the currency's minor-unit digits); another column is refused. A scaled record is recorded alone (`createSalesPrice`). Each row is checked as `createSalesPrice` checks a record, in two passes: first what a row says (its dates, price unit, customer number and amounts), then, when every row reads, each record as a whole; the findings of a pass are reported at once: if any row is wrong nothing is recorded and the 422 `sales.price_upload_invalid` names every wrong field as `rows[N].column`, N the file's line (at most 100); a file the reader cannot read, or without a row, is refused naming `file`. All records are recorded in one transaction in the file's order, each audited and published as SalesPriceChanged with the batch's id (`batch_id`), and the batch itself is audited with its reason; the records are listed by `listSalesPrices` with `batch_id`. Preview it first with `previewSalesPriceUpload`. A retry with the same `Idempotency-Key` answers the batch recorded. Human-only (`x-agent: false`)."
+      x-permission: sales.price.write
+      x-agent: false
+      x-problem-codes:
+        # The upload refuses its rows as sales.price_upload_invalid; TestProblemCodes reads the codes of the record's
+        # check each row goes through (checkPrice), which the upload makes field errors of, so they are listed too.
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - sales.amount_not_positive
+        - sales.currency_mismatch
+        - sales.customer_not_usable
+        - sales.customer_or_group
+        - sales.header_condition_type
+        - sales.invalid_percent
+        - sales.invalid_scale
+        - sales.invalid_validity
+        - sales.price_or_percent
+        - sales.price_upload_invalid
+        - sales.unknown_condition_type
+        - sales.unknown_currency
+        - sales.unknown_price_group
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The file and its company.
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/SalesPriceUpload"
+      responses:
+        "200":
+          description: The batch recorded; its records are listed by `listSalesPrices` with `batch_id`.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesPriceBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/customer-sales-data:
@@ -75031,6 +75299,7 @@ components:
               type: array
               items: {$ref: "#/components/schemas/SalesPriceScaleLevel"}
               description: "The scale levels by `from`, the lowest first; empty for a record without a scale, whose own rate applies to every item."
+            batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded it (V276, `SalesPriceBatch`); absent for a record recorded alone.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -75109,6 +75378,148 @@ components:
           items: {$ref: "#/components/schemas/CustomerSalesData"}
           description: The sales data on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    SalesPriceChangeCreate:
+      type: object
+      description: "A mass change of a company's prices or fixed amounts (V276): the records it selects, valid on `valid_from`, and the change of their rate."
+      required: [legal_entity_id, valid_from, reason]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company: a legal entity the caller may act in."}
+        valid_from: {type: string, format: date, description: "The day the new records are valid from; the change selects the records valid on it."}
+        valid_to: {type: string, format: date, description: "The new records' last day, not before `valid_from`; absent: each keeps its record's last day, or none."}
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why the prices change, kept with the batch and its audit record; not white space alone."}
+        condition_type: {type: string, minLength: 1, maxLength: 10, description: "The records of this condition type, of kind `price`, `discount_amount` or `surcharge_amount`; absent: the prices recorded without a type."}
+        item_keys:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {type: string, minLength: 1, maxLength: 40}
+          description: "Only the records of these item keys; absent: of every item key."
+        customer_id: {type: string, format: uuid, description: "Only the records for this customer; absent: general records, price groups' and customers' alike."}
+        price_group: {type: string, minLength: 1, maxLength: 10, description: "Only the records for this customer price group."}
+        currency: {type: string, minLength: 3, maxLength: 3, description: "Only the records in this currency."}
+        percent: {type: string, maxLength: 20, description: "The change as a signed percentage of each price, a decimal string of at most six decimals, more than -100 and at most 1000 and not zero: `3.5` raises a price by 3.5 percent, `-2` lowers it by 2."}
+        amount: {$ref: "#/components/schemas/Money", description: "The change as a signed amount added to each price or fixed amount in its currency, not zero: the records changed are in it."}
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          valid_from: "2027-01-01"
+          reason: Price increase 2027
+          currency: CAD
+          percent: "3.5"
+    SalesPriceUpload:
+      type: object
+      description: "A CSV file of a company's price records (V276), a record per row."
+      required: [legal_entity_id, reason, file]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company: a legal entity the caller may act in."}
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why the prices are loaded, kept with the batch and its audit record; not white space alone."}
+        file:
+          type: string
+          contentMediaType: text/csv
+          description: "The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row."
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          reason: Price list 2027
+          file: "item_key,unit,unit_price,currency,valid_from\nBRACKET-M8,EA,13.10,CAD,2027-01-01\n"
+    SalesPriceBatchPreview:
+      type: object
+      description: "The records a mass change or an upload would record (V276), nothing written: each as `getSalesPrice` would give it, without the id, time and person its recording gives it."
+      required: [legal_entity_id, company_code, company_name, count, records]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company."}
+        company_code: {type: string, description: "The company's code."}
+        company_name: {type: string, description: "The company's name, as it is now."}
+        count: {type: integer, format: int32, description: "How many records it would record: every one, at most 5,000."}
+        records:
+          type: array
+          items: {$ref: "#/components/schemas/SalesPriceProposal"}
+          description: "The records: a change's by item key, customer, price group, unit and currency; an upload's in the file's order."
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          count: 1
+          records:
+            - item_key: BRACKET-M8
+              kind: price
+              unit: EA
+              unit_price: {amount: "12.94", currency: CAD}
+              price_unit: 1
+              valid_from: "2027-01-01"
+              scale: []
+              based_on: {price_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81", unit_price: {amount: "12.50", currency: CAD}, valid_from: "2026-11-01"}
+    SalesPriceProposal:
+      type: object
+      description: "A record a batch would record (V276), as `SalesPrice` gives a recorded one: `kind` says which fields it has."
+      required: [item_key, kind, valid_from, scale]
+      properties:
+        line: {type: integer, format: int32, description: "An upload's: the file line of the row it is recorded from."}
+        item_key: {type: string, description: "The key naming what is sold."}
+        customer_id: {type: string, format: uuid, description: "The customer it is for; absent for a general record and a price group's."}
+        customer_number: {type: string, description: "The customer's business partner number; absent with `customer_id`."}
+        customer_name: {type: string, description: "The customer's name (masked to a caller who may not read a blocked partner's personal data, ADR-0079 §11); absent with `customer_id`."}
+        price_group: {type: string, description: "The customer price group it is for."}
+        kind:
+          type: string
+          x-extensible-enum: [price, discount_percent, discount_amount, surcharge_amount]
+          description: "What the record is, as `SalesPrice.kind`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        condition_type: {type: string, description: "Its condition type; absent for a price without one."}
+        unit: {type: string, description: "A price's unit of measure."}
+        unit_price: {$ref: "#/components/schemas/Money", description: "A price: the net price per `price_unit`."}
+        price_unit: {type: integer, format: int32, description: "The quantity a price's unit price refers to."}
+        percent: {type: string, description: "A discount's percentage."}
+        amount: {$ref: "#/components/schemas/Money", description: "A fixed amount."}
+        valid_from: {type: string, format: date, description: "The first day it is valid."}
+        valid_to: {type: string, format: date, description: "The last day it is valid; absent: no last day."}
+        scale_basis:
+          type: string
+          x-extensible-enum: [quantity, value]
+          description: "What its scale is read by; absent: no scale. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        scale:
+          type: array
+          items: {$ref: "#/components/schemas/SalesPriceScaleLevel"}
+          description: "Its scale levels, the lowest first; empty without a scale."
+        based_on: {$ref: "#/components/schemas/SalesPriceChangeSource"}
+    SalesPriceChangeSource:
+      type: object
+      description: "A mass change's: the record a proposed record is changed from, with the rate it has."
+      required: [price_id, valid_from]
+      properties:
+        price_id: {type: string, format: uuid, description: "The record changed (`getSalesPrice`)."}
+        unit_price: {$ref: "#/components/schemas/Money", description: "A price's net price per its price unit before the change."}
+        amount: {$ref: "#/components/schemas/Money", description: "A fixed amount before the change."}
+        valid_from: {type: string, format: date, description: "The first day the record changed is valid."}
+        valid_to: {type: string, format: date, description: "The last day the record changed is valid; absent: none."}
+    SalesPriceBatch:
+      description: "A batch of price records recorded at once (V276): a mass change or an upload, with its reason and how many records it recorded, which name it (`SalesPrice.batch_id`; `listSalesPrices` with `batch_id`). It is written once and never changed, so its `version` is 1."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, company_code, company_name, origin, reason, records]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            origin:
+              type: string
+              x-extensible-enum: [change, upload]
+              description: "How it was recorded: a mass `change` (`changeSalesPrices`) or an `upload` (`uploadSalesPrices`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            reason: {type: string, description: "Why it was recorded.", readOnly: true}
+            records: {type: integer, format: int32, description: "How many price records it recorded.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d95"
+          version: 1
+          created_at: "2026-12-21T09:03:11Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-21T09:03:11Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          origin: change
+          reason: Price increase 2027
+          records: 412
     SalesPricePage:
       type: object
       description: One page of price records.

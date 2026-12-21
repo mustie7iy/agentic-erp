@@ -10599,6 +10599,92 @@ func decodeChangeSalesOrderParams(args [1]string, argsEscaped bool, r *http.Requ
 	return params, nil
 }
 
+// ChangeSalesPricesParams is parameters of changeSalesPrices operation.
+type ChangeSalesPricesParams struct {
+	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body, sent as JSON both times or neither. A body sent as JSON (`application/json` or a `+json` type)
+	// is the same regardless of its objects' member order and insignificant whitespace; anything else that
+	// differs, a value, a number's spelling (`1` and `1.0`), an added or missing member or an array's
+	// order, is refused with 422 `request.idempotency_key_reused`. A body not sent as JSON is compared
+	// byte for byte, as is JSON that names a member twice, is not UTF-8 or nests deeper than 32. Missing
+	// returns 428.
+	IdempotencyKey string
+}
+
+func unpackChangeSalesPricesParams(packed middleware.Parameters) (params ChangeSalesPricesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "Idempotency-Key",
+			In:   "header",
+		}
+		params.IdempotencyKey = packed[key].(string)
+	}
+	return params
+}
+
+func decodeChangeSalesPricesParams(args [0]string, argsEscaped bool, r *http.Request) (params ChangeSalesPricesParams, _ error) {
+	h := uri.NewHeaderDecoder(r.Header)
+	// Decode header: Idempotency-Key.
+	if err := func() error {
+		cfg := uri.HeaderParameterDecodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.HasParam(cfg); err == nil {
+			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.IdempotencyKey = c
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := (validate.String{
+					MinLength:     8,
+					MinLengthSet:  true,
+					MaxLength:     255,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(params.IdempotencyKey)); err != nil {
+					return errors.Wrap(err, "string")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "Idempotency-Key",
+			In:   "header",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // CheckCloseTaskParams is parameters of checkCloseTask operation.
 type CheckCloseTaskParams struct {
 	// Resource identifier (UUIDv7).
@@ -132233,6 +132319,8 @@ type ListSalesPricesParams struct {
 	// Only the records valid on this day: `valid_from` is not after it and `valid_to`, when there is one,
 	// not before it.
 	ValidOn OptDate `json:",omitempty,omitzero"`
+	// Only the records of this mass change or upload (V276, `SalesPriceBatch`).
+	BatchID OptUUID `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -132296,6 +132384,15 @@ func unpackListSalesPricesParams(packed middleware.Parameters) (params ListSales
 		}
 		if v, ok := packed[key]; ok {
 			params.ValidOn = v.(OptDate)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "batch_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.BatchID = v.(OptUUID)
 		}
 	}
 	{
@@ -132653,6 +132750,47 @@ func decodeListSalesPricesParams(args [0]string, argsEscaped bool, r *http.Reque
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "valid_on",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: batch_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "batch_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotBatchIDVal uuid.UUID
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToUUID(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotBatchIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.BatchID.SetTo(paramsDotBatchIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "batch_id",
 			In:   "query",
 			Err:  err,
 		}
@@ -150768,6 +150906,178 @@ func unpackPreviewRevaluationParams(packed middleware.Parameters) (params Previe
 }
 
 func decodePreviewRevaluationParams(args [0]string, argsEscaped bool, r *http.Request) (params PreviewRevaluationParams, _ error) {
+	h := uri.NewHeaderDecoder(r.Header)
+	// Decode header: Idempotency-Key.
+	if err := func() error {
+		cfg := uri.HeaderParameterDecodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.HasParam(cfg); err == nil {
+			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.IdempotencyKey = c
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := (validate.String{
+					MinLength:     8,
+					MinLengthSet:  true,
+					MaxLength:     255,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(params.IdempotencyKey)); err != nil {
+					return errors.Wrap(err, "string")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "Idempotency-Key",
+			In:   "header",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PreviewSalesPriceChangeParams is parameters of previewSalesPriceChange operation.
+type PreviewSalesPriceChangeParams struct {
+	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body, sent as JSON both times or neither. A body sent as JSON (`application/json` or a `+json` type)
+	// is the same regardless of its objects' member order and insignificant whitespace; anything else that
+	// differs, a value, a number's spelling (`1` and `1.0`), an added or missing member or an array's
+	// order, is refused with 422 `request.idempotency_key_reused`. A body not sent as JSON is compared
+	// byte for byte, as is JSON that names a member twice, is not UTF-8 or nests deeper than 32. Missing
+	// returns 428.
+	IdempotencyKey string
+}
+
+func unpackPreviewSalesPriceChangeParams(packed middleware.Parameters) (params PreviewSalesPriceChangeParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "Idempotency-Key",
+			In:   "header",
+		}
+		params.IdempotencyKey = packed[key].(string)
+	}
+	return params
+}
+
+func decodePreviewSalesPriceChangeParams(args [0]string, argsEscaped bool, r *http.Request) (params PreviewSalesPriceChangeParams, _ error) {
+	h := uri.NewHeaderDecoder(r.Header)
+	// Decode header: Idempotency-Key.
+	if err := func() error {
+		cfg := uri.HeaderParameterDecodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.HasParam(cfg); err == nil {
+			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.IdempotencyKey = c
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := (validate.String{
+					MinLength:     8,
+					MinLengthSet:  true,
+					MaxLength:     255,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(params.IdempotencyKey)); err != nil {
+					return errors.Wrap(err, "string")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "Idempotency-Key",
+			In:   "header",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PreviewSalesPriceUploadParams is parameters of previewSalesPriceUpload operation.
+type PreviewSalesPriceUploadParams struct {
+	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body, sent as JSON both times or neither. A body sent as JSON (`application/json` or a `+json` type)
+	// is the same regardless of its objects' member order and insignificant whitespace; anything else that
+	// differs, a value, a number's spelling (`1` and `1.0`), an added or missing member or an array's
+	// order, is refused with 422 `request.idempotency_key_reused`. A body not sent as JSON is compared
+	// byte for byte, as is JSON that names a member twice, is not UTF-8 or nests deeper than 32. Missing
+	// returns 428.
+	IdempotencyKey string
+}
+
+func unpackPreviewSalesPriceUploadParams(packed middleware.Parameters) (params PreviewSalesPriceUploadParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "Idempotency-Key",
+			In:   "header",
+		}
+		params.IdempotencyKey = packed[key].(string)
+	}
+	return params
+}
+
+func decodePreviewSalesPriceUploadParams(args [0]string, argsEscaped bool, r *http.Request) (params PreviewSalesPriceUploadParams, _ error) {
 	h := uri.NewHeaderDecoder(r.Header)
 	// Decode header: Idempotency-Key.
 	if err := func() error {
@@ -180091,6 +180401,92 @@ func unpackUploadPlanLinesParams(packed middleware.Parameters) (params UploadPla
 }
 
 func decodeUploadPlanLinesParams(args [0]string, argsEscaped bool, r *http.Request) (params UploadPlanLinesParams, _ error) {
+	h := uri.NewHeaderDecoder(r.Header)
+	// Decode header: Idempotency-Key.
+	if err := func() error {
+		cfg := uri.HeaderParameterDecodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.HasParam(cfg); err == nil {
+			if err := h.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.IdempotencyKey = c
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if err := (validate.String{
+					MinLength:     8,
+					MinLengthSet:  true,
+					MaxLength:     255,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(params.IdempotencyKey)); err != nil {
+					return errors.Wrap(err, "string")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "Idempotency-Key",
+			In:   "header",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// UploadSalesPricesParams is parameters of uploadSalesPrices operation.
+type UploadSalesPricesParams struct {
+	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body, sent as JSON both times or neither. A body sent as JSON (`application/json` or a `+json` type)
+	// is the same regardless of its objects' member order and insignificant whitespace; anything else that
+	// differs, a value, a number's spelling (`1` and `1.0`), an added or missing member or an array's
+	// order, is refused with 422 `request.idempotency_key_reused`. A body not sent as JSON is compared
+	// byte for byte, as is JSON that names a member twice, is not UTF-8 or nests deeper than 32. Missing
+	// returns 428.
+	IdempotencyKey string
+}
+
+func unpackUploadSalesPricesParams(packed middleware.Parameters) (params UploadSalesPricesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "Idempotency-Key",
+			In:   "header",
+		}
+		params.IdempotencyKey = packed[key].(string)
+	}
+	return params
+}
+
+func decodeUploadSalesPricesParams(args [0]string, argsEscaped bool, r *http.Request) (params UploadSalesPricesParams, _ error) {
 	h := uri.NewHeaderDecoder(r.Header)
 	// Decode header: Idempotency-Key.
 	if err := func() error {

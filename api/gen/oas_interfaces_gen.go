@@ -213,6 +213,10 @@ type ChangeSalesOrderRes interface {
 	changeSalesOrderRes()
 }
 
+type ChangeSalesPricesRes interface {
+	changeSalesPricesRes()
+}
+
 type CheckCloseTaskRes interface {
 	checkCloseTaskRes()
 }
@@ -2533,6 +2537,14 @@ type PreviewRevaluationRes interface {
 	previewRevaluationRes()
 }
 
+type PreviewSalesPriceChangeRes interface {
+	previewSalesPriceChangeRes()
+}
+
+type PreviewSalesPriceUploadRes interface {
+	previewSalesPriceUploadRes()
+}
+
 type ProposeAccrualRes interface {
 	proposeAccrualRes()
 }
@@ -3127,6 +3139,10 @@ type UploadMemoRecordsRes interface {
 
 type UploadPlanLinesRes interface {
 	uploadPlanLinesRes()
+}
+
+type UploadSalesPricesRes interface {
+	uploadSalesPricesRes()
 }
 
 type VerifyAuditChainRes interface {

@@ -17959,6 +17959,66 @@ step_price_conversion() {
   passed
 }
 
+# step_price_batches is V276 (ADR-0067 As built V276): Paula prices two
+# gaskets in Canadian dollars, one with Northwind's own price, then raises
+# the gaskets' prices by 4 percent from Maple's day today in one mass
+# change: the preview shows each new price beside the one it is changed
+# from (2.00 to 2.08, Northwind's 1.80 to 1.872, rounded to 1.87, 3.00 to
+# 3.12), nothing recorded; the change records the three as one batch,
+# whose records are listed by it, and an order for Northwind takes its
+# new price. A change by -100 percent is refused. She then loads two new
+# prices from a CSV file: a first file naming a customer number Maple
+# does not have is refused naming the row, the corrected one previewed
+# and recorded as a batch.
+step_price_batches() {
+  heading "Step 179 — Mass price changes and price uploads: the gaskets' prices raised by 4 percent from today in one previewed batch, an order taking the new price; a file of prices refused naming its wrong row, then previewed and loaded as a batch"
+  local customer=$CUSTOMER sales day batch
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  day=$(company_day)
+  as paula
+  say "Paula prices two gaskets in Canadian dollars from January, and Northwind's own price of the first:"
+  for rec in "GASKET-A 2.00 " "GASKET-B 3.00 " "GASKET-A 1.80 $customer"; do
+    set -- $rec
+    api 201 '"price of \(.item_key) for \(.customer_number // "every customer"): \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+      createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"$1\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"$2\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"${3:+, \"customer_id\": \"$3\"}}"
+  done
+  local change="{\"legal_entity_id\": \"$LE\", \"valid_from\": \"$day\", \"reason\": \"Gasket prices up 4 percent\", \"item_keys\": [\"GASKET-A\", \"GASKET-B\"], \"currency\": \"CAD\", \"percent\": \"4\"}"
+  say "She previews a rise of 4 percent from today: each new price beside the one it changes, nothing recorded yet:"
+  api 200 '"\(.count) records would be recorded:", (.records[] | "  \(.item_key) \(.customer_name // "general"): \(.based_on.unit_price.amount) -> \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)")' \
+    previewSalesPriceChange -body "$change"
+  expect "the preview" "$(field '[.records[] | "\(.item_key) \(.customer_name // "general") \(.unit_price.amount)"] | join(", ")')" \
+    "GASKET-A general 2.08, GASKET-A Northwind Traders 1.87, GASKET-B general 3.12"
+  say "She records the change: the three prices are recorded as one batch, audited with its reason:"
+  api 200 '"batch \(.origin): \(.records) records, \(.reason)"' changeSalesPrices -body "$change"
+  batch=$(field .id)
+  expect "the batch" "$(field '"\(.origin) \(.records)"')" "change 3"
+  api 200 '.items[] | "  \(.item_key) \(.customer_number // "general"): \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+    listSalesPrices -p "batch_id=$batch"
+  expect "the batch's records" "$(field '[.items[] | .unit_price.amount] | sort | join(" ")')" "1.87 2.08 3.12"
+  as sally
+  sales=$(account 4000)
+  say "An order for Northwind today takes its new price:"
+  api 201 '"sales order \(.document_number): \(.items[0].quantity.value) \(.items[0].item_key) at \(.items[0].unit_price.amount) \(.items[0].unit_price.currency)"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"GASKET-A\", \"description\": \"Gasket A\", \"quantity\": {\"value\": \"100\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  expect "Northwind's new price" "$(field '.items[0].unit_price.amount')" "1.87"
+  as paula
+  say "A change by -100 percent would leave no price, and is refused:"
+  refused 422 sales.invalid_percent changeSalesPrices -body "${change/\"percent\": \"4\"/\"percent\": \"-100\"}"
+  printf '%s\n' "item_key,customer_number,unit,unit_price,currency,valid_from" "GASKET-C,,EA,4.10,CAD,$day" "GASKET-D,BP-NOBODY,EA,5.20,CAD,$day" >"$WORK/prices.csv"
+  say "Her supplier's price list arrives as a CSV file. Its second row names a customer Maple does not have, so the file is"
+  say "refused as a whole, naming the row, and nothing is recorded:"
+  refused 422 sales.price_upload_invalid uploadSalesPrices -body "{\"legal_entity_id\": \"$LE\", \"reason\": \"Gasket list $YEAR\"}" -file file=@prices.csv
+  expect "the finding" "$(field '[.errors[].field] | join(" ")')" "rows[3].customer_number"
+  printf '%s\n' "item_key,customer_number,unit,unit_price,currency,valid_from" "GASKET-C,,EA,4.10,CAD,$day" "GASKET-D,,EA,5.20,CAD,$day" >"$WORK/prices.csv"
+  say "The corrected file, previewed with its lines, then recorded as a batch:"
+  api 200 '.records[] | "  line \(.line): \(.item_key) \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+    previewSalesPriceUpload -body "{\"legal_entity_id\": \"$LE\", \"reason\": \"Gasket list $YEAR\"}" -file file=@prices.csv
+  expect "the preview" "$(field '[.records[] | "\(.line) \(.item_key)"] | join(", ")')" "2 GASKET-C, 3 GASKET-D"
+  api 200 '"batch \(.origin): \(.records) records, \(.reason)"' uploadSalesPrices -body "{\"legal_entity_id\": \"$LE\", \"reason\": \"Gasket list $YEAR\"}" -file file=@prices.csv
+  expect "the upload" "$(field '"\(.origin) \(.records)"')" "upload 2"
+  passed
+}
+
 # step_credit_limit_validity is T77c (ADR-0066, As built T77c): Ruth
 # plans the next review of Northwind's limit in a month and lets it end in
 # a year, which Carla, the controller, approves, since a validity decides
@@ -27180,7 +27240,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
 
 main() {
   stop_unseen

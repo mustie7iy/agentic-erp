@@ -6099,6 +6099,13 @@ erDiagram
     bigint amount "a fixed amount's: above zero, minor units of currency"
     date valid_from
     date valid_to "optional, not before valid_from"
+    uuid batch_id "optional: the price_batch that recorded it (V276)"
+  }
+  price_batch { uuid id PK
+    uuid legal_entity_id "tenancy"
+    text origin "change, upload"
+    text reason "1 to 200 characters"
+    int records "1 to 5,000"
   }
 ```
 
@@ -6611,6 +6618,15 @@ erDiagram
   (`price_price_group_check`, a short code, no foreign key), never with a
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
+- `sales.price_batch` (V276, migration 000595; ADR-0067 As built V276):
+  a mass change or an upload of a company's price records, recorded once
+  with its origin (`price_batch_origin_check`), its reason
+  (`price_batch_reason_check`, not white space, at most 200 characters)
+  and how many records it recorded, 1 to 5,000
+  (`price_batch_records_check`). Insert-only
+  (`platform.forbid_mutation`). Each record it recorded names it
+  (`batch_id` on `sales.price`, foreign key `price_batch_fk`), which the
+  list reads by (`price_by_batch`); a record recorded alone names none.
 - `sales.customer_sales_data` (T80f, migration 000384; ADR-0067 §13): a
   customer's sales data in a company, one per customer and company
   (`customer_sales_data_once`), with the customer's number when it was set

@@ -58,6 +58,9 @@ type Price struct {
 	Scale         []ScaleLevel
 	CreatedAt     time.Time
 	CreatedBy     uuid.UUID
+	// BatchID is the mass change or upload that recorded it (V276), nil
+	// for a record recorded alone.
+	BatchID *uuid.UUID
 }
 
 // Kind is what the record is: a discount when it has a percent, a fixed
@@ -96,16 +99,22 @@ type PriceInput struct {
 	Scale         []ScaleLevelInput
 }
 
-const priceSelect = `SELECT p.id, p.legal_entity_id, p.item_key, p.customer_id, p.price_group, p.condition_type, p.uom_code, p.currency, c.exponent, p.unit_price,
-		p.price_unit, trim_scale(p.percent)::text, p.amount, p.valid_from, p.valid_to, p.scale_basis, p.scale_uom_code, p.scale_currency, sc.exponent,
-		p.created_at, p.created_by
-	FROM sales.price p LEFT JOIN ref.currency c ON c.code = p.currency LEFT JOIN ref.currency sc ON sc.code = p.scale_currency`
+// priceColumns are a record's columns as scanPrice reads them, from
+// priceFrom; priceSelect reads records by them.
+const (
+	priceColumns = `p.id, p.legal_entity_id, p.item_key, p.customer_id, p.price_group, p.condition_type, p.uom_code, p.currency, c.exponent, p.unit_price,
+		p.price_unit, trim_scale(p.percent)::text AS percent, p.amount, p.valid_from, p.valid_to, p.scale_basis, p.scale_uom_code, p.scale_currency,
+		sc.exponent AS scale_exponent, p.created_at, p.created_by, p.batch_id`
+	priceFrom   = `FROM sales.price p LEFT JOIN ref.currency c ON c.code = p.currency LEFT JOIN ref.currency sc ON sc.code = p.scale_currency`
+	priceSelect = `SELECT ` + priceColumns + ` ` + priceFrom
+)
 
 func scanPrice(row pgx.Row) (Price, error) {
 	var p Price
-	err := row.Scan(&p.ID, &p.LegalEntityID, &p.ItemKey, &p.CustomerID, &p.PriceGroup, &p.ConditionType, &p.Unit, &p.Currency, &p.Exponent, &p.UnitPrice,
-		&p.PriceUnit, &p.Percent, &p.Amount, &p.ValidFrom, &p.ValidTo, &p.ScaleBasis, &p.ScaleUnit, &p.ScaleCurrency, &p.ScaleExponent, &p.CreatedAt, &p.CreatedBy)
-	return p, errs.Wrapf(err, "scan sales price")
+	columns := []any{&p.ID, &p.LegalEntityID, &p.ItemKey, &p.CustomerID, &p.PriceGroup, &p.ConditionType, &p.Unit, &p.Currency, &p.Exponent, &p.UnitPrice,
+		&p.PriceUnit, &p.Percent, &p.Amount, &p.ValidFrom, &p.ValidTo, &p.ScaleBasis, &p.ScaleUnit, &p.ScaleCurrency, &p.ScaleExponent, &p.CreatedAt, &p.CreatedBy,
+		&p.BatchID} // priceColumns, in order
+	return p, errs.Wrapf(row.Scan(columns...), "scan sales price")
 }
 
 // loadPrice reads a price record with its scale whatever its company;
@@ -177,37 +186,64 @@ func (e *Endpoints) RecordPrice(ctx context.Context, in PriceInput) (Price, erro
 	if err != nil {
 		return Price{}, err
 	}
+	c, err := e.checkPrice(ctx, tx, le, in)
+	if err != nil {
+		return Price{}, err
+	}
+	return insertPrice(ctx, tx, p, le, c, nil)
+}
+
+// checkedPrice is a record as checkPrice found it right: what the client
+// sent, its rate and scale checked, and its customer's number.
+type checkedPrice struct {
+	in             PriceInput
+	r              rate
+	s              scaled
+	customerNumber *string
+}
+
+// checkPrice checks a record of the company as RecordPrice records it,
+// writing nothing: a mass change and an upload (V276) check each of their
+// records by it, so a batch is held to what one record is.
+func (e *Endpoints) checkPrice(ctx context.Context, tx pgx.Tx, le tenancy.Entity, in PriceInput) (checkedPrice, error) {
 	if err := problem.RequireText("item_key", in.ItemKey); err != nil {
-		return Price{}, fmt.Errorf("sales: item key of a price: %w", err)
+		return checkedPrice{}, fmt.Errorf("sales: item key of a price: %w", err)
 	}
 	customerNumber, err := e.priceCustomer(ctx, le, in.CustomerID)
 	if err != nil {
-		return Price{}, err
+		return checkedPrice{}, err
 	}
 	if in.PriceGroup != nil && in.CustomerID != nil {
-		return Price{}, problem.Invalid("sales.customer_or_group", "price_group", "A record is for one customer or for a price group, not both.")
+		return checkedPrice{}, problem.Invalid("sales.customer_or_group", "price_group", "A record is for one customer or for a price group, not both.")
 	}
 	if err := e.priceGroup(ctx, in.PriceGroup); err != nil {
-		return Price{}, err
+		return checkedPrice{}, err
 	}
 	r, err := e.rate(ctx, tx, in)
 	if err != nil {
-		return Price{}, err
+		return checkedPrice{}, err
 	}
 	s, err := scale(ctx, tx, in, r)
 	if err != nil {
-		return Price{}, err
+		return checkedPrice{}, err
 	}
 	if in.ValidTo != nil && in.ValidTo.Before(in.ValidFrom) {
-		return Price{}, problem.Invalid("sales.invalid_validity", "valid_to",
+		return checkedPrice{}, problem.Invalid("sales.invalid_validity", "valid_to",
 			"A price is valid until a day not before the day it is valid from, "+in.ValidFrom.Format(time.DateOnly)+".")
 	}
+	return checkedPrice{in: in, r: r, s: s, customerNumber: customerNumber}, nil
+}
+
+// insertPrice records a checked record of the company, of the batch that
+// records it or of none, with its scale, its audit record and its event.
+func insertPrice(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le tenancy.Entity, c checkedPrice, batch *uuid.UUID) (Price, error) {
+	in, r, s := c.in, c.r, c.s
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.price (tenant_id, id, legal_entity_id, item_key, customer_id, price_group, condition_type, uom_code,
-			currency, unit_price, price_unit, percent, amount, valid_from, valid_to, scale_basis, scale_uom_code, scale_currency, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::numeric, $13, $14, $15, $16, $17, $18, $19)`,
+			currency, unit_price, price_unit, percent, amount, valid_from, valid_to, scale_basis, scale_uom_code, scale_currency, created_by, batch_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::numeric, $13, $14, $15, $16, $17, $18, $19, $20)`,
 		p.TenantID, id, le.ID, in.ItemKey, in.CustomerID, in.PriceGroup, in.ConditionType, r.unit, r.currency, r.amount, r.priceUnit, r.percent,
-		r.fixed, in.ValidFrom, in.ValidTo, s.basis, s.unit, s.currency, p.ID); err != nil {
+		r.fixed, in.ValidFrom, in.ValidTo, s.basis, s.unit, s.currency, p.ID, batch); err != nil {
 		return Price{}, fmt.Errorf("sales: insert price %s: %w", id, err)
 	}
 	if err := insertScale(ctx, tx, p.TenantID, id, s.levels); err != nil {
@@ -217,7 +253,7 @@ func (e *Endpoints) RecordPrice(ctx context.Context, in PriceInput) (Price, erro
 	if err != nil {
 		return Price{}, err
 	}
-	return recorded, recordPrice(ctx, recorded, r.kind, le, customerNumber)
+	return recorded, recordPrice(ctx, recorded, r.kind, le, c.customerNumber)
 }
 
 // priceCustomer is the number of the customer a price is for, nil for a
@@ -423,6 +459,9 @@ func recordPrice(ctx context.Context, p Price, kind string, le tenancy.Entity, c
 	detail := map[string]any{"legal_entity_id": p.LegalEntityID, "item_key": p.ItemKey, "customer_id": p.CustomerID, "price_group": p.PriceGroup, "kind": kind,
 		"condition_type": p.ConditionType, "unit": p.Unit, "unit_price": amount, "price_unit": p.PriceUnit, "percent": p.Percent, "amount": fixed,
 		"valid_from": p.ValidFrom.Format(time.DateOnly), "valid_to": validTo, "scale_basis": p.ScaleBasis, "scale": levels}
+	if p.BatchID != nil { // a record of a batch (V276) names it; one recorded alone has no batch_id, as before
+		payload["batch_id"], detail["batch_id"] = *p.BatchID, *p.BatchID
+	}
 	return record(ctx, "sales.price.create", "price", "sales_price_changed", p.ID, detail, payload)
 }
 

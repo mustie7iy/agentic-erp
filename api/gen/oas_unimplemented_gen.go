@@ -1083,6 +1083,40 @@ func (UnimplementedHandler) ChangeSalesOrder(ctx context.Context, req *SalesOrde
 	return r, ht.ErrNotImplemented
 }
 
+// ChangeSalesPrices implements changeSalesPrices operation.
+//
+// Records a mass change of a company's prices (ADR-0067 As built V276), such as a yearly price
+// increase: for each price record valid on `valid_from` that the change selects, a new record of the
+// same key (item key, customer or price group, condition type, unit, currency and price unit) valid
+// from `valid_from` until `valid_to` or, without one, the record's own last day, its price changed by
+// `percent` (the price times (100 + percent) / 100, rounded half away from zero to the currency's
+// minor unit) or by `amount` (added; negative to lower it), and a scaled price's levels' prices alike.
+// Records are never changed (ADR-0067 §10): the new records are preferred from `valid_from` on by
+// their later `valid_from`, and the items priced before keep their prices. The change selects the
+// records of the company valid on `valid_from` of `condition_type` (absent: the prices recorded
+// without a type), a price's or a fixed amount's type (a percentage discount's or a header type's is
+// refused, 422 `sales.price_change_kind`; one the configuration does not have 422
+// `sales.unknown_condition_type`), narrowed by `item_keys`, `customer_id`, `price_group` and
+// `currency`, and of each key the one record a determination takes (the latest `valid_from`, then the
+// one recorded last). A change by `amount` selects the records in the amount's currency, which
+// `currency`, when given, is (422 `sales.currency_mismatch`). Exactly one of `percent` and `amount`,
+// not zero (422 `sales.price_change_rate`); `percent` a signed decimal of at most six decimals, more
+// than -100 and at most 1000 (422 `sales.invalid_percent`). A change that selects no record is refused
+// (422 `sales.price_change_empty`), one that selects more than 5,000 too (422
+// `sales.price_batch_too_large`), both naming `valid_from`. Each new record is checked as
+// `createSalesPrice` checks one; if any is wrong (a price changed to zero or less, a customer that can
+// no longer be sold to) nothing is recorded and the 422 `sales.price_change_invalid` names each wrong
+// field as `prices[<id>].<field>`, the id the record changed (at most 100). All records are recorded
+// in one transaction, each audited and published as SalesPriceChanged with the batch's id
+// (`batch_id`), and the batch itself is audited with its reason; the records are listed by
+// `listSalesPrices` with `batch_id`. Preview it first with `previewSalesPriceChange`. A retry with the
+// same `Idempotency-Key` answers the batch recorded. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-price-changes
+func (UnimplementedHandler) ChangeSalesPrices(ctx context.Context, req *SalesPriceChangeCreate, params ChangeSalesPricesParams) (r ChangeSalesPricesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CheckCloseTask implements checkCloseTask operation.
 //
 // Runs a check task's check now and records its result on the task (ADR-0058 §6, T64c):
@@ -10539,9 +10573,10 @@ func (UnimplementedHandler) ListSalesOrders(ctx context.Context, params ListSale
 // The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265),
 // prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and
 // name and, for a customer's record, the customer's number and name. Filtered by company, item key,
-// customer (the records for that customer; general ones have none), price group (T80f), condition type
-// and `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
-// with a later `valid_from`. Sortable by: `item_key`, `valid_from`.
+// customer (the records for that customer; general ones have none), price group (T80f), condition
+// type, `valid_on`, a day the record is valid on, and `batch_id`, the mass change or upload that
+// recorded them (V276). Records are never changed: a new price is a new record with a later
+// `valid_from`. Sortable by: `item_key`, `valid_from`.
 //
 // GET /v1/sales-prices
 func (UnimplementedHandler) ListSalesPrices(ctx context.Context, params ListSalesPricesParams) (r ListSalesPricesRes, _ error) {
@@ -11993,6 +12028,28 @@ func (UnimplementedHandler) PreviewInternalOrderSettlementRun(ctx context.Contex
 //
 // POST /v1/revaluation-runs/preview
 func (UnimplementedHandler) PreviewRevaluation(ctx context.Context, req *RevaluationPreviewRequest, params PreviewRevaluationParams) (r PreviewRevaluationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewSalesPriceChange implements previewSalesPriceChange operation.
+//
+// Checks a mass change as `changeSalesPrices` makes it and answers the records it would record,
+// writing nothing (ADR-0067 As built V276): each with the record it is changed from (`based_on`).
+// Every refusal of `changeSalesPrices` applies alike.
+//
+// POST /v1/sales-price-changes/preview
+func (UnimplementedHandler) PreviewSalesPriceChange(ctx context.Context, req *SalesPriceChangeCreate, params PreviewSalesPriceChangeParams) (r PreviewSalesPriceChangeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewSalesPriceUpload implements previewSalesPriceUpload operation.
+//
+// Checks a CSV file of price records as `uploadSalesPrices` loads it and answers the records it would
+// record, each with its file line (`line`), writing nothing (ADR-0067 As built V276). Every refusal of
+// `uploadSalesPrices` applies alike.
+//
+// POST /v1/sales-price-uploads/preview
+func (UnimplementedHandler) PreviewSalesPriceUpload(ctx context.Context, req *SalesPriceUploadMultipart, params PreviewSalesPriceUploadParams) (r PreviewSalesPriceUploadRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -15056,6 +15113,32 @@ func (UnimplementedHandler) UploadMemoRecords(ctx context.Context, req *MemoReco
 //
 // POST /v1/plan-uploads
 func (UnimplementedHandler) UploadPlanLines(ctx context.Context, req *PlanUploadMultipart, params UploadPlanLinesParams) (r UploadPlanLinesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UploadSalesPrices implements uploadSalesPrices operation.
+//
+// Records a company's price records from a CSV file a spreadsheet or another system wrote (ADR-0067 As
+// built V276), a record per row. The file is UTF-8 (a byte order mark is dropped), at most 1 MB and
+// 5,000 rows, with a header row naming its columns in any order: `item_key` and `valid_from`
+// (YYYY-MM-DD), required; and as the record needs them `valid_to`, `customer_number` (a business
+// partner's number) or `price_group`, `condition_type`, `unit`, `unit_price` and `price_unit` for a
+// price, `percent` for a discount, `amount` for a fixed amount, and `currency`, the currency of
+// `unit_price` or `amount` (amounts are plain decimals, a point before at most the currency's
+// minor-unit digits); another column is refused. A scaled record is recorded alone
+// (`createSalesPrice`). Each row is checked as `createSalesPrice` checks a record, in two passes:
+// first what a row says (its dates, price unit, customer number and amounts), then, when every row
+// reads, each record as a whole; the findings of a pass are reported at once: if any row is wrong
+// nothing is recorded and the 422 `sales.price_upload_invalid` names every wrong field as
+// `rows[N].column`, N the file's line (at most 100); a file the reader cannot read, or without a row,
+// is refused naming `file`. All records are recorded in one transaction in the file's order, each
+// audited and published as SalesPriceChanged with the batch's id (`batch_id`), and the batch itself is
+// audited with its reason; the records are listed by `listSalesPrices` with `batch_id`. Preview it
+// first with `previewSalesPriceUpload`. A retry with the same `Idempotency-Key` answers the batch
+// recorded. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-price-uploads
+func (UnimplementedHandler) UploadSalesPrices(ctx context.Context, req *SalesPriceUploadMultipart, params UploadSalesPricesParams) (r UploadSalesPricesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

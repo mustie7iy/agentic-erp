@@ -63,13 +63,8 @@ func priceAPI(p Price, s priceShown) gen.SalesPrice {
 		UpdatedBy: gen.NewOptUUID(p.CreatedBy), LegalEntityID: p.LegalEntityID, CompanyCode: le.Code, CompanyName: le.Name, ItemKey: p.ItemKey,
 		CustomerID: apitypes.OptUUID(p.CustomerID), PriceGroup: apitypes.OptString(p.PriceGroup), Kind: p.Kind(s.pricing), ConditionType: apitypes.OptString(p.ConditionType),
 		Unit: apitypes.OptString(p.Unit), PriceUnit: apitypes.OptInt32(p.PriceUnit), Percent: apitypes.OptString(p.Percent),
-		ValidFrom: p.ValidFrom, ValidTo: apitypes.OptDate(p.ValidTo)}
-	if p.UnitPrice != nil { // a price: its currency came with it
-		out.UnitPrice = gen.NewOptMoney(apitypes.Money(*p.UnitPrice, *p.Currency, *p.Exponent))
-	}
-	if p.Amount != nil { // a fixed amount: so did its
-		out.Amount = gen.NewOptMoney(apitypes.Money(*p.Amount, *p.Currency, *p.Exponent))
-	}
+		ValidFrom: p.ValidFrom, ValidTo: apitypes.OptDate(p.ValidTo), BatchID: apitypes.OptUUID(p.BatchID)}
+	out.UnitPrice, out.Amount = rates(p)
 	out.ScaleBasis, out.Scale = apitypes.OptString(p.ScaleBasis), scaleAPI(p)
 	if p.CustomerID != nil {
 		customer := refs.partners[*p.CustomerID]
@@ -145,7 +140,8 @@ func (e *Endpoints) ListSalesPrices(ctx context.Context, params gen.ListSalesPri
 	if validOn != nil {
 		on = validOn.Format(time.DateOnly)
 	}
-	scope := fmt.Sprintf("listSalesPrices|%s|%q|%s|%s|%s|%s", le, params.ItemKey.Value, customer, on, params.ConditionType.Value, params.PriceGroup.Value)
+	batch := apitypes.Ptr[uuid.UUID](params.BatchID)
+	scope := fmt.Sprintf("listSalesPrices|%s|%q|%s|%s|%s|%s|%s", le, params.ItemKey.Value, customer, on, params.ConditionType.Value, params.PriceGroup.Value, batch)
 	ks, err := e.Pages.Keyset(priceSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of prices: %w", err)
@@ -157,8 +153,8 @@ func (e *Endpoints) ListSalesPrices(ctx context.Context, params gen.ListSalesPri
 	query, args := ks.SQL(priceSelect+` WHERE ($1 OR p.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR p.legal_entity_id = $3)
 		AND ($4 = '' OR p.item_key = $4) AND ($5::uuid IS NULL OR p.customer_id = $5)
 		AND ($6::date IS NULL OR (p.valid_from <= $6 AND (p.valid_to IS NULL OR p.valid_to >= $6)))
-		AND ($7 = '' OR p.condition_type = $7) AND ($8 = '' OR p.price_group = $8)`,
-		[]any{access.All, access.IDs, le, params.ItemKey.Value, customer, validOn, params.ConditionType.Value, params.PriceGroup.Value})
+		AND ($7 = '' OR p.condition_type = $7) AND ($8 = '' OR p.price_group = $8) AND ($9::uuid IS NULL OR p.batch_id = $9)`,
+		[]any{access.All, access.IDs, le, params.ItemKey.Value, customer, validOn, params.ConditionType.Value, params.PriceGroup.Value, batch})
 	rows, _ := tx.Query(ctx, query, args...)
 	prices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Price, error) { return scanPrice(r) })
 	if err != nil {

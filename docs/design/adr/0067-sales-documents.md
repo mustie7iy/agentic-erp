@@ -2946,3 +2946,88 @@ the company's currency converted into the document's.
   another currency since V265), while a percentage discount does. Either
   answer changes `converted` and `conditioned` only; documents already
   priced keep their figures.
+
+### V276 Mass price changes and price uploads (migration 000595)
+The product owner's approved list of 2026-12-02 (V276, mass price
+changes and price uploads: "yearly price updates touch thousands of
+prices"), started on 2026-12-21. A pricing analyst records many price
+records of a company at once, either changed from the records valid on a
+day or loaded from a CSV file, previewed first and recorded in one
+transaction as a **price batch**.
+- **Settled by existing decisions:** records stay insert-only (§10): a
+  mass change is new records valid from its day, which determination
+  prefers by their later `valid_from`; items priced before keep their
+  prices. Each record is checked exactly as `createSalesPrice` checks one
+  (`checkPrice`, split out of `RecordPrice`), audited as
+  `sales.price.create` and published as `SalesPriceChanged`, as the brief
+  asks ("the outbox event the price records already publish"). The file
+  follows every upload of the product (`csvupload.DefaultLimits`: UTF-8,
+  1 MB, 5,000 rows, header in any order, `rows[N].column` field errors,
+  at most 100, one wrong row writes nothing; ADR-0050 §8 As built V175,
+  ADR-0051 §7). The preview is an operation of its own that writes
+  nothing (`/preview`, as `previewRevaluation`, `previewDepreciationRun`),
+  under the read permission with `x-autonomy: read`; the recording ones
+  are human-only under `sales.price.write`, as every write of the context
+  (§7).
+- `internal/sales/price_batch.go` (`PriceChange`, `planChange`,
+  `checkChange`, `changedRecords`, `change.changed`, `recordBatch`),
+  `price_upload.go` (`planUpload`, `uploadRow`), `price_batch_api.go`;
+  `prices.go`'s `RecordPrice` is now `checkPrice` then `insertPrice`, the
+  latter naming the batch. A customer in a file is found by its number
+  through the existing `CustomerFinder` port (order capture's). No new
+  port or wiring. `internal/platform/fixture`'s `UploadPlan` now posts
+  through a shared `PostForm`, which the sales tests use too.
+- **Mass change.** Selects the company's records valid on `valid_from` of
+  `condition_type` (none: the prices recorded without a type), a price's
+  or a fixed amount's type (a percentage discount's or a header type's
+  refused, 422 `sales.price_change_kind`), narrowed by `item_keys`,
+  `customer_id`, `price_group` and `currency`, and of each key (item key,
+  customer, price group, type, unit, currency) the one record a
+  determination takes (latest `valid_from`, then the one recorded last),
+  so a superseded record is never raised. Each becomes a record of the
+  same key valid from the day until the request's `valid_to` or the
+  record's own last day, its price (and a scaled price's levels' prices)
+  or fixed amount changed by `percent` (times (100 + percent) / 100, half
+  away from zero at the currency's minor unit, `money.Scale`) or by a
+  signed `amount` in the records' currency. One change selects one
+  condition type, so each source is the only candidate of its key and
+  no two new records compete; they are recorded (with their audit
+  records and events) in item order. Refusals: rate
+  missing, doubled or zero `sales.price_change_rate`; percent at or below
+  -100, above 1000 or of more than six decimals `sales.invalid_percent`;
+  an amount's currency other than the filter's `sales.currency_mismatch`;
+  nothing selected `sales.price_change_empty`; more than 5,000
+  `sales.price_batch_too_large`; a new record that `checkPrice` refuses
+  (a price at zero or less, a customer no longer sold to)
+  `sales.price_change_invalid`, naming `prices[<id>].<field>`.
+- **Upload.** Columns `item_key`, `valid_from` required; `valid_to`,
+  `customer_number`, `price_group`, `condition_type`, `unit`,
+  `unit_price`, `price_unit`, `percent`, `amount`, `currency` (of
+  `unit_price` or `amount`). Records in the file's order. Refusal
+  `sales.price_upload_invalid` (and `request.validation_failed` for the
+  reason).
+- Migration 000595: `sales.price_batch` and `batch_id` on `sales.price`,
+  as 03-data-model §3.29 says; down refused while a batch is recorded
+  (`price_batches_kept`). Schema tests in
+  `db/sales_price_batch_test.go`. Migration 000592's down is now guarded
+  too (`pricing_dates_kept`, review:batch-pricing), with
+  `TestSalesPricingDateDown`.
+- Contract: four operations, `previewSalesPriceChange`,
+  `changeSalesPrices`, `previewSalesPriceUpload`, `uploadSalesPrices`;
+  schemas `SalesPriceChangeCreate`, `SalesPriceUpload`,
+  `SalesPriceBatchPreview`, `SalesPriceProposal`,
+  `SalesPriceChangeSource`, `SalesPriceBatch`; `batch_id` on
+  `SalesPrice`, the `listSalesPrices` filter `batch_id`, and the optional
+  `batch_id` of `SalesPriceChanged`. No new permission.
+- Walkthrough `step_price_batches` (step 179).
+- **Decided by default:** (1) a batch answers 200 with its id, origin,
+  reason and count, and its records are read by `listSalesPrices`
+  `batch_id` (no read of a batch by id: the plan upload's precedent);
+  (2) a retry is the platform's `Idempotency-Key` replay, no batch key,
+  since records are added, never replaced; (3) an upload carries no
+  scale (a scaled record is recorded alone); (4) a mass change does not
+  change percentage discounts (a percent of a percent is not what a
+  yearly increase means); (5) the bound of 5,000 records holds for a
+  change as for a file; (6) a record whose customer can no longer be
+  sold to refuses the change rather than being passed over silently.
+  None is a money, tax or legal rule: the rounding is §11's.
