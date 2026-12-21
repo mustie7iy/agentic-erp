@@ -21466,6 +21466,69 @@ type CancelCustomerInvoiceUnprocessableEntity Problem
 
 func (*CancelCustomerInvoiceUnprocessableEntity) cancelCustomerInvoiceRes() {}
 
+type CancelCustomerRefundBadRequest Problem
+
+func (*CancelCustomerRefundBadRequest) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundForbidden Problem
+
+func (*CancelCustomerRefundForbidden) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundNotFound Problem
+
+func (*CancelCustomerRefundNotFound) cancelCustomerRefundRes() {}
+
+// CancelCustomerRefundOKHeaders wraps CustomerRefund with response headers.
+type CancelCustomerRefundOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCustomerRefundOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCustomerRefundOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCustomerRefundOKHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCustomerRefundOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCustomerRefundOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCustomerRefundOKHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*CancelCustomerRefundOKHeaders) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundPreconditionFailed Problem
+
+func (*CancelCustomerRefundPreconditionFailed) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundPreconditionRequired Problem
+
+func (*CancelCustomerRefundPreconditionRequired) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundUnprocessableEntity Problem
+
+func (*CancelCustomerRefundUnprocessableEntity) cancelCustomerRefundRes() {}
+
 type CancelDownPaymentRequestBadRequest Problem
 
 func (*CancelDownPaymentRequestBadRequest) cancelDownPaymentRequestRes() {}
@@ -31606,6 +31669,7 @@ func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) cancelCustomerInvoiceRes()                       {}
+func (*ConflictHeaders) cancelCustomerRefundRes()                        {}
 func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
@@ -31678,6 +31742,7 @@ func (*ConflictHeaders) createCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) createCustomerContactRes()                       {}
 func (*ConflictHeaders) createCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) createCustomerInvoiceRes()                       {}
+func (*ConflictHeaders) createCustomerRefundRes()                        {}
 func (*ConflictHeaders) createCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) createCycleCountAbcApplicationRes()              {}
 func (*ConflictHeaders) createCycleCountIndicatorRes()                   {}
@@ -31923,6 +31988,8 @@ func (*ConflictHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*ConflictHeaders) redateCostCenterRes()                            {}
 func (*ConflictHeaders) redateProfitCenterRes()                          {}
 func (*ConflictHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*ConflictHeaders) refundCreditMemoRequestRes()                     {}
+func (*ConflictHeaders) refundCustomerCreditMemoRes()                    {}
 func (*ConflictHeaders) rejectAccrualProposalRes()                       {}
 func (*ConflictHeaders) rejectApprovalRequestRes()                       {}
 func (*ConflictHeaders) rejectBankStatementLineProposalRes()             {}
@@ -31982,6 +32049,7 @@ func (*ConflictHeaders) reverseJournalEntryRes()                         {}
 func (*ConflictHeaders) reverseMaterialDocumentRes()                     {}
 func (*ConflictHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*ConflictHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*ConflictHeaders) reverseReturnReceiptRes()                        {}
 func (*ConflictHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*ConflictHeaders) reverseSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) rotateWebhookSubscriptionSecretRes()             {}
@@ -31992,6 +32060,7 @@ func (*ConflictHeaders) runBalanceCarryForwardRes()                      {}
 func (*ConflictHeaders) runReportRes()                                   {}
 func (*ConflictHeaders) scheduleReportRes()                              {}
 func (*ConflictHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*ConflictHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*ConflictHeaders) settleInternalOrderRes()                         {}
 func (*ConflictHeaders) signOffPeriodCloseRes()                          {}
 func (*ConflictHeaders) signOffYearCloseRes()                            {}
@@ -40424,6 +40493,18 @@ type CreateCustomerInvoiceUnprocessableEntity Problem
 
 func (*CreateCustomerInvoiceUnprocessableEntity) createCustomerInvoiceRes() {}
 
+type CreateCustomerRefundBadRequest Problem
+
+func (*CreateCustomerRefundBadRequest) createCustomerRefundRes() {}
+
+type CreateCustomerRefundForbidden Problem
+
+func (*CreateCustomerRefundForbidden) createCustomerRefundRes() {}
+
+type CreateCustomerRefundUnprocessableEntity Problem
+
+func (*CreateCustomerRefundUnprocessableEntity) createCustomerRefundRes() {}
+
 type CreateCustomerSalesDataBadRequest Problem
 
 func (*CreateCustomerSalesDataBadRequest) createCustomerSalesDataRes() {}
@@ -45422,6 +45503,36 @@ func (s *CustomerCreditLimitUpdate) SetNextReviewOn(val OptNilDate) {
 	s.NextReviewOn = val
 }
 
+// How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`,
+// `refundCreditMemoRequest`).
+// Ref: #/components/schemas/CustomerCreditMemoRefund
+type CustomerCreditMemoRefund struct {
+	// The company's payment method the refund is paid by; left out, the run chooses by its order.
+	PaymentMethod OptString `json:"payment_method"`
+	// A reference, such as the customer's request; left out, the credit memo's number.
+	Reference OptString `json:"reference"`
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerCreditMemoRefund) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerCreditMemoRefund) GetReference() OptString {
+	return s.Reference
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerCreditMemoRefund) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerCreditMemoRefund) SetReference(val OptString) {
+	s.Reference = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/CustomerDownPayment
 type CustomerDownPayment struct {
@@ -47378,6 +47489,588 @@ func (s *CustomerInvoiceUpdate) SetReferenceInvoiceID(val OptNilUUID) {
 func (s *CustomerInvoiceUpdate) SetItems(val []CustomerInvoiceItemCreate) {
 	s.Items = val
 }
+
+// Merged schema.
+// Ref: #/components/schemas/CustomerRefund
+type CustomerRefund struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The document number, from the company's `customer_refund` number range of the requested day's fiscal
+	// year.
+	DocumentNumber string `json:"document_number"`
+	// `requested`: its items held for it until a payment run pays it; `paid`: a run's payment posted it;
+	// `cancelled`: cancelled with its items freed (`:cancel`). Open enumeration: clients accept values
+	// they do not know.
+	Status string `json:"status"`
+	// The company that pays the refund.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// What is paid back: the items' credits.
+	Amount Money `json:"amount"`
+	// The payment method named; absent when the run chooses.
+	PaymentMethod OptString `json:"payment_method"`
+	// The reference given.
+	Reference OptString `json:"reference"`
+	// The company's day it was requested on; a run dated before it does not pay it.
+	RequestedOn time.Time `json:"requested_on"`
+	// Why it was cancelled; with status `cancelled`.
+	CancelReason OptString `json:"cancel_reason"`
+	// The payment run that paid it (`GET /v1/payment-runs/{id}`); with status `paid`.
+	PaymentRunID OptUUID `json:"payment_run_id"`
+	// `payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.
+	PaymentRunNumber OptString `json:"payment_run_number"`
+	// The credit memo the refund pays out (`refundCustomerCreditMemo`, V015); absent for a refund of items
+	// named one by one.
+	CustomerInvoiceID OptUUID `json:"customer_invoice_id"`
+	// `customer_invoice_id`'s document number.
+	CustomerInvoiceNumber OptString `json:"customer_invoice_number"`
+	// The run's payment that paid it.
+	PaymentID OptUUID `json:"payment_id"`
+	// That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The run date it was paid on.
+	PaidOn OptDate `json:"paid_on"`
+	// The credit items it pays out, in the order named.
+	Items []CustomerRefundItem `json:"items"`
+}
+
+// GetID returns the value of ID.
+func (s *CustomerRefund) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *CustomerRefund) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CustomerRefund) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CustomerRefund) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CustomerRefund) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CustomerRefund) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *CustomerRefund) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetStatus returns the value of Status.
+func (s *CustomerRefund) GetStatus() string {
+	return s.Status
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerRefund) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CustomerRefund) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CustomerRefund) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerRefund) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CustomerRefund) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CustomerRefund) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerRefund) GetAmount() Money {
+	return s.Amount
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerRefund) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerRefund) GetReference() OptString {
+	return s.Reference
+}
+
+// GetRequestedOn returns the value of RequestedOn.
+func (s *CustomerRefund) GetRequestedOn() time.Time {
+	return s.RequestedOn
+}
+
+// GetCancelReason returns the value of CancelReason.
+func (s *CustomerRefund) GetCancelReason() OptString {
+	return s.CancelReason
+}
+
+// GetPaymentRunID returns the value of PaymentRunID.
+func (s *CustomerRefund) GetPaymentRunID() OptUUID {
+	return s.PaymentRunID
+}
+
+// GetPaymentRunNumber returns the value of PaymentRunNumber.
+func (s *CustomerRefund) GetPaymentRunNumber() OptString {
+	return s.PaymentRunNumber
+}
+
+// GetCustomerInvoiceID returns the value of CustomerInvoiceID.
+func (s *CustomerRefund) GetCustomerInvoiceID() OptUUID {
+	return s.CustomerInvoiceID
+}
+
+// GetCustomerInvoiceNumber returns the value of CustomerInvoiceNumber.
+func (s *CustomerRefund) GetCustomerInvoiceNumber() OptString {
+	return s.CustomerInvoiceNumber
+}
+
+// GetPaymentID returns the value of PaymentID.
+func (s *CustomerRefund) GetPaymentID() OptUUID {
+	return s.PaymentID
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerRefund) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *CustomerRefund) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerRefund) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetPaidOn returns the value of PaidOn.
+func (s *CustomerRefund) GetPaidOn() OptDate {
+	return s.PaidOn
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefund) GetItems() []CustomerRefundItem {
+	return s.Items
+}
+
+// SetID sets the value of ID.
+func (s *CustomerRefund) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CustomerRefund) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CustomerRefund) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CustomerRefund) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CustomerRefund) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CustomerRefund) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *CustomerRefund) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CustomerRefund) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerRefund) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CustomerRefund) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CustomerRefund) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerRefund) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CustomerRefund) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CustomerRefund) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerRefund) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerRefund) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerRefund) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// SetRequestedOn sets the value of RequestedOn.
+func (s *CustomerRefund) SetRequestedOn(val time.Time) {
+	s.RequestedOn = val
+}
+
+// SetCancelReason sets the value of CancelReason.
+func (s *CustomerRefund) SetCancelReason(val OptString) {
+	s.CancelReason = val
+}
+
+// SetPaymentRunID sets the value of PaymentRunID.
+func (s *CustomerRefund) SetPaymentRunID(val OptUUID) {
+	s.PaymentRunID = val
+}
+
+// SetPaymentRunNumber sets the value of PaymentRunNumber.
+func (s *CustomerRefund) SetPaymentRunNumber(val OptString) {
+	s.PaymentRunNumber = val
+}
+
+// SetCustomerInvoiceID sets the value of CustomerInvoiceID.
+func (s *CustomerRefund) SetCustomerInvoiceID(val OptUUID) {
+	s.CustomerInvoiceID = val
+}
+
+// SetCustomerInvoiceNumber sets the value of CustomerInvoiceNumber.
+func (s *CustomerRefund) SetCustomerInvoiceNumber(val OptString) {
+	s.CustomerInvoiceNumber = val
+}
+
+// SetPaymentID sets the value of PaymentID.
+func (s *CustomerRefund) SetPaymentID(val OptUUID) {
+	s.PaymentID = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerRefund) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *CustomerRefund) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerRefund) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetPaidOn sets the value of PaidOn.
+func (s *CustomerRefund) SetPaidOn(val OptDate) {
+	s.PaidOn = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefund) SetItems(val []CustomerRefundItem) {
+	s.Items = val
+}
+
+// A refund of a customer's credit balance requested (`createCustomerRefund`).
+// Ref: #/components/schemas/CustomerRefundCreate
+type CustomerRefundCreate struct {
+	// The company that pays the refund.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's open credit items the refund pays out, whole (`listCustomerOpenItems`).
+	Items []ClearingItemRef `json:"items"`
+	// The company's payment method the refund is paid by; left out, the run chooses by its order.
+	PaymentMethod OptString `json:"payment_method"`
+	// A reference, such as the customer's request.
+	Reference OptString `json:"reference"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerRefundCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerRefundCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefundCreate) GetItems() []ClearingItemRef {
+	return s.Items
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerRefundCreate) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerRefundCreate) GetReference() OptString {
+	return s.Reference
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerRefundCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerRefundCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefundCreate) SetItems(val []ClearingItemRef) {
+	s.Items = val
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerRefundCreate) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerRefundCreate) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// CustomerRefundHeaders wraps CustomerRefund with response headers.
+type CustomerRefundHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *CustomerRefundHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CustomerRefundHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CustomerRefundHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CustomerRefundHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CustomerRefundHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CustomerRefundHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CustomerRefundHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CustomerRefundHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*CustomerRefundHeaders) createCustomerRefundRes()     {}
+func (*CustomerRefundHeaders) refundCreditMemoRequestRes()  {}
+func (*CustomerRefundHeaders) refundCustomerCreditMemoRes() {}
+
+// A credit item a refund pays out.
+// Ref: #/components/schemas/CustomerRefundItem
+type CustomerRefundItem struct {
+	// Fiscal year of the item's journal entry.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The item's journal entry (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// The item's line in the entry.
+	LineNo int32 `json:"line_no"`
+	// The credit paid out, positive.
+	Amount Money `json:"amount"`
+	// The item's posting date.
+	PostingDate time.Time `json:"posting_date"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *CustomerRefundItem) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerRefundItem) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerRefundItem) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *CustomerRefundItem) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerRefundItem) GetAmount() Money {
+	return s.Amount
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerRefundItem) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *CustomerRefundItem) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerRefundItem) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerRefundItem) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *CustomerRefundItem) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerRefundItem) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerRefundItem) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// One page of customer refunds.
+// Ref: #/components/schemas/CustomerRefundPage
+type CustomerRefundPage struct {
+	// The refunds on this page.
+	Items []CustomerRefund `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefundPage) GetItems() []CustomerRefund {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CustomerRefundPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefundPage) SetItems(val []CustomerRefund) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CustomerRefundPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CustomerRefundPage) listCustomerRefundsRes() {}
 
 // Merged schema.
 // Ref: #/components/schemas/CustomerSalesData
@@ -50441,6 +51134,23 @@ type DeleteWebhookSubscriptionUnprocessableEntity Problem
 
 func (*DeleteWebhookSubscriptionUnprocessableEntity) deleteWebhookSubscriptionRes() {}
 
+// A purchase order item's delivery-completed indicator set by hand (V381).
+// Ref: #/components/schemas/DeliveryCompletedSetting
+type DeliveryCompletedSetting struct {
+	// True: the item is delivery completed whatever was received; false: the setting is taken off.
+	DeliveryCompleted bool `json:"delivery_completed"`
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *DeliveryCompletedSetting) GetDeliveryCompleted() bool {
+	return s.DeliveryCompleted
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *DeliveryCompletedSetting) SetDeliveryCompleted(val bool) {
+	s.DeliveryCompleted = val
+}
+
 // An asset a depreciation run would post: its planned depreciation through the period, what is booked,
 // and the difference the run posts, on its accounts and centers.
 // Ref: #/components/schemas/DepreciationPreviewItem
@@ -51857,6 +52567,11 @@ type DisputeCase struct {
 	WriteOffJournalEntryYear OptInt32 `json:"write_off_journal_entry_year"`
 	// The write-off entry's document number; absent with it.
 	WriteOffJournalEntryNumber OptString `json:"write_off_journal_entry_number"`
+	// The customer's short payment the case was opened from (`getIncomingPayment`, V078); absent for a
+	// case opened on items named one by one.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
+	// That payment's document number; absent with it.
+	IncomingPaymentNumber OptString `json:"incoming_payment_number"`
 }
 
 // GetID returns the value of ID.
@@ -52039,6 +52754,16 @@ func (s *DisputeCase) GetWriteOffJournalEntryNumber() OptString {
 	return s.WriteOffJournalEntryNumber
 }
 
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *DisputeCase) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
+// GetIncomingPaymentNumber returns the value of IncomingPaymentNumber.
+func (s *DisputeCase) GetIncomingPaymentNumber() OptString {
+	return s.IncomingPaymentNumber
+}
+
 // SetID sets the value of ID.
 func (s *DisputeCase) SetID(val uuid.UUID) {
 	s.ID = val
@@ -52219,6 +52944,16 @@ func (s *DisputeCase) SetWriteOffJournalEntryNumber(val OptString) {
 	s.WriteOffJournalEntryNumber = val
 }
 
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *DisputeCase) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
+}
+
+// SetIncomingPaymentNumber sets the value of IncomingPaymentNumber.
+func (s *DisputeCase) SetIncomingPaymentNumber(val OptString) {
+	s.IncomingPaymentNumber = val
+}
+
 // The outcome of a dispute case and its reason.
 // Ref: #/components/schemas/DisputeCaseClose
 type DisputeCaseClose struct {
@@ -52278,6 +53013,10 @@ type DisputeCaseCreate struct {
 	AssigneeID OptUUID `json:"assignee_id"`
 	// A note on the case, for whoever works it.
 	Note OptString `json:"note"`
+	// A customer's incoming payment of the company that paid items short (`getIncomingPayment`, V078): the
+	// case is opened on the residual items it left its customer that are still open, each at what is still
+	// owed of it; with it the request names no items.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -52325,6 +53064,11 @@ func (s *DisputeCaseCreate) GetNote() OptString {
 	return s.Note
 }
 
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *DisputeCaseCreate) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *DisputeCaseCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -52368,6 +53112,11 @@ func (s *DisputeCaseCreate) SetAssigneeID(val OptUUID) {
 // SetNote sets the value of Note.
 func (s *DisputeCaseCreate) SetNote(val OptString) {
 	s.Note = val
+}
+
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *DisputeCaseCreate) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
 }
 
 // DisputeCaseHeaders wraps DisputeCase with response headers.
@@ -62110,6 +62859,46 @@ func (s *GetCustomerInvoiceOKHeaders) SetResponse(val CustomerInvoice) {
 
 func (*GetCustomerInvoiceOKHeaders) getCustomerInvoiceRes() {}
 
+type GetCustomerRefundBadRequest Problem
+
+func (*GetCustomerRefundBadRequest) getCustomerRefundRes() {}
+
+type GetCustomerRefundForbidden Problem
+
+func (*GetCustomerRefundForbidden) getCustomerRefundRes() {}
+
+type GetCustomerRefundNotFound Problem
+
+func (*GetCustomerRefundNotFound) getCustomerRefundRes() {}
+
+// GetCustomerRefundOKHeaders wraps CustomerRefund with response headers.
+type GetCustomerRefundOKHeaders struct {
+	ETag     OptString
+	Response CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCustomerRefundOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCustomerRefundOKHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCustomerRefundOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCustomerRefundOKHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*GetCustomerRefundOKHeaders) getCustomerRefundRes() {}
+
 type GetCustomerSalesDataBadRequest Problem
 
 func (*GetCustomerSalesDataBadRequest) getCustomerSalesDataRes() {}
@@ -66102,10 +66891,12 @@ func (s *GoodsReceiptBatch) SetExpiryDate(val OptDate) {
 // Post a goods receipt (movement type 101) or a return to the supplier (122). Quantities are positive
 // either way: a return's are stored negative. A return of a stock item (S1e2, ADR-0082 As built S1e2)
 // takes its goods out of the order item's storage location as a material document (122), valued as the
-// receipt's reversal is, and debits GR/IR at the order price, the stock's difference on the price
-// difference account; it is refused beyond what is still in stock (409 `inventory.insufficient_stock`)
-// and below what was invoiced (409 `procurement.return_below_invoiced`: the credit memo first). The
-// returned quantity can be received again.
+// receipt's reversal is, or, where its item names the goods receipt it gives goods back of
+// (`returned_receipt`, As built V376), at that receipt's value, and debits GR/IR at the order price,
+// the stock's difference on the price difference account; it is refused beyond what is still in stock
+// (409 `inventory.insufficient_stock`) and below what was invoiced (409
+// `procurement.return_below_invoiced`: the credit memo first). The returned quantity can be received
+// again.
 // Ref: #/components/schemas/GoodsReceiptCreate
 type GoodsReceiptCreate struct {
 	// Legal entity.
@@ -66282,6 +67073,10 @@ type GoodsReceiptItem struct {
 	// or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration
 	// run recorded, which moved no stock. Open enumeration: values may be added within /v1.
 	StockType OptString `json:"stock_type"`
+	// The goods receipt item a return's (122) stock item gives goods back of, as the return named it, and
+	// its reversal's (123) (ADR-0082 As built V376): the return left the stock at that receipt's value.
+	// Absent on an item that names none.
+	ReturnedReceipt OptReturnedGoodsReceipt `json:"returned_receipt"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -66324,6 +67119,11 @@ func (s *GoodsReceiptItem) GetStockType() OptString {
 	return s.StockType
 }
 
+// GetReturnedReceipt returns the value of ReturnedReceipt.
+func (s *GoodsReceiptItem) GetReturnedReceipt() OptReturnedGoodsReceipt {
+	return s.ReturnedReceipt
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *GoodsReceiptItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -66364,6 +67164,11 @@ func (s *GoodsReceiptItem) SetStockType(val OptString) {
 	s.StockType = val
 }
 
+// SetReturnedReceipt sets the value of ReturnedReceipt.
+func (s *GoodsReceiptItem) SetReturnedReceipt(val OptReturnedGoodsReceipt) {
+	s.ReturnedReceipt = val
+}
+
 // An item to receive.
 // Ref: #/components/schemas/GoodsReceiptItemInput
 type GoodsReceiptItemInput struct {
@@ -66397,6 +67202,19 @@ type GoodsReceiptItemInput struct {
 	// stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's
 	// alone unrestricted (422 `inventory.serial_not_supported`).
 	StockType OptString `json:"stock_type"`
+	// On a return (122) of a stock item, the goods receipt item it gives goods back of (ADR-0082 As built
+	// V376): its goods then leave the stock at what that receipt valued them at, their share by quantity
+	// of its value, rather than at the stock's value now; at a moving price the price follows, unless the
+	// return takes the whole stock, or the receipt's value is not less than the stock's, when the goods
+	// leave at the stock's value as without it; at a standard price the stock leaves at the price as
+	// always. Either way GR/IR is debited at the order price and the rest goes to the price difference
+	// account. An item of a goods receipt (101) of the same order item that moved its stock (422
+	// `procurement.invalid_returned_receipt`), not reversed (409 `procurement.returned_receipt_reversed`),
+	// giving back with the returns that named it before, net of their reversals, no more than it received
+	// (409 `procurement.return_exceeds_goods_receipt`). A receipt (101) or an item that is no stock item
+	// names none (422 `procurement.returned_receipt_not_allowed`). Absent: the goods leave at the stock's
+	// value, as before.
+	ReturnedReceipt OptReturnedGoodsReceiptInput `json:"returned_receipt"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -66429,6 +67247,11 @@ func (s *GoodsReceiptItemInput) GetStockType() OptString {
 	return s.StockType
 }
 
+// GetReturnedReceipt returns the value of ReturnedReceipt.
+func (s *GoodsReceiptItemInput) GetReturnedReceipt() OptReturnedGoodsReceiptInput {
+	return s.ReturnedReceipt
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *GoodsReceiptItemInput) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -66457,6 +67280,11 @@ func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 // SetStockType sets the value of StockType.
 func (s *GoodsReceiptItemInput) SetStockType(val OptString) {
 	s.StockType = val
+}
+
+// SetReturnedReceipt sets the value of ReturnedReceipt.
+func (s *GoodsReceiptItemInput) SetReturnedReceipt(val OptReturnedGoodsReceiptInput) {
+	s.ReturnedReceipt = val
 }
 
 // One page of goods receipts.
@@ -83796,6 +84624,14 @@ type ListCustomerInvoicesForbidden Problem
 
 func (*ListCustomerInvoicesForbidden) listCustomerInvoicesRes() {}
 
+type ListCustomerRefundsBadRequest Problem
+
+func (*ListCustomerRefundsBadRequest) listCustomerRefundsRes() {}
+
+type ListCustomerRefundsForbidden Problem
+
+func (*ListCustomerRefundsForbidden) listCustomerRefundsRes() {}
+
 type ListCustomerSalesDataBadRequest Problem
 
 func (*ListCustomerSalesDataBadRequest) listCustomerSalesDataRes() {}
@@ -87505,8 +88341,9 @@ type MaterialDocument struct {
 	// the cost of goods sold; it is not reversed yet (409 `inventory.reverse_stock_transport`). A
 	// customer's return received into stock (653, S2b4): the returns order's `document_number`
 	// (`GET /v1/returns-orders`), whose return receipt names this document (`listReturnReceipts`) and
-	// whose WA entry takes the cost of goods sold back; it is not reversed yet (409
-	// `inventory.reverse_customer_return`). Absent on every other document.
+	// whose WA entry takes the cost of goods sold back; it is reversed by reversing its return receipt
+	// (`reverseReturnReceipt`, V432; 409 `inventory.reverse_customer_return` here). Its reversal (654)
+	// likewise. Absent on every other document.
 	Reference OptString `json:"reference"`
 	// Its lines, in line order.
 	Lines []MaterialDocumentLine `json:"lines"`
@@ -103532,6 +104369,98 @@ func (o OptReportTileWhere) Or(d ReportTileWhere) ReportTileWhere {
 	return d
 }
 
+// NewOptReturnedGoodsReceipt returns new OptReturnedGoodsReceipt with value set to v.
+func NewOptReturnedGoodsReceipt(v ReturnedGoodsReceipt) OptReturnedGoodsReceipt {
+	return OptReturnedGoodsReceipt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReturnedGoodsReceipt is optional ReturnedGoodsReceipt.
+type OptReturnedGoodsReceipt struct {
+	Value ReturnedGoodsReceipt
+	Set   bool
+}
+
+// IsSet returns true if OptReturnedGoodsReceipt was set.
+func (o OptReturnedGoodsReceipt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReturnedGoodsReceipt) Reset() {
+	var v ReturnedGoodsReceipt
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReturnedGoodsReceipt) SetTo(v ReturnedGoodsReceipt) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReturnedGoodsReceipt) Get() (v ReturnedGoodsReceipt, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReturnedGoodsReceipt) Or(d ReturnedGoodsReceipt) ReturnedGoodsReceipt {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReturnedGoodsReceiptInput returns new OptReturnedGoodsReceiptInput with value set to v.
+func NewOptReturnedGoodsReceiptInput(v ReturnedGoodsReceiptInput) OptReturnedGoodsReceiptInput {
+	return OptReturnedGoodsReceiptInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReturnedGoodsReceiptInput is optional ReturnedGoodsReceiptInput.
+type OptReturnedGoodsReceiptInput struct {
+	Value ReturnedGoodsReceiptInput
+	Set   bool
+}
+
+// IsSet returns true if OptReturnedGoodsReceiptInput was set.
+func (o OptReturnedGoodsReceiptInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReturnedGoodsReceiptInput) Reset() {
+	var v ReturnedGoodsReceiptInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReturnedGoodsReceiptInput) SetTo(v ReturnedGoodsReceiptInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReturnedGoodsReceiptInput) Get() (v ReturnedGoodsReceiptInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReturnedGoodsReceiptInput) Or(d ReturnedGoodsReceiptInput) ReturnedGoodsReceiptInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRfqComparisonContractPrice returns new OptRfqComparisonContractPrice with value set to v.
 func NewOptRfqComparisonContractPrice(v RfqComparisonContractPrice) OptRfqComparisonContractPrice {
 	return OptRfqComparisonContractPrice{
@@ -109231,12 +110160,14 @@ type Payment struct {
 	CreatedBy uuid.UUID `json:"created_by"`
 	// Payment run.
 	PaymentRunID uuid.UUID `json:"payment_run_id"`
-	// Supplier.
+	// The business partner paid: the supplier; for a payment of `kind` `refund`, the customer the refund
+	// pays back (V011), whose business partner the same id names.
 	SupplierID uuid.UUID `json:"supplier_id"`
-	// The supplier's name (its business partner's `name`), as it is now.
+	// The name of the business partner paid (its `name`), as it is now: the supplier's, or a refund's
+	// customer's.
 	SupplierName string `json:"supplier_name"`
-	// Supplier bank account valid on the run date. Given to every caller, as the payment's own reference;
-	// reading the account (`getBankAccount`) needs `partner.supplier.read`.
+	// The payee's bank account valid on the run date. Given to every caller, as the payment's own
+	// reference; reading the account (`getBankAccount`) needs `partner.supplier.read`.
 	BankAccountID uuid.UUID `json:"bank_account_id"`
 	// The bank account's `account_last4`, as the partner's bank account gives it: the last up to four
 	// characters of its number, which is never returned. Like every `bank_account_` field but
@@ -109283,13 +110214,20 @@ type Payment struct {
 	// What the payment pays: `items`, the supplier's open items netted (at most one such payment per
 	// supplier and run for its items that fix no payment method, and one per payment method its items fix,
 	// `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and
-	// never netted, whose posting puts the down payment on the down payment account. Open enumeration:
-	// clients must accept and preserve values not listed here; values may be added within /v1.
+	// never netted, whose posting puts the down payment on the down payment account, or `refund`, one
+	// customer refund (V011; `customer_refund_id`), paid whole to the customer (`supplier_id`), whose
+	// posting clears the refund's credit items on the customer's account against the house bank and
+	// records the refund paid. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	Kind OptString `json:"kind"`
 	// The down payment request a payment of kind `down_payment` pays.
 	DownPaymentRequestID OptUUID `json:"down_payment_request_id"`
 	// The request's document number; present exactly when `down_payment_request_id` is.
 	DownPaymentRequestNumber OptString `json:"down_payment_request_number"`
+	// The customer refund a payment of kind `refund` pays (`getCustomerRefund`).
+	CustomerRefundID OptUUID `json:"customer_refund_id"`
+	// The refund's document number; present exactly when `customer_refund_id` is.
+	CustomerRefundNumber OptString `json:"customer_refund_number"`
 	// House bank that pays it: the run's, or for a run proposed without one, the first ranked for its
 	// payment method and currency (T45c).
 	HouseBankID OptUUID `json:"house_bank_id"`
@@ -109301,10 +110239,14 @@ type Payment struct {
 	// `run_order`: the first method of the company's run order that the supplier may be paid by and a
 	// ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`),
 	// which wins over the run order and over the supplier's `payment_methods`; such a payment holds the
-	// supplier's items fixing that method alone. Open enumeration: clients must accept and preserve values
-	// not listed here; values may be added within /v1.
+	// supplier's items fixing that method alone. `refund`: a payment of kind `refund`, paid by the method
+	// the customer refund names (its `payment_method`), which wins over the run order, or, when it names
+	// none, in a run without a house bank by the first method of the company's run order that a ranked
+	// house bank pays with. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	PaymentMethodSource OptString `json:"payment_method_source"`
-	// Settled open items; none on a down payment's payment.
+	// Settled open items; none on a down payment's payment; a refund's are the customer's credit items it
+	// pays out.
 	Items []PaymentItem `json:"items"`
 }
 
@@ -109421,6 +110363,16 @@ func (s *Payment) GetDownPaymentRequestID() OptUUID {
 // GetDownPaymentRequestNumber returns the value of DownPaymentRequestNumber.
 func (s *Payment) GetDownPaymentRequestNumber() OptString {
 	return s.DownPaymentRequestNumber
+}
+
+// GetCustomerRefundID returns the value of CustomerRefundID.
+func (s *Payment) GetCustomerRefundID() OptUUID {
+	return s.CustomerRefundID
+}
+
+// GetCustomerRefundNumber returns the value of CustomerRefundNumber.
+func (s *Payment) GetCustomerRefundNumber() OptString {
+	return s.CustomerRefundNumber
 }
 
 // GetHouseBankID returns the value of HouseBankID.
@@ -109563,6 +110515,16 @@ func (s *Payment) SetDownPaymentRequestNumber(val OptString) {
 	s.DownPaymentRequestNumber = val
 }
 
+// SetCustomerRefundID sets the value of CustomerRefundID.
+func (s *Payment) SetCustomerRefundID(val OptUUID) {
+	s.CustomerRefundID = val
+}
+
+// SetCustomerRefundNumber sets the value of CustomerRefundNumber.
+func (s *Payment) SetCustomerRefundNumber(val OptString) {
+	s.CustomerRefundNumber = val
+}
+
 // SetHouseBankID sets the value of HouseBankID.
 func (s *Payment) SetHouseBankID(val OptUUID) {
 	s.HouseBankID = val
@@ -109588,12 +110550,13 @@ func (s *Payment) SetItems(val []PaymentItem) {
 	s.Items = val
 }
 
-// A supplier excluded from a payment run, with the reason.
+// A supplier excluded from a payment run, with the reason; or a customer refund left out (V011), whose
+// customer `supplier_id` names.
 // Ref: #/components/schemas/PaymentExclusion
 type PaymentExclusion struct {
-	// Supplier.
+	// The supplier; for a refund's exclusion (`customer_refund_id`), the customer.
 	SupplierID uuid.UUID `json:"supplier_id"`
-	// The supplier's name (its business partner's `name`), as it is now.
+	// The business partner's `name`, as it is now: the supplier's, or a refund's customer's.
 	SupplierName string `json:"supplier_name"`
 	// Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1. A release also excludes, with `item_reversed` or
@@ -109617,7 +110580,12 @@ type PaymentExclusion struct {
 	// `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method:
 	// propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a
 	// fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by
-	// it.
+	// it. A customer refund (V011; `customer_refund_id`) is left out, and stays requested for a later run,
+	// for the reasons a supplier's items would be, its customer's reasons named `customer_blocked` (not
+	// active, not set up in the company or blocked for posting there) where a supplier's are
+	// `supplier_blocked`; with `item_reversed` or `item_not_open` when one of its items can no longer be
+	// paid; and, when it names a payment method, with `method_not_active`, `no_house_bank` or
+	// `fixed_method_in_bank_run` as an item fixing that method would be.
 	ReasonCode string `json:"reason_code"`
 	// The payment method the items left out fix (their invoices' `payment_method`; ADR-0038): the
 	// exclusion is of the supplier's items fixing this method alone, and `amount` what they would have
@@ -109632,6 +110600,11 @@ type PaymentExclusion struct {
 	DownPaymentRequestID OptUUID `json:"down_payment_request_id"`
 	// The request's document number; present exactly when `down_payment_request_id` is.
 	DownPaymentRequestNumber OptString `json:"down_payment_request_number"`
+	// The customer refund left out, when the exclusion is a refund's (V011): one exclusion per refund,
+	// keyed by it.
+	CustomerRefundID OptUUID `json:"customer_refund_id"`
+	// The refund's document number; present exactly when `customer_refund_id` is.
+	CustomerRefundNumber OptString `json:"customer_refund_number"`
 	// Amount that would otherwise have been paid.
 	Amount Money `json:"amount"`
 	// The request's input tax code, when the request was left out with `tax_code_invalid` (absent on
@@ -109673,6 +110646,16 @@ func (s *PaymentExclusion) GetDownPaymentRequestID() OptUUID {
 // GetDownPaymentRequestNumber returns the value of DownPaymentRequestNumber.
 func (s *PaymentExclusion) GetDownPaymentRequestNumber() OptString {
 	return s.DownPaymentRequestNumber
+}
+
+// GetCustomerRefundID returns the value of CustomerRefundID.
+func (s *PaymentExclusion) GetCustomerRefundID() OptUUID {
+	return s.CustomerRefundID
+}
+
+// GetCustomerRefundNumber returns the value of CustomerRefundNumber.
+func (s *PaymentExclusion) GetCustomerRefundNumber() OptString {
+	return s.CustomerRefundNumber
 }
 
 // GetAmount returns the value of Amount.
@@ -109723,6 +110706,16 @@ func (s *PaymentExclusion) SetDownPaymentRequestID(val OptUUID) {
 // SetDownPaymentRequestNumber sets the value of DownPaymentRequestNumber.
 func (s *PaymentExclusion) SetDownPaymentRequestNumber(val OptString) {
 	s.DownPaymentRequestNumber = val
+}
+
+// SetCustomerRefundID sets the value of CustomerRefundID.
+func (s *PaymentExclusion) SetCustomerRefundID(val OptUUID) {
+	s.CustomerRefundID = val
+}
+
+// SetCustomerRefundNumber sets the value of CustomerRefundNumber.
+func (s *PaymentExclusion) SetCustomerRefundNumber(val OptString) {
+	s.CustomerRefundNumber = val
 }
 
 // SetAmount sets the value of Amount.
@@ -120852,10 +121845,15 @@ type PurchaseOrderItem struct {
 	ReceivedQuantity OptQuantity `json:"received_quantity"`
 	// Derived (S1e3): something of the item is received and at least its ordered quantity less its
 	// `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a
-	// reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on
-	// an order change's items. The supplier's invoices are still matched against `received_quantity`, not
-	// the ordered quantity.
+	// reversal (102) or a return (122) that takes it below opens it again; or set by hand
+	// (`delivery_completed_by_hand`, V381), whatever was received. On an order's read only, not on an
+	// order change's items. The supplier's invoices are still matched against `received_quantity`, not the
+	// ordered quantity.
 	DeliveryCompleted OptBool `json:"delivery_completed"`
+	// The item's delivery-completed indicator as a buyer last set it
+	// (`setPurchaseOrderItemDeliveryCompleted`, V381): true, nothing more of it is expected whatever was
+	// received. On an order's read only, not on an order change's items.
+	DeliveryCompletedByHand OptBool `json:"delivery_completed_by_hand"`
 	// Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else
 	// `quantity` less `received_quantity`. On an order's read only, not on an order change's items.
 	OpenQuantity OptQuantity `json:"open_quantity"`
@@ -120993,6 +121991,11 @@ func (s *PurchaseOrderItem) GetReceivedQuantity() OptQuantity {
 // GetDeliveryCompleted returns the value of DeliveryCompleted.
 func (s *PurchaseOrderItem) GetDeliveryCompleted() OptBool {
 	return s.DeliveryCompleted
+}
+
+// GetDeliveryCompletedByHand returns the value of DeliveryCompletedByHand.
+func (s *PurchaseOrderItem) GetDeliveryCompletedByHand() OptBool {
+	return s.DeliveryCompletedByHand
 }
 
 // GetOpenQuantity returns the value of OpenQuantity.
@@ -121133,6 +122136,11 @@ func (s *PurchaseOrderItem) SetReceivedQuantity(val OptQuantity) {
 // SetDeliveryCompleted sets the value of DeliveryCompleted.
 func (s *PurchaseOrderItem) SetDeliveryCompleted(val OptBool) {
 	s.DeliveryCompleted = val
+}
+
+// SetDeliveryCompletedByHand sets the value of DeliveryCompletedByHand.
+func (s *PurchaseOrderItem) SetDeliveryCompletedByHand(val OptBool) {
+	s.DeliveryCompletedByHand = val
 }
 
 // SetOpenQuantity sets the value of OpenQuantity.
@@ -123377,6 +124385,54 @@ func (*RedeliverWebhookDeliveryPreconditionRequired) redeliverWebhookDeliveryRes
 type RedeliverWebhookDeliveryUnprocessableEntity Problem
 
 func (*RedeliverWebhookDeliveryUnprocessableEntity) redeliverWebhookDeliveryRes() {}
+
+type RefundCreditMemoRequestBadRequest Problem
+
+func (*RefundCreditMemoRequestBadRequest) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestForbidden Problem
+
+func (*RefundCreditMemoRequestForbidden) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestNotFound Problem
+
+func (*RefundCreditMemoRequestNotFound) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestPreconditionFailed Problem
+
+func (*RefundCreditMemoRequestPreconditionFailed) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestPreconditionRequired Problem
+
+func (*RefundCreditMemoRequestPreconditionRequired) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestUnprocessableEntity Problem
+
+func (*RefundCreditMemoRequestUnprocessableEntity) refundCreditMemoRequestRes() {}
+
+type RefundCustomerCreditMemoBadRequest Problem
+
+func (*RefundCustomerCreditMemoBadRequest) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoForbidden Problem
+
+func (*RefundCustomerCreditMemoForbidden) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoNotFound Problem
+
+func (*RefundCustomerCreditMemoNotFound) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoPreconditionFailed Problem
+
+func (*RefundCustomerCreditMemoPreconditionFailed) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoPreconditionRequired Problem
+
+func (*RefundCustomerCreditMemoPreconditionRequired) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoUnprocessableEntity Problem
+
+func (*RefundCustomerCreditMemoUnprocessableEntity) refundCustomerCreditMemoRes() {}
 
 // One case of a regression suite: a supplier invoice and the decision it got when the suite was
 // captured.
@@ -127908,7 +128964,8 @@ func (*RetryOutgoingEInvoiceTaxDataUnprocessableEntity) retryOutgoingEInvoiceTax
 // A return receipt (sales, ADR-0067, As built T85b): quantities of a returns order's items a person
 // confirmed as received on a date. Its items of materials kept in stock are received into stock by one
 // material document (653, ADR-0083 As built S2b4), which it names; its other items move no stock and
-// post nothing. It is written once and never changed.
+// post nothing. It is written once; a wrong one is reversed once (V432, `reverseReturnReceipt`), which
+// names the reversal and never changes the rest.
 // Ref: #/components/schemas/ReturnReceipt
 type ReturnReceipt struct {
 	// Identifier (UUIDv7).
@@ -127929,6 +128986,15 @@ type ReturnReceipt struct {
 	MaterialDocumentID OptUUID `json:"material_document_id"`
 	// That material document's number; absent with it.
 	MaterialDocumentNumber OptString `json:"material_document_number"`
+	// The day the receipt was reversed (V432): its quantities are no longer received; absent while it
+	// stands.
+	ReversalDate OptDate `json:"reversal_date"`
+	// The material document (654, `GET /v1/material-documents/{id}`) that reversed `material_document_id`,
+	// posted on `reversal_date`; absent while the receipt stands and for a receipt of no item kept in
+	// stock.
+	ReversalMaterialDocumentID OptUUID `json:"reversal_material_document_id"`
+	// That material document's number; absent with it.
+	ReversalMaterialDocumentNumber OptString `json:"reversal_material_document_number"`
 	// When the receipt was confirmed.
 	CreatedAt time.Time `json:"created_at"`
 	// The principal who confirmed it.
@@ -127973,6 +129039,21 @@ func (s *ReturnReceipt) GetMaterialDocumentID() OptUUID {
 // GetMaterialDocumentNumber returns the value of MaterialDocumentNumber.
 func (s *ReturnReceipt) GetMaterialDocumentNumber() OptString {
 	return s.MaterialDocumentNumber
+}
+
+// GetReversalDate returns the value of ReversalDate.
+func (s *ReturnReceipt) GetReversalDate() OptDate {
+	return s.ReversalDate
+}
+
+// GetReversalMaterialDocumentID returns the value of ReversalMaterialDocumentID.
+func (s *ReturnReceipt) GetReversalMaterialDocumentID() OptUUID {
+	return s.ReversalMaterialDocumentID
+}
+
+// GetReversalMaterialDocumentNumber returns the value of ReversalMaterialDocumentNumber.
+func (s *ReturnReceipt) GetReversalMaterialDocumentNumber() OptString {
+	return s.ReversalMaterialDocumentNumber
 }
 
 // GetCreatedAt returns the value of CreatedAt.
@@ -128023,6 +129104,21 @@ func (s *ReturnReceipt) SetMaterialDocumentID(val OptUUID) {
 // SetMaterialDocumentNumber sets the value of MaterialDocumentNumber.
 func (s *ReturnReceipt) SetMaterialDocumentNumber(val OptString) {
 	s.MaterialDocumentNumber = val
+}
+
+// SetReversalDate sets the value of ReversalDate.
+func (s *ReturnReceipt) SetReversalDate(val OptDate) {
+	s.ReversalDate = val
+}
+
+// SetReversalMaterialDocumentID sets the value of ReversalMaterialDocumentID.
+func (s *ReturnReceipt) SetReversalMaterialDocumentID(val OptUUID) {
+	s.ReversalMaterialDocumentID = val
+}
+
+// SetReversalMaterialDocumentNumber sets the value of ReversalMaterialDocumentNumber.
+func (s *ReturnReceipt) SetReversalMaterialDocumentNumber(val OptString) {
+	s.ReversalMaterialDocumentNumber = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
@@ -128110,6 +129206,11 @@ type ReturnReceiptItem struct {
 	// company's currency, the value its line of the receipt's material document put into the stock with
 	// any price difference; absent for another item.
 	Cost OptMoney `json:"cost"`
+	// The delivery the item returns, whose goods issue's cost it went back at (V433); absent when it names
+	// none.
+	DeliveryID OptUUID `json:"delivery_id"`
+	// That delivery's number within its sales order; absent with it.
+	DeliveryNo OptInt32 `json:"delivery_no"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -128142,6 +129243,16 @@ func (s *ReturnReceiptItem) GetCost() OptMoney {
 	return s.Cost
 }
 
+// GetDeliveryID returns the value of DeliveryID.
+func (s *ReturnReceiptItem) GetDeliveryID() OptUUID {
+	return s.DeliveryID
+}
+
+// GetDeliveryNo returns the value of DeliveryNo.
+func (s *ReturnReceiptItem) GetDeliveryNo() OptInt32 {
+	return s.DeliveryNo
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *ReturnReceiptItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -128172,6 +129283,16 @@ func (s *ReturnReceiptItem) SetCost(val OptMoney) {
 	s.Cost = val
 }
 
+// SetDeliveryID sets the value of DeliveryID.
+func (s *ReturnReceiptItem) SetDeliveryID(val OptUUID) {
+	s.DeliveryID = val
+}
+
+// SetDeliveryNo sets the value of DeliveryNo.
+func (s *ReturnReceiptItem) SetDeliveryNo(val OptInt32) {
+	s.DeliveryNo = val
+}
+
 // A quantity received of one item of the returns order.
 // Ref: #/components/schemas/ReturnReceiptItemCreate
 type ReturnReceiptItemCreate struct {
@@ -128194,6 +129315,18 @@ type ReturnReceiptItemCreate struct {
 	// `inventory.serial_repeated`) and in no stock (409 `inventory.serial_in_stock`); absent for another
 	// material (422 `inventory.serial_not_allowed`).
 	SerialNumbers []string `json:"serial_numbers"`
+	// Of an item received into stock, optionally (V433; ADR-0083 As built V433): the delivery it returns
+	// (`listSalesDeliveries`' `id`), one by an outbound delivery's goods issue of the sales order item the
+	// returns order item returns (422 `sales.invalid_returned_delivery`), not reversed (409
+	// `sales.returned_delivery_reversed`). The item then goes back at that goods issue's cost: its share
+	// by quantity of what the goods issue took of the order item, less what earlier receipts naming it
+	// took back, the last share the remainder, but at most what is left of the order item's goods issues'
+	// cost and all of it for the order item's last quantity, so the cost of goods sold gets back exactly
+	// what it was debited; it is refused beyond what that goods issue delivered and is not back (422
+	// `sales.exceeds_delivered_quantity` naming `items[i].quantity.value`). Absent: at the order item's
+	// goods issues' cost together, as before; named on an item not received into stock, refused (422
+	// `sales.return_not_stocked`).
+	DeliveryID OptUUID `json:"delivery_id"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -128221,6 +129354,11 @@ func (s *ReturnReceiptItemCreate) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetDeliveryID returns the value of DeliveryID.
+func (s *ReturnReceiptItemCreate) GetDeliveryID() OptUUID {
+	return s.DeliveryID
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *ReturnReceiptItemCreate) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -128244,6 +129382,11 @@ func (s *ReturnReceiptItemCreate) SetBatchNumber(val OptString) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *ReturnReceiptItemCreate) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetDeliveryID sets the value of DeliveryID.
+func (s *ReturnReceiptItemCreate) SetDeliveryID(val OptUUID) {
+	s.DeliveryID = val
 }
 
 // One page of a returns order's receipts.
@@ -128276,6 +129419,76 @@ func (s *ReturnReceiptPage) SetNextPageToken(val OptString) {
 }
 
 func (*ReturnReceiptPage) listReturnReceiptsRes() {}
+
+// The goods receipt item a return to the supplier gave goods back of (ADR-0082 As built V376).
+// Ref: #/components/schemas/ReturnedGoodsReceipt
+type ReturnedGoodsReceipt struct {
+	// The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).
+	GoodsReceiptID uuid.UUID `json:"goods_receipt_id"`
+	// Its item.
+	ItemNo int32 `json:"item_no"`
+	// The goods receipt's number.
+	DocumentNumber string `json:"document_number"`
+}
+
+// GetGoodsReceiptID returns the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceipt) GetGoodsReceiptID() uuid.UUID {
+	return s.GoodsReceiptID
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *ReturnedGoodsReceipt) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *ReturnedGoodsReceipt) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// SetGoodsReceiptID sets the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceipt) SetGoodsReceiptID(val uuid.UUID) {
+	s.GoodsReceiptID = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *ReturnedGoodsReceipt) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *ReturnedGoodsReceipt) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// The goods receipt item a return to the supplier gives goods back of (ADR-0082 As built V376).
+// Ref: #/components/schemas/ReturnedGoodsReceiptInput
+type ReturnedGoodsReceiptInput struct {
+	// The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).
+	GoodsReceiptID uuid.UUID `json:"goods_receipt_id"`
+	// Its item (`items[].item_no`), of the return's order item.
+	ItemNo int32 `json:"item_no"`
+}
+
+// GetGoodsReceiptID returns the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceiptInput) GetGoodsReceiptID() uuid.UUID {
+	return s.GoodsReceiptID
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *ReturnedGoodsReceiptInput) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// SetGoodsReceiptID sets the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceiptInput) SetGoodsReceiptID(val uuid.UUID) {
+	s.GoodsReceiptID = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *ReturnedGoodsReceiptInput) SetItemNo(val int32) {
+	s.ItemNo = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/ReturnsOrder
@@ -131870,6 +133083,69 @@ type ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity Problem
 
 func (*ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity) reverseOutboundDeliveryPartialGoodsIssueRes() {
 }
+
+type ReverseReturnReceiptBadRequest Problem
+
+func (*ReverseReturnReceiptBadRequest) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptForbidden Problem
+
+func (*ReverseReturnReceiptForbidden) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptNotFound Problem
+
+func (*ReverseReturnReceiptNotFound) reverseReturnReceiptRes() {}
+
+// ReverseReturnReceiptOKHeaders wraps ReturnReceipt with response headers.
+type ReverseReturnReceiptOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ReturnReceipt
+}
+
+// GetETag returns the value of ETag.
+func (s *ReverseReturnReceiptOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReverseReturnReceiptOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReverseReturnReceiptOKHeaders) GetResponse() ReturnReceipt {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReverseReturnReceiptOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReverseReturnReceiptOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReverseReturnReceiptOKHeaders) SetResponse(val ReturnReceipt) {
+	s.Response = val
+}
+
+func (*ReverseReturnReceiptOKHeaders) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptPreconditionFailed Problem
+
+func (*ReverseReturnReceiptPreconditionFailed) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptPreconditionRequired Problem
+
+func (*ReverseReturnReceiptPreconditionRequired) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptUnprocessableEntity Problem
+
+func (*ReverseReturnReceiptUnprocessableEntity) reverseReturnReceiptRes() {}
 
 type ReverseRevenueRecognitionRunBadRequest Problem
 
@@ -142643,6 +143919,7 @@ func (*ServiceUnavailableHeaders) cancelAssetRes()                           {}
 func (*ServiceUnavailableHeaders) cancelContractRes()                        {}
 func (*ServiceUnavailableHeaders) cancelCustomerDownPaymentRes()             {}
 func (*ServiceUnavailableHeaders) cancelCustomerInvoiceRes()                 {}
+func (*ServiceUnavailableHeaders) cancelCustomerRefundRes()                  {}
 func (*ServiceUnavailableHeaders) cancelDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) cancelMemoRecordRes()                      {}
 func (*ServiceUnavailableHeaders) cancelOperationRes()                       {}
@@ -142684,6 +143961,7 @@ func (*ServiceUnavailableHeaders) createConsolidationRunRes()                {}
 func (*ServiceUnavailableHeaders) createContractRes()                        {}
 func (*ServiceUnavailableHeaders) createCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) createCustomerDownPaymentRes()             {}
+func (*ServiceUnavailableHeaders) createCustomerRefundRes()                  {}
 func (*ServiceUnavailableHeaders) createDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) createEntryTemplateRes()                   {}
 func (*ServiceUnavailableHeaders) createExchangeRateRes()                    {}
@@ -142798,6 +144076,8 @@ func (*ServiceUnavailableHeaders) recordAgentToolCallRes()                   {}
 func (*ServiceUnavailableHeaders) redateCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) redateProfitCenterRes()                    {}
 func (*ServiceUnavailableHeaders) redeliverWebhookDeliveryRes()              {}
+func (*ServiceUnavailableHeaders) refundCreditMemoRequestRes()               {}
+func (*ServiceUnavailableHeaders) refundCustomerCreditMemoRes()              {}
 func (*ServiceUnavailableHeaders) rejectAccrualProposalRes()                 {}
 func (*ServiceUnavailableHeaders) rejectApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) rejectBankStatementLineProposalRes()       {}
@@ -142953,6 +144233,33 @@ func (s *SessionEndHeaders) SetResponse(val SessionEnd) {
 }
 
 func (*SessionEndHeaders) endCurrentSessionRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedBadRequest Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedBadRequest) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedForbidden Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedForbidden) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedNotFound Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedNotFound) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedPreconditionFailed Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
+type SetPurchaseOrderItemDeliveryCompletedPreconditionRequired Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
+type SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) setPurchaseOrderItemDeliveryCompletedRes() {
+}
 
 type SettleInternalOrderBadRequest Problem
 
@@ -151235,6 +152542,7 @@ func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) cancelCustomerInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) cancelCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
@@ -151307,6 +152615,7 @@ func (*TooManyRequestsHeaders) createCreditMemoRequestRes()                     
 func (*TooManyRequestsHeaders) createCustomerContactRes()                       {}
 func (*TooManyRequestsHeaders) createCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) createCustomerInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) createCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) createCustomerSalesDataRes()                     {}
 func (*TooManyRequestsHeaders) createCycleCountAbcApplicationRes()              {}
 func (*TooManyRequestsHeaders) createCycleCountIndicatorRes()                   {}
@@ -151476,6 +152785,7 @@ func (*TooManyRequestsHeaders) getCustomerAccountStatementRes()                 
 func (*TooManyRequestsHeaders) getCustomerContactRes()                          {}
 func (*TooManyRequestsHeaders) getCustomerDownPaymentRes()                      {}
 func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          {}
+func (*TooManyRequestsHeaders) getCustomerRefundRes()                           {}
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
 func (*TooManyRequestsHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*TooManyRequestsHeaders) getCycleCountAbcApplicationRes()                 {}
@@ -151669,6 +152979,7 @@ func (*TooManyRequestsHeaders) listCreditMemoRequestsRes()                      
 func (*TooManyRequestsHeaders) listCustomerContactsRes()                        {}
 func (*TooManyRequestsHeaders) listCustomerDownPaymentsRes()                    {}
 func (*TooManyRequestsHeaders) listCustomerInvoicesRes()                        {}
+func (*TooManyRequestsHeaders) listCustomerRefundsRes()                         {}
 func (*TooManyRequestsHeaders) listCustomerSalesDataRes()                       {}
 func (*TooManyRequestsHeaders) listCycleCountAbcApplicationsRes()               {}
 func (*TooManyRequestsHeaders) listCycleCountCalendarRes()                      {}
@@ -151859,6 +153170,8 @@ func (*TooManyRequestsHeaders) recountPhysicalInventoryItemsRes()               
 func (*TooManyRequestsHeaders) redateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) redateProfitCenterRes()                          {}
 func (*TooManyRequestsHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*TooManyRequestsHeaders) refundCreditMemoRequestRes()                     {}
+func (*TooManyRequestsHeaders) refundCustomerCreditMemoRes()                    {}
 func (*TooManyRequestsHeaders) rejectAccrualProposalRes()                       {}
 func (*TooManyRequestsHeaders) rejectApprovalRequestRes()                       {}
 func (*TooManyRequestsHeaders) rejectBankStatementLineProposalRes()             {}
@@ -151918,6 +153231,7 @@ func (*TooManyRequestsHeaders) reverseJournalEntryRes()                         
 func (*TooManyRequestsHeaders) reverseMaterialDocumentRes()                     {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*TooManyRequestsHeaders) reverseReturnReceiptRes()                        {}
 func (*TooManyRequestsHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*TooManyRequestsHeaders) reverseSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) rotateWebhookSubscriptionSecretRes()             {}
@@ -151928,6 +153242,7 @@ func (*TooManyRequestsHeaders) runBalanceCarryForwardRes()                      
 func (*TooManyRequestsHeaders) runReportRes()                                   {}
 func (*TooManyRequestsHeaders) scheduleReportRes()                              {}
 func (*TooManyRequestsHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*TooManyRequestsHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*TooManyRequestsHeaders) settleInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) signOffPeriodCloseRes()                          {}
 func (*TooManyRequestsHeaders) signOffYearCloseRes()                            {}
@@ -152343,6 +153658,7 @@ func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) cancelCustomerInvoiceRes()                       {}
+func (*UnauthorizedHeaders) cancelCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
@@ -152415,6 +153731,7 @@ func (*UnauthorizedHeaders) createCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) createCustomerContactRes()                       {}
 func (*UnauthorizedHeaders) createCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) createCustomerInvoiceRes()                       {}
+func (*UnauthorizedHeaders) createCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) createCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) createCycleCountAbcApplicationRes()              {}
 func (*UnauthorizedHeaders) createCycleCountIndicatorRes()                   {}
@@ -152584,6 +153901,7 @@ func (*UnauthorizedHeaders) getCustomerAccountStatementRes()                 {}
 func (*UnauthorizedHeaders) getCustomerContactRes()                          {}
 func (*UnauthorizedHeaders) getCustomerDownPaymentRes()                      {}
 func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
+func (*UnauthorizedHeaders) getCustomerRefundRes()                           {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}
 func (*UnauthorizedHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*UnauthorizedHeaders) getCycleCountAbcApplicationRes()                 {}
@@ -152777,6 +154095,7 @@ func (*UnauthorizedHeaders) listCreditMemoRequestsRes()                      {}
 func (*UnauthorizedHeaders) listCustomerContactsRes()                        {}
 func (*UnauthorizedHeaders) listCustomerDownPaymentsRes()                    {}
 func (*UnauthorizedHeaders) listCustomerInvoicesRes()                        {}
+func (*UnauthorizedHeaders) listCustomerRefundsRes()                         {}
 func (*UnauthorizedHeaders) listCustomerSalesDataRes()                       {}
 func (*UnauthorizedHeaders) listCycleCountAbcApplicationsRes()               {}
 func (*UnauthorizedHeaders) listCycleCountCalendarRes()                      {}
@@ -152967,6 +154286,8 @@ func (*UnauthorizedHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*UnauthorizedHeaders) redateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) redateProfitCenterRes()                          {}
 func (*UnauthorizedHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*UnauthorizedHeaders) refundCreditMemoRequestRes()                     {}
+func (*UnauthorizedHeaders) refundCustomerCreditMemoRes()                    {}
 func (*UnauthorizedHeaders) rejectAccrualProposalRes()                       {}
 func (*UnauthorizedHeaders) rejectApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) rejectBankStatementLineProposalRes()             {}
@@ -153026,6 +154347,7 @@ func (*UnauthorizedHeaders) reverseJournalEntryRes()                         {}
 func (*UnauthorizedHeaders) reverseMaterialDocumentRes()                     {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*UnauthorizedHeaders) reverseReturnReceiptRes()                        {}
 func (*UnauthorizedHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*UnauthorizedHeaders) reverseSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) rotateWebhookSubscriptionSecretRes()             {}
@@ -153036,6 +154358,7 @@ func (*UnauthorizedHeaders) runBalanceCarryForwardRes()                      {}
 func (*UnauthorizedHeaders) runReportRes()                                   {}
 func (*UnauthorizedHeaders) scheduleReportRes()                              {}
 func (*UnauthorizedHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*UnauthorizedHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*UnauthorizedHeaders) settleInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) signOffPeriodCloseRes()                          {}
 func (*UnauthorizedHeaders) signOffYearCloseRes()                            {}
@@ -155266,11 +156589,12 @@ func (s *UpdatePurchaseOrderOKHeaders) SetResponse(val PurchaseOrder) {
 	s.Response = val
 }
 
-func (*UpdatePurchaseOrderOKHeaders) cancelPurchaseOrderRes()        {}
-func (*UpdatePurchaseOrderOKHeaders) closePurchaseOrderRes()         {}
-func (*UpdatePurchaseOrderOKHeaders) postIntercompanyGoodsIssueRes() {}
-func (*UpdatePurchaseOrderOKHeaders) releasePurchaseOrderRes()       {}
-func (*UpdatePurchaseOrderOKHeaders) updatePurchaseOrderRes()        {}
+func (*UpdatePurchaseOrderOKHeaders) cancelPurchaseOrderRes()                   {}
+func (*UpdatePurchaseOrderOKHeaders) closePurchaseOrderRes()                    {}
+func (*UpdatePurchaseOrderOKHeaders) postIntercompanyGoodsIssueRes()            {}
+func (*UpdatePurchaseOrderOKHeaders) releasePurchaseOrderRes()                  {}
+func (*UpdatePurchaseOrderOKHeaders) setPurchaseOrderItemDeliveryCompletedRes() {}
+func (*UpdatePurchaseOrderOKHeaders) updatePurchaseOrderRes()                   {}
 
 type UpdatePurchaseOrderPreconditionFailed Problem
 

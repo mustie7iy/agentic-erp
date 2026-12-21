@@ -689,6 +689,20 @@ func (UnimplementedHandler) CancelCustomerInvoice(ctx context.Context, req *Cust
 	return r, ht.ErrNotImplemented
 }
 
+// CancelCustomerRefund implements cancelCustomerRefund operation.
+//
+// Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`;
+// status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's
+// account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run
+// paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first);
+// `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/customer-refunds/{id}:cancel
+func (UnimplementedHandler) CancelCustomerRefund(ctx context.Context, req *ReasonInput, params CancelCustomerRefundParams) (r CancelCustomerRefundRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelDownPaymentRequest implements cancelDownPaymentRequest operation.
 //
 // Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -1563,14 +1577,15 @@ func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.C
 // unit (422 `sales.unit_mismatch`) that is at most the item's open quantity, what is returned less
 // what earlier receipts confirmed (422 `sales.exceeds_open_quantity` naming `items[i].quantity.value`,
 // with the item and its open quantity in the message): of two receipts racing for an item's last
-// quantity, one is recorded. The receipt is numbered within its returns order and written once; it is
-// not changed or reversed in the first version. Each returns order item's `received_quantity` rises by
-// what was received, its `open_quantity` falls by it, and the returns order's `version` moves, so
-// `getReturnsOrder` shows what is received and what is still expected. The sales order is not changed:
-// its delivered, billed and returned quantities stay. Into stock (S2b4; ADR-0083 As built S2b4): an
-// item whose sales order item is of a material kept in stock names the `storage_location_id` it is
-// received into (422 `sales.storage_location_required`), a storage location of the returns order's
-// company (422 `sales.storage_location_invalid`) at which the material is kept (422
+// quantity, one is recorded. The receipt is numbered within its returns order and written once; a
+// wrong one is reversed whole (`reverseReturnReceipt`, V432), which takes its quantities off again.
+// Each returns order item's `received_quantity` rises by what was received, its `open_quantity` falls
+// by it, and the returns order's `version` moves, so `getReturnsOrder` shows what is received and what
+// is still expected. The sales order is not changed: its delivered, billed and returned quantities
+// stay. Into stock (S2b4; ADR-0083 As built S2b4): an item whose sales order item is of a material
+// kept in stock names the `storage_location_id` it is received into (422
+// `sales.storage_location_required`), a storage location of the returns order's company (422
+// `sales.storage_location_invalid`) at which the material is kept (422
 // `inventory.storage_location_not_extended`; its plant the location's, active and the material
 // extended to it, 422 `inventory.plant_invalid`, `inventory.plant_not_extended`, both naming
 // `items[i].storage_location_id`), with the batch and serial numbers of a tracked material; another
@@ -1583,20 +1598,24 @@ func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.C
 // quantity of what the order item's goods issues not reversed cost, less what earlier receipts into
 // stock took back, the last share taking the remainder; one beyond what those goods issues delivered
 // and is not back in stock is refused (422 `sales.exceeds_issued_quantity` naming
-// `items[i].quantity.value`). An order item no goods issue delivered goes back as a receipt is valued:
-// at a standard price at the price, at a moving price its quantity at the moving price (422
-// `inventory.no_price` when that is zero). Its value posts in one WA journal entry from the valuation
-// class's cost of goods sold account back to its stock account (422 `inventory.no_inventory_account`
-// when the class names none), at a standard price the rest on its price difference account, so the
-// cost of goods sold falls by each item's `cost`; the ledger's refusals apply (such as 422
-// `ledger.period_not_open`), as does a physical inventory count open on the material there (409
-// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
-// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
-// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
-// force on the posting date and refuses goods movements is refused, naming the material, the plant and
-// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// `items[i].quantity.value`). An item naming the delivery it returns (`delivery_id`, V433) goes back
+// at that delivery's goods issue's cost instead, shared by quantity with the receipts naming it
+// before, within what is left of the order item's, and counts as taken back of its order item too;
+// that goods issue is not reversed afterwards (409 `sales.delivery_returned`). An order item no goods
+// issue delivered goes back as a receipt is valued: at a standard price at the price, at a moving
+// price its quantity at the moving price (422 `inventory.no_price` when that is zero). Its value posts
+// in one WA journal entry from the valuation class's cost of goods sold account back to its stock
+// account (422 `inventory.no_inventory_account` when the class names none), at a standard price the
+// rest on its price difference account, so the cost of goods sold falls by each item's `cost`; the
+// ledger's refusals apply (such as 422 `ledger.period_not_open`), as does a physical inventory count
+// open on the material there (409 `inventory.posting_blocked`). The 653 is reversed by reversing the
+// receipt (`reverseReturnReceipt`, V432: a 654). The credit memo for the return is unchanged: a credit
+// memo request's. Audited, and published as ReturnReceived and MaterialDocumentPosted. A retry with
+// the same `Idempotency-Key` answers the receipt recorded. Human-only (`x-agent: false`). A material
+// whose status at a plant the movement moves it at is in force on the posting date and refuses goods
+// movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (UnimplementedHandler) ConfirmReturnReceipt(ctx context.Context, req *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (r ConfirmReturnReceiptRes, _ error) {
@@ -2486,13 +2505,15 @@ func (UnimplementedHandler) CreateCreditLimit(ctx context.Context, req *Customer
 // requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
 // `returns_order_id` for a request for a returns order). The billing document's sales order is read
 // under a row lock, so two requests against one order's billing documents are judged one after the
-// other and no amount or quantity is requested twice. The request is created `open`, dated the
-// company's date today in its time zone, with a document number from the company's
-// `credit_memo_request` number range of that date's fiscal year. Amounts are net: the tax is the
-// customer credit memo's, calculated when the request is posted. Nothing is posted, the customer's
-// open items and credit exposure do not change, and no revenue contract is touched. Audited and
-// published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the request
-// created. Human-only (`x-agent: false`).
+// other and no amount or quantity is requested twice. A request for a returns order reads it under its
+// row lock first, before the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and
+// the request are judged one after the other: no quantity is credited that is no longer received. The
+// request is created `open`, dated the company's date today in its time zone, with a document number
+// from the company's `credit_memo_request` number range of that date's fiscal year. Amounts are net:
+// the tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
+// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
+// request created. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests
 func (UnimplementedHandler) CreateCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (r CreateCreditMemoRequestRes, _ error) {
@@ -2593,6 +2614,34 @@ func (UnimplementedHandler) CreateCustomerDownPayment(ctx context.Context, req *
 //
 // POST /v1/customer-invoices
 func (UnimplementedHandler) CreateCustomerInvoice(ctx context.Context, req *CustomerInvoiceCreate, params CreateCustomerInvoiceParams) (r CreateCustomerInvoiceRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CreateCustomerRefund implements createCustomerRefund operation.
+//
+// Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's
+// credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the
+// customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing
+// itself (status `requested`). The customer is one that may be posted in the company (422
+// `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`),
+// is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary
+// item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a
+// credit (422 `receivables.refund_item_not_credit`), all in one currency (422
+// `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its
+// items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing,
+// reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and
+// one already reserved, by a payment run or another refund, is refused the same way. A payment method,
+// when named, is an active payment method of the company (422 `receivables.unknown_payment_method`)
+// that the refund is paid by, as an item fixing it is; without one the run chooses, as for a
+// supplier's items. The number is from the company's `customer_refund` number range of the fiscal year
+// of the company's today, the day the refund is requested on. The refund is paid by the next payment
+// run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the
+// customer's bank account valid on the run date, through the run's release, approval and bank file;
+// the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited
+// and published as CustomerRefundChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-refunds
+func (UnimplementedHandler) CreateCustomerRefund(ctx context.Context, req *CustomerRefundCreate, params CreateCustomerRefundParams) (r CreateCustomerRefundRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2706,8 +2755,20 @@ func (UnimplementedHandler) CreateCycleCountMaterial(ctx context.Context, req *C
 // white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening
 // a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the
 // case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by
-// id and number. A retry with the same `Idempotency-Key` answers the case opened. Human-only
-// (`x-agent: false`).
+// id and number. A retry with the same `Idempotency-Key` answers the case opened. A case is also
+// opened from a customer's short payment (V078; ADR-0065 As built V078): `incoming_payment_id` names
+// an incoming payment of the company, checked before the company itself (else 422
+// `request.reference_not_found` naming `incoming_payment_id`), and the case's items are the residual
+// items the payment left of its customer's items it paid in part, by the payment itself or by an
+// application of its credit on account (each a line of that application's clearing entry), those still
+// open, each disputed at what is still owed of it: its open amount less what resolved cases accepted
+// of it, a residual owing nothing being left out. The request then names no items of its own (422
+// `collections.items_or_item`, naming `incoming_payment_id`); a payment that left its customer more
+// than 50 residuals still open is refused (422 `collections.too_many_short_items`), and one that left
+// it none still owed (422 `collections.no_short_payment`), both naming `incoming_payment_id`. The
+// residuals of other customers the payment paid (`other_customer_ids`) are not taken: each customer's
+// are a case of its own, opened by naming them. The case names the payment (`incoming_payment_id`,
+// `incoming_payment_number`). Human-only (`x-agent: false`).
 //
 // POST /v1/dispute-cases
 func (UnimplementedHandler) CreateDisputeCase(ctx context.Context, req *DisputeCaseCreate, params CreateDisputeCaseParams) (r CreateDisputeCaseRes, _ error) {
@@ -6386,6 +6447,15 @@ func (UnimplementedHandler) GetCustomerInvoice(ctx context.Context, params GetCu
 	return r, ht.ErrNotImplemented
 }
 
+// GetCustomerRefund implements getCustomerRefund operation.
+//
+// Returns one customer refund. One of a company the caller may not act in is not found.
+//
+// GET /v1/customer-refunds/{id}
+func (UnimplementedHandler) GetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (r GetCustomerRefundRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetCustomerSalesData implements getCustomerSalesData operation.
 //
 // A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
@@ -9363,6 +9433,17 @@ func (UnimplementedHandler) ListCustomerDownPayments(ctx context.Context, params
 //
 // GET /v1/customer-invoices
 func (UnimplementedHandler) ListCustomerInvoices(ctx context.Context, params ListCustomerInvoicesParams) (r ListCustomerInvoicesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCustomerRefunds implements listCustomerRefunds operation.
+//
+// The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As
+// built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status.
+// Sortable by: `requested_on`.
+//
+// GET /v1/customer-refunds
+func (UnimplementedHandler) ListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (r ListCustomerRefundsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -12650,6 +12731,48 @@ func (UnimplementedHandler) RedeliverWebhookDelivery(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// RefundCreditMemoRequest implements refundCreditMemoRequest operation.
+//
+// Pays the credit a posted credit memo request gave the customer out to it instead of leaving it to be
+// cleared (V306; ADR-0067 As built V306): the request's credit memo (`customer_invoice_id`) is
+// refunded as `refundCustomerCreditMemo` refunds one (V015), at the request's version (`If-Match`, its
+// ETag; 412 `request.version_mismatch` otherwise), and the refund (`CustomerRefund`, naming the memo)
+// is answered. The request itself is not changed: it stays `posted`. A request that is not `posted` is
+// refused (409 `sales.invalid_status`); the rest is `refundCustomerCreditMemo`'s, answered with its
+// codes: the memo's own open credit items held for the refund, which the next payment run pays to the
+// customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another
+// refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment
+// method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`,
+// not the billing clerk's. Human-only (`x-agent: false`).
+//
+// POST /v1/credit-memo-requests/{id}:refund
+func (UnimplementedHandler) RefundCreditMemoRequest(ctx context.Context, req *CustomerCreditMemoRefund, params RefundCreditMemoRequestParams) (r RefundCreditMemoRequestRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RefundCustomerCreditMemo implements refundCustomerCreditMemo operation.
+//
+// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built
+// V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`,
+// its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo
+// itself is not changed): the memo's open credit items in the customer's account become the refund's
+// items, held for it, and the next payment run pays them to the customer's bank account. The refund
+// names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its
+// own, takes the memo's number as its reference. The document is a credit memo (422
+// `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose
+// own credit items is open any longer, cleared against the invoice, netted with a payment or already
+// refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part
+// is a residual item of the payment's entry, not the memo's, refunded by naming it in
+// `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused
+// (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the
+// company, the payment method, the number range. Audited and published as CustomerRefundChanged.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/customer-invoices/{id}:refund
+func (UnimplementedHandler) RefundCustomerCreditMemo(ctx context.Context, req *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (r RefundCustomerCreditMemoRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RejectAccrualProposal implements rejectAccrualProposal operation.
 //
 // A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
@@ -13743,20 +13866,21 @@ func (UnimplementedHandler) ReverseJournalEntry(ctx context.Context, req OptJour
 // `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
 // `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
 // `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-// naming the material, the location and both quantities). It is refused, as a posting is, while an
-// open count document counts one of its materials at one of its storage locations (409
-// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-// posted. Each line is valued at what its original line was, given back: what the stock does not take
-// of it at its price now is a price difference, and the value is posted through the ledger as the
-// original's was, reversed. A document of a company the caller may not act in is not found (404). The
-// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
-// movement type, from memory): a reason of the reversal's own movement type in the active
-// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
-// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+// `inventory.reverse_stock_transport`), nor a customer's return received into stock (653, S2b4; 409
+// `inventory.reverse_customer_return`: its return receipt is reversed by `reverseReturnReceipt`, V432,
+// which posts the 654), nor a count's differences (409 `inventory.reverse_count`: a new count corrects
+// the stock); two reversals at once post one. The reversal moves the stock back, so it is refused when
+// the stock the original received has gone (409 `inventory.insufficient_stock`, naming the material,
+// the location and both quantities). It is refused, as a posting is, while an open count document
+// counts one of its materials at one of its storage locations (409 `inventory.posting_blocked`). The
+// material may have been blocked since; the reversal is still posted. Each line is valued at what its
+// original line was, given back: what the stock does not take of it at its price now is a price
+// difference, and the value is posted through the ledger as the original's was, reversed. A document
+// of a company the caller may not act in is not found (404). The reversal may name why it is posted
+// (`reason_code`, S1c5; SAP's reason for movement of the reversal movement type, from memory): a
+// reason of the reversal's own movement type in the active configuration
+// (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`, `312` or `302`,
+// or of the other of a stock type pair, `322` reversing a `321`; 422
 // `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 // (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 // without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
@@ -13788,16 +13912,18 @@ func (UnimplementedHandler) ReverseMaterialDocument(ctx context.Context, req Opt
 // reversed (`listSalesDeliveries`: its `reversal_date` and `reversal_material_document_id`): each
 // order item's `delivered_quantity` falls by what the goods issue delivered, which is open again for
 // another delivery, unless the order item is billed beyond what then stays delivered (409
-// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). The
-// reversal waits for, and is waited for by, the availability check of its materials at the plant, so a
-// check never counts the stock given back against the demand before it. Each line of a batch-managed
-// material gives its batch back what it issued, and one of a serial-managed material takes its serial
-// numbers into stock at the storage location again, unless one is in stock again since (409
-// `inventory.serial_in_stock`, naming it: received again by another document) (S2f2, S2g2). Trade
-// compliance is not asked again. The delivery is `goods_issue_reversed` and changes no more but for
-// its shipment. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
-// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
-// it. Human-only (`x-agent: false`); the goods issue's permission.
+// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). A goods
+// issue a return receipt names (`confirmReturnReceipt`'s `delivery_id`, V433) is not reversed (409
+// `sales.delivery_returned`): its goods came back at its cost. The reversal waits for, and is waited
+// for by, the availability check of its materials at the plant, so a check never counts the stock
+// given back against the demand before it. Each line of a batch-managed material gives its batch back
+// what it issued, and one of a serial-managed material takes its serial numbers into stock at the
+// storage location again, unless one is in stock again since (409 `inventory.serial_in_stock`, naming
+// it: received again by another document) (S2f2, S2g2). Trade compliance is not asked again. The
+// delivery is `goods_issue_reversed` and changes no more but for its shipment. Audited, and published
+// as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the
+// same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods
+// issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 func (UnimplementedHandler) ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (r ReverseOutboundDeliveryGoodsIssueRes, _ error) {
@@ -13818,15 +13944,39 @@ func (UnimplementedHandler) ReverseOutboundDeliveryGoodsIssue(ctx context.Contex
 // cost of goods sold back. The order's delivery by it is reversed, so the order item's
 // `delivered_quantity` falls by what it delivered, which is open again on the order for another
 // delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
-// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
-// for, and is waited for by, the availability check of its materials at the plant. Whatever the
-// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
-// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
-// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
-// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+// its billing document is cancelled first) or a return receipt names the issue's delivery (409
+// `sales.delivery_returned`, V433); the delivery does not hold it again. The reversal waits for, and
+// is waited for by, the availability check of its materials at the plant. Whatever the delivery's
+// status, it changes nothing else of it: the issue in `partial_goods_issues` names its reversal, and
+// the version moves. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
+// it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
 func (UnimplementedHandler) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (r ReverseOutboundDeliveryPartialGoodsIssueRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReverseReturnReceipt implements reverseReturnReceipt operation.
+//
+// Reverses a wrong return receipt of the returns order, once (V432; ADR-0083 As built V432), at the
+// returns order's version the caller read (`If-Match`): what the receipt received is no longer
+// received of the returns order's items, which take a new receipt of it, and the returns order's
+// version moves. A receipt that received items into stock is reversed in stock too, on the company's
+// date today: a material document of movement type `654` reverses its `653`, each line taking out of
+// stock what its line put in at the value it put in, the cost of goods sold debited again; the stock
+// must still hold it (409 `inventory.insufficient_stock`), and a standard price changed since puts the
+// difference on the price difference account, as every reversal does. The cost it took back goes back
+// into what the sales order's goods issues, and the delivery it names, give back to a later receipt. A
+// receipt reversed already is refused (409 `sales.receipt_reversed`), as is one whose quantities
+// credit memo requests not rejected credit beyond what then stays received (409
+// `sales.receipt_credited`: reject the request first). The returns order is read under its row lock,
+// the lock a credit memo request for it takes too. The reversal, its audit record and
+// ReturnReceiptReversed are written in one transaction. The answer is the receipt with its reversal;
+// its `ETag` is the returns order's new version.
+//
+// POST /v1/returns-orders/{id}/receipts/{receipt_id}:reverse
+func (UnimplementedHandler) ReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (r ReverseReturnReceiptRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -14196,6 +14346,31 @@ func (UnimplementedHandler) ScheduleReport(ctx context.Context, req *ReportSched
 //
 // POST /v1/outgoing-e-invoices/{id}:send
 func (UnimplementedHandler) SendOutgoingEInvoice(ctx context.Context, req *OutgoingEInvoiceSend, params SendOutgoingEInvoiceParams) (r SendOutgoingEInvoiceRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SetPurchaseOrderItemDeliveryCompleted implements setPurchaseOrderItemDeliveryCompleted operation.
+//
+// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+// are still taken in and the supplier's invoices still matched against what was received; nothing is
+// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+// item takes the setting off, so an item added back under its number is a new one; one that raises its
+// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+// `procurement.invalid_status`), an intercompany order is refused (409
+// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+// the order does not have is not found (404), and a setting that changes nothing is refused (409
+// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+//
+// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+func (UnimplementedHandler) SetPurchaseOrderItemDeliveryCompleted(ctx context.Context, req *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (r SetPurchaseOrderItemDeliveryCompletedRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
