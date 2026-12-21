@@ -31609,6 +31609,7 @@ func (*ConflictHeaders) createCollectorAssignmentRes()                   {}
 func (*ConflictHeaders) createCompanyAccessRes()                         {}
 func (*ConflictHeaders) createConnectorRes()                             {}
 func (*ConflictHeaders) createConsolidationRunRes()                      {}
+func (*ConflictHeaders) createContactPersonRes()                         {}
 func (*ConflictHeaders) createContractRes()                              {}
 func (*ConflictHeaders) createControlLinkRes()                           {}
 func (*ConflictHeaders) createControlRes()                               {}
@@ -31957,6 +31958,7 @@ func (*ConflictHeaders) updateAssetRes()                                 {}
 func (*ConflictHeaders) updateChangeRequestRes()                         {}
 func (*ConflictHeaders) updateCloseTaskRes()                             {}
 func (*ConflictHeaders) updateConnectorRes()                             {}
+func (*ConflictHeaders) updateContactPersonRes()                         {}
 func (*ConflictHeaders) updateContractRes()                              {}
 func (*ConflictHeaders) updateControlRes()                               {}
 func (*ConflictHeaders) updateCostCenterRes()                            {}
@@ -35779,6 +35781,407 @@ func (s *ConsolidationRunStart) SetFiscalYear(val int32) {
 // SetPeriod sets the value of Period.
 func (s *ConsolidationRunStart) SetPeriod(val int32) {
 	s.Period = val
+}
+
+// Merged schema.
+// Ref: #/components/schemas/ContactPerson
+type ContactPerson struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The customer's business partner number.
+	PartnerNumber string `json:"partner_number"`
+	// The person's name; `[blocked]` while the customer's personal data is blocked, to a caller without
+	// `partner.privacy.read_blocked`, and `[deleted]` once a deletion run blanked it.
+	Name string `json:"name"`
+	// What the person does at the customer; absent when not known. Masked as `name` is.
+	Function OptString `json:"function"`
+	// The person's department; absent when not known. Masked as `name` is.
+	Department OptString `json:"department"`
+	// The person's e-mail address; absent when not known. Masked as `name` is.
+	Email OptString `json:"email"`
+	// The person's telephone number; absent when not known. Masked as `name` is.
+	Phone OptString `json:"phone"`
+	// `active`, or `inactive` once the person no longer works with the customer. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+}
+
+// GetID returns the value of ID.
+func (s *ContactPerson) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *ContactPerson) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ContactPerson) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *ContactPerson) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ContactPerson) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *ContactPerson) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *ContactPerson) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *ContactPerson) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetName returns the value of Name.
+func (s *ContactPerson) GetName() string {
+	return s.Name
+}
+
+// GetFunction returns the value of Function.
+func (s *ContactPerson) GetFunction() OptString {
+	return s.Function
+}
+
+// GetDepartment returns the value of Department.
+func (s *ContactPerson) GetDepartment() OptString {
+	return s.Department
+}
+
+// GetEmail returns the value of Email.
+func (s *ContactPerson) GetEmail() OptString {
+	return s.Email
+}
+
+// GetPhone returns the value of Phone.
+func (s *ContactPerson) GetPhone() OptString {
+	return s.Phone
+}
+
+// GetStatus returns the value of Status.
+func (s *ContactPerson) GetStatus() string {
+	return s.Status
+}
+
+// SetID sets the value of ID.
+func (s *ContactPerson) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ContactPerson) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ContactPerson) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *ContactPerson) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ContactPerson) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *ContactPerson) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *ContactPerson) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *ContactPerson) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetName sets the value of Name.
+func (s *ContactPerson) SetName(val string) {
+	s.Name = val
+}
+
+// SetFunction sets the value of Function.
+func (s *ContactPerson) SetFunction(val OptString) {
+	s.Function = val
+}
+
+// SetDepartment sets the value of Department.
+func (s *ContactPerson) SetDepartment(val OptString) {
+	s.Department = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ContactPerson) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetPhone sets the value of Phone.
+func (s *ContactPerson) SetPhone(val OptString) {
+	s.Phone = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ContactPerson) SetStatus(val string) {
+	s.Status = val
+}
+
+// A contact person to add to a customer.
+// Ref: #/components/schemas/ContactPersonCreate
+type ContactPersonCreate struct {
+	// The person's name, as the customer's staff use it.
+	Name string `json:"name"`
+	// What the person does at the customer (a job title such as "Head of purchasing"); absent when not
+	// known.
+	Function OptString `json:"function"`
+	// The person's department at the customer; absent when not known.
+	Department OptString `json:"department"`
+	// The person's e-mail address; absent when not known.
+	Email OptString `json:"email"`
+	// The person's telephone number as it is dialled; absent when not known.
+	Phone OptString `json:"phone"`
+}
+
+// GetName returns the value of Name.
+func (s *ContactPersonCreate) GetName() string {
+	return s.Name
+}
+
+// GetFunction returns the value of Function.
+func (s *ContactPersonCreate) GetFunction() OptString {
+	return s.Function
+}
+
+// GetDepartment returns the value of Department.
+func (s *ContactPersonCreate) GetDepartment() OptString {
+	return s.Department
+}
+
+// GetEmail returns the value of Email.
+func (s *ContactPersonCreate) GetEmail() OptString {
+	return s.Email
+}
+
+// GetPhone returns the value of Phone.
+func (s *ContactPersonCreate) GetPhone() OptString {
+	return s.Phone
+}
+
+// SetName sets the value of Name.
+func (s *ContactPersonCreate) SetName(val string) {
+	s.Name = val
+}
+
+// SetFunction sets the value of Function.
+func (s *ContactPersonCreate) SetFunction(val OptString) {
+	s.Function = val
+}
+
+// SetDepartment sets the value of Department.
+func (s *ContactPersonCreate) SetDepartment(val OptString) {
+	s.Department = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ContactPersonCreate) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetPhone sets the value of Phone.
+func (s *ContactPersonCreate) SetPhone(val OptString) {
+	s.Phone = val
+}
+
+// ContactPersonHeaders wraps ContactPerson with response headers.
+type ContactPersonHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           ContactPerson
+}
+
+// GetETag returns the value of ETag.
+func (s *ContactPersonHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ContactPersonHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *ContactPersonHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *ContactPersonHeaders) GetResponse() ContactPerson {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ContactPersonHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ContactPersonHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *ContactPersonHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ContactPersonHeaders) SetResponse(val ContactPerson) {
+	s.Response = val
+}
+
+func (*ContactPersonHeaders) createContactPersonRes() {}
+
+// One page of contact persons.
+// Ref: #/components/schemas/ContactPersonPage
+type ContactPersonPage struct {
+	// The contact persons on this page.
+	Items []ContactPerson `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ContactPersonPage) GetItems() []ContactPerson {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ContactPersonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ContactPersonPage) SetItems(val []ContactPerson) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ContactPersonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ContactPersonPage) listContactPersonsRes() {}
+
+// Merge patch of a contact person: the fields that change; null clears an optional one.
+// Ref: #/components/schemas/ContactPersonUpdate
+type ContactPersonUpdate struct {
+	// The person's name.
+	Name OptString `json:"name"`
+	// What the person does at the customer. Send null to clear.
+	Function OptNilString `json:"function"`
+	// The person's department. Send null to clear.
+	Department OptNilString `json:"department"`
+	// The person's e-mail address. Send null to clear.
+	Email OptNilString `json:"email"`
+	// The person's telephone number. Send null to clear.
+	Phone OptNilString `json:"phone"`
+	// `inactive` for a person who no longer works with the customer, kept for the record; `active` again.
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Status OptString `json:"status"`
+}
+
+// GetName returns the value of Name.
+func (s *ContactPersonUpdate) GetName() OptString {
+	return s.Name
+}
+
+// GetFunction returns the value of Function.
+func (s *ContactPersonUpdate) GetFunction() OptNilString {
+	return s.Function
+}
+
+// GetDepartment returns the value of Department.
+func (s *ContactPersonUpdate) GetDepartment() OptNilString {
+	return s.Department
+}
+
+// GetEmail returns the value of Email.
+func (s *ContactPersonUpdate) GetEmail() OptNilString {
+	return s.Email
+}
+
+// GetPhone returns the value of Phone.
+func (s *ContactPersonUpdate) GetPhone() OptNilString {
+	return s.Phone
+}
+
+// GetStatus returns the value of Status.
+func (s *ContactPersonUpdate) GetStatus() OptString {
+	return s.Status
+}
+
+// SetName sets the value of Name.
+func (s *ContactPersonUpdate) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetFunction sets the value of Function.
+func (s *ContactPersonUpdate) SetFunction(val OptNilString) {
+	s.Function = val
+}
+
+// SetDepartment sets the value of Department.
+func (s *ContactPersonUpdate) SetDepartment(val OptNilString) {
+	s.Department = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ContactPersonUpdate) SetEmail(val OptNilString) {
+	s.Email = val
+}
+
+// SetPhone sets the value of Phone.
+func (s *ContactPersonUpdate) SetPhone(val OptNilString) {
+	s.Phone = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ContactPersonUpdate) SetStatus(val OptString) {
+	s.Status = val
 }
 
 // Merged schema.
@@ -40171,6 +40574,26 @@ func (*CreateConsolidationRunPreconditionRequired) createConsolidationRunRes() {
 type CreateConsolidationRunUnprocessableEntity Problem
 
 func (*CreateConsolidationRunUnprocessableEntity) createConsolidationRunRes() {}
+
+type CreateContactPersonBadRequest Problem
+
+func (*CreateContactPersonBadRequest) createContactPersonRes() {}
+
+type CreateContactPersonForbidden Problem
+
+func (*CreateContactPersonForbidden) createContactPersonRes() {}
+
+type CreateContactPersonNotFound Problem
+
+func (*CreateContactPersonNotFound) createContactPersonRes() {}
+
+type CreateContactPersonPreconditionRequired Problem
+
+func (*CreateContactPersonPreconditionRequired) createContactPersonRes() {}
+
+type CreateContactPersonUnprocessableEntity Problem
+
+func (*CreateContactPersonUnprocessableEntity) createContactPersonRes() {}
 
 type CreateContractBadRequest Problem
 
@@ -61514,6 +61937,46 @@ type GetConsolidationRunUnprocessableEntity Problem
 
 func (*GetConsolidationRunUnprocessableEntity) getConsolidationRunRes() {}
 
+type GetContactPersonBadRequest Problem
+
+func (*GetContactPersonBadRequest) getContactPersonRes() {}
+
+type GetContactPersonForbidden Problem
+
+func (*GetContactPersonForbidden) getContactPersonRes() {}
+
+type GetContactPersonNotFound Problem
+
+func (*GetContactPersonNotFound) getContactPersonRes() {}
+
+// GetContactPersonOKHeaders wraps ContactPerson with response headers.
+type GetContactPersonOKHeaders struct {
+	ETag     OptString
+	Response ContactPerson
+}
+
+// GetETag returns the value of ETag.
+func (s *GetContactPersonOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetContactPersonOKHeaders) GetResponse() ContactPerson {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetContactPersonOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetContactPersonOKHeaders) SetResponse(val ContactPerson) {
+	s.Response = val
+}
+
+func (*GetContactPersonOKHeaders) getContactPersonRes() {}
+
 type GetContractBadRequest Problem
 
 func (*GetContractBadRequest) getContractRes() {}
@@ -82147,6 +82610,18 @@ func (*ListConsolidationRunsForbidden) listConsolidationRunsRes() {}
 type ListConsolidationRunsUnprocessableEntity Problem
 
 func (*ListConsolidationRunsUnprocessableEntity) listConsolidationRunsRes() {}
+
+type ListContactPersonsBadRequest Problem
+
+func (*ListContactPersonsBadRequest) listContactPersonsRes() {}
+
+type ListContactPersonsForbidden Problem
+
+func (*ListContactPersonsForbidden) listContactPersonsRes() {}
+
+type ListContactPersonsNotFound Problem
+
+func (*ListContactPersonsNotFound) listContactPersonsRes() {}
 
 type ListContractsBadRequest Problem
 
@@ -146879,6 +147354,7 @@ func (*TooManyRequestsHeaders) createCollectorAssignmentRes()                   
 func (*TooManyRequestsHeaders) createCompanyAccessRes()                         {}
 func (*TooManyRequestsHeaders) createConnectorRes()                             {}
 func (*TooManyRequestsHeaders) createConsolidationRunRes()                      {}
+func (*TooManyRequestsHeaders) createContactPersonRes()                         {}
 func (*TooManyRequestsHeaders) createContractRes()                              {}
 func (*TooManyRequestsHeaders) createControlLinkRes()                           {}
 func (*TooManyRequestsHeaders) createControlRes()                               {}
@@ -147044,6 +147520,7 @@ func (*TooManyRequestsHeaders) getConsolidatedAssetHistorySheetRes()            
 func (*TooManyRequestsHeaders) getConsolidatedStatementRes()                    {}
 func (*TooManyRequestsHeaders) getConsolidationGroupRes()                       {}
 func (*TooManyRequestsHeaders) getConsolidationRunRes()                         {}
+func (*TooManyRequestsHeaders) getContactPersonRes()                            {}
 func (*TooManyRequestsHeaders) getContractRes()                                 {}
 func (*TooManyRequestsHeaders) getControlMatrixRes()                            {}
 func (*TooManyRequestsHeaders) getControlRes()                                  {}
@@ -147231,6 +147708,7 @@ func (*TooManyRequestsHeaders) listConsolidationBalancesRes()                   
 func (*TooManyRequestsHeaders) listConsolidationEntriesRes()                    {}
 func (*TooManyRequestsHeaders) listConsolidationGroupsRes()                     {}
 func (*TooManyRequestsHeaders) listConsolidationRunsRes()                       {}
+func (*TooManyRequestsHeaders) listContactPersonsRes()                          {}
 func (*TooManyRequestsHeaders) listContractsRes()                               {}
 func (*TooManyRequestsHeaders) listControlSignOffsRes()                         {}
 func (*TooManyRequestsHeaders) listControlTestsRes()                            {}
@@ -147533,6 +148011,7 @@ func (*TooManyRequestsHeaders) updateAssetRes()                                 
 func (*TooManyRequestsHeaders) updateChangeRequestRes()                         {}
 func (*TooManyRequestsHeaders) updateCloseTaskRes()                             {}
 func (*TooManyRequestsHeaders) updateConnectorRes()                             {}
+func (*TooManyRequestsHeaders) updateContactPersonRes()                         {}
 func (*TooManyRequestsHeaders) updateContractRes()                              {}
 func (*TooManyRequestsHeaders) updateControlRes()                               {}
 func (*TooManyRequestsHeaders) updateCostCenterRes()                            {}
@@ -147974,6 +148453,7 @@ func (*UnauthorizedHeaders) createCollectorAssignmentRes()                   {}
 func (*UnauthorizedHeaders) createCompanyAccessRes()                         {}
 func (*UnauthorizedHeaders) createConnectorRes()                             {}
 func (*UnauthorizedHeaders) createConsolidationRunRes()                      {}
+func (*UnauthorizedHeaders) createContactPersonRes()                         {}
 func (*UnauthorizedHeaders) createContractRes()                              {}
 func (*UnauthorizedHeaders) createControlLinkRes()                           {}
 func (*UnauthorizedHeaders) createControlRes()                               {}
@@ -148139,6 +148619,7 @@ func (*UnauthorizedHeaders) getConsolidatedAssetHistorySheetRes()            {}
 func (*UnauthorizedHeaders) getConsolidatedStatementRes()                    {}
 func (*UnauthorizedHeaders) getConsolidationGroupRes()                       {}
 func (*UnauthorizedHeaders) getConsolidationRunRes()                         {}
+func (*UnauthorizedHeaders) getContactPersonRes()                            {}
 func (*UnauthorizedHeaders) getContractRes()                                 {}
 func (*UnauthorizedHeaders) getControlMatrixRes()                            {}
 func (*UnauthorizedHeaders) getControlRes()                                  {}
@@ -148326,6 +148807,7 @@ func (*UnauthorizedHeaders) listConsolidationBalancesRes()                   {}
 func (*UnauthorizedHeaders) listConsolidationEntriesRes()                    {}
 func (*UnauthorizedHeaders) listConsolidationGroupsRes()                     {}
 func (*UnauthorizedHeaders) listConsolidationRunsRes()                       {}
+func (*UnauthorizedHeaders) listContactPersonsRes()                          {}
 func (*UnauthorizedHeaders) listContractsRes()                               {}
 func (*UnauthorizedHeaders) listControlSignOffsRes()                         {}
 func (*UnauthorizedHeaders) listControlTestsRes()                            {}
@@ -148628,6 +149110,7 @@ func (*UnauthorizedHeaders) updateAssetRes()                                 {}
 func (*UnauthorizedHeaders) updateChangeRequestRes()                         {}
 func (*UnauthorizedHeaders) updateCloseTaskRes()                             {}
 func (*UnauthorizedHeaders) updateConnectorRes()                             {}
+func (*UnauthorizedHeaders) updateContactPersonRes()                         {}
 func (*UnauthorizedHeaders) updateContractRes()                              {}
 func (*UnauthorizedHeaders) updateControlRes()                               {}
 func (*UnauthorizedHeaders) updateCostCenterRes()                            {}
@@ -149453,6 +149936,69 @@ func (*UpdateConnectorPreconditionRequired) updateConnectorRes() {}
 type UpdateConnectorUnprocessableEntity Problem
 
 func (*UpdateConnectorUnprocessableEntity) updateConnectorRes() {}
+
+type UpdateContactPersonBadRequest Problem
+
+func (*UpdateContactPersonBadRequest) updateContactPersonRes() {}
+
+type UpdateContactPersonForbidden Problem
+
+func (*UpdateContactPersonForbidden) updateContactPersonRes() {}
+
+type UpdateContactPersonNotFound Problem
+
+func (*UpdateContactPersonNotFound) updateContactPersonRes() {}
+
+// UpdateContactPersonOKHeaders wraps ContactPerson with response headers.
+type UpdateContactPersonOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ContactPerson
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateContactPersonOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateContactPersonOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateContactPersonOKHeaders) GetResponse() ContactPerson {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateContactPersonOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateContactPersonOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateContactPersonOKHeaders) SetResponse(val ContactPerson) {
+	s.Response = val
+}
+
+func (*UpdateContactPersonOKHeaders) updateContactPersonRes() {}
+
+type UpdateContactPersonPreconditionFailed Problem
+
+func (*UpdateContactPersonPreconditionFailed) updateContactPersonRes() {}
+
+type UpdateContactPersonPreconditionRequired Problem
+
+func (*UpdateContactPersonPreconditionRequired) updateContactPersonRes() {}
+
+type UpdateContactPersonUnprocessableEntity Problem
+
+func (*UpdateContactPersonUnprocessableEntity) updateContactPersonRes() {}
 
 type UpdateContractBadRequest Problem
 

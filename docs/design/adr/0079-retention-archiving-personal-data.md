@@ -930,3 +930,17 @@ operator power to release a tenant's hold and no override (As built A010).
   `TestRetentionRulesValid` (config); walkthrough `step_retention`
   (retention_pack) and `step_uae`.
 - Decided by default: 27 to 29 above.
+
+### V231 Customers' contact persons under §9 to §12 (migration 000599)
+
+A customer's contact persons (ADR-0063 As built V231) take the partner's
+treatment, with no new posture: their name, function, department,
+e-mail address and telephone number are inventoried (§9) with the
+partner as subject (§10); while the partner's personal data is blocked
+(§11) they are masked to a caller without `partner.privacy.read_blocked`
+and neither added nor changed; a deletion run (§12) blanks them with the
+partner's other rows (`blankContacts`), and the database then admits no
+other change (`contact_person_personal_data_deleted`). Audit records
+name fields, never values, and no event carries them. Blocking or erasing
+one contact person while the customer stays is not built ("later":
+blocking of contact persons).

@@ -1991,6 +1991,20 @@ type Invoker interface {
 	//
 	// POST /v1/consolidation-runs
 	CreateConsolidationRun(ctx context.Context, request *ConsolidationRunStart, params CreateConsolidationRunParams) (CreateConsolidationRunRes, error)
+	// CreateContactPerson invokes createContactPerson operation.
+	//
+	// Adds a contact person to a customer (V231): a person at the customer, by name, with their function,
+	// department, e-mail address and telephone number when known. The business partner plays the customer
+	// role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409
+	// `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the
+	// customer's master data that nothing posts or pays by, so it is kept at once, without the approval a
+	// partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422
+	// `request.validation_failed`). Audited by ids alone, never the person's name or details, and
+	// published as no event (product owner 2026-11-05: no names in events). A retry with the same
+	// `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`).
+	//
+	// POST /v1/business-partners/{id}/contact-persons
+	CreateContactPerson(ctx context.Context, request *ContactPersonCreate, params CreateContactPersonParams) (CreateContactPersonRes, error)
 	// CreateContract invokes createContract operation.
 	//
 	// Creates a draft contract of the `kind` given: a `contract` (the default), against which purchase
@@ -5239,6 +5253,15 @@ type Invoker interface {
 	//
 	// GET /v1/consolidation-runs/{id}
 	GetConsolidationRun(ctx context.Context, params GetConsolidationRunParams) (GetConsolidationRunRes, error)
+	// GetContactPerson invokes getContactPerson operation.
+	//
+	// One contact person of a customer (V231), with the customer's number; masked as `listContactPersons`
+	// says while the customer's personal data is blocked. The ETag is the contact person's version,
+	// whoever reads it. A contact person of another business partner is not found (404), as one that does
+	// not exist.
+	//
+	// GET /v1/business-partners/{id}/contact-persons/{contact_person_id}
+	GetContactPerson(ctx context.Context, params GetContactPersonParams) (GetContactPersonRes, error)
 	// GetContract invokes getContract operation.
 	//
 	// Returns one contract.
@@ -7569,6 +7592,17 @@ type Invoker interface {
 	//
 	// GET /v1/consolidation-runs
 	ListConsolidationRuns(ctx context.Context, params ListConsolidationRunsParams) (ListConsolidationRunsRes, error)
+	// ListContactPersons invokes listContactPersons operation.
+	//
+	// The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that
+	// sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in
+	// the order they were added (by `created_at`, then id), so a page token never holds a person's name. A
+	// customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names,
+	// functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller
+	// without `partner.privacy.read_blocked`. An unknown business partner is 404.
+	//
+	// GET /v1/business-partners/{id}/contact-persons
+	ListContactPersons(ctx context.Context, params ListContactPersonsParams) (ListContactPersonsRes, error)
 	// ListContracts invokes listContracts operation.
 	//
 	// Purchasing contracts and scheduling agreements (`kind`). Sortable by: `valid_from`,
@@ -12292,6 +12326,21 @@ type Invoker interface {
 	//
 	// PATCH /v1/connectors/{id}
 	UpdateConnector(ctx context.Context, request *ConnectorUpdate, params UpdateConnectorParams) (UpdateConnectorRes, error)
+	// UpdateContactPerson invokes updateContactPerson operation.
+	//
+	// Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when
+	// another change came first): its name, function, department, e-mail address or telephone number, each
+	// optional one cleared with null, and its status: a person who no longer works with the customer is
+	// set `inactive` and kept, and may be set `active` again; another status is refused (422
+	// `request.validation_failed` naming `status`). A change that leaves the contact person as it is is
+	// refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409
+	// `partner.personal_data_blocked`. Texts of white space alone are refused (422
+	// `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the
+	// fields changed, never their values. A contact person of another business partner is not found (404).
+	// Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/business-partners/{id}/contact-persons/{contact_person_id}
+	UpdateContactPerson(ctx context.Context, request *ContactPersonUpdate, params UpdateContactPersonParams) (UpdateContactPersonRes, error)
 	// UpdateContract invokes updateContract operation.
 	//
 	// Changes a contract in status `draft`. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -28809,6 +28858,163 @@ func (c *Client) sendCreateConsolidationRun(ctx context.Context, request *Consol
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateConsolidationRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateContactPerson invokes createContactPerson operation.
+//
+// Adds a contact person to a customer (V231): a person at the customer, by name, with their function,
+// department, e-mail address and telephone number when known. The business partner plays the customer
+// role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409
+// `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the
+// customer's master data that nothing posts or pays by, so it is kept at once, without the approval a
+// partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422
+// `request.validation_failed`). Audited by ids alone, never the person's name or details, and
+// published as no event (product owner 2026-11-05: no names in events). A retry with the same
+// `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`).
+//
+// POST /v1/business-partners/{id}/contact-persons
+func (c *Client) CreateContactPerson(ctx context.Context, request *ContactPersonCreate, params CreateContactPersonParams) (CreateContactPersonRes, error) {
+	res, err := c.sendCreateContactPerson(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateContactPerson(ctx context.Context, request *ContactPersonCreate, params CreateContactPersonParams) (res CreateContactPersonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createContactPerson"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/business-partners/{id}/contact-persons"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateContactPersonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/business-partners/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/contact-persons"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateContactPersonRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateContactPersonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateContactPersonResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -54201,6 +54407,159 @@ func (c *Client) sendGetConsolidationRun(ctx context.Context, params GetConsolid
 
 	stage = "DecodeResponse"
 	result, err := decodeGetConsolidationRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetContactPerson invokes getContactPerson operation.
+//
+// One contact person of a customer (V231), with the customer's number; masked as `listContactPersons`
+// says while the customer's personal data is blocked. The ETag is the contact person's version,
+// whoever reads it. A contact person of another business partner is not found (404), as one that does
+// not exist.
+//
+// GET /v1/business-partners/{id}/contact-persons/{contact_person_id}
+func (c *Client) GetContactPerson(ctx context.Context, params GetContactPersonParams) (GetContactPersonRes, error) {
+	res, err := c.sendGetContactPerson(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetContactPerson(ctx context.Context, params GetContactPersonParams) (res GetContactPersonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getContactPerson"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/business-partners/{id}/contact-persons/{contact_person_id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetContactPersonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/v1/business-partners/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/contact-persons/"
+	{
+		// Encode "contact_person_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "contact_person_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ContactPersonID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetContactPersonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetContactPersonResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -86555,6 +86914,198 @@ func (c *Client) sendListConsolidationRuns(ctx context.Context, params ListConso
 
 	stage = "DecodeResponse"
 	result, err := decodeListConsolidationRunsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListContactPersons invokes listContactPersons operation.
+//
+// The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that
+// sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in
+// the order they were added (by `created_at`, then id), so a page token never holds a person's name. A
+// customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names,
+// functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller
+// without `partner.privacy.read_blocked`. An unknown business partner is 404.
+//
+// GET /v1/business-partners/{id}/contact-persons
+func (c *Client) ListContactPersons(ctx context.Context, params ListContactPersonsParams) (ListContactPersonsRes, error) {
+	res, err := c.sendListContactPersons(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListContactPersons(ctx context.Context, params ListContactPersonsParams) (res ListContactPersonsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listContactPersons"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/business-partners/{id}/contact-persons"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListContactPersonsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/business-partners/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/contact-persons"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListContactPersonsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListContactPersonsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -147964,6 +148515,193 @@ func (c *Client) sendUpdateConnector(ctx context.Context, request *ConnectorUpda
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateConnectorResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateContactPerson invokes updateContactPerson operation.
+//
+// Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when
+// another change came first): its name, function, department, e-mail address or telephone number, each
+// optional one cleared with null, and its status: a person who no longer works with the customer is
+// set `inactive` and kept, and may be set `active` again; another status is refused (422
+// `request.validation_failed` naming `status`). A change that leaves the contact person as it is is
+// refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409
+// `partner.personal_data_blocked`. Texts of white space alone are refused (422
+// `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the
+// fields changed, never their values. A contact person of another business partner is not found (404).
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/business-partners/{id}/contact-persons/{contact_person_id}
+func (c *Client) UpdateContactPerson(ctx context.Context, request *ContactPersonUpdate, params UpdateContactPersonParams) (UpdateContactPersonRes, error) {
+	res, err := c.sendUpdateContactPerson(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateContactPerson(ctx context.Context, request *ContactPersonUpdate, params UpdateContactPersonParams) (res UpdateContactPersonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateContactPerson"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/business-partners/{id}/contact-persons/{contact_person_id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateContactPersonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/v1/business-partners/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/contact-persons/"
+	{
+		// Encode "contact_person_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "contact_person_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ContactPersonID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateContactPersonRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateContactPersonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateContactPersonResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

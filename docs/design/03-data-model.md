@@ -639,6 +639,7 @@ erDiagram
   business_partner ||--o{ bank_account : has
   business_partner ||--o{ tax_identifier : has
   business_partner ||--o| legal_registration : "registered by"
+  business_partner ||--o{ contact_person : "customer's contacts"
   business_partner ||--o{ partner_change : "changed by"
   payment_term ||--o{ supplier_company : used_by
   payment_term ||--o{ customer_company : used_by
@@ -688,6 +689,14 @@ erDiagram
     text identifier_last4
     text authority "a trade licence's"
     text passport_country "a passport's" }
+  contact_person { uuid id PK
+    uuid partner_id "a customer; V231"
+    text name
+    text function
+    text department
+    text email
+    text phone
+    text status "active | inactive" }
   partner_change { uuid id PK
     text kind "create | update | bank_change | block | unblock"
     jsonb payload
@@ -848,9 +857,25 @@ receivables accounts must be flagged by the reviewer before the first
 activation, because an activated account's kind cannot change.
 
 Not built in the first version (plan-breadth-week1, "Later"): sales-area
-data and partner functions, contact persons, customer payment methods and
-direct debit mandates, a planning group, custom fields on the company
-data, and taking customers over from SAP.
+data and partner functions, customer payment methods and direct debit
+mandates, a planning group, custom fields on the company data, and taking
+customers over from SAP (since built: V235; contact persons, V231 below).
+
+**Contact persons (V231, migration 000599; ADR-0063 As built V231; as
+built).** `partner.contact_person` holds a customer's contact persons: a
+name of 1 to 200 characters, a function and a department of 1 to 100, an
+e-mail address of 1 to 320 and a telephone number of 1 to 40, each but
+the name optional, and a status `active` or `inactive`
+(`contact_person_*_check`). The row requires the customer role (the
+foreign key `contact_person_customer` to `partner_role` through
+`role_customer`). Its customer and role never change and it is never
+deleted (column grants). Rows are changed in place by
+`updateContactPerson`, with the version as the ETag; they are listed by
+`created_at` and id (`contact_person_by_partner`). The personal columns
+are in the personal data inventory; once the partner's personal data is
+deleted, no row is added and a row changes only to its blanked form
+(`contact_person_personal_data_deleted`, a trigger), which the deletion
+run writes.
 
 **Duplicate check when a partner is created (T89a, migration 000330; as
 built).** Creating a business partner, of any role, checks the existing

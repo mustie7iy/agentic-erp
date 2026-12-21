@@ -3791,6 +3791,201 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/business-partners/{id}/contact-persons":
+    get:
+      operationId: listContactPersons
+      tags:
+        - partner
+      summary: List contact persons of a customer
+      description: "The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in the order they were added (by `created_at`, then id), so a page token never holds a person's name. A customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names, functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller without `partner.privacy.read_blocked`. An unknown business partner is 404."
+      x-permission: partner.supplier.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: status
+          in: query
+          required: false
+          description: Only contact persons in this status.
+          schema:
+            type: string
+            description: "Contact person status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - active
+              - inactive
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of contact persons.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPersonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createContactPerson
+      tags:
+        - partner
+      summary: Add a contact person to a customer
+      description: "Adds a contact person to a customer (V231): a person at the customer, by name, with their function, department, e-mail address and telephone number when known. The business partner plays the customer role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409 `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the customer's master data that nothing posts or pays by, so it is kept at once, without the approval a partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422 `request.validation_failed`). Audited by ids alone, never the person's name or details, and published as no event (product owner 2026-11-05: no names in events). A retry with the same `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`)."
+      x-permission: partner.supplier.change
+      x-agent: false
+      x-problem-codes:
+        - partner.not_customer
+        - partner.personal_data_blocked
+        - request.validation_failed
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The contact person to add.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactPersonCreate"
+            examples:
+              purchasing:
+                summary: The customer's head of purchasing
+                value:
+                  name: Dana Ortiz
+                  function: Head of purchasing
+                  department: Purchasing
+                  email: dana.ortiz@example.com
+                  phone: "+971 4 555 0142"
+      responses:
+        "201":
+          description: "Created; the new contact person."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPerson"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/business-partners/{id}/contact-persons/{contact_person_id}":
+    get:
+      operationId: getContactPerson
+      tags:
+        - partner
+      summary: Get a contact person of a customer
+      description: "One contact person of a customer (V231), with the customer's number; masked as `listContactPersons` says while the customer's personal data is blocked. The ETag is the contact person's version, whoever reads it. A contact person of another business partner is not found (404), as one that does not exist."
+      x-permission: partner.supplier.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ContactPersonId"
+      responses:
+        "200":
+          description: The contact person.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPerson"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateContactPerson
+      tags:
+        - partner
+      summary: Change a contact person of a customer
+      description: "Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when another change came first): its name, function, department, e-mail address or telephone number, each optional one cleared with null, and its status: a person who no longer works with the customer is set `inactive` and kept, and may be set `active` again; another status is refused (422 `request.validation_failed` naming `status`). A change that leaves the contact person as it is is refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409 `partner.personal_data_blocked`. Texts of white space alone are refused (422 `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the fields changed, never their values. A contact person of another business partner is not found (404). Human-only (`x-agent: false`)."
+      x-permission: partner.supplier.change
+      x-agent: false
+      x-problem-codes:
+        - partner.no_changes
+        # partner.not_customer is the database's answer to a contact person of a partner without the customer role
+        # (contact_person_customer), which TestProblemCodes lists for every write of contact persons; a change keeps the partner
+        # and its role, so it cannot reach it.
+        - partner.not_customer
+        - partner.personal_data_blocked
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ContactPersonId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the contact person.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ContactPersonUpdate"
+      responses:
+        "200":
+          description: "Updated; the contact person after the change."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPerson"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/partner-changes:
     get:
       operationId: listPartnerChanges
@@ -47959,6 +48154,15 @@ components:
         type: string
         format: uuid
       example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d1e"
+    ContactPersonId:
+      name: contact_person_id
+      in: path
+      required: true
+      description: Contact person identifier (UUIDv7).
+      schema:
+        type: string
+        format: uuid
+      example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d2c"
     CloseTaskCode:
       name: code
       in: path
@@ -75248,6 +75452,77 @@ components:
           price_unit: 100
           valid_from: "2026-11-01"
           valid_to: "2027-10-31"
+    ContactPersonCreate:
+      type: object
+      description: "A contact person to add to a customer."
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200, description: "The person's name, as the customer's staff use it."}
+        function: {type: string, minLength: 1, maxLength: 100, description: "What the person does at the customer (a job title such as \"Head of purchasing\"); absent when not known."}
+        department: {type: string, minLength: 1, maxLength: 100, description: "The person's department at the customer; absent when not known."}
+        email: {type: string, format: email, maxLength: 320, description: "The person's e-mail address; absent when not known."}
+        phone: {type: string, minLength: 1, maxLength: 40, description: "The person's telephone number as it is dialled; absent when not known."}
+    ContactPersonUpdate:
+      type: object
+      description: "Merge patch of a contact person: the fields that change; null clears an optional one."
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200, description: "The person's name."}
+        function: {type: [string, "null"], minLength: 1, maxLength: 100, description: "What the person does at the customer. Send null to clear."}
+        department: {type: [string, "null"], minLength: 1, maxLength: 100, description: "The person's department. Send null to clear."}
+        email: {type: [string, "null"], format: email, maxLength: 320, description: "The person's e-mail address. Send null to clear."}
+        phone: {type: [string, "null"], minLength: 1, maxLength: 40, description: "The person's telephone number. Send null to clear."}
+        status:
+          type: string
+          description: "`inactive` for a person who no longer works with the customer, kept for the record; `active` again. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [active, inactive]
+      examples:
+        - status: inactive
+    ContactPerson:
+      description: "A person at a customer whom sales and collections speak to (partner, V231)."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [partner_id, partner_number, name, status]
+          properties:
+            partner_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            partner_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+            name: {type: string, description: "The person's name; `[blocked]` while the customer's personal data is blocked, to a caller without `partner.privacy.read_blocked`, and `[deleted]` once a deletion run blanked it.", readOnly: true}
+            function: {type: string, description: "What the person does at the customer; absent when not known. Masked as `name` is.", readOnly: true}
+            department: {type: string, description: "The person's department; absent when not known. Masked as `name` is.", readOnly: true}
+            email: {type: string, description: "The person's e-mail address; absent when not known. Masked as `name` is.", readOnly: true}
+            phone: {type: string, description: "The person's telephone number; absent when not known. Masked as `name` is.", readOnly: true}
+            status:
+              type: string
+              description: "`active`, or `inactive` once the person no longer works with the customer. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [active, inactive]
+              readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d2c"
+          version: 1
+          created_at: "2026-12-21T09:05:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-21T09:05:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          partner_number: BP100042
+          name: Dana Ortiz
+          function: Head of purchasing
+          department: Purchasing
+          email: dana.ortiz@example.com
+          phone: "+971 4 555 0142"
+          status: active
+    ContactPersonPage:
+      type: object
+      description: One page of contact persons.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ContactPerson"}
+          description: The contact persons on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     CustomerSalesDataCreate:
       type: object
       description: "Set up a customer's sales data in a company."

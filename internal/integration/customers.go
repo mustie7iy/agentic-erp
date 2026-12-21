@@ -517,7 +517,8 @@ func namedOther(what, value, self string) string {
 func (cp *customerPlan) contacts(r sap.KNA1) {
 	for _, p := range cp.e.KNVK {
 		if p.KUNNR == r.KUNNR {
-			cp.add(SevWarning, "KNVK", r.KUNNR+"/"+p.PARNR, "contact person %s is not taken over: the platform holds no contact persons of a customer", p.PARNR)
+			cp.add(SevWarning, "KNVK", r.KUNNR+"/"+p.PARNR, "contact person %s is not taken over: the extract carries its number alone, not its name (V231: "+
+				"add it to the customer with createContactPerson)", p.PARNR)
 		}
 	}
 	if n := cp.mails[r.ADRNR]; r.ADRNR != "" && n > 0 {

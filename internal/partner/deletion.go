@@ -142,8 +142,8 @@ func blockSkip(deleted bool, at *time.Time, blockedAt time.Time) string {
 	return ""
 }
 
-// blankRows blanks the partner's own rows: its names, addresses, bank
-// accounts (ended too), tax identifiers and legal registration's
+// blankRows blanks the partner's own rows: its names, addresses, contact
+// persons (V231), bank accounts (ended too), tax identifiers and legal registration's
 // identifier (its type, authority and passport country are kept: no
 // personal data of themselves, as an address's country is not).
 func (y Privacy) blankRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID) error {
@@ -155,6 +155,9 @@ func (y Privacy) blankRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, i
 			postal_code = CASE WHEN postal_code IS NOT NULL THEN $2 END, region = CASE WHEN region IS NOT NULL THEN $2 END WHERE partner_id = $1`,
 		id, DeletedText); err != nil {
 		return fmt.Errorf("partner: blank the addresses of business partner %s: %w", id, err)
+	}
+	if err := blankContacts(ctx, tx, p, id); err != nil {
+		return err
 	}
 	cipher, err := y.Keys.Seal(ctx, p.TenantID, DeletedText)
 	if err != nil {
@@ -187,6 +190,20 @@ func (y Privacy) blankRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, i
 	if _, err := tx.Exec(ctx, `UPDATE partner.legal_registration SET identifier_cipher = $2, identifier_last4 = $3, version = version + 1, updated_by = $4
 		WHERE partner_id = $1`, id, cipher, DeletedLast4, p.ID); err != nil {
 		return fmt.Errorf("partner: blank the legal registration of business partner %s: %w", id, err)
+	}
+	return nil
+}
+
+// blankContacts blanks the partner's contact persons (V231): each
+// personal column the marker, an empty one left empty, the status kept,
+// as contact_person_personal_data_deleted admits once the partner's
+// personal data is deleted.
+func blankContacts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `UPDATE partner.contact_person SET name = $2, function = CASE WHEN function IS NOT NULL THEN $2 END,
+			department = CASE WHEN department IS NOT NULL THEN $2 END, email = CASE WHEN email IS NOT NULL THEN $2 END,
+			phone = CASE WHEN phone IS NOT NULL THEN $2 END, version = version + 1, updated_by = $3 WHERE partner_id = $1`,
+		id, DeletedText, p.ID); err != nil {
+		return fmt.Errorf("partner: blank the contact persons of business partner %s: %w", id, err)
 	}
 	return nil
 }

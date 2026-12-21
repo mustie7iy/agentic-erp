@@ -2257,6 +2257,23 @@ func (UnimplementedHandler) CreateConsolidationRun(ctx context.Context, req *Con
 	return r, ht.ErrNotImplemented
 }
 
+// CreateContactPerson implements createContactPerson operation.
+//
+// Adds a contact person to a customer (V231): a person at the customer, by name, with their function,
+// department, e-mail address and telephone number when known. The business partner plays the customer
+// role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409
+// `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the
+// customer's master data that nothing posts or pays by, so it is kept at once, without the approval a
+// partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422
+// `request.validation_failed`). Audited by ids alone, never the person's name or details, and
+// published as no event (product owner 2026-11-05: no names in events). A retry with the same
+// `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`).
+//
+// POST /v1/business-partners/{id}/contact-persons
+func (UnimplementedHandler) CreateContactPerson(ctx context.Context, req *ContactPersonCreate, params CreateContactPersonParams) (r CreateContactPersonRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CreateContract implements createContract operation.
 //
 // Creates a draft contract of the `kind` given: a `contract` (the default), against which purchase
@@ -6000,6 +6017,18 @@ func (UnimplementedHandler) GetConsolidationRun(ctx context.Context, params GetC
 	return r, ht.ErrNotImplemented
 }
 
+// GetContactPerson implements getContactPerson operation.
+//
+// One contact person of a customer (V231), with the customer's number; masked as `listContactPersons`
+// says while the customer's personal data is blocked. The ETag is the contact person's version,
+// whoever reads it. A contact person of another business partner is not found (404), as one that does
+// not exist.
+//
+// GET /v1/business-partners/{id}/contact-persons/{contact_person_id}
+func (UnimplementedHandler) GetContactPerson(ctx context.Context, params GetContactPersonParams) (r GetContactPersonRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetContract implements getContract operation.
 //
 // Returns one contract.
@@ -8888,6 +8917,20 @@ func (UnimplementedHandler) ListConsolidationGroups(ctx context.Context, params 
 //
 // GET /v1/consolidation-runs
 func (UnimplementedHandler) ListConsolidationRuns(ctx context.Context, params ListConsolidationRunsParams) (r ListConsolidationRunsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListContactPersons implements listContactPersons operation.
+//
+// The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that
+// sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in
+// the order they were added (by `created_at`, then id), so a page token never holds a person's name. A
+// customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names,
+// functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller
+// without `partner.privacy.read_blocked`. An unknown business partner is 404.
+//
+// GET /v1/business-partners/{id}/contact-persons
+func (UnimplementedHandler) ListContactPersons(ctx context.Context, params ListContactPersonsParams) (r ListContactPersonsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -14517,6 +14560,24 @@ func (UnimplementedHandler) UpdateCloseTask(ctx context.Context, req *CloseTaskU
 //
 // PATCH /v1/connectors/{id}
 func (UnimplementedHandler) UpdateConnector(ctx context.Context, req *ConnectorUpdate, params UpdateConnectorParams) (r UpdateConnectorRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateContactPerson implements updateContactPerson operation.
+//
+// Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when
+// another change came first): its name, function, department, e-mail address or telephone number, each
+// optional one cleared with null, and its status: a person who no longer works with the customer is
+// set `inactive` and kept, and may be set `active` again; another status is refused (422
+// `request.validation_failed` naming `status`). A change that leaves the contact person as it is is
+// refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409
+// `partner.personal_data_blocked`. Texts of white space alone are refused (422
+// `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the
+// fields changed, never their values. A contact person of another business partner is not found (404).
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/business-partners/{id}/contact-persons/{contact_person_id}
+func (UnimplementedHandler) UpdateContactPerson(ctx context.Context, req *ContactPersonUpdate, params UpdateContactPersonParams) (r UpdateContactPersonRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

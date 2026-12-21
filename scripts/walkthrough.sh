@@ -27593,7 +27593,51 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_close'
+# step_contact_persons is V231 (ADR-0063 As built V231): Ruth keeps
+# Lakeshore's contact persons: its accounts payable clerk, whom collections
+# calls, and its buyer; she corrects the clerk's number at its version, a
+# stale version and a change to nothing are refused, and when the buyer
+# leaves she sets him inactive and the list of active contacts names the
+# clerk alone. A supplier is no customer: a contact person for it is
+# refused. The step names the people only in the story: audit records name
+# fields, never values, and no event is published.
+step_contact_persons() {
+  heading "Step 180 — Contact persons on a customer: Lakeshore's accounts payable clerk and its buyer added, the clerk's number corrected at its version, the buyer set inactive when he leaves; a supplier's contact refused"
+  local customer=$LAKESHORE clerk buyer tag
+  [ -n "$customer" ] || fail "step 118's customer Lakeshore is not there"
+  as ruth
+  say "Collections calls Lakeshore's accounts payable clerk about overdue items, and sales speaks to its buyer. Ruth"
+  say "keeps both as Lakeshore's contact persons (V231):"
+  api 201 '"\(.partner_number): \(.name), \(.function), \(.department), \(.email), \(.phone): \(.status)"' createContactPerson -p "id=$customer" \
+    -body '{"name": "Dana Ortiz", "function": "Accounts payable clerk", "department": "Finance", "email": "dana.ortiz@lakeshore.example", "phone": "+1 416 555 0142"}'
+  clerk=$(field .id)
+  expect "the clerk" "$(field '"\(.status) \(.version)"')" "active 1"
+  api 201 '"\(.partner_number): \(.name), \(.function): \(.status)"' createContactPerson -p "id=$customer" \
+    -body '{"name": "Marc Leblanc", "function": "Buyer", "department": "Purchasing"}'
+  buyer=$(field .id)
+  say "Dana's direct line changed; Ruth corrects it at the version she read:"
+  QUIET=1 api 200 '' getContactPerson -p "id=$customer" -p "contact_person_id=$clerk"
+  tag=$ETAG
+  api 200 '"\(.name): \(.phone), version \(.version)"' updateContactPerson -p "id=$customer" -p "contact_person_id=$clerk" -if-match "$tag" \
+    -body '{"phone": "+1 416 555 0199"}'
+  expect "the clerk's number" "$(field '"\(.phone) \(.version)"')" "+1 416 555 0199 2"
+  say "A change at the version before is refused, and so is one that changes nothing:"
+  refused 412 request.version_mismatch updateContactPerson -p "id=$customer" -p "contact_person_id=$clerk" -if-match "$tag" -body '{"department": "Accounts"}'
+  QUIET=1 api 200 '' getContactPerson -p "id=$customer" -p "contact_person_id=$clerk"
+  refused 422 partner.no_changes updateContactPerson -p "id=$customer" -p "contact_person_id=$clerk" -if-match "$ETAG" -body '{"phone": "+1 416 555 0199"}'
+  say "Marc leaves Lakeshore. Ruth sets him inactive; he is kept, and the active contacts name Dana alone:"
+  QUIET=1 api 200 '' getContactPerson -p "id=$customer" -p "contact_person_id=$buyer"
+  api 200 '"\(.name): \(.status)"' updateContactPerson -p "id=$customer" -p "contact_person_id=$buyer" -if-match "$ETAG" -body '{"status": "inactive"}'
+  api 200 '.items[] | "  \(.name), \(.function // "-"): \(.email // "no e-mail"), \(.phone // "no phone")"' listContactPersons -p "id=$customer" -p status=active
+  expect "Lakeshore's active contacts" "$(field '[.items[].name] | join(", ")')" "Dana Ortiz"
+  QUIET=1 api 200 '' listContactPersons -p "id=$customer"
+  expect "all of Lakeshore's contacts, in the order added" "$(field '[.items[] | "\(.name) \(.status)"] | join(", ")')" "Dana Ortiz active, Marc Leblanc inactive"
+  say "Tyrell Office Products is a supplier, not a customer: a contact person for it is refused:"
+  refused 422 partner.not_customer createContactPerson -p "id=$SUPPLIER" -body '{"name": "Someone at Tyrell"}'
+  passed
+}
+
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_contact_persons step_close'
 
 main() {
   stop_unseen
