@@ -9330,6 +9330,13 @@
           "c": []
          },
          {
+          "s": "T",
+          "t": "Erasing a tenant that holds dispute case items, dunning charges, S&OP plans, plan lines or plan splits, or partial goods issues: collections.check_dispute_case_item_change, collections.check_dunning_charge_change, mrp.sop_plan_fixed, mrp.sop_plan_line_fixed, mrp.sop_plan_split_written and shipping.outbound_delivery_partial_issue_kept refuse every delete and ignore app.erasing, as ledger.check_tax_item_fixed does (review:batch60's leaf), so platform.erase_tenant fails for any such tenant (reproduced for a dispute case item by batch 142's cross check TestShortPaymentDisputeAndRefund; the others read from the trigger sources); one migration lets a delete through while app.erasing names the row's tenant, as platform.forbid_mutation does, with a test erasing a tenant holding a row of each",
+          "r": "collections · mrp · shipping · platform.erase_tenant · ADR-0021",
+          "src": "review:batch142",
+          "c": []
+         },
+         {
           "s": "D",
           "t": "Cross-cell verification: each cell answers a tenant's fingerprint (rows per table, audit chain head); the global control plane compares the tenant's cell with a destination and names every difference before a move switches the entry",
           "r": "offboarding.TakeFingerprint · globalplane.Verify · ADR-0030",
