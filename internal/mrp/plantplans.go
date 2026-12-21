@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/materials"
+	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -31,7 +32,7 @@ func (Plans) PlantPlans(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID][]m
 	plans, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (plan, error) {
 		var p plan
 		err := r.Scan(&p.Material, &p.PlanID, &p.PlantID, &p.MRPType, &p.ReorderPoint, &p.LotSize, &p.LeadTimeDays, &p.Version)
-		return p, err
+		return p, errs.Wrapf(err, "scan a material plan")
 	})
 	if err != nil {
 		return nil, fmt.Errorf("mrp: planning data of %d materials: %w", len(ids), err)
