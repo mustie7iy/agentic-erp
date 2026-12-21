@@ -60,7 +60,7 @@ func (e *Endpoints) RecountByDocument(ctx context.Context, id uuid.UUID, ifMatch
 // writeRecountDocument writes the recount document naming the first, hands
 // the set's items over on the first (closed, naming it), then writes the
 // recount's items, open, of the same materials, batches (S2c5; an item the
-// count added stays one), book quantities and units the book held (S2c6)
+// count added stays one), stock types (V356), book quantities and units the book held (S2c6)
 // in the first's item order, numbered from 1, and moves the first to a new
 // version. The first's items close before the recount's open, as one open
 // count of a material at a location asks (count_item_one_open); the pair
@@ -82,8 +82,9 @@ func writeRecountDocument(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d 
 		return CountDocument{}, CountDocument{}, fmt.Errorf("inventory: hand items of count document %s to %s: %w", d.Number, n.number, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.count_item (tenant_id, count_document_id, item_no, material_id, plant_id, storage_location_id,
-			book_quantity, batch_id, added)
-		SELECT tenant_id, $2, row_number() OVER (ORDER BY item_no), material_id, plant_id, storage_location_id, book_quantity, batch_id, added
+			book_quantity, batch_id, added, stock_type)
+		SELECT tenant_id, $2, row_number() OVER (ORDER BY item_no), material_id, plant_id, storage_location_id, book_quantity, batch_id, added,
+			stock_type
 		FROM inventory.count_item WHERE count_document_id = $1 AND item_no = ANY($3) ORDER BY item_no`, d.ID, n.id, nos); err != nil {
 		return CountDocument{}, CountDocument{}, fmt.Errorf("inventory: items of recount document %s: %w", n.number, err)
 	}
@@ -125,11 +126,11 @@ func recordRecountDocument(ctx context.Context, first, recount CountDocument, se
 }
 
 // wholeMaterials refuses a recount document that would take some of a
-// batch-managed material's items and leave others open on the first
-// (S2c5): the posting block is the material's at the location, so the
-// open items of a material are one document's, and a recount document
-// takes all of them (422 inventory.batches_together, naming the item
-// left). Decided by default: SAP's recount document recounts single items
+// material's items, of its batches (S2c5) or stock types (V356), and leave
+// others open on the first: the posting block is the material's at the
+// location, so the open items of a material are one document's, and a
+// recount document takes all of them (422 inventory.batches_together,
+// naming the item left). Decided by default: SAP's recount document recounts single items
 // (MI11, from memory), but its block is the document's; here one
 // document's block at a time keeps the recount document's posting free.
 func wholeMaterials(d CountDocument, set []CountItem, r refs) error {
@@ -141,9 +142,13 @@ func wholeMaterials(d CountDocument, set []CountItem, r refs) error {
 		if taken[it.ItemNo] || it.handed() || !slices.ContainsFunc(set, func(s CountItem) bool { return s.MaterialID == it.MaterialID }) {
 			continue
 		}
-		return problem.Invalid("inventory.batches_together", "items", fmt.Sprintf("Item %d (material %s, batch %s) of count document %s counts the "+
-			"same material as the items handed over; a recount document takes all of a material's batches counted here, so one document at a "+
-			"time blocks its postings.", it.ItemNo, r.materials[it.MaterialID].Number, *it.BatchNumber, d.Number))
+		what := stockTypeName(it.StockType)
+		if it.BatchNumber != nil {
+			what = "batch " + *it.BatchNumber + ", " + what
+		}
+		return problem.Invalid("inventory.batches_together", "items", fmt.Sprintf("Item %d (material %s, %s) of count document %s counts the "+
+			"same material as the items handed over; a recount document takes all of a material's items counted here, of every batch and "+
+			"stock type, so one document at a time blocks its postings.", it.ItemNo, r.materials[it.MaterialID].Number, what, d.Number))
 	}
 	return nil
 }

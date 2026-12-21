@@ -23,8 +23,8 @@ var drs = config.TaxCode{Code: "DRS", Description: "Domestic reverse charge supp
 // code being a tax rule the specialist has not confirmed
 // (packs/ae/TAX-PENDING-A004.md), so 2026.10 stays the latest signed-off
 // version; every file but pack.yaml and tax.yaml is 2026.12's byte for
-// byte, the VAT 201 included, and 2026.12's codes are unchanged. It is the
-// latest UAE pack by number. Applied to a company, the document validates
+// byte, the VAT 201 included, and 2026.12's codes are unchanged (2026.14,
+// A005, is now the latest by number). Applied to a company, the document validates
 // with the code.
 func TestUAEPack2026_13(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
@@ -53,9 +53,6 @@ func TestUAEPack2026_13(t *testing.T) {
 		t.Errorf("the other codes: got %+v, want 2026.12's %+v", kept, prev.Tax.TaxCodes)
 	}
 	sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
-	if got := lib.Latest("AE"); got != next {
-		t.Errorf("Latest(AE): got %s, want %s", got.Dir(), next.Dir())
-	}
 	o := Options{Company: "1000", On: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), FiscalYear: 2026}
 	doc, notes, err := Apply(companyIn(t, "AE", "AED"), next, lib, o)
 	if err != nil {

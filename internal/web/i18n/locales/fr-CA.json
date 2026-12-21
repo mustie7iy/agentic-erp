@@ -3145,7 +3145,6 @@
   "gr.problem.unit_mismatch": "L'unité d'une quantité n'est pas celle du poste du bon de commande.",
   "gr.problem.stock_item_return": "Les postes de stock d'un ordre de transfert intersociétés ne se retournent pas.",
   "gr.problem.not_stock_item": "Un lot, des numéros de série ou un type de stock ont été indiqués pour un poste qui n'est pas un poste de stock.",
-  "gr.problem.stock_type_not_allowed": "Un retour prélève le stock en libre utilisation : il n'indique aucun type de stock.",
   "gr.problem.batch_required": "L'article d'un poste est géré par lots : indiquez son lot.",
   "gr.problem.batch_not_allowed": "Un lot a été indiqué pour un article qui n'est pas géré par lots.",
   "gr.problem.batch_invalid": "Un numéro de lot n'est pas valide, ou l'article n'a aucun lot de ce numéro.",

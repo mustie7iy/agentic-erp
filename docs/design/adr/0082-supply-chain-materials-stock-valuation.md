@@ -584,7 +584,7 @@ owner; SAP facts from memory, on the specialist list).
   blocked stock, returns from blocked stock, issues and scrapping out of
   them, restricted-use stock, special stocks, counts per stock type,
   serial-managed transfers between types, the SAP cutover's INSME and
-  SPEME, the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
+  SPEME (built as V358), the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
   for a location holding only other types.
 - Walkthrough: steps 125 (`stock_types`) and 150.
 - **With the batch's other slices** (batch 102S integration): where a
@@ -1437,7 +1437,8 @@ references are `integration.external_ref`'s.
   unit outside 1 to 10,000, a price or value that is no amount, a standard
   price of zero, a stock (LBKUM) that is not the sum of the storage
   locations' LABST (stock in quality inspection, blocked or in transfer is
-  not taken over: SAP's INSME, SPEME, UMLME are not extracted), stock at a
+  not taken over: SAP's INSME, SPEME, UMLME are not extracted; since V358
+  INSME and SPEME are, and LBKUM is their sum with LABST), stock at a
   storage location flagged for deletion, a value without stock, MARD stock
   without a valuation, and stock of a material type that keeps none. The
   stock of a material that does not load (held back, flagged for deletion
@@ -5502,3 +5503,198 @@ the specialist list):
 delivery time kept as master data (SAP's info record or the material's
 plant data, from memory) and the order dated back from the need by it;
 a weighted supplier score with price, quantity reliability and quality.
+
+### V354 Scrapping out of quality inspection or blocked stock (2026-12-20)
+
+An item of "later: stock variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V354, lane qstock;
+plan-supply-chain.md §S1c3 Later: "scrapping or issues out of quality
+inspection and blocked stock (553, 555)"). Found before building:
+`movement_stock` (000513, 000545) already adds a line of any stock type
+to its column, and `takeStock` and `takeBatches` already refuse a line
+below zero of its type naming it; only the transfers between stock types
+wrote such lines, and only a 551 scrapped, out of unrestricted stock.
+
+- **Two movement types of their own, SAP's (from memory, specialist
+  list):** 553 scraps stock in quality inspection and 555 blocked stock,
+  each a 551 in everything but the stock type its one line takes
+  (`movementType.from`, which `checkItem` gives the line), so a cost
+  center is required, the item is checked, valued and refused as a 551's
+  is, a batch-managed material's line names its batch and takes that
+  batch's stock of the type. Each is reversed by the type after it (554,
+  556) through `reverseMaterialDocument`, the reversal giving the stock
+  back into the type it left (`negated` keeps each line's type) and
+  taking its own reason when the configuration gives 554 or 556 one
+  (S1c5). A type per stock type, not a stock type on the 551's item,
+  follows S1c3, which gave each move between types a type of its own;
+  the "return" of V354 is the supplier return out of those types, V377.
+- **Values (no new rule):** the line is valued as a 551's, the value the
+  stock leaves at the material's price in the plant (the valuation
+  counts every stock type, S1c3), posted `WA` from the class's stock
+  account to its scrapping account (`config.InventoryScrapping`, SAP's
+  VNG, from memory) with the item's cost center, as a 551 is.
+- **Serial-managed materials** hold no stock in quality inspection or
+  blocked (S1c3, S1c4 refuse it), so 553 and 555 refuse them (422
+  `inventory.serial_not_supported`): `carriesSerials` is now false for
+  every type that moves a stock type other than unrestricted.
+- **Where scrapping counts as consumption, these do too:** the ABC
+  analysis's consumption (`abcConsumes`), the count planning agent's
+  (`countagent.consumes`) and the analytics' movement kind `scrapping`
+  (V552) take 553 to 556 as they take 551 and 552. Reasons may be
+  configured for the four (`config.ReasonMovementTypes`).
+- **Database:** migration 000590 widens `material_document_movement_type_check`
+  and `material_document_reversal_check` NOT VALID (000591 validates);
+  000513's reversal trigger already pairs a type with the one after it.
+  000590's down refuses while a 553 to 556 exists.
+- **Agents:** none posts goods movements (S1c3); `createMaterialDocument`
+  and `reverseMaterialDocument` stay on the count planning and demand
+  agents' never lists; no operation was added.
+- Tests: `TestScrappingFromStockTypes`, `TestScrappingFromStockTypesRefused`,
+  `TestScrappingBatchFromStockTypes`, `TestMovementTypes`,
+  `TestScrappingFromStockTypesRules` (db). Walkthrough step 125
+  (`scrap_types`).
+
+### V377 Returns to the supplier out of quality inspection or blocked stock (2026-12-20)
+
+An item of "later: inventory posting variants" the product owner approved
+on 2026-12-02 and released for building on 2026-12-20 (V377, lane qstock;
+the "return" half of plan-supply-chain.md §S1c3 Later's "returns and
+issues out of blocked or quality inspection stock"). It replaces S1c4's
+refusal of a stock type on a return (422
+`procurement.stock_type_not_allowed`, which no operation answers any
+more; the value stays in the open enumeration of problem codes).
+
+- **A return names the stock type it takes its goods out of:** a stock
+  item of a return (122) may name `stock_type`, absent meaning
+  unrestricted (not the material's plant's receipt default, which is a
+  receipt's rule); procurement passes each stock item's type to
+  inventory's published `ReturnForOrder` (`OrderReturn.StockTypes`),
+  which checks it as a receipt's is (`typeFor`: one of the three, 422
+  `inventory.unknown_stock_type`; a serial-managed material's unrestricted
+  alone, 422 `inventory.serial_not_supported`) and takes the line out of
+  that type, refused below zero of it naming it (409
+  `inventory.insufficient_stock`, `takeStock`/`takeBatches`). The same
+  movement type, as SAP's 122 names the stock type on the item (from
+  memory); 161 belongs to returns purchase order items, not built.
+- **Values (no new rule):** valued and posted exactly as a return out of
+  unrestricted stock (S1e2): the valuation counts every stock type (S1c3),
+  so the value the goods leave at and the GR/IR and price difference
+  lines do not depend on the type. The received quantity falls and the
+  return's reversal (123) negates the return's lines, each keeping its
+  type, so the goods go back where they came from; the return and its
+  reversal store and answer each item's type (`goods_movement_item.stock_type`,
+  000530), as receipts do.
+- **No migration, no operation added.** Tests:
+  `TestSupplierReturnFromStockTypes`, `TestSupplierReturnFromStockTypesRefused`,
+  `TestReceiptStockTypeRefused`. Walkthrough step 130
+  (`stock_receipt_quality_return`).
+
+### V356 Counts of quality inspection and blocked stock (2026-12-20)
+
+An item of "later: stock variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V356, lane qstock;
+plan-supply-chain.md §S1c3 Later: "counts per stock type"). Before it a
+count's book was the unrestricted stock alone (S2c), so stock in quality
+inspection or blocked had to be released before a year-end count.
+
+- **An item per stock type, SAP's (from memory: a physical inventory
+  item names its stock type):** each item of the create request may name
+  `stock_type` (absent: unrestricted, so every existing caller, the cycle
+  counting list and the count agent's included, counts as before). A
+  material is named once in each type, so one document counts a
+  location's unrestricted, quality inspection and blocked stock together,
+  as a year-end count wants. The item's book is that type's stock as the
+  document is created; a batch-managed material's items are its batches
+  holding stock of that type (422 `inventory.no_batch_stock` naming the
+  type when none does); a serial-managed material is counted in
+  unrestricted stock alone (422 `inventory.serial_not_supported`), its
+  serial numbers not being held by stock type (S1c3). An unknown type is
+  422 `inventory.unknown_stock_type`.
+- **Values (no new rule):** an item's difference posts as every count's
+  (S2d: 701 gain, 702 loss, at the material's price in the plant, against
+  the inventory difference account, within the tolerance or approved),
+  its line taking the item's stock type, so that type's stock becomes the
+  count; the valuation counts every type (S1c3), so the value does not
+  depend on it.
+- **Batches found** in a type are entered naming `stock_type` (absent:
+  unrestricted): the document must count the material in that type (422
+  `inventory.material_not_counted`), and the added item counts it. An
+  entry of an item names no type (422 `inventory.stock_type_not_allowed`).
+  A recount, on the document or by a recount document (S2d5), keeps each
+  item's type, and a recount document takes all of a material's items,
+  of every type as of every batch (422 `inventory.batches_together`).
+- **Cycle counting stays the unrestricted stock's:** only a posted item of
+  unrestricted stock is a material's last cycle count, so a count of its
+  blocked stock alone leaves it due (decided by default: cycle counting
+  plans the available stock, S2c2); the calendar shows an open count of a
+  material in several types once.
+- **One open count per material at a location stays:** the posting block
+  is still the material's at the location whatever type an open item
+  counts (decided by default: a count of one type of a material blocks
+  its other types' movements there too, as a movement between types would
+  change the book of the type counted).
+- **Database:** migration 000592 adds `count_item.stock_type` (default
+  unrestricted, its check NOT VALID, validated by 000593), and widens
+  `count_item_material_once`, `count_item_one_open` and
+  `count_recount_paired` by it; the down refuses while an item counts
+  another type. The audit's items, the API's items and
+  PhysicalInventoryRecountRequested's items name the type (added within
+  v1). No operation added.
+- Tests: `TestCountByStockType`, `TestCountByStockTypeRefused`,
+  `TestCountBatchByStockType`, `TestCountStockTypeRules` and
+  `TestCountStockTypeDownRefused` (db). Walkthrough step 141
+  (`count_stock_types`).
+
+### V358 The cutover takes over quality inspection and blocked stock (2026-12-20)
+
+An item of "later: stock variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V358, lane qstock;
+plan-supply-chain.md §S1c3 Later: "the SAP cutover's INSME and SPEME").
+Before it a run refused a valuation whose stock (MBEW LBKUM) was not the
+sum of its storage locations' unrestricted stock (S2p), so such stock had
+to be moved to unrestricted in SAP before the cutover.
+
+- **Extract (field names from memory, for the SAP specialist):** MARD
+  gains INSME (stock in quality inspection) and SPEME (blocked stock),
+  MCHB CINSM and CSPEM, each a plain decimal, empty for none. Restricted
+  stock, stock in transfer and returns (EINME, UMLME, RETME; CEINM,
+  CUMLM, CRETM) are still not extracted, so a stock holding them is still
+  refused: LBKUM must be the sum of LABST, INSME and SPEME.
+- **Taken into the same types:** a storage location's stock of each type
+  is an item of the material's one initial entry (561) naming the type
+  (`inventory.TakeOverItem.StockType`, unrestricted when empty), its line
+  carrying it, so the stock lands in `quality_inspection` and `blocked`
+  as S1c3 holds them. Decided by default: one 561 with typed items rather
+  than SAP's 563 and 565 (from memory, SAP's initial entries into quality
+  inspection and blocked stock), which the platform does not have; the
+  movement type does not decide the value or the account.
+- **Values (no new rule):** MBEW's value (SALK3) is the value of all of
+  LBKUM, every type included, as the platform's valuation counts every
+  type (S1c3); so at a moving price each location's stock of a type, or
+  each batch's stock of a type, is its share of SALK3 by quantity, and
+  at a standard price the quantity at the price, as S2p and S2f5 value
+  the unrestricted stock. The entry posts the class's stock account
+  against its initial entry account as before.
+- **Batches:** a batch's stock of a type at a storage location is an item
+  naming the batch and the type; the batches' stock of each type must add
+  up to the location's (MCHB CINSM to MARD INSME, CSPEM to SPEME) or the
+  material is held back, a warning, as for unrestricted stock (S2f5).
+- **Serial numbers:** a serial-managed material holding stock in quality
+  inspection or blocked stock is held back, a warning: its units are
+  held in unrestricted stock alone (S1c3, `typeFor`), which the take-over
+  checks as well (422 `inventory.serial_not_supported`, and
+  `inventory.unknown_stock_type` for a type none of the three).
+- **Reconciliation:** `inventory.HeldStock` reads each location's stock
+  in quality inspection and blocked stock beside its unrestricted stock,
+  and a batch's stock by type (`HeldBatch.StockType`); the stock text
+  names each type ("0001 5 in quality inspection", "0001 2 blocked"), and
+  the batch stock check keys a batch's stock of a type by
+  `<BWKEY>/<MATNR>/<LGORT>/<CHARG>` followed by the type unless
+  unrestricted. Both sides' locations are listed in text order.
+- No migration, no contract change, no operation added.
+- Tests: `TestStockTypesPlanned`, `TestStockTypesRefused`,
+  `TestBatchStockTypesPlanned`, `TestBatchStockTypesHeldBack`,
+  `TestSerialStockTypesHeldBack`, `TestHeldStockTypesText`,
+  `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
+  `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
+  go-live run (`migrated_stock_types`).

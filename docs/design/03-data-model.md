@@ -1854,6 +1854,7 @@ erDiagram
     date delivery_date
     numeric quantity
     uuid purchase_order_id
+    bool is_deleted
     int version }
   contract_release { uuid contract_id PK
     uuid purchase_order_id PK
@@ -1875,7 +1876,8 @@ erDiagram
     numeric under_delivery_pct "S1e3"
     text account_assignment "none | cost_center (T56e)"
     uuid cost_center_id "T56e"
-    date delivery_date "T53g" }
+    date delivery_date "T53g"
+    uuid catalog_item_id "V219" }
   goods_movement { uuid id PK
     text movement_type "101 | 102 | 122 | 123"
     date posting_date
@@ -2263,8 +2265,8 @@ a quantity above zero of one of the agreement's items (a foreign key to
 `schedule_line_checked` reads the contract `FOR SHARE` and takes a line
 only for a scheduling agreement that is `active`, for a live item, on a
 date within the agreement's validity, numbered after the agreement's last
-(`line_no` 1 to n, unique per contract). A line is not deleted, and what
-it asks for is not changed. Its value, quantity × the item's unit price ÷
+(`line_no` 1 to n, unique per contract). A line is never deleted for
+good, and the item it asks for never changes. Its value, quantity × the item's unit price ÷
 price unit, is computed on read: an active contract's items do not
 change. A line is called off once (migration 000302, T83b, ADR-0070 §4):
 `purchase_order_id` names the draft purchase order the call-off created
@@ -2272,7 +2274,12 @@ against the agreement, one order per line (`schedule_line_order_once`);
 trigger `schedule_line_call_off` lets a line be entered only not called
 off and be called off once, to an order whose contract is the line's
 agreement. The order is any purchase order: receipts, GR/IR and invoices
-do not read schedule lines.
+do not read schedule lines. Until it is called off, a line's `delivery_date` and
+`quantity` may change, or it is deleted (`is_deleted`, migration 000594,
+V186, ADR-0070 §6): trigger `schedule_line_change_checked` takes either
+only while the agreement is `active`, a date within its validity, and
+keeps a deleted line fixed and its number taken; a call-off changes
+nothing else of the line.
 
 An order item carries its expected delivery date (`delivery_date`, optional,
 SAP's EKET-EINDT; migration 000205, T53g, ADR-0051 §5): the one it is
@@ -4829,6 +4836,18 @@ order names (`purchase_order.contract_id`). No migration; querying it is
 `procurement.contract.read`, `ledger.cost_center.read`,
 `ledger.account.read` and `partner.supplier.read`.
 
+V219 (migrations 000595, 000596; ADR-0071 As built V219) adds
+`procurement.purchase_order_item.catalog_item_id`, the
+`procurement.catalog_item` an order item was ordered from (an order a
+catalog requisition became at its approval, V216), nullable, its foreign
+key added NOT VALID and validated in 000596; an order change keeps it
+while the item's material and contract item stay the same, and drops it
+otherwise.
+`spend_lines` gains, as nullable columns within v1, the order item's
+material's `material_group` (`materials.material`) and the key of its
+catalog item (`catalog_item`); a spend query naming `material_group`
+also takes `materials.material.read`.
+
 T56i3 copies the plans into the analytical store (ADR-0044 As built
 T56i3), storing nothing in PostgreSQL: dataset `plan_lines`, one row per
 `controlling.plan_line` not replaced (`replaced_by_batch_id IS NULL`),
@@ -5041,7 +5060,7 @@ transmission (`outgoing_submission_completed_fixed`).
 | Table | Purpose |
 |---|---|
 | `einvoicing.einvoice` | A document received from the tenant's accredited provider (and, in phase 3, one sent): its company and connector, the provider's message id (unique per tenant and connector), the fetch operation that recorded it, direction, format (`pint_ae`), kind (invoice or credit note), the hash and size of the bytes kept write-once in object storage (a document too large is not recorded, T65c), `received_at` and `acknowledged_at`, `changed_hash` when the provider redelivered other bytes under the id, when, by which fetch and against which PINT AE release it was processed, the fields read (number, kind, issue date, currency, gross and specification from T65c; totals, lines, the seller's TRN fingerprint and last four characters and the supplier once found with T65d), its status (`received` → `entered`, `held` or `refused`; `held` → `entered`, `held` again on a retry with the new problem, or `dismissed`) with the problem code and detail exactly when held or refused and the reason exactly when dismissed, the supplier invoice once entered or linked (at most one document per invoice, a partial unique index), and its version |
-| `einvoicing.outgoing_einvoice` | A posted customer document rendered as a PINT AE e-invoice (E2): its company, customer and customer invoice by id and number (unique per tenant), the billing document it posted from, if any, by id and number, its kind (`invoice` 380, or 480 for a commercial invoice, or `credit_note` 381, or 81 for a commercial credit note, `outgoing_einvoice_type`; V022, 000570), its transaction type flags (BTAE-02, eight 0 or 1, `outgoing_einvoice_transaction_type_check`; the last set for an export), issue date, currency and net, tax and gross amounts, the invoice a credit note credits by number, a credit note's reason (code and text, together and on a credit note only, `outgoing_einvoice_reason`), the specification (CustomizationID), its status (`valid` with the SHA-256, size and object key of its XML and no problem, or `invalid` with the problems of its last render and no XML, `outgoing_einvoice_content`), when it was last rendered and its version; a valid row is final and an invalid one keeps its customer document (trigger); the list's index by `rendered_at` |
+| `einvoicing.outgoing_einvoice` | A posted customer document rendered as a PINT AE e-invoice (E2): its company, customer and customer document by id and number (unique per tenant) with what that document is (`customer_document`: `customer_invoice`, or `customer_down_payment` for the tax invoice of an advance, `outgoing_einvoice_customer_document`; A005, 000597, 000598), the billing document it posted from, if any, by id and number, its kind (`invoice` 380, or 480 for a commercial invoice, or `credit_note` 381, or 81 for a commercial credit note, `outgoing_einvoice_type`; V022, 000570), its transaction type flags (BTAE-02, eight 0 or 1, `outgoing_einvoice_transaction_type_check`; the last set for an export), issue date, currency and net, tax and gross amounts, the invoice a credit note credits by number, a credit note's reason (code and text, together and on a credit note only, `outgoing_einvoice_reason`), the specification (CustomizationID), its status (`valid` with the SHA-256, size and object key of its XML and no problem, or `invalid` with the problems of its last render and no XML, `outgoing_einvoice_content`), when it was last rendered and its version; a valid row is final and an invalid one keeps its customer document (trigger); the list's index by `rendered_at` |
 | `einvoicing.outgoing_submission` | A valid outgoing e-invoice's submission to the company's accredited provider (E3): its e-invoice (foreign key, one submission each), company, connector and the Operation of the send asked for last, its filename (the e-invoice's number) and business type (`B2B` or `B2G`), its status (`queued`, `sending`, `submitted`, `completed`, `failed`; the moves the send makes, `outgoing_submission_transition`, and what names the e-invoice fixed), the provider's status and tracking id (required once submitted, `outgoing_submission_tracked`) and the tracking ids it failed to send, the calls made (`attempts`), the sends again after SENDING_FAILED (`resends`), the status reads (`polls`), whether a call was made before (`look_up`, the duplicate guard), its next check (exactly while in progress, `outgoing_submission_due`), its problem (exactly when failed, `outgoing_submission_problem`), when it was submitted and completed (exactly when completed, `outgoing_submission_completed`), who asked and its version; the list's filter index by status. Once completed (E4): the buyer's access point's message level response with its detail and time (`outgoing_submission_delivery`), the tax data document's status and time (`outgoing_submission_tax_data`), a person's request of it (`retry` or `withdraw`, only while due, `outgoing_submission_request_due`) with its calls (`tax_data_attempts`) and, once made, the status it found, read on until it moves (`tax_data_awaited`), the delivery reads (`follow_polls`) and the next one (`follow_check_at`, only once completed, `outgoing_submission_followed`, indexed while set; the worker role reads it and `tenant_id` across tenants); a completed one's connector, business type, provider status, tracking id and times fixed (trigger). A credit note's reference number is indexed by company (`outgoing_einvoice_by_reference`), which the rejected worklist reads |
 
 ## 3.26 Accounts receivable (`receivables`)
@@ -7538,7 +7557,7 @@ erDiagram
     uuid legal_entity_id "tenancy: its plants' company"
     smallint fiscal_year
     text number "material_document range, once per company and year"
-    text movement_type "101 501 561 201 551 311 301 and their reversals"
+    text movement_type "101 501 561 201 551 553 555 311 301 and their reversals"
     text reference "a goods receipt's number (101, 102)"
     date posting_date "the company's date"
     text header_text "1 to 200"
@@ -7577,7 +7596,9 @@ erDiagram
 
 - `inventory.material_document`: a goods movement (SAP MKPF) of one
   movement type, `501`, `502`, `561`, `562`, `201`, `202`, `551`, `552`,
-  `311`, `312`, `301` or `302` (`material_document_movement_type_check`),
+  `311`, `312`, `301` or `302` (`material_document_movement_type_check`;
+  later slices add their types, migration 000590 the scrappings out of
+  quality inspection and blocked stock, `553` to `556`, V354),
   numbered 1 to 40 characters (`material_document_number_check`) once per
   company and fiscal year (`material_document_number_once`), with a header
   text of 1 to 200 characters that is not blank
@@ -7971,6 +7992,16 @@ erDiagram
   item counted as its book names a reason only when its units moved,
   checked at commit (`count_item_reason_exchange`). The down refuses
   while a row exists.
+- V356 (migrations 000592, 000593; ADR-0082 As built V356):
+  `inventory.count_item.stock_type`, the stock type an item counts,
+  `unrestricted` by default and one of the three
+  (`count_item_stock_type_check`, added `NOT VALID` by 000592 and
+  validated by 000593), not updatable (no grant). A material is an item of
+  a document once per batch and stock type (`count_item_material_once`),
+  a batch's stock type is counted by one open item at a storage location
+  (`count_item_one_open`), and a recount document's item pairs with the
+  first's of the same type (`count_recount_paired`). The down refuses
+  while an item counts another type than unrestricted.
 - V549 (migrations 000578, 000579; ADR-0044 As built V549):
   `inventory.invoice_difference.posting_date`, the day its journal entry
   was posted on, which the stock as at a day counts it from; required

@@ -64,12 +64,15 @@ type CountItem struct {
 	BatchID     *uuid.UUID `json:"batch_id"`
 	BatchNumber *string    `json:"batch_number"`
 	Added       bool       `json:"added"`
-	Book        string     `json:"book_quantity"`
-	Counted     *string    `json:"counted_quantity"`
-	Entry       *string    `json:"entry_quantity"`
-	EntryUnit   *string    `json:"entry_unit"`
-	CountedAt   *time.Time `json:"counted_at"`
-	CountedBy   *uuid.UUID `json:"counted_by"`
+	// StockType is the stock type the item counts (V356): its book is
+	// that type's stock and its difference posts into or out of it.
+	StockType string     `json:"stock_type"`
+	Book      string     `json:"book_quantity"`
+	Counted   *string    `json:"counted_quantity"`
+	Entry     *string    `json:"entry_quantity"`
+	EntryUnit *string    `json:"entry_unit"`
+	CountedAt *time.Time `json:"counted_at"`
+	CountedBy *uuid.UUID `json:"counted_by"`
 	// CountedByName is who entered the count, as named then; nil for a
 	// count entered before S2d2.
 	CountedByName *string `json:"counted_by_name"`
@@ -176,7 +179,7 @@ const countSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.
 		d.created_at, d.created_by, d.updated_at, d.updated_by, d.workflow_request_id, d.difference_value, coalesce(d.currency, ''),
 		coalesce(c.exponent, 0), d.recount_of, o.number AS recount_of_number,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'material_id', i.material_id, 'batch_id', i.batch_id, 'batch_number', b.number,
-				'added', i.added, 'book_quantity', trim_scale(i.book_quantity)::text,
+				'added', i.added, 'stock_type', i.stock_type, 'book_quantity', trim_scale(i.book_quantity)::text,
 				'counted_quantity', trim_scale(i.counted_quantity)::text, 'entry_quantity', trim_scale(i.entry_quantity)::text,
 				'entry_unit', i.entry_uom_code, 'counted_at', i.counted_at, 'counted_by', i.counted_by, 'counted_by_name', i.counted_by_name,
 				'reason_code', i.reason_code, 'open', i.open,
@@ -231,10 +234,21 @@ func loadCount(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock bool) (CountDo
 }
 
 // CountInput is a count document as a request creates it: a plant's
-// storage location and the materials counted there.
+// storage location and the materials counted there, each with the stock
+// type it counts in StockTypes, in the same order (V356; nil or "":
+// unrestricted).
 type CountInput struct {
 	PlantID, StorageLocationID uuid.UUID
 	Materials                  []uuid.UUID
+	StockTypes                 []string
+}
+
+// stockType is the stock type the request's material i counts.
+func (in CountInput) stockType(i int) string {
+	if i < len(in.StockTypes) && in.StockTypes[i] != "" {
+		return in.StockTypes[i]
+	}
+	return Unrestricted
 }
 
 // CreateCount creates a count document (ADR-0082 As built S2c; SAP MI01):
@@ -359,8 +373,9 @@ func (r refs) canCount(id, plant uuid.UUID) bool {
 }
 
 // countLines checks each material counted (countable at the document's
-// plant, kept at its storage location, named once) and makes a line of no
-// quantity of it at the document's location, numbered as its item.
+// plant, kept at its storage location, of a stock type it may count, named
+// once with that type) and makes a line of no quantity of it at the
+// document's location, of the type, numbered as its item.
 func countLines(in CountInput, r refs) ([]Line, error) {
 	lines := make([]Line, 0, len(in.Materials))
 	for i, id := range in.Materials {
@@ -368,16 +383,20 @@ func countLines(in CountInput, r refs) ([]Line, error) {
 		if err := r.countable(id, in.PlantID, field); err != nil {
 			return nil, err
 		}
-		m := r.materials[id]
+		m, t := r.materials[id], in.stockType(i)
+		if err := typeFor(i, t, m); err != nil {
+			return nil, err
+		}
 		switch {
 		case !m.KeptAt(in.PlantID, in.StorageLocationID):
 			return nil, problem.Invalid("inventory.storage_location_not_extended", field, "Material "+m.Number+" is not kept at storage location "+
 				r.units[in.StorageLocationID].Code+".")
-		case slices.Contains(in.Materials[:i], id):
-			return nil, problem.Invalid("inventory.duplicate_material", field, "Material "+m.Number+" is counted once in a document.")
+		case slices.ContainsFunc(lines, func(l Line) bool { return l.MaterialID == id && l.StockType == t }):
+			return nil, problem.Invalid("inventory.duplicate_material", field, "Material "+m.Number+" is counted once in a document in each stock "+
+				"type.")
 		}
 		lines = append(lines, Line{LineNo: int16(i + 1), ItemNo: int16(i + 1), MaterialID: id, PlantID: in.PlantID, StorageLocationID: in.StorageLocationID,
-			Quantity: "0"}) // at most 100 items (the contract's)
+			Quantity: "0", StockType: t}) // at most 100 items (the contract's)
 	}
 	return lines, nil
 }
@@ -399,6 +418,7 @@ func freeze(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUI
 		keys[i] = keyOf(l)
 	}
 	slices.SortFunc(keys, stockKey.compare)
+	keys = slices.Compact(keys) // a material counted in two stock types is one stock row
 	stock, err := lockStock(ctx, tx, p, company, keys, r)
 	if err != nil {
 		return nil, err
@@ -482,17 +502,18 @@ func insertCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in CountInp
 		p.TenantID, n.id, c.le.ID, n.year, n.number, in.PlantID, in.StorageLocationID, c.day.Date, p.ID); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: insert count document %s: %w", n.number, err)
 	}
-	ms, batches, quantities := make([]uuid.UUID, len(items)), make([]string, len(items)), make([]string, len(items))
+	ms, batches, quantities, types := make([]uuid.UUID, len(items)), make([]string, len(items)), make([]string, len(items)), make([]string, len(items))
 	for i, it := range items {
-		ms[i], quantities[i] = it.material, it.book
+		ms[i], quantities[i], types[i] = it.material, it.book, it.stockType
 		if it.batch != nil {
 			batches[i] = it.batch.String()
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.count_item (tenant_id, count_document_id, item_no, material_id, plant_id, storage_location_id,
-			book_quantity, batch_id)
-		SELECT $1, $2, x.n, x.m, $3, $4, x.q::numeric, nullif(x.b, '')::uuid FROM unnest($5::uuid[], $6::text[], $7::text[]) WITH ORDINALITY AS x (m, q, b, n)
-		ORDER BY x.n`, p.TenantID, n.id, in.PlantID, in.StorageLocationID, ms, quantities, batches); err != nil {
+			book_quantity, batch_id, stock_type)
+		SELECT $1, $2, x.n, x.m, $3, $4, x.q::numeric, nullif(x.b, '')::uuid, x.t
+		FROM unnest($5::uuid[], $6::text[], $7::text[], $8::text[]) WITH ORDINALITY AS x (m, q, b, t, n)
+		ORDER BY x.n`, p.TenantID, n.id, in.PlantID, in.StorageLocationID, ms, quantities, batches, types); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: items of count document %s: %w", n.number, err)
 	}
 	if err := bookSerials(ctx, tx, n); err != nil {
@@ -522,7 +543,7 @@ func countDetail(d CountDocument, r refs) map[string]any {
 	for i, it := range d.Items {
 		m := r.materials[it.MaterialID]
 		item := map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "unit": m.BaseUnit,
-			"batch_id": it.BatchID, "batch_number": it.BatchNumber, "added": it.Added,
+			"batch_id": it.BatchID, "batch_number": it.BatchNumber, "added": it.Added, "stock_type": it.StockType,
 			"book_quantity": it.Book, "counted_quantity": it.Counted, "count_no": it.CountNo(), "reason_code": it.ReasonCode, "difference": it.Difference,
 			"material_document_id": it.MaterialDocumentID}
 		if it.handed() {

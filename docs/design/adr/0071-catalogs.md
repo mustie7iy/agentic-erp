@@ -182,6 +182,28 @@ item retired later stays on the requisitions that took it, at the price
 they took. The requisition is submitted, approved and ordered as any
 other; the order's items are the buyer's, as today.
 
+### 7. A catalog requisition under a contract ordered at once (V216)
+
+A tenant may have a requisition ordered as soon as it is approved when
+it is bought from the catalog under a contract
+(`purchasing.order_catalog_requisitions`, tier 2, off by default): the
+requisition names its contract, and every item of it is a catalog item
+priced by an item of that contract (T84c). Its approval, on submission
+when its amount needs none or by the last approval of its request, then
+creates a draft purchase order in the same transaction, through the
+order's own path: the requisition's company, supplier, currency and
+contract, dated the company's date today, each item the requisition
+item's on the contract item its catalog item names, priced by the
+contract as any order on a contract, and the requisition `ordered`
+(`RequisitionOrdered`). The order is created by whoever's action
+approved the requisition and only if they may create orders and write:
+the configuration saves the buyer a step, it grants nobody an order.
+Whatever the order's path refuses leaves the requisition approved for a
+buyer and is audited as the automatic order's refusal
+(`procurement.requisition.order`, refused, the problem's code and
+fields); the approval stands. The order is a draft: its release is the
+buyer's, under the release strategy.
+
 ## Consequences
 
 - A requester finds what to buy and its price in the company's own
@@ -221,6 +243,14 @@ other; the order's items are the buyer's, as today.
 10. Taking an item from the catalog needs `procurement.catalog.read`.
 11. Submission does not check the catalog again: an item retired after
     the requisition took it stays at the price taken.
+
+12. A catalog requisition ordered at once (V216) is ordered as a draft,
+    not released, so the order's release strategy still applies; it is
+    ordered under the approver's own permission to create orders, and
+    not ordered (the requisition stays approved, the refusal audited)
+    when they hold none, rather than ordered by the system on nobody's
+    permission. The setting is tier 2: it decides no amount and posts
+    nothing.
 
 ## Questions
 
@@ -485,3 +515,68 @@ digest.
   the contract's amount on either side of a later price's first day
   (`TestCatalogItemPriceOfAContractItem`). `referencedContract` reading
   the contract without a lock is a tracker leaf (review:T84e).
+
+### V216 A catalog requisition under a contract ordered at once (no migration)
+
+- **What.** §7. `purchasing.order_catalog_requisitions` (`internal/config`,
+  tier 2 by `^purchasing\.`) turns it on. `orderedFromCatalog`
+  (`internal/procurement/catalog_order.go`) runs after
+  `submitRequisition` approves a requisition that needs no approval and
+  after `decide` approves one; `catalogOrder` builds the order only when
+  the requisition names a contract and a supplier and every item names a
+  catalog item whose contract is the requisition's and that names a
+  contract item.
+- **The order's path.** `createOrder`, as `POST /v1/purchase-orders`, after
+  `authz.Require(procurement.order.create)`, in a savepoint: a refusal
+  (a problem below 500 without Retry-After) rolls back to it, drops the
+  audit entries it buffered (`audit.DiscardFrom`) and records
+  `procurement.requisition.order` refused with the code, status and
+  fields, never the detail, which may name a supplier (ADR-0026).
+  Anything else fails the approval, as any database error would.
+- **Contract.** No new operation: `submitRequisition` and
+  `approveApprovalRequest` describe it, `RequisitionOrdered` names it.
+- **Not built.** Releasing the order at once, grouping several
+  requisitions into one order, and the other catalog variants of the
+  later leaf.
+- **Walkthrough.** `step_catalog_order` (step 176): Priya loads the
+  contract chair of step 66's award, Ada turns the setting on, Ben's
+  requisition for two chairs is ordered when Priya approves it, a draft
+  of 850.00 CAD against the contract, which Ben releases.
+
+### V219 Spend by material group and catalog (migrations 000595, 000596)
+
+- **What.** The spend metrics (`spend`, `spend_under_contract`, ADR-0044
+  As built T91b) break down and filter by `material_group`, the group of
+  the material of the order item a supplier invoice item is on, and
+  `catalog_item`, the key of the catalog item that order item was ordered
+  from; both are empty for an item on no order, or whose order item names
+  no material or catalog item.
+- **Where the catalog item comes from.** `purchase_order_item.catalog_item_id`
+  (000595, its foreign key added NOT VALID and validated in 000596, the
+  down refusing while an order item names one: 06 §6.4) is set by the
+  order a catalog requisition becomes at its approval (§7, V216), item by
+  item; an order change keeps it while the item stays the same goods (its
+  material and contract item unchanged, `writeOrderItems`) and drops it
+  when the change makes the item other goods, so their spend is never
+  reported under the catalog item; an item added back under a removed
+  item's number names its own. The order item shows
+  it as `catalog_item_id` and `catalog_item_key` (read only).
+- **Permissions.** The database path reads `/v1/materials` for the groups
+  only when a query names `material_group` (`NamesMaterialGroups`, as
+  `NamesCenters` does for the centers' names): only then does spend need
+  `materials.material.read`, so the savings and analytics agents' roles,
+  which query spend without it, are answered as before. Facts read
+  without the groups refuse a query naming them (`errNoGroups`). The
+  store's extract (`spend_lines` v1, two nullable columns added) joins
+  `materials.material` and `procurement.catalog_item` and answers both.
+- **Defaults.** A material's group is the one it has now, as the stock
+  metrics' is; an order the buyer entered from a catalog requisition
+  names no catalog item (the order's own input takes none), so spend
+  through the catalog counts the orders V216 makes.
+- **Not built.** Spend categories and their taxonomy, price variance
+  against catalog prices, and the other spend cube variants of the later
+  leaf.
+- **Walkthrough.** `step_spend_by_catalog` (step 177): step 176's order is
+  received and invoiced; Ben reads spend by catalog item and material
+  group, the chairs' 850.00 CAD under CHAIR-ERGO and the rest under none,
+  together the spend.

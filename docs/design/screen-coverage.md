@@ -40,7 +40,7 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 63 | 43 | 0 | 0 | 8 | 12 |
+| procurement | 65 | 43 | 0 | 0 | 10 | 12 |
 | receivables | 25 | 13 | 0 | 0 | 3 | 9 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 9 | 9 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 789 | 598 | 22 | 5 | 18 | 146 |
+| **All** | 791 | 598 | 22 | 5 | 20 | 146 |
 
 ## agents
 
@@ -429,7 +429,7 @@ An operation without a screen is in one of four categories:
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, `GET /customer-invoices/{id}/e-invoice/content`, and 3 more |
-| `createOutgoingEInvoice` | Render a posted customer invoice or credit memo as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
+| `createOutgoingEInvoice` | Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
 | `getOutgoingEInvoiceContent` | Download an outgoing e-invoice's XML | `GET /customer-invoices/{id}/e-invoice/content` |
 | `sendOutgoingEInvoice` | Send a valid e-invoice to the company's accredited provider | `POST /customer-invoices/{id}/e-invoice/send` |
 
@@ -933,7 +933,7 @@ An operation without a screen is in one of four categories:
 | `publishRfq` | Publish a request for quotation | `POST /purchasing/rfqs/{id}/publish` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (20)
+### Without a screen (22)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -945,6 +945,8 @@ An operation without a screen is in one of four categories:
 | `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
 | `updateContract` | Update a draft contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `createScheduleLine` | Enter a schedule line of a scheduling agreement | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
+| `updateScheduleLine` | Change a schedule line's date or quantity | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
+| `deleteScheduleLine` | Delete a schedule line | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `cancelContract` | Cancel a contract | undecided | No screen yet, and no tracker leaf plans one: cancelling a contract. |
 | `renewContract` | Renew a contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `listGrIrClearings` | List the GR/IR clearings of a purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |

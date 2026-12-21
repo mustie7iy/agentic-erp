@@ -150,7 +150,7 @@ func itemLines(d CountDocument, it CountItem, r refs) []Line {
 	diff := it.difference()
 	l := Line{ItemNo: it.ItemNo, MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
 		Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit,
-		ReasonCode: it.ReasonCode, BatchID: it.BatchID}
+		ReasonCode: it.ReasonCode, BatchID: it.BatchID, StockType: it.StockType} // into or out of the type it counts (V356)
 	if r.materials[it.MaterialID].SerialManaged {
 		return serialLines(l, it, r.reasons)
 	}

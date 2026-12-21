@@ -86,18 +86,22 @@ type MARC struct {
 
 // MARD - storage location data of a material: material MATNR at storage
 // location LGORT of plant WERKS, LVORM as MARC's, and LABST, its
-// unrestricted-use stock in the base unit (MEINS), a plain decimal; empty
-// is none. The migration of the material master reads the assignment
-// (S2o), the stock migration LABST (S2p). SAP's other stock types
-// (quality inspection INSME, blocked SPEME, restricted EINME, in transfer
-// UMLME, returns RETME) are not extracted: a valuation whose stock is not
-// the sum of its storage locations' LABST refuses the run (S2p).
+// unrestricted-use stock in the base unit (MEINS), INSME its stock in
+// quality inspection and SPEME its blocked stock (V358), each a plain
+// decimal; empty is none. The migration of the material master reads the
+// assignment (S2o), the stock migration the three stock types (S2p,
+// V358). SAP's other stock types (restricted EINME, in transfer UMLME,
+// returns RETME) are not extracted: a valuation whose stock is not the
+// sum of its storage locations' LABST, INSME and SPEME refuses the run
+// (S2p). INSME and SPEME are from memory.
 type MARD struct {
 	MATNR string `json:"MATNR"`
 	WERKS string `json:"WERKS"`
 	LGORT string `json:"LGORT"`
 	LVORM string `json:"LVORM,omitempty"`
 	LABST string `json:"LABST,omitempty"`
+	INSME string `json:"INSME,omitempty"`
+	SPEME string `json:"SPEME,omitempty"`
 }
 
 // MBEW - material valuation (S2p): material MATNR in valuation area BWKEY

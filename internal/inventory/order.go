@@ -110,6 +110,10 @@ type OrderReturn struct {
 	Day       time.Time
 	Reference string
 	Items     []DeliveryItem
+	// StockTypes are the stock type each item is returned out of, in item
+	// order (V377): quality inspection or blocked stock as well as
+	// unrestricted; nil or "": unrestricted, as before.
+	StockTypes []string
 }
 
 // ReturnForOrder posts a return of a purchase order's stock items to the
@@ -142,13 +146,18 @@ func (e *Endpoints) ReturnForOrder(ctx context.Context, in OrderReturn, post Pos
 	if err := deliveryBatches(ctx, tx, movementTypes["122"], in.Items, items, &r); err != nil {
 		return Document{}, err
 	}
-	return e.postOrder(ctx, tx, p, orderPosting{movementType: "122", company: in.Company, day: in.Day, reference: in.Reference}, items, r, post)
+	types, err := returnTypes(items, in.StockTypes, r)
+	if err != nil {
+		return Document{}, err
+	}
+	return e.postOrder(ctx, tx, p, orderPosting{movementType: "122", company: in.Company, day: in.Day, reference: in.Reference, stockTypes: types}, items,
+		r, post)
 }
 
 // orderPosting is a material document procurement's goods movement posts
 // for its stock items: its movement type, company, day and reference, and
-// for a receipt the stock type each item's line goes into (S1c4; nil:
-// unrestricted, as a return's).
+// the stock type each item's line goes into, a receipt's (S1c4), or comes
+// out of, a return's (V377), in item order.
 type orderPosting struct {
 	movementType string
 	company      uuid.UUID
@@ -167,7 +176,7 @@ func (e *Endpoints) postOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 		return Document{}, err
 	}
 	if in.stockTypes != nil {
-		for i := range lines { // a receipt's document has one line per item
+		for i := range lines { // a receipt's or return's document has one line per item
 			lines[i].StockType = in.stockTypes[lines[i].ItemNo-1]
 		}
 	}

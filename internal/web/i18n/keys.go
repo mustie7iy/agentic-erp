@@ -3235,7 +3235,6 @@ const (
 	GRProblemUnit                  Key = "gr.problem.unit_mismatch"
 	GRProblemStockItemReturn       Key = "gr.problem.stock_item_return"
 	GRProblemNotStockItem          Key = "gr.problem.not_stock_item"
-	GRProblemStockTypeNotAllowed   Key = "gr.problem.stock_type_not_allowed"
 	GRProblemBatchRequired         Key = "gr.problem.batch_required"
 	GRProblemBatchNotAllowed       Key = "gr.problem.batch_not_allowed"
 	GRProblemBatchInvalid          Key = "gr.problem.batch_invalid"

@@ -1788,7 +1788,10 @@ payment (ADR-0037 As built V005 for the postings and the tax rules):
   Walkthrough step 156.
 - **Gaps recorded** (not built): the e-invoice of the final invoice
   renders no prepaid amount (PINT AE IBT-113); no tax invoice is issued
-  for the advance.
+  for the advance. Both built by A005 under UAE pack 2026.14, unsigned
+  (ADR-0061 As built A005): a clearing against an invoice whose e-invoice
+  is final, or its reversal, is refused there (409
+  `receivables.einvoice_final`).
 - **Credit memo limit**: the clearings in force against an invoice count
   with its posted credit memos (`invoiceTaken`), both ways: a memo is
   refused (422 `receivables.credit_exceeds_invoice`, `credited` including

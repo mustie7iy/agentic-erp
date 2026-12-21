@@ -54,10 +54,11 @@ var maxABCLines = 1000
 var abcClasses = []string{"A", "B", "C"}
 
 // abcConsumes are the movement types whose value is consumption at the
-// plant (an issue to a cost center, a scrapping, a delivery's goods
+// plant (an issue to a cost center, a scrapping, out of quality
+// inspection or blocked stock too (553, 555; V354), a delivery's goods
 // issue) and their reversals, which give it back, as the count planning
 // agent counts it (ADR-0082 As built S2e).
-var abcConsumes = []string{"201", "202", "551", "552", "601", "602"}
+var abcConsumes = []string{"201", "202", "551", "552", "553", "554", "555", "556", "601", "602"}
 
 // ABCInput is the plant and window an analysis is of.
 type ABCInput struct {

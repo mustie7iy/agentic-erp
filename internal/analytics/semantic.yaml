@@ -51,6 +51,7 @@ dimensions:
   - {name: profit_center_node, label: Profit center node, description: "The code of the node of today's standard profit center hierarchy the line's profit center is placed at, so a node's figure is that of the centers placed at it, not of those below it (GET /v1/profit-center-balances with hierarchy_node_id gives a node's whole subtree); empty for a line assigned to none"}
   - {name: segment_name, label: Segment name, description: "The name of a journal line's segment; empty for a line without one"}
   - {name: contract, label: Contract, description: "The document number of the contract the item's purchase order was made on; empty for spend off contract"}
+  - {name: catalog_item, label: Catalog item, description: "The key of the catalog item an item's purchase order item was ordered from (a catalog requisition ordered at its approval); empty for spend not bought from the catalog"}
   - {name: customer, label: Customer, description: "The customer's business partner number"}
   - {name: customer_name, label: Customer name}
   - {name: item_key, label: Item key, description: "The free-text key naming what is sold; empty for an item without one"}
@@ -59,7 +60,7 @@ dimensions:
   - {name: plant, label: Plant, description: "The plant by its code, unique within its company: two companies' plants of one code are added together unless broken down by company too"}
   - {name: material, label: Material, description: "The material by its number, unique in the tenant"}
   - {name: material_description, label: Material description, description: "The material's default description, as it is now"}
-  - {name: material_group, label: Material group, description: "The material's group, as it is now"}
+  - {name: material_group, label: Material group, description: "The material's group, as it is now: for spend, its order item's material's; empty for spend on no order item or one without a material"}
   - {name: unit, label: Unit, description: "The unit of measure a quantity is in, its material's base unit: quantities in two units are never added together"}
   - {name: movement_type, label: Movement type, description: "The material document's movement type (SAP's BWART), e.g. 101 a purchase order's goods receipt, 201 an issue to a cost center; empty for a revaluation"}
   - {name: movement_kind, label: Movement kind, description: "What the goods movement is: purchase_receipt, other_receipt, initial_entry, customer_return, sales_issue, consumption, scrapping, transfer, count_difference, other, or a revaluation's price_change or invoice_difference; a reversal is of its original's kind"}
@@ -232,7 +233,7 @@ metrics:
     source: spend_lines
     aggregate: sum
     sign: 1
-    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract]
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract, material_group, catalog_item]
 
   - name: spend_under_contract
     label: Spend under contract
@@ -243,7 +244,7 @@ metrics:
     aggregate: sum
     sign: 1
     filter: {on_contract: ["true"]}
-    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract]
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract, material_group, catalog_item]
 
   - name: spend_off_contract
     label: Spend off contract
@@ -560,7 +561,7 @@ metrics:
 
   - name: goods_issue_value
     label: Goods issue value
-    description: "Value of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each plant's company's local currency."
+    description: "Value of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each plant's company's local currency."
     synonyms: [issues value, value issued, outward stock value]
     type: money
     source: stock_movement_values
@@ -571,7 +572,7 @@ metrics:
 
   - name: goods_issue_quantity
     label: Goods issue quantity
-    description: "Quantity of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each material's base unit; two units are never added together."
+    description: "Quantity of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each material's base unit; two units are never added together."
     synonyms: [issues quantity, quantity issued, outward stock quantity]
     type: quantity
     source: stock_movement_quantities
@@ -628,7 +629,7 @@ metrics:
 
   - name: period_issue_value
     label: Issues in the look-back period
-    description: "Value at cost of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), each net of its reversals; transfers between plants, stock types and locations are none. In each plant's company's local currency: the numerator of stock_turnover."
+    description: "Value at cost of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), each net of its reversals; transfers between plants, stock types and locations are none. In each plant's company's local currency: the numerator of stock_turnover."
     synonyms: [usage value, issues in the period, consumption value of the period]
     type: money
     source: stock_movement_values
@@ -647,7 +648,7 @@ metrics:
 
   - name: period_issue_quantity
     label: Issue quantity in the look-back period
-    description: "Quantity of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), each net of its reversals. In each material's base unit; two units are never added together: the daily rate of range_of_coverage."
+    description: "Quantity of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), each net of its reversals. In each material's base unit; two units are never added together: the daily rate of range_of_coverage."
     synonyms: [usage quantity, issue quantity of the period]
     type: quantity
     source: stock_movement_quantities

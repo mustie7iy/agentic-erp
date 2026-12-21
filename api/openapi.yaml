@@ -12046,21 +12046,55 @@ paths:
       tags:
         - procurement
       summary: Submit a requisition
-      description: "Submits a draft for approval and opens an approval request. Its items' account assignments are checked on the company's date in its time zone (`companies[].time_zone`, UTC when it sets none; T72n4); a refusal's `detail` names the date and the zone (422 `ledger.cost_center_invalid`, `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`."
+      description: "Submits a draft for approval and opens an approval request. Its items' account assignments are checked on the company's date in its time zone (`companies[].time_zone`, UTC when it sets none; T72n4); a refusal's `detail` names the date and the zone (422 `ledger.cost_center_invalid`, `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`. A requisition whose amount needs no approval is `approved` at once; when the tenant's purchasing configuration orders catalog requisitions (`purchasing.order_catalog_requisitions`, V216, ADR-0071 §7) and every item of it is a catalog item priced by the requisition's contract, it is then ordered at once, as `POST /v1/purchase-orders` would order it for a caller holding `procurement.order.create`: a draft purchase order against the contract, dated the company's date today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as the automatic order's refusal, and is not the submission's refusal: the purchase order codes listed here are not returned for it. The order is found by `GET /v1/purchase-orders?requisition_id=`."
       x-permission: procurement.requisition.create
       x-autonomy: propose
       x-problem-codes:
+        - config.no_number_range
         - config.not_bootstrapped
+        - config.number_range_exhausted
         - ledger.cost_center_invalid
         - ledger.cost_center_required
         - ledger.internal_order_invalid
         - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
         - ledger.segment_mismatch
+        - procurement.account_not_postable
         - procurement.amount_too_large
+        - procurement.currency_mismatch
+        - procurement.intercompany_item_not_stock
+        - procurement.intercompany_item_value
+        - procurement.intercompany_over_delivery
+        - procurement.intercompany_supplier
+        - procurement.invalid_account_assignment
+        - procurement.invalid_amount
+        - procurement.invalid_change
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_item_no
+        - procurement.invalid_org_unit
+        - procurement.invalid_quantity
         - procurement.invalid_status
+        - procurement.invalid_stock_item
+        - procurement.invalid_tolerance
+        - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.not_requester
+        - procurement.requisition_mismatch
+        - procurement.requisition_ordered
+        - procurement.supplier_not_usable
+        - procurement.supplying_plant_invalid
+        - procurement.supplying_plant_own_company
+        - procurement.unknown_currency
+        - procurement.unknown_payment_term
+        - procurement.unknown_tax_code
+        - procurement.unknown_unit
+        - request.invalid_amount
+        - request.invalid_extension
+        - request.rule_refused
+        - request.rule_unevaluable
         - request.version_mismatch
         - workflow.no_policy
         - workflow.request_pending
@@ -12166,6 +12200,13 @@ paths:
       parameters:
         - $ref: "#/components/parameters/LegalEntityId"
         - $ref: "#/components/parameters/SupplierId"
+        - name: requisition_id
+          in: query
+          required: false
+          description: "Only the purchase orders created from this requisition (`requisition_id`; at most one live one): how a caller finds the order a requisition became, by a buyer or at its approval (V216, ADR-0071 §7)."
+          schema:
+            type: string
+            format: uuid
         - name: material_id
           in: query
           required: false
@@ -14178,13 +14219,14 @@ paths:
         - name: status
           in: query
           required: false
-          description: "Only the lines in this status: `scheduled` (still to call off) or `called_off`. A value that is no status matches none."
+          description: "Only the lines in this status: `scheduled` (still to call off), `called_off` or `deleted`. A value that is no status matches none."
           schema:
             type: string
             description: "A schedule line's status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum:
               - scheduled
               - called_off
+              - deleted
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -14211,7 +14253,7 @@ paths:
       tags:
         - procurement
       summary: Enter a schedule line of a scheduling agreement
-      description: "Enters one line of a scheduling agreement's delivery schedule (ADR-0070 §3): a quantity of one of the agreement's items due on a date. The contract is read under its row lock: it must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement` for a contract of the kind `contract`) that is `active` (409 `procurement.invalid_status` for a draft, or one cancelled, terminated or expired). The line names an item of the agreement by `contract_item_no`, with its quantity in that item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`, for an item the agreement lacks or another unit), positive (422 `procurement.invalid_quantity`), due on a date within the agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date` and the validity). Its value is quantity × the item's unit price ÷ price unit, rounded half away from zero to the currency's minor unit, and must be in the range of an amount (422 `procurement.amount_too_large`). Lines are numbered 1 to n per agreement in the order entered (`line_no`); the same request with its `Idempotency-Key` again answers the same line. A line is `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), and is not otherwise changed or deleted in the first version. The line has no address of its own: `Location` is the agreement's schedule filtered to it. Audited, and published as ScheduleLineChanged, which names the supplier by id and number."
+      description: "Enters one line of a scheduling agreement's delivery schedule (ADR-0070 §3): a quantity of one of the agreement's items due on a date. The contract is read under its row lock: it must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement` for a contract of the kind `contract`) that is `active` (409 `procurement.invalid_status` for a draft, or one cancelled, terminated or expired). The line names an item of the agreement by `contract_item_no`, with its quantity in that item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`, for an item the agreement lacks or another unit), positive (422 `procurement.invalid_quantity`), due on a date within the agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date` and the validity). Its value is quantity × the item's unit price ÷ price unit, rounded half away from zero to the currency's minor unit, and must be in the range of an amount (422 `procurement.amount_too_large`). Lines are numbered 1 to n per agreement in the order entered (`line_no`); the same request with its `Idempotency-Key` again answers the same line. A line is `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), or, until then, has its date or quantity changed (`PATCH schedule-lines/{line_no}`) or is deleted (`schedule-lines/{line_no}:delete`; ADR-0070 §6), keeping its number. The line has no address of its own: `Location` is the agreement's schedule filtered to it. Audited, and published as ScheduleLineChanged, which names the supplier by id and number."
       x-permission: procurement.contract.manage
       x-problem-codes:
         - procurement.amount_too_large
@@ -14269,7 +14311,7 @@ paths:
       tags:
         - procurement
       summary: Call off a schedule line as a purchase order
-      description: "Calls off one line of a scheduling agreement's delivery schedule (ADR-0070 §4), at the version of the line the caller read (`If-Match`), once: it creates a draft purchase order against the agreement through the purchase order's own path, as `POST /v1/purchase-orders` would with its checks, validation rules, number and audit record, and the line then names that order (`purchase_order_id`, `purchase_order_document_number`, `status` `called_off`). The order is of the agreement's legal entity, supplier and currency, dated the legal entity's date today in its company's time zone, with the supplier's payment terms, the agreement as its contract and one item: the agreement's item (its description, unit, account and price) in the line's quantity, due on the line's delivery date. The contract and the line are read under their row locks, so of two call-offs of one line one creates the order and the other finds the line called off (409 `procurement.schedule_line_called_off`, naming the order; a line called off is refused so whatever `If-Match` carries, since both callers read the same version), while the same request with its `Idempotency-Key` again answers the same line and order. The contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`) and valid on the legal entity's date today (409 `procurement.agreement_not_valid`, naming the validity, that date and the zone); a line number the agreement lacks is answered as missing (404). What the order's own checks refuse is refused as there, naming the order's field: the agreement's supplier no longer one an order can be placed with (422 `procurement.supplier_not_usable`, `supplier_id`), the item's account no longer postable (422 `procurement.account_not_postable`, `items[0].account_id`), a validation rule of the tenant (422 `request.rule_refused`). The order is a draft and from there any purchase order: it is changed, released (the release strategy and its approvals apply, and the release consumes the agreement's target value, refused with 409 `procurement.contract_exceeded` when the order exceeds what remains), received and invoiced as one created directly; a line whose order is cancelled stays called off. An agent needs autonomy level 2: a call-off reserves the line. Audited, and published as ScheduleLineCalledOff, which names the supplier by id and number, and ScheduleLineChanged."
+      description: "Calls off one line of a scheduling agreement's delivery schedule (ADR-0070 §4), at the version of the line the caller read (`If-Match`), once: it creates a draft purchase order against the agreement through the purchase order's own path, as `POST /v1/purchase-orders` would with its checks, validation rules, number and audit record, and the line then names that order (`purchase_order_id`, `purchase_order_document_number`, `status` `called_off`). The order is of the agreement's legal entity, supplier and currency, dated the legal entity's date today in its company's time zone, with the supplier's payment terms, the agreement as its contract and one item: the agreement's item (its description, unit, account and price) in the line's quantity, due on the line's delivery date. The contract and the line are read under their row locks, so of two call-offs of one line one creates the order and the other finds the line called off (409 `procurement.schedule_line_called_off`, naming the order; a line called off is refused so whatever `If-Match` carries, since both callers read the same version; a deleted line is refused so too, 409 `procurement.schedule_line_deleted`), while the same request with its `Idempotency-Key` again answers the same line and order. The contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`) and valid on the legal entity's date today (409 `procurement.agreement_not_valid`, naming the validity, that date and the zone); a line number the agreement lacks is answered as missing (404). What the order's own checks refuse is refused as there, naming the order's field: the agreement's supplier no longer one an order can be placed with (422 `procurement.supplier_not_usable`, `supplier_id`), the item's account no longer postable (422 `procurement.account_not_postable`, `items[0].account_id`), a validation rule of the tenant (422 `request.rule_refused`). The order is a draft and from there any purchase order: it is changed, released (the release strategy and its approvals apply, and the release consumes the agreement's target value, refused with 409 `procurement.contract_exceeded` when the order exceeds what remains), received and invoiced as one created directly; a line whose order is cancelled stays called off. An agent needs autonomy level 2: a call-off reserves the line. Audited, and published as ScheduleLineCalledOff, which names the supplier by id and number, and ScheduleLineChanged."
       x-permission: procurement.order.create
       x-problem-codes:
         - config.no_number_range
@@ -14301,6 +14343,7 @@ paths:
         - procurement.requisition_mismatch
         - procurement.requisition_ordered
         - procurement.schedule_line_called_off
+        - procurement.schedule_line_deleted
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -14329,6 +14372,137 @@ paths:
       responses:
         "200":
           description: "The schedule line after callOffScheduleLine, naming the purchase order created."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleLine"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/contracts/{id}/schedule-lines/{line_no}":
+    patch:
+      operationId: updateScheduleLine
+      tags:
+        - procurement
+      summary: Change a schedule line's date or quantity
+      description: "Changes the delivery date or the quantity of one line of a scheduling agreement's delivery schedule (ADR-0070 §6), at the version of the line the caller read (`If-Match`). JSON Merge Patch (RFC 7396): absent fields are unchanged; the item asked for and the line's number never change (a line for another item is a new line). The contract and the line are read under their row locks, the contract first, as for entering and calling off a line. The contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`); a line number the agreement lacks is answered as missing (404). Only a `scheduled` line changes: a line called off is refused naming its order (409 `procurement.schedule_line_called_off`; change or cancel the order instead), a deleted one is refused too (409 `procurement.schedule_line_deleted`), each so whatever `If-Match` carries. The line is then checked as when it was entered: the quantity in the agreement item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`, for another unit), positive (422 `procurement.invalid_quantity`), due on a date within the agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date`), its value in the range of an amount (422 `procurement.amount_too_large`). A patch that leaves the line as it is answers it unchanged, at its version, and records nothing. The answer is the line with its new version. Audited with the previous date and quantity, and published as ScheduleLineChanged (`changed`), which names the supplier by id and number."
+      x-permission: procurement.contract.manage
+      x-problem-codes:
+        - procurement.amount_too_large
+        - procurement.invalid_contract_item
+        - procurement.invalid_quantity
+        - procurement.invalid_status
+        - procurement.legal_entity_not_active
+        - procurement.not_a_scheduling_agreement
+        - procurement.schedule_line_called_off
+        - procurement.schedule_line_deleted
+        - procurement.schedule_line_outside_validity
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: line_no
+          in: path
+          required: true
+          description: "The schedule line's number within the agreement (`line_no`)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+          example: 1
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the schedule line.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ScheduleLineUpdate"
+      responses:
+        "200":
+          description: "The schedule line as changed, with its new ETag."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleLine"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/contracts/{id}/schedule-lines/{line_no}:delete":
+    post:
+      operationId: deleteScheduleLine
+      tags:
+        - procurement
+      summary: Delete a schedule line
+      description: "Deletes one line of a scheduling agreement's delivery schedule (ADR-0070 §6), at the version of the line the caller read (`If-Match`): its `status` becomes `deleted`. The line is kept (no hard deletes) with its number, which no later line takes, and is listed with its status; it is not called off, changed or deleted again. The contract and the line are read under their row locks, the contract first. The contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`); a line number the agreement lacks is answered as missing (404). Only a `scheduled` line is deleted: a line called off is refused naming its order (409 `procurement.schedule_line_called_off`; cancel the order instead), one already deleted is refused (409 `procurement.schedule_line_deleted`), each so whatever `If-Match` carries. The answer is the line with its new version. Audited, and published as ScheduleLineChanged (`deleted`), which names the supplier by id and number."
+      x-permission: procurement.contract.manage
+      x-problem-codes:
+        - procurement.invalid_status
+        - procurement.legal_entity_not_active
+        - procurement.not_a_scheduling_agreement
+        - procurement.schedule_line_called_off
+        - procurement.schedule_line_deleted
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: line_no
+          in: path
+          required: true
+          description: "The schedule line's number within the agreement (`line_no`)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+          example: 1
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The schedule line after deleteScheduleLine, in status `deleted`."
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -14974,7 +15148,7 @@ paths:
       tags:
         - procurement
       summary: Post a goods receipt
-      description: "Posts a goods receipt (101) against released purchase order items (an intercompany stock transport order's item of a batch-managed material receives the batch its goods issue issued, 422 `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4; one of a serial-managed material names serial numbers its goods issue put in transit, 422 `procurement.serial_not_issued` naming one, each still in transit, 409 `inventory.serial_not_in_transit`, and takes them out of transit into stock, a partial receipt naming which; its reversal puts them back in transit; S2g3), or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries, issues and counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422 `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
+      description: "Posts a goods receipt (101) against released purchase order items (an intercompany stock transport order's item of a batch-managed material receives the batch its goods issue issued, 422 `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4; one of a serial-managed material names serial numbers its goods issue put in transit, 422 `procurement.serial_not_issued` naming one, each still in transit, 409 `inventory.serial_not_in_transit`, and takes them out of transit into stock, a partial receipt naming which; its reversal puts them back in transit; S2g3), or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries and issues; a count counts it by items of its type, V356) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into. A return (122) of a stock item takes its goods out of the stock type the item names (V377; SAP's 122 naming the stock type, from memory), quality inspection or blocked stock as well as unrestricted, absent: unrestricted; it is refused below zero of that type (409 `inventory.insufficient_stock`, naming it), valued and posted exactly as a return out of unrestricted stock, and a serial-managed material is returned out of unrestricted stock alone (422 `inventory.serial_not_supported`); its reversal (123) puts the goods back into that type. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
       x-permission: procurement.receipt.post
       x-problem-codes:
         # inventory.batch_exists is the database's answer to a second batch of a number (batch_number_once), which TestProblemCodes
@@ -15097,7 +15271,6 @@ paths:
         - procurement.serial_not_issued
         - procurement.stock_item_not_valued
         - procurement.stock_item_return
-        - procurement.stock_type_not_allowed
         - procurement.unit_mismatch
         - procurement.unknown_order_item
         - request.invalid_amount
@@ -24740,7 +24913,7 @@ paths:
       tags:
         - receivables
       summary: Clear a customer down payment against the final invoice
-      description: "Clears the received down payment, whole or in part, against a posted invoice of its company and customer in its currency (422 `receivables.not_the_customers_invoice`) (V005; SAP F-39, from memory; ADR-0037 As built V005). One entry, document type `AB`, `source_context` `receivables`, debits the open special G/L item A at its booked amounts and clears it, credits what stays open of it as a new special item (its line 2), debits back the output tax the cleared part bore, on the down payment's tax code and emirate, and credits the customer's ordinary account with the part cleared, tax included, under the invoice's payment terms: an open item that nets against the invoice when the customer pays the rest. The tax taken back is the tax left in proportion to what is left, rounded half away from zero, and all the tax left when the clearing takes the rest, so the parts add up to the down payment's tax; the invoice charges the whole supply's tax, so the tax return reports it once. Every amount is at the down payment's booked rate: the entry has no exchange difference, and it posts in every ledger the down payment posted in. `amount`, tax included, defaults to what is left of the down payment or what the invoice can still take, whichever is less (422 `receivables.clearing_exceeds_down_payment`, `receivables.clearing_exceeds_invoice`). The posting date is the request's, else the company's today, on or after the invoice's (422 `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment becomes `cleared` when nothing of it is left. Requires status `received` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only (`x-agent: false`)."
+      description: "Clears the received down payment, whole or in part, against a posted invoice of its company and customer in its currency (422 `receivables.not_the_customers_invoice`) (V005; SAP F-39, from memory; ADR-0037 As built V005). One entry, document type `AB`, `source_context` `receivables`, debits the open special G/L item A at its booked amounts and clears it, credits what stays open of it as a new special item (its line 2), debits back the output tax the cleared part bore, on the down payment's tax code and emirate, and credits the customer's ordinary account with the part cleared, tax included, under the invoice's payment terms: an open item that nets against the invoice when the customer pays the rest. The tax taken back is the tax left in proportion to what is left, rounded half away from zero, and all the tax left when the clearing takes the rest, so the parts add up to the down payment's tax; the invoice charges the whole supply's tax, so the tax return reports it once. Every amount is at the down payment's booked rate: the entry has no exchange difference, and it posts in every ledger the down payment posted in. `amount`, tax included, defaults to what is left of the down payment or what the invoice can still take, whichever is less (422 `receivables.clearing_exceeds_down_payment`, `receivables.clearing_exceeds_invoice`). The posting date is the request's, else the company's today, on or after the invoice's (422 `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment becomes `cleared` when nothing of it is left. Requires status `received` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Where the company's down payment rule issues a tax invoice for an advance (UAE pack 2026.14, unsigned; ADR-0061 As built A005), an invoice whose e-invoice is valid, and so final, takes no clearing (409 `receivables.einvoice_final`): its e-invoice states the advances cleared when it was rendered. Human-only (`x-agent: false`)."
       x-permission: receivables.payment.apply
       x-agent: false
       x-problem-codes:
@@ -24785,6 +24958,7 @@ paths:
         - receivables.clearing_exceeds_down_payment
         - receivables.clearing_exceeds_invoice
         - receivables.currency_mismatch
+        - receivables.einvoice_final
         - receivables.invalid_status
         - receivables.not_the_customers_invoice
         - request.invalid_amount
@@ -24838,11 +25012,12 @@ paths:
       tags:
         - receivables
       summary: Reverse the latest clearing of a customer down payment
-      description: "Reverses the down payment's latest clearing in force (409 `receivables.no_clearing` without one) (V005; ADR-0037 As built V005): the clearing's entry is reversed on its own posting date, its tax with it, and the special item it cleared is open again; the down payment is `received`. Refused while what the clearing posted was cleared since, such as its credit by the customer's payment (409 `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only (`x-agent: false`)."
+      description: "Reverses the down payment's latest clearing in force (409 `receivables.no_clearing` without one) (V005; ADR-0037 As built V005): the clearing's entry is reversed on its own posting date, its tax with it, and the special item it cleared is open again; the down payment is `received`. Refused while what the clearing posted was cleared since, such as its credit by the customer's payment (409 `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Where the company's down payment rule issues a tax invoice for an advance (ADR-0061 As built A005), a clearing against an invoice whose e-invoice is valid is not reversed (409 `receivables.einvoice_final`). Human-only (`x-agent: false`)."
       x-permission: receivables.payment.apply
       x-agent: false
       x-problem-codes:
         - config.no_number_range
+        - config.not_bootstrapped
         - config.number_range_exhausted
         - ledger.account_not_postable
         - ledger.already_reversed
@@ -24879,6 +25054,7 @@ paths:
         - ledger.trading_partner_conflict
         - ledger.trading_partner_invalid
         - ledger.unknown_unit
+        - receivables.einvoice_final
         - receivables.invalid_status
         - receivables.no_clearing
         - request.version_mismatch
@@ -28855,7 +29031,7 @@ paths:
             type: string
             maxLength: 3
             description: "Movement type. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-            x-extensible-enum: ["101", "102", "122", "123", "351", "501", "502", "561", "562", "201", "202", "551", "552", "311", "312", "301", "302", "601", "602", "643", "701", "702", "653", "321", "322", "343", "344", "349", "350"]
+            x-extensible-enum: ["101", "102", "122", "123", "351", "501", "502", "561", "562", "201", "202", "551", "552", "553", "554", "555", "556", "311", "312", "301", "302", "601", "602", "643", "701", "702", "653", "321", "322", "343", "344", "349", "350"]
         - name: reason_code
           in: query
           required: false
@@ -28886,7 +29062,7 @@ paths:
       tags:
         - inventory
       summary: Post a goods movement
-      description: "Posts a goods movement of one movement type (ADR-0082 §7, S1c) as a material document: `501` a receipt without a purchase order, `561` an initial entry of stock, `201` an issue to a cost center, `551` a scrapping, `311` a transfer between storage locations of a plant, `301` a transfer between plants of one company, and the transfers between stock types at a storage location (S1c3; SAP's, from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection, `350` quality inspection to blocked; each item moves a quantity of a material at a plant's storage location. Each material is an `active` material (422 `inventory.material_invalid` when there is none with the id, `inventory.material_not_usable` when it is pending or blocked) kept in stock, so neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the material is extended to (422 `inventory.plant_not_extended`), each storage location an active one under it (422 `inventory.storage_location_invalid`) the material is kept at (422 `inventory.storage_location_not_extended`), and every plant of the document one company's (422 `inventory.mixed_companies`). The quantity is positive (422 `inventory.invalid_quantity`), in the material's base unit or one of its alternative units (422 `inventory.unknown_unit`), and converted exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201` or `551` names a cost center (422 `inventory.cost_center_required`), an active one of the company in force on the posting date (422 `inventory.cost_center_invalid`); another movement type names none (422 `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the same plant (`to_storage_location_id`); a `301` the plant and storage location received at (`to_plant_id`, `to_storage_location_id`), another plant of the company; each is checked as the issuing one is (422 `inventory.transfer_target_required`, `inventory.same_location`); another movement type names neither (422 `inventory.transfer_not_allowed`). A transfer between stock types stays at the item's storage location: its item is two lines there, out of the type it moves from and into the type it moves to, of the same batch; it carries no serial numbers yet (422 `inventory.serial_not_supported` for a serial-managed material). Only unrestricted stock is available: every other movement type moves unrestricted stock, and the stock in quality inspection or blocked is moved only by these six. The reversal types (`502`, `562`, `202`, `552`, `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`) by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by `postOutboundDeliveryGoodsIssue`, a stock transport order's goods issue (`351`) by `postStockTransportGoodsIssue` and a count's differences (`701`, `702`) by `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document is posted on the company's date today in its time zone and numbered from its `material_document` range of that date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none, `config.no_number_range` when the range is missing). Stock never goes below zero, of any stock type: an issue of more than a storage location holds is refused naming the material, the stock type, the location and both quantities (409 `inventory.insufficient_stock`), and two issues of the last quantity at once post one; a stock that would exceed 14 integer digits is refused (422 `inventory.quantity_too_large`). Each item is one line in the base unit, signed (a receipt positive, an issue negative); a transfer's item is two, the issue and the receipt. The lines are applied in order, and each leaves its location's stock at zero or more, so items that move stock round a circle out of an empty location are refused though they change nothing in all. A material at a storage location an open physical inventory count document counts is not moved there (409 `inventory.posting_blocked`, naming the document; S2c). A batch-managed material's item names a batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming the batch), so a location's batches add up to its stock. Where the company checks batch expiry (S2f3, its configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life expiration date check, from memory), a `201` naming a batch whose expiry date is before the document's day is refused, naming the item's `batch_id`, the batch and its expiry date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued, and an expired batch still leaves by a `551`, a transfer (to blocked stock with a `344`) or a reversal, and is still received. A serial-managed material's item names the serial number of each unit it moves (`serial_numbers`, S2g): as many as its quantity in base units, a whole number (422 `inventory.serial_required`, `inventory.serial_quantity`), each once in the document (422 `inventory.serial_repeated`), and another material's none (422 `inventory.serial_not_allowed`); a receipt's serial numbers are in no stock, a new one created by it (409 `inventory.serial_in_stock`, naming it), an issue's in stock at the item's storage location (409 `inventory.serial_not_in_stock`), a transfer receives the same serial numbers and a reversal moves its original's back, so a serial number is in stock at most once (`GET /v1/serial-numbers`). An item names why it moves (`reason_code`, S1c2): a reason of the movement type in the active configuration (`inventory.movement_types[].reasons`, SAP's reasons for movement, from memory; 422 `inventory.unknown_movement_reason`), on every item when the configuration says the type requires one (422 `inventory.movement_reason_required`); without the configuration no item names one and none is required. Every line is valued (S1d): its material is valued in its plant (422 `inventory.no_valuation`; `createMaterialValuation`), an issue takes the value the stock leaves (at a standard price the rest is worth its quantity at the price; at a moving price the value in proportion, so issuing the whole stock takes its whole value), a receipt adds what it is worth (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the company's currency, 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422 `inventory.no_price` while that is zero; at a standard price what the stock is worth at it after the receipt, the rest a price difference), a transfer's receipt what its issue took. The value is posted through the ledger in one journal entry dated the posting date (document type `WE` for a receipt or initial entry, `WA` otherwise; none when the document moves no value, as a `311` and a transfer between stock types do, which stay in the valuation: the material's valuation counts every stock type): the valuation class's stock account against the account its movement type posts to (receipt, initial entry, consumption with the item's cost center, scrapping), and price differences on its price difference account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
+      description: "Posts a goods movement of one movement type (ADR-0082 §7, S1c) as a material document: `501` a receipt without a purchase order, `561` an initial entry of stock, `201` an issue to a cost center, `551` a scrapping, `553` a scrapping of stock in quality inspection and `555` of blocked stock (V354; SAP's, from memory), `311` a transfer between storage locations of a plant, `301` a transfer between plants of one company, and the transfers between stock types at a storage location (S1c3; SAP's, from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection, `350` quality inspection to blocked; each item moves a quantity of a material at a plant's storage location. Each material is an `active` material (422 `inventory.material_invalid` when there is none with the id, `inventory.material_not_usable` when it is pending or blocked) kept in stock, so neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the material is extended to (422 `inventory.plant_not_extended`), each storage location an active one under it (422 `inventory.storage_location_invalid`) the material is kept at (422 `inventory.storage_location_not_extended`), and every plant of the document one company's (422 `inventory.mixed_companies`). The quantity is positive (422 `inventory.invalid_quantity`), in the material's base unit or one of its alternative units (422 `inventory.unknown_unit`), and converted exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201`, `551`, `553` or `555` names a cost center (422 `inventory.cost_center_required`), an active one of the company in force on the posting date (422 `inventory.cost_center_invalid`); another movement type names none (422 `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the same plant (`to_storage_location_id`); a `301` the plant and storage location received at (`to_plant_id`, `to_storage_location_id`), another plant of the company; each is checked as the issuing one is (422 `inventory.transfer_target_required`, `inventory.same_location`); another movement type names neither (422 `inventory.transfer_not_allowed`). A transfer between stock types stays at the item's storage location: its item is two lines there, out of the type it moves from and into the type it moves to, of the same batch; it carries no serial numbers yet (422 `inventory.serial_not_supported` for a serial-managed material). Only unrestricted stock is available: every other movement type moves unrestricted stock, and the stock in quality inspection or blocked is moved only by these six and scrapped by a `553` (out of quality inspection) or `555` (out of blocked stock), each a `551` of that stock type, refused below zero of it and valued and posted as a `551` is, and a count's differences (`701`, `702`) post into or out of the stock type the count's item counts (V356), and a purchase order's return (`122`) out of the type its item names (V377); a serial-managed material holds no stock of those types and is refused (422 `inventory.serial_not_supported`). The reversal types (`502`, `562`, `202`, `552`, `554`, `556`, `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`) by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by `postOutboundDeliveryGoodsIssue`, a stock transport order's goods issue (`351`) by `postStockTransportGoodsIssue` and a count's differences (`701`, `702`) by `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document is posted on the company's date today in its time zone and numbered from its `material_document` range of that date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none, `config.no_number_range` when the range is missing). Stock never goes below zero, of any stock type: an issue of more than a storage location holds is refused naming the material, the stock type, the location and both quantities (409 `inventory.insufficient_stock`), and two issues of the last quantity at once post one; a stock that would exceed 14 integer digits is refused (422 `inventory.quantity_too_large`). Each item is one line in the base unit, signed (a receipt positive, an issue negative); a transfer's item is two, the issue and the receipt. The lines are applied in order, and each leaves its location's stock at zero or more, so items that move stock round a circle out of an empty location are refused though they change nothing in all. A material at a storage location an open physical inventory count document counts is not moved there (409 `inventory.posting_blocked`, naming the document; S2c). A batch-managed material's item names a batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming the batch), so a location's batches add up to its stock. Where the company checks batch expiry (S2f3, its configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life expiration date check, from memory), a `201` naming a batch whose expiry date is before the document's day is refused, naming the item's `batch_id`, the batch and its expiry date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued, and an expired batch still leaves by a `551`, a transfer (to blocked stock with a `344`) or a reversal, and is still received. A serial-managed material's item names the serial number of each unit it moves (`serial_numbers`, S2g): as many as its quantity in base units, a whole number (422 `inventory.serial_required`, `inventory.serial_quantity`), each once in the document (422 `inventory.serial_repeated`), and another material's none (422 `inventory.serial_not_allowed`); a receipt's serial numbers are in no stock, a new one created by it (409 `inventory.serial_in_stock`, naming it), an issue's in stock at the item's storage location (409 `inventory.serial_not_in_stock`), a transfer receives the same serial numbers and a reversal moves its original's back, so a serial number is in stock at most once (`GET /v1/serial-numbers`). An item names why it moves (`reason_code`, S1c2): a reason of the movement type in the active configuration (`inventory.movement_types[].reasons`, SAP's reasons for movement, from memory; 422 `inventory.unknown_movement_reason`), on every item when the configuration says the type requires one (422 `inventory.movement_reason_required`); without the configuration no item names one and none is required. Every line is valued (S1d): its material is valued in its plant (422 `inventory.no_valuation`; `createMaterialValuation`), an issue takes the value the stock leaves (at a standard price the rest is worth its quantity at the price; at a moving price the value in proportion, so issuing the whole stock takes its whole value), a receipt adds what it is worth (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the company's currency, 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422 `inventory.no_price` while that is zero; at a standard price what the stock is worth at it after the receipt, the rest a price difference), a transfer's receipt what its issue took. The value is posted through the ledger in one journal entry dated the posting date (document type `WE` for a receipt or initial entry, `WA` otherwise; none when the document moves no value, as a `311` and a transfer between stock types do, which stay in the valuation: the material's valuation counts every stock type): the valuation class's stock account against the account its movement type posts to (receipt, initial entry, consumption with the item's cost center, scrapping), and price differences on its price difference account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
       x-permission: inventory.movement.post
       x-agent: false
       x-problem-codes:
@@ -29076,7 +29252,7 @@ paths:
       tags:
         - inventory
       summary: Reverse a material document
-      description: "Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321` and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the original's with their quantities negated, last first (each keeping its original item's `item_no` and the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed by reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once post one. The reversal moves the stock back, so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`, naming the material, the location and both quantities). It is refused, as a posting is, while an open count document counts one of its materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have been blocked since; the reversal is still posted. Each line is valued at what its original line was, given back: what the stock does not take of it at its price now is a price difference, and the value is posted through the ledger as the original's was, reversed. A document of a company the caller may not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal movement type, from memory): a reason of the reversal's own movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422 `inventory.unknown_movement_reason`), required when the configuration says that type requires one (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted; without the body, or without `reason_code`, the reversal names none of its own. The reversal's own reason is the document's `reason_code`; its lines carry their original's reasons as before. The reason posts nothing: the reversal's value and its journal entry are the same with or without one. Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`)."
+      description: "Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `554` of a `553`, `556` of a `555`, `312` of a `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321` and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the original's with their quantities negated, last first (each keeping its original item's `item_no` and the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed by reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once post one. The reversal moves the stock back, so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`, naming the material, the location and both quantities). It is refused, as a posting is, while an open count document counts one of its materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have been blocked since; the reversal is still posted. Each line is valued at what its original line was, given back: what the stock does not take of it at its price now is a price difference, and the value is posted through the ledger as the original's was, reversed. A document of a company the caller may not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal movement type, from memory): a reason of the reversal's own movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422 `inventory.unknown_movement_reason`), required when the configuration says that type requires one (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted; without the body, or without `reason_code`, the reversal names none of its own. The reversal's own reason is the document's `reason_code`; its lines carry their original's reasons as before. The reason posts nothing: the reversal's value and its journal entry are the same with or without one. Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`)."
       x-permission: inventory.movement.post
       x-agent: false
       x-problem-codes:
@@ -29620,7 +29796,7 @@ paths:
       tags:
         - inventory
       summary: Create a physical inventory count document
-      description: "Creates a count document (ADR-0082 As built S2c; SAP MI01) for materials of one storage location of a plant, freezing each one's book quantity: the unrestricted stock there as the document is created, in the material's base unit (S1c3: stock in quality inspection or blocked is neither counted nor booked by a count). The plant is an active plant of a company the caller may act in (422 `inventory.plant_invalid`), the storage location an active one under it (422 `inventory.storage_location_invalid`); each material one of the tenant's (422 `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked material's stock is still counted), kept in stock (422 `inventory.material_not_stocked`), extended to the plant (422 `inventory.plant_not_extended`) and kept at the storage location (422 `inventory.storage_location_not_extended`), valued in the plant so its difference can be posted (422 `inventory.no_valuation`), and named once (422 `inventory.duplicate_material`). A material has one open count per storage location (409 `inventory.count_open`, naming the open document). The posting block is set: until the document is posted, rejected or withdrawn no goods movement moves its materials at that storage location (409 `inventory.posting_blocked` on every movement, whatever posts it). The document is dated the company's date today in its time zone and numbered from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status `counting`. Audited. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`). A batch-managed material is counted by batch (S2c5; SAP's count item per material and batch, from memory): an item for each of its batches with unrestricted stock at the storage location, in batch number order, its book quantity the batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422 `inventory.no_batch_stock`), and so is a document of more than 100 items (422 `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's serial numbers of a count item, from memory): its item lists the units in stock at the storage location, by serial number (`serial_numbers`, `book` true), its book quantity their number; one managed both in batches and by serial number is refused (422 `inventory.serial_not_supported`), as no serial number names its batch."
+      description: "Creates a count document (ADR-0082 As built S2c; SAP MI01) for materials of one storage location of a plant, freezing each item's book quantity: the stock there of the stock type the item counts as the document is created, in the material's base unit: unrestricted unless the item names another (`PhysicalInventoryItemInput.stock_type`, V356), so stock in quality inspection or blocked is counted by items of its own type, one document counting all three if asked. The plant is an active plant of a company the caller may act in (422 `inventory.plant_invalid`), the storage location an active one under it (422 `inventory.storage_location_invalid`); each material one of the tenant's (422 `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked material's stock is still counted), kept in stock (422 `inventory.material_not_stocked`), extended to the plant (422 `inventory.plant_not_extended`) and kept at the storage location (422 `inventory.storage_location_not_extended`), valued in the plant so its difference can be posted (422 `inventory.no_valuation`), and named once in each stock type (422 `inventory.duplicate_material`); a stock type is one of the three (422 `inventory.unknown_stock_type`), a serial-managed material's unrestricted alone (422 `inventory.serial_not_supported`). A material has one open count per storage location (409 `inventory.count_open`, naming the open document). The posting block is set: until the document is posted, rejected or withdrawn no goods movement moves its materials at that storage location (409 `inventory.posting_blocked` on every movement, whatever posts it). The document is dated the company's date today in its time zone and numbered from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status `counting`. Audited. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`). A batch-managed material is counted by batch (S2c5; SAP's count item per material and batch, from memory): an item for each of its batches with stock of the item's type at the storage location, in batch number order, its book quantity the batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422 `inventory.no_batch_stock`), and so is a document of more than 100 items (422 `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's serial numbers of a count item, from memory): its item lists the units in stock at the storage location, by serial number (`serial_numbers`, `book` true), its book quantity their number; one managed both in batches and by serial number is refused (422 `inventory.serial_not_supported`), as no serial number names its batch."
       x-permission: inventory.count.write
       x-agent: false
       x-problem-codes:
@@ -29640,6 +29816,7 @@ paths:
         - inventory.storage_location_invalid
         - inventory.storage_location_not_extended
         - inventory.too_many_items
+        - inventory.unknown_stock_type
         - ledger.no_fiscal_period
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -29746,9 +29923,11 @@ paths:
         - inventory.serial_repeated
         - inventory.serial_required
         - inventory.serial_unknown
+        - inventory.stock_type_not_allowed
         - inventory.too_many_items
         - inventory.unknown_item
         - inventory.unknown_movement_reason
+        - inventory.unknown_stock_type
         - inventory.unknown_unit
         - request.version_mismatch
       parameters:
@@ -29857,7 +30036,7 @@ paths:
       tags:
         - inventory
       summary: Recount items by a new count document linked to the first
-      description: "Hands counted items of a `counting` or `counted` document to a new count document that recounts them, linked to the first (S2d5; ADR-0082 As built S2d5; SAP MI11's recount document and its reference to the original, from memory), at the first document's version (`If-Match`), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`). The new document counts the same materials at the same plant and storage location from the same book quantities, frozen since the first was created; it is dated the company's date today and numbered from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status `counting`, its items numbered from 1 in the first's item order, and names the first (`recount_of_id`, `recount_of_number`). On the first, each item handed over keeps its count, names the recount document (`recount_document_id`, `recount_document_number`, `recount_document_status`) and is closed there: its difference is never posted or recounted there (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation, a count entered by `enterPhysicalInventoryCount` and a reason named by `postPhysicalInventoryDifferences`; posting the first's differences posts its other items'), and its outcome is the recount document's: posted by it, or, when the recount's differences are rejected or withdrawn, nothing posted, the material counted again by a new document as any. The posting block passes from the first's item to the recount's in one step, so no goods movement falls between them. The recount document is counted, recounted and posted as any count document, by the same rules (approval above the company's tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a document whose differences are posted, wait for approval, or were rejected or withdrawn hands none (409 `inventory.count_invalid_status`). The items of a batch-managed material's batches (S2c5) are handed over together, the batches the count added among them, as the posting block is the material's at the storage location (422 `inventory.batches_together`, naming an item left); the recount document's items keep their batches. One of a company the caller may not act in is not found (404). Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the first's version moves by one. Human-only (`x-agent: false`)."
+      description: "Hands counted items of a `counting` or `counted` document to a new count document that recounts them, linked to the first (S2d5; ADR-0082 As built S2d5; SAP MI11's recount document and its reference to the original, from memory), at the first document's version (`If-Match`), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`). The new document counts the same materials at the same plant and storage location from the same book quantities, frozen since the first was created; it is dated the company's date today and numbered from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status `counting`, its items numbered from 1 in the first's item order, and names the first (`recount_of_id`, `recount_of_number`). On the first, each item handed over keeps its count, names the recount document (`recount_document_id`, `recount_document_number`, `recount_document_status`) and is closed there: its difference is never posted or recounted there (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation, a count entered by `enterPhysicalInventoryCount` and a reason named by `postPhysicalInventoryDifferences`; posting the first's differences posts its other items'), and its outcome is the recount document's: posted by it, or, when the recount's differences are rejected or withdrawn, nothing posted, the material counted again by a new document as any. The posting block passes from the first's item to the recount's in one step, so no goods movement falls between them. The recount document is counted, recounted and posted as any count document, by the same rules (approval above the company's tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a document whose differences are posted, wait for approval, or were rejected or withdrawn hands none (409 `inventory.count_invalid_status`). All of a material's items are handed over together, of every batch of a batch-managed material (S2c5), the batches the count added among them, and of every stock type it is counted in (V356), as the posting block is the material's at the storage location (422 `inventory.batches_together`, naming an item left); the recount document's items keep their batches. One of a company the caller may not act in is not found (404). Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the first's version moves by one. Human-only (`x-agent: false`)."
       x-permission: inventory.count.write
       x-agent: false
       x-problem-codes:
@@ -30481,7 +30660,7 @@ paths:
       tags:
         - inventory
       summary: Preview the ABC analysis of a plant's materials
-      description: "The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3; SAP MIBC, from memory), computed on read from one database state and stored nowhere: each material's consumption value at the plant from `from` to `to` (the posting dates of the material documents of movement types `201`, `551` and `601` less their reversals `202`, `552` and `602`, in the company's currency; a net return is none); in the order of that value, the greatest first (ties by material id), a material is class A while the materials before it make up less than the company's `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B while less than `a` + `b` percent (default 15 more), else C, as is one with none. The materials listed are those a count document takes (`createCycleCountMaterial`'s rules) with stock at the plant now or consumption in the window; the others' consumption is in `excluded_consumption`. Each line proposes the plant's indicator of its class's code (A, B or C) and says what applying the analysis would do: give the material that indicator (`create`), change the one it has (`change`) or nothing (`none`). The plant has an indicator of each class code its lines need (422 `inventory.abc_indicator_missing`). The window ends on or before the company's date today and spans at most 366 days (422 `inventory.abc_window_invalid`); at most 1,000 materials are listed (422 `inventory.abc_too_many_materials`). `preview_token` is what `createCycleCountAbcApplication` applies. The plant is an active plant of a company the caller may act in (422 `inventory.plant_invalid`)."
+      description: "The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3; SAP MIBC, from memory), computed on read from one database state and stored nowhere: each material's consumption value at the plant from `from` to `to` (the posting dates of the material documents of movement types `201`, `551`, `553`, `555` and `601` less their reversals `202`, `552`, `554`, `556` and `602`, in the company's currency; a net return is none); in the order of that value, the greatest first (ties by material id), a material is class A while the materials before it make up less than the company's `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B while less than `a` + `b` percent (default 15 more), else C, as is one with none. The materials listed are those a count document takes (`createCycleCountMaterial`'s rules) with stock at the plant now or consumption in the window; the others' consumption is in `excluded_consumption`. Each line proposes the plant's indicator of its class's code (A, B or C) and says what applying the analysis would do: give the material that indicator (`create`), change the one it has (`change`) or nothing (`none`). The plant has an indicator of each class code its lines need (422 `inventory.abc_indicator_missing`). The window ends on or before the company's date today and spans at most 366 days (422 `inventory.abc_window_invalid`); at most 1,000 materials are listed (422 `inventory.abc_too_many_materials`). `preview_token` is what `createCycleCountAbcApplication` applies. The plant is an active plant of a company the caller may act in (422 `inventory.plant_invalid`)."
       x-permission: inventory.stock.read
       x-slo-class: report
       x-snapshot: true
@@ -35425,7 +35604,7 @@ paths:
         - name: customer_invoice_id
           in: query
           required: false
-          description: Only the e-invoice of this customer invoice or credit memo.
+          description: "Only the e-invoice of this customer invoice or credit memo, or of this customer down payment whose tax invoice it is (`customer_document` customer_down_payment; ADR-0061 As built A005)."
           schema:
             type: string
             format: uuid
@@ -35482,12 +35661,14 @@ paths:
       operationId: createOutgoingEInvoice
       tags:
         - einvoicing
-      summary: Render a posted customer invoice or credit memo as a PINT AE e-invoice
-      description: "Renders a posted customer document of a UAE company as its e-invoice in PINT AE, UBL 2.1 (ADR-0061 §9, As built E2; SAP Document and Reporting Compliance's outgoing e-document): a customer invoice as a tax invoice (type code 380, a UBL `Invoice`) and a customer credit memo as a tax credit note (381, a UBL `CreditNote`) naming the invoice it credits and the reason the caller gives (`credit_note_reason`, BTAE-03, required for a credit memo and refused for an invoice). A billing document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a credit memo request's that of its customer credit memo. The document carries the seller (the company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint `0235:` and the TRN's first ten digits, and its legal registration as the configuration names it, `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a trade licence's authority or a passport's issuing country; without it the document is kept invalid, `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals, the VAT total in AED as the posting converted it when the document is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an export (the other special cases are not rendered). A document of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal registration (IBT-047 with its type BTAE-16, a trade licence's authority BTAE-11 or a passport's issuing country BTAE-19; IBR-136-AE): the business partner's `legal_registration`, without which it is kept invalid (`einvoicing.pint_ae.buyer_legal_registration`, IBT-047, naming the business partner; ADR-0061 As built A002). A tax invoice or credit note (380, 381) names no buyer's registration. Mandatory terms the ERP does not hold keep a document invalid, named in its problems: each line's VAT and amount in AED on a document not in AED whose posting's local amounts are not known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`, `einvoicing.pint_ae.not_rendered` before A001). An exempt line without a PINT AE exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render choosing the type code from the lines) and a reverse-charge (AE) line without its type of goods (BTAE-09, one of AE-GoodsType: IBR-166-AE, IBR-006-AE) or its GTIN as the item identifier of scheme 0160 (IBT-157, IBR-174-AE), or in a document not naming the buyer's TRN (IBT-048, IBR-103-AE), all `einvoicing.pint_ae.reverse_charge`, keep it invalid too (ADR-0061 As built V029, A004). A reverse-charge line, from an item under a reverse-charge supply code (the UAE pack's `DRS`, 2026.13, unsigned until the tax adviser signs) with its `goods_type` and `gtin`, is rendered at its code's rate (0) with `cac:StandardItemIdentification` and `cac:CommodityClassification/cbc:NatureCode`; its subtotal states no VAT and, as its exemption reason text (IBT-120), that the recipient is required to account for the VAT under Article 48 of the Decree-Law (Executive Regulation Art. 59(1)(l); ADR-0061 As built A004). The document also carries its unique identifier (BTAE-07, the customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its rule-by-rule table; `problems`), each failure named by its rule (among them `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`, `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN, `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems listed and no XML kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the legal original, final: a second render answers it unchanged. Each render that records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422 `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax specialist). A customer document of a company the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one not posted is refused (409 `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only (`x-agent: false`)."
+      summary: Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice
+      description: "Renders a posted customer document of a UAE company as its e-invoice in PINT AE, UBL 2.1 (ADR-0061 §9, As built E2; SAP Document and Reporting Compliance's outgoing e-document): a customer invoice as a tax invoice (type code 380, a UBL `Invoice`) and a customer credit memo as a tax credit note (381, a UBL `CreditNote`) naming the invoice it credits and the reason the caller gives (`credit_note_reason`, BTAE-03, required for a credit memo and refused for an invoice). A billing document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a credit memo request's that of its customer credit memo. The document carries the seller (the company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint `0235:` and the TRN's first ten digits, and its legal registration as the configuration names it, `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a trade licence's authority or a passport's issuing country; without it the document is kept invalid, `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals, the VAT total in AED as the posting converted it when the document is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an export (the other special cases are not rendered). A document of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal registration (IBT-047 with its type BTAE-16, a trade licence's authority BTAE-11 or a passport's issuing country BTAE-19; IBR-136-AE): the business partner's `legal_registration`, without which it is kept invalid (`einvoicing.pint_ae.buyer_legal_registration`, IBT-047, naming the business partner; ADR-0061 As built A002). A tax invoice or credit note (380, 381) names no buyer's registration. Mandatory terms the ERP does not hold keep a document invalid, named in its problems: each line's VAT and amount in AED on a document not in AED whose posting's local amounts are not known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`, `einvoicing.pint_ae.not_rendered` before A001). An exempt line without a PINT AE exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render choosing the type code from the lines) and a reverse-charge (AE) line without its type of goods (BTAE-09, one of AE-GoodsType: IBR-166-AE, IBR-006-AE) or its GTIN as the item identifier of scheme 0160 (IBT-157, IBR-174-AE), or in a document not naming the buyer's TRN (IBT-048, IBR-103-AE), all `einvoicing.pint_ae.reverse_charge`, keep it invalid too (ADR-0061 As built V029, A004). A reverse-charge line, from an item under a reverse-charge supply code (the UAE pack's `DRS`, 2026.13, unsigned until the tax adviser signs) with its `goods_type` and `gtin`, is rendered at its code's rate (0) with `cac:StandardItemIdentification` and `cac:CommodityClassification/cbc:NatureCode`; its subtotal states no VAT and, as its exemption reason text (IBT-120), that the recipient is required to account for the VAT under Article 48 of the Decree-Law (Executive Regulation Art. 59(1)(l); ADR-0061 As built A004). The document also carries its unique identifier (BTAE-07, the customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its rule-by-rule table; `problems`), each failure named by its rule (among them `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`, `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN, `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems listed and no XML kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the legal original, final: a second render answers it unchanged. Each render that records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422 `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax specialist). A customer document of a company the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one not posted is refused (409 `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received customer down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice of the advance where the company's down payment rule issues one (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an advance under a tax code the invoice's lines cannot take it from keeps the document invalid, `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts, the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again; once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`). Human-only (`x-agent: false`)."
       x-permission: einvoicing.outgoing.render
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
+        - einvoicing.advance_not_invoiced
+        - einvoicing.advances_changed
         - einvoicing.credit_note_reason
         - einvoicing.document_not_posted
         - einvoicing.not_a_uae_company
@@ -35496,7 +35677,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
-        description: The posted customer invoice or credit memo to render, and a credit memo's reason.
+        description: The posted customer invoice or credit memo, or the received customer down payment, to render, and a credit memo's reason.
         required: true
         content:
           application/json:
@@ -42152,7 +42333,7 @@ paths:
       tags:
         - tax
       summary: Generate an FTA VAT Audit File
-      description: "Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10, As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables, each headed by a row of its field names: the company information (the registrant's name, the registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the purchase listing, a row per line of the registration's companies' posted supplier invoices, credit memos and subsequent debits and credits dated in the period, with its totals row; the supply listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it, with its totals row; and the general ledger, a row per leading ledger line posted in it, with its totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared out among a document's lines), with the document's own currency's when it is not in AED; a credit's values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. The writer fails the file, and its Operation, with the problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company not keeping its books in AED, or a document in another currency whose entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422 `request.reference_not_found` otherwise), covering only companies they may act in (403 `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503 while the server has no object storage. Audited (`tax.audit_file.request`); the file written is audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and customers."
+      description: "Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10, As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables, each headed by a row of its field names: the company information (the registrant's name, the registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the purchase listing, a row per line of the registration's companies' posted supplier invoices, credit memos and subsequent debits and credits dated in the period, with its totals row; the supply listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it, with its totals row; and the general ledger, a row per leading ledger line posted in it, with its totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared out among a document's lines), with the document's own currency's when it is not in AED; a credit's values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of UAE VAT, OS, the product's own code, described here: Appendix 3 gives its codes as examples (pp. 20-25), read as leaving room for a code of the product's own (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. A purchase line without a tax code (bank charges, rent: posted without VAT) is reported as the company's country pack reads the specification, which names nothing for it (`companies[].tax_settings.audit_file.untaxed_purchases`; ADR-0061 As built A013): listed under the code the pack names, its VAT 0.00, and counted in the totals (UAE pack 2026.15, unsigned: NT, no VAT charged, a purchase line posted without a tax code: a code of the product's own, described here; Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one, pending the tax adviser, packs/ae/TAX-PENDING-A013.md), or left out of the listing and its totals (`omit`); without a reading it refuses the file, as before. The writer fails the file, and its Operation, with the problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one and no reading of the pack for it (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company not keeping its books in AED, or a document in another currency whose entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422 `request.reference_not_found` otherwise), covering only companies they may act in (403 `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503 while the server has no object storage. Audited (`tax.audit_file.request`); the file written is audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and customers."
       x-permission: tax.audit_file.generate
       x-agent: false
       x-problem-codes:
@@ -42498,7 +42679,7 @@ paths:
       tags:
         - workflow
       summary: Approve an approval request
-      description: "Records an approval for the current step. Human-only (agents get 403 `identity.agent_not_allowed`); the requester cannot approve; a person approves a request at most once. Besides `workflow.request.decide` the caller must hold the step's role and the approval permission of the object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The request is `approved` when the last step is complete, and the object moves on (a requisition becomes `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material change whose new material must first be confirmed no duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only with a comment acknowledging that (422 `workflow.acknowledgement_required`)."
+      description: "Records an approval for the current step. Human-only (agents get 403 `identity.agent_not_allowed`); the requester cannot approve; a person approves a request at most once. Besides `workflow.request.decide` the caller must hold the step's role and the approval permission of the object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The request is `approved` when the last step is complete, and the object moves on (a requisition becomes `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders catalog requisitions and the approver may create orders (V216; the order is found by `GET /v1/purchase-orders?requisition_id=`, and what refuses it is audited, never this operation's answer: the purchase order codes listed here are not returned for it), a partner change is applied, a change request becomes `approved`, a manual journal entry is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material change whose new material must first be confirmed no duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only with a comment acknowledging that (422 `workflow.acknowledgement_required`)."
       x-permission: workflow.request.decide
       x-agent: false
       x-problem-codes:
@@ -42631,18 +42812,42 @@ paths:
         - payments.statement_gap
         - payments.statement_incoming_gone
         - payments.statement_posting_rule_gone
+        - procurement.account_not_postable
         - procurement.amount_too_large
         - procurement.change_open
         - procurement.contract_exceeded
+        - procurement.currency_mismatch
         - procurement.gr_ir_clearing_pending
+        - procurement.intercompany_item_not_stock
+        - procurement.intercompany_item_value
+        - procurement.intercompany_over_delivery
+        - procurement.intercompany_supplier
         - procurement.invalid_account_assignment
+        - procurement.invalid_amount
         - procurement.invalid_change
         - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_item_no
+        - procurement.invalid_org_unit
+        - procurement.invalid_quantity
         - procurement.invalid_status
+        - procurement.invalid_stock_item
+        - procurement.invalid_tolerance
+        - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
+        - procurement.requisition_mismatch
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
+        - procurement.supplying_plant_invalid
+        - procurement.supplying_plant_own_company
+        - procurement.unknown_currency
+        - procurement.unknown_payment_term
+        - procurement.unknown_tax_code
         - procurement.unknown_unit
         - request.invalid_amount
+        - request.invalid_extension
+        - request.rule_refused
+        - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
         - tax.return_exists
@@ -42859,11 +43064,41 @@ paths:
         - payables.invalid_status
         - payables.negative_amount
         - payments.invalid_status
+        - procurement.account_not_postable
+        - procurement.amount_too_large
         - procurement.change_open
+        - procurement.currency_mismatch
         - procurement.gr_ir_clearing_pending
+        - procurement.intercompany_item_not_stock
+        - procurement.intercompany_item_value
+        - procurement.intercompany_over_delivery
+        - procurement.intercompany_supplier
+        - procurement.invalid_account_assignment
+        - procurement.invalid_amount
+        - procurement.invalid_change
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_item_no
+        - procurement.invalid_org_unit
+        - procurement.invalid_quantity
         - procurement.invalid_status
+        - procurement.invalid_stock_item
+        - procurement.invalid_tolerance
+        - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
+        - procurement.requisition_mismatch
         - procurement.requisition_ordered
+        - procurement.supplier_not_usable
+        - procurement.supplying_plant_invalid
+        - procurement.supplying_plant_own_company
+        - procurement.unknown_currency
+        - procurement.unknown_payment_term
+        - procurement.unknown_tax_code
+        - procurement.unknown_unit
         - request.invalid_amount
+        - request.invalid_extension
+        - request.rule_refused
+        - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
         - tax.return_exists
@@ -43038,11 +43273,41 @@ paths:
         - payables.intercompany_billing_entered
         - payables.invalid_status
         - payables.negative_amount
+        - procurement.account_not_postable
+        - procurement.amount_too_large
         - procurement.change_open
+        - procurement.currency_mismatch
         - procurement.gr_ir_clearing_pending
+        - procurement.intercompany_item_not_stock
+        - procurement.intercompany_item_value
+        - procurement.intercompany_over_delivery
+        - procurement.intercompany_supplier
+        - procurement.invalid_account_assignment
+        - procurement.invalid_amount
+        - procurement.invalid_change
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_item_no
+        - procurement.invalid_org_unit
+        - procurement.invalid_quantity
         - procurement.invalid_status
+        - procurement.invalid_stock_item
+        - procurement.invalid_tolerance
+        - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
+        - procurement.requisition_mismatch
         - procurement.requisition_ordered
+        - procurement.supplier_not_usable
+        - procurement.supplying_plant_invalid
+        - procurement.supplying_plant_own_company
+        - procurement.unknown_currency
+        - procurement.unknown_payment_term
+        - procurement.unknown_tax_code
+        - procurement.unknown_unit
         - request.invalid_amount
+        - request.invalid_extension
+        - request.rule_refused
+        - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
         - tax.return_exists
@@ -43520,7 +43785,7 @@ paths:
       tags:
         - analytics
       summary: Run a semantic analytics query
-      description: "Answers governed metrics (the semantic model in the active configuration version's `analytics` section, `semantic.yaml` until a change request adds one; metric definitions change only through change requests), broken down by its dimensions and filtered on them, for the companies the principal may read. A query names metrics and dimensions, never SQL. It is answered from the analytical store when the tenant's store was found current within the freshness target and no earlier than `as_of`, else from the database; `source` and `as_of` say which (ADR-0044). The database answers through the API's own reads as the caller, so a metric over data the caller may not read is 403 as that read is, and the store answers only a caller who holds the permissions of those reads; the cash actuals (metric `actual`, ADR-0051 §11) are read as `getCashActuals` classifies them, with `cash.forecast.read`, and name no supplier, so a query of them alone needs no `partner.supplier.read`; so are the forecast's metrics (`forecast_lag_0`, `forecast_lag_7`, `forecast_lag_30`, ADR-0051 §6), each value date's flows as the company's snapshot taken that many days before it kept them (its daily snapshot, else the last taken on demand that day; at document level, blocked suppliers' flows left out), so a week or a month adds days of different snapshots, unlike `getLiquidityForecastVariance`, which compares one snapshot over its period, each flow's source the dimension `flow_source`; and so are the forecast's variance and accuracy (`variance_lag_N`, `absolute_variance_lag_N`, `absolute_forecast_lag_N`, `accuracy_lag_N` for N of 0, 7 and 30, ADR-0051 §11), in cells of a company's value date, currency and liquidity item compared as that report compares them (days passed, of a snapshot taken the lag before): the accuracy is 1 less the weighted absolute percentage error, the cells' absolute variances over their absolute forecasts, rounded as that report's `variance_percent` first, so one cell's is 100% less its `variance_percent`, and null where nothing was forecast; actuals adding up to more than an amount can hold are 422 `cash.amount_too_large`. The sales metrics (`order_intake`, `billed_value`, `billing_document_count`, T91a) are the net amounts of the items of confirmed sales orders by order date and of posted billing documents by billing date, each in its document's currency and never converted, by the customer's number (`customer`) and name (`customer_name`), the item key (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read` and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is not yet delivered of the items of confirmed sales orders as they are now: an item's net value less the share of its delivered quantity, as a billing document bills that share, in its order's currency and never converted, by the day it is due (its order's requested delivery date, else its order date) as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and `currency`; `order_backlog` is the part past due, its day before the company's date in the company's time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down by; a draft or cancelled order, an item removed from its order and an item delivered in full are not counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the contract the item's purchase order was made on) and `currency`; an item on a purchase order has the order item's account and cost center, and is under contract when the order was made on a contract, while an item on no order, or on an order made on no contract, is off contract; `off_contract_share` is the part off contract over spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to the plant included) as `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the material's base unit, by `plant` (its code, unique within its company), `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number written from its exact decimal, with as many decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it."
+      description: "Answers governed metrics (the semantic model in the active configuration version's `analytics` section, `semantic.yaml` until a change request adds one; metric definitions change only through change requests), broken down by its dimensions and filtered on them, for the companies the principal may read. A query names metrics and dimensions, never SQL. It is answered from the analytical store when the tenant's store was found current within the freshness target and no earlier than `as_of`, else from the database; `source` and `as_of` say which (ADR-0044). The database answers through the API's own reads as the caller, so a metric over data the caller may not read is 403 as that read is, and the store answers only a caller who holds the permissions of those reads; the cash actuals (metric `actual`, ADR-0051 §11) are read as `getCashActuals` classifies them, with `cash.forecast.read`, and name no supplier, so a query of them alone needs no `partner.supplier.read`; so are the forecast's metrics (`forecast_lag_0`, `forecast_lag_7`, `forecast_lag_30`, ADR-0051 §6), each value date's flows as the company's snapshot taken that many days before it kept them (its daily snapshot, else the last taken on demand that day; at document level, blocked suppliers' flows left out), so a week or a month adds days of different snapshots, unlike `getLiquidityForecastVariance`, which compares one snapshot over its period, each flow's source the dimension `flow_source`; and so are the forecast's variance and accuracy (`variance_lag_N`, `absolute_variance_lag_N`, `absolute_forecast_lag_N`, `accuracy_lag_N` for N of 0, 7 and 30, ADR-0051 §11), in cells of a company's value date, currency and liquidity item compared as that report compares them (days passed, of a snapshot taken the lag before): the accuracy is 1 less the weighted absolute percentage error, the cells' absolute variances over their absolute forecasts, rounded as that report's `variance_percent` first, so one cell's is 100% less its `variance_percent`, and null where nothing was forecast; actuals adding up to more than an amount can hold are 422 `cash.amount_too_large`. The sales metrics (`order_intake`, `billed_value`, `billing_document_count`, T91a) are the net amounts of the items of confirmed sales orders by order date and of posted billing documents by billing date, each in its document's currency and never converted, by the customer's number (`customer`) and name (`customer_name`), the item key (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read` and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is not yet delivered of the items of confirmed sales orders as they are now: an item's net value less the share of its delivered quantity, as a billing document bills that share, in its order's currency and never converted, by the day it is due (its order's requested delivery date, else its order date) as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and `currency`; `order_backlog` is the part past due, its day before the company's date in the company's time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down by; a draft or cancelled order, an item removed from its order and an item delivered in full are not counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the contract the item's purchase order was made on), `material_group` (its order item's material's group), `catalog_item` (the key of the catalog item its order item was ordered from, V219) and `currency`; an item on a purchase order has the order item's account and cost center, and is under contract when the order was made on a contract, while an item on no order, or on an order made on no contract, is off contract; a query breaking down or filtering spend by `material_group` also needs `materials.material.read`, one naming no material group does not; `off_contract_share` is the part off contract over spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to the plant included) as `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the material's base unit, by `plant` (its code, unique within its company), `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number written from its exact decimal, with as many decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it."
       x-permission: analytics.query.run
       x-autonomy: read
       x-problem-codes:
@@ -46388,7 +46653,6 @@ paths:
         - procurement.serial_not_issued
         - procurement.stock_item_not_valued
         - procurement.stock_item_return
-        - procurement.stock_type_not_allowed
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -63240,6 +63504,15 @@ components:
           type: string
           format: uuid
           description: "The storage location (an org unit of kind `storage_location` under `plant_id`) a stock item is received into; see `plant_id`."
+        catalog_item_id:
+          type: string
+          format: uuid
+          description: "The catalog item the item was ordered from: set when a requisition of catalog items under its contract is ordered at its approval (V216, ADR-0071 §7); absent on an item the buyer entered. An order change keeps it while the item's material and contract item stay the same, and drops it when they change (V219)."
+          readOnly: true
+        catalog_item_key:
+          type: string
+          description: "Derived: `catalog_item_id`'s item key; with it."
+          readOnly: true
         plant_code:
           type: string
           description: "Derived: `plant_id`'s code (`GET /v1/org-units/{id}`); with it."
@@ -64474,10 +64747,11 @@ components:
               readOnly: true
             status:
               type: string
-              description: "`scheduled` until the line is called off, then `called_off` (`schedule-lines/{line_no}:callOff`); a line is called off once. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "`scheduled` until the line is called off, then `called_off` (`schedule-lines/{line_no}:callOff`); a line is called off once. A scheduled line deleted is `deleted` (`schedule-lines/{line_no}:delete`, ADR-0070 §6), and is kept with its number. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               x-extensible-enum:
                 - scheduled
                 - called_off
+                - deleted
               readOnly: true
             purchase_order_id:
               type: string
@@ -64538,6 +64812,24 @@ components:
           delivery_date: "2026-12-15"
           quantity:
             value: "40"
+            unit: EA
+    ScheduleLineUpdate:
+      type: object
+      description: "Merge patch of a schedule line (ADR-0070 §6): its delivery date, its quantity, or both. The item asked for is not changed."
+      minProperties: 1
+      properties:
+        delivery_date:
+          type: string
+          format: date
+          description: "The date the quantity is due, within the agreement's validity."
+        quantity:
+          $ref: "#/components/schemas/Quantity"
+          description: "The quantity due, in the agreement item's unit; positive."
+      additionalProperties: false
+      examples:
+        - delivery_date: "2026-12-22"
+          quantity:
+            value: "35"
             unit: EA
     ScheduleLinePage:
       type: object
@@ -65957,7 +66249,7 @@ components:
           type: string
           maxLength: 30
           x-extensible-enum: [unrestricted, quality_inspection, blocked]
-          description: "The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4): `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration: values may be added within /v1."
+          description: "The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4): `unrestricted`, `quality_inspection` or `blocked`; a return's the type its goods were taken out of, or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration: values may be added within /v1."
           readOnly: true
       examples:
         - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d5c"
@@ -66101,7 +66393,7 @@ components:
           minLength: 1
           maxLength: 30
           x-extensible-enum: [unrestricted, quality_inspection, blocked]
-          description: "The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open enumeration: values may be added within /v1. Absent: quality inspection when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422 `procurement.stock_type_not_allowed`)."
+          description: "The stock type a stock item's receipt goes into (ADR-0082 As built S1c4), or a return takes its goods out of (As built V377): `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open enumeration: values may be added within /v1. Absent: quality inspection when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names none (422 `procurement.not_stock_item`). On a return (122) the stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's alone unrestricted (422 `inventory.serial_not_supported`)."
       additionalProperties: false
       examples:
         - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d5c"
@@ -76927,7 +77219,7 @@ components:
         plant_id: {type: string, format: uuid, description: "The plant the stock is at (`GET /v1/org-units/{id}`)."}
         storage_location_id: {type: string, format: uuid, description: "The storage location the stock is at, under the plant; a transfer's issuing one."}
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity moved, positive, in the material's base unit or one of its alternative units."}
-        cost_center_id: {type: string, format: uuid, description: "The cost center of a `201` or `551` (`GET /v1/cost-centers/{id}`); no other movement type names one."}
+        cost_center_id: {type: string, format: uuid, description: "The cost center of a `201`, `551`, `553` or `555` (`GET /v1/cost-centers/{id}`); no other movement type names one."}
         to_plant_id: {type: string, format: uuid, description: "The plant a `301` receives at, another of the company's."}
         to_storage_location_id: {type: string, format: uuid, description: "The storage location a `311` or `301` receives at: under the plant of a `311`, under `to_plant_id` of a `301`. A transfer between stock types (`321` to `350`) stays at `storage_location_id` and names none."}
         amount: {$ref: "#/components/schemas/Money", description: "What a `501` or `561` receipt is worth, in the company's local currency (S1d); absent: its quantity at the material's price. No other movement type names one."}
@@ -76948,8 +77240,8 @@ components:
         movement_type:
           type: string
           maxLength: 3
-          x-extensible-enum: ["501", "561", "201", "551", "311", "301", "321", "322", "343", "344", "349", "350"]
-          description: "`501` receipt without purchase order, `561` initial entry of stock, `201` issue to a cost center, `551` scrapping, `311` transfer between storage locations, `301` transfer between plants; transfers between stock types at a storage location (S1c3): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection, `350` quality inspection to blocked. Open enumeration: values may be added within /v1."
+          x-extensible-enum: ["501", "561", "201", "551", "553", "555", "311", "301", "321", "322", "343", "344", "349", "350"]
+          description: "`501` receipt without purchase order, `561` initial entry of stock, `201` issue to a cost center, `551` scrapping, `553` scrapping from quality inspection, `555` scrapping from blocked stock (V354), `311` transfer between storage locations, `301` transfer between plants; transfers between stock types at a storage location (S1c3): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection, `350` quality inspection to blocked. Open enumeration: values may be added within /v1."
         header_text: {type: string, minLength: 1, maxLength: 200, description: "What the movement is for, kept on the document."}
         items:
           type: array
@@ -76988,7 +77280,7 @@ components:
         stock_type:
           type: string
           x-extensible-enum: [unrestricted, quality_inspection, blocked]
-          description: "The stock type the line moves (S1c3; SAP's stock types, from memory): `unrestricted` (unrestricted-use stock, which alone is available to orders, deliveries, the planning run and counts), `quality_inspection` or `blocked`. Every line is `unrestricted` but those of a transfer between stock types (`321` to `350`), whose item's first line leaves the type it moves from and second enters the type it moves to, at the same storage location. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "The stock type the line moves (S1c3; SAP's stock types, from memory): `unrestricted` (unrestricted-use stock, which alone is available to orders, deliveries, the planning run and counts), `quality_inspection` or `blocked`. Every line is `unrestricted` but those of a transfer between stock types (`321` to `350`), whose item's first line leaves the type it moves from and second enters the type it moves to, at the same storage location, those of a scrapping out of quality inspection or blocked stock (`553` to `556`, V354), and those of a purchase order's receipt into a stock type or return out of one and their reversals (`101` to `123`, S1c4, V377). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         reason_code: {type: string, description: "The reason its item named (S1c2), one of the configuration's reasons of the document's movement type (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the original's type (the reversal's own reason, if it named one, is the document's `reason_code`, S1c5). Absent when none was named.", readOnly: true}
         reason_description: {type: string, description: "That reason's description in the active configuration, as it is now; absent with it.", readOnly: true}
@@ -77006,7 +77298,7 @@ components:
         fiscal_year: {type: integer, format: int32, description: "The fiscal year of its posting date, which its number is of.", readOnly: true}
         movement_type:
           type: string
-          x-extensible-enum: ["101", "102", "122", "123", "351", "501", "502", "561", "562", "201", "202", "551", "552", "311", "312", "301", "302", "601", "602", "643", "701", "702", "653", "321", "322", "343", "344", "349", "350"]
+          x-extensible-enum: ["101", "102", "122", "123", "351", "501", "502", "561", "562", "201", "202", "551", "552", "553", "554", "555", "556", "311", "312", "301", "302", "601", "602", "643", "701", "702", "653", "321", "322", "343", "344", "349", "350"]
           description: "Its movement type. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         movement_type_name: {type: string, description: "What the movement type is, in English.", readOnly: true}
@@ -77087,14 +77379,19 @@ components:
           minItems: 1
           maxItems: 100
           items: {$ref: "#/components/schemas/PhysicalInventoryItemInput"}
-          description: "The materials counted, each once."
+          description: "The materials counted, each once in each stock type."
     PhysicalInventoryItemInput:
       type: object
-      description: "A material to count."
+      description: "A material to count, in a stock type."
       required: [material_id]
       additionalProperties: false
       properties:
         material_id: {type: string, format: uuid, description: "The material (`GET /v1/materials/{id}`)."}
+        stock_type:
+          type: string
+          maxLength: 30
+          x-extensible-enum: [unrestricted, quality_inspection, blocked]
+          description: "The stock type counted (V356; ADR-0082 As built V356; SAP's physical inventory item of a stock type, from memory), absent: `unrestricted`: the item's book quantity is that type's stock at the storage location as the document is created, of a batch-managed material one item for each batch holding stock of the type there (422 `inventory.no_batch_stock` when none does), and its difference posts into or out of that type, valued as any difference. One of `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type`); a serial-managed material is counted in unrestricted stock alone (422 `inventory.serial_not_supported`). A material is named once in each stock type (422 `inventory.duplicate_material`), so a year-end count of a location counts all three in one document. Open enumeration: values may be added within /v1."
     PhysicalInventoryCountEntry:
       type: object
       description: "Quantities counted, by item."
@@ -77123,6 +77420,11 @@ components:
           items: {type: string, pattern: "^[A-Z0-9_-]{1,18}$", description: "A serial number: 1 to 18 capitals, digits, `-` or `_`."}
           description: "Of a serial-managed material's item (S2c6), the serial number of each unit found, one for each unit of the base unit counted (422 `inventory.serial_required`; a whole number of base units, 422 `inventory.serial_quantity`), each once (422 `inventory.serial_repeated`), one of the material's (`GET /v1/serial-numbers?material_id=`; 422 `inventory.serial_unknown`: a count creates none) and in stock at the document's storage location or in none (409 `inventory.serial_elsewhere`: it is counted where the book has it; a unit in transit by a stock transport order's goods issue is refused too). A unit of the book not named is not found; one named that the book does not hold there is listed as found besides it. Absent for another material (422 `inventory.serial_not_allowed`)."
         batch_number: {type: string, pattern: "^[A-Z0-9_-]{1,10}$", description: "With `material_id`: the number of the batch found, one of the material's (`GET /v1/batch-stock?material_id=`; 422 `inventory.batch_invalid`: a count creates no batch), not an item of the document already (422 `inventory.batch_counted`: its count is entered on that item), named once in the request (422 `inventory.duplicate_item`) and counted at the storage location by no other open document (409 `inventory.count_open`); the document has at most 100 items (422 `inventory.too_many_items`)."}
+        stock_type:
+          type: string
+          maxLength: 30
+          x-extensible-enum: [unrestricted, quality_inspection, blocked]
+          description: "With `material_id` and `batch_number`: the stock type the batch is found in (V356), absent: `unrestricted`; the document must count the material in that type (422 `inventory.material_not_counted`), and the item the count adds counts that type. One of `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type`). An entry of an item names none (422 `inventory.stock_type_not_allowed`): it counts the item's type. Open enumeration: values may be added within /v1."
     PhysicalInventoryItem:
       type: object
       description: "An item of a count document (SAP ISEG): a material, of a batch-managed material one of its batches, of a serial-managed one its units by serial number, its book quantity frozen as the document was created and, once counted, the quantity counted."
@@ -77134,8 +77436,13 @@ components:
         material_description: {type: string, description: "The material's description, as it is now.", readOnly: true}
         batch_id: {type: string, format: uuid, description: "The batch the item counts, of a material managed in batches (`GET /v1/batches/{id}`; S2c5): its book quantity is the batch's at the storage location, and its difference posts out of or into the batch's stock there. Absent for another material's item.", readOnly: true}
         batch_number: {type: string, description: "That batch's number; absent with it.", readOnly: true}
+        stock_type:
+          type: string
+          x-extensible-enum: [unrestricted, quality_inspection, blocked]
+          description: "The stock type the item counts (V356): its book quantity is that type's stock and its difference posts into or out of it; `unrestricted` for an item created before V356. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
         added: {type: boolean, description: "Whether the count added the item: a batch found at the storage location that the book did not hold there (S2c5), its book quantity zero. False for an item the document was created with, or that a recount document took over from one.", readOnly: true}
-        book_quantity: {$ref: "#/components/schemas/Quantity", description: "The stock at the storage location as the document was created, in the material's base unit: frozen, as the posting block keeps it.", readOnly: true}
+        book_quantity: {$ref: "#/components/schemas/Quantity", description: "The stock of the item's stock type (and batch) at the storage location as the document was created, in the material's base unit: frozen, as the posting block keeps it.", readOnly: true}
         counted_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity counted, in the base unit; absent until the item is counted.", readOnly: true}
         entry_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity counted as it was entered, in the unit it was entered in; absent with `counted_quantity`.", readOnly: true}
         counted_at: {type: string, format: date-time, description: "When the count was entered; absent with it.", readOnly: true}
@@ -80176,7 +80483,7 @@ components:
       required: [customer_invoice_id]
       additionalProperties: false
       properties:
-        customer_invoice_id: {type: string, format: uuid, description: "The posted customer invoice or customer credit memo (`getCustomerInvoice`)."}
+        customer_invoice_id: {type: string, format: uuid, description: "The posted customer invoice or customer credit memo (`getCustomerInvoice`), or a received customer down payment (`getCustomerDownPayment`) whose company issues a tax invoice for an advance (ADR-0061 As built A005)."}
         credit_note_reason: {$ref: "#/components/schemas/CreditNoteReason"}
     CreditNoteReason:
       type: object
@@ -80209,10 +80516,14 @@ components:
       description: "A posted customer document rendered as a PINT AE e-invoice (ADR-0061 §9, As built E2): once per customer document, valid with its XML kept or invalid with the problems of its last render."
       required: [id, customer_invoice_id, customer_invoice_number, source_document_id, source_document_number, legal_entity_id, company_code, company_name,
         customer_id, customer_number, customer_name, kind, type_code, transaction_type, issue_date, currency, net_amount, tax_amount, gross_amount,
-        reference_invoice_number, specification, status, problems, sha256, size, rendered_at, transmission, version, etag]
+        reference_invoice_number, specification, status, problems, sha256, size, rendered_at, transmission, version, etag, customer_document]
       properties:
         id: {type: string, format: uuid}
-        customer_invoice_id: {type: string, format: uuid, description: "The customer invoice or credit memo it renders."}
+        customer_invoice_id: {type: string, format: uuid, description: "The customer document it renders, as `customer_document` says: a customer invoice or credit memo (`getCustomerInvoice`), or a customer down payment whose tax invoice it is (`getCustomerDownPayment`; ADR-0061 As built A005)."}
+        customer_document:
+          type: string
+          x-extensible-enum: [customer_invoice, customer_down_payment]
+          description: "What `customer_invoice_id` names: customer_invoice (a customer invoice or credit memo, `getCustomerInvoice`) or customer_down_payment (a customer down payment received, rendered as the tax invoice of the advance, `getCustomerDownPayment`; ADR-0061 As built A005). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         customer_invoice_number: {type: string, description: "Its document number, the e-invoice's number (IBT-001)."}
         source_document_id: {type: [string, 'null'], format: uuid, description: "The document of another context the customer document posted from (a billing document, `getBillingDocument`, or an intercompany billing, `getIntercompanyBilling`); null for one entered in receivables."}
         source_document_number: {type: [string, 'null'], description: "That document's number; null with `source_document_id`."}
@@ -80225,7 +80536,7 @@ components:
         kind:
           type: string
           x-extensible-enum: [invoice, credit_note]
-          description: "invoice (a tax invoice, from a customer invoice) or credit_note (a tax credit note, from a customer credit memo). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "invoice (a tax invoice, from a customer invoice or a received customer down payment, A005) or credit_note (a tax credit note, from a customer credit memo). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         type_code: {type: string, description: "Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note; 480 for a commercial invoice and 81 for a commercial credit note, a document whose lines are all exempt or out of scope (PINT AE Billing 1.0.4, BIS §1.5.1, IBR-151-AE; ADR-0061 As built V022)."}
         transaction_type: {type: string, pattern: "^[01]{8}$", description: "Its transaction type flags (BTAE-02), eight 0 or 1 in PINT AE's order: free zone, deemed supply, margin scheme, summary invoice, continuous supply, disclosed agent billing, e-commerce, exports. The ERP sets only the last, for a buyer whose address is outside the UAE (ADR-0061 As built V022)."}
         issue_date: {type: string, format: date, description: "Its issue date (IBT-002), the customer document's date."}
@@ -80257,6 +80568,7 @@ components:
       examples:
         - id: 0192a000-0000-7000-8000-000000000f11
           customer_invoice_id: 0192a000-0000-7000-8000-000000000f01
+          customer_document: customer_invoice
           customer_invoice_number: "1800000007"
           source_document_id: null
           source_document_number: null
@@ -80380,9 +80692,9 @@ components:
       required: [customer_invoice_id, customer_invoice_number, kind, issue_date, deadline, overdue, business_days_left, customer_id, customer_number, customer_name,
         gross_amount, outgoing_einvoice_id, einvoice_status, transmission_status]
       properties:
-        customer_invoice_id: {type: string, format: uuid, description: "The customer invoice or credit memo (`getCustomerInvoice`)."}
+        customer_invoice_id: {type: string, format: uuid, description: "The customer invoice or credit memo (`getCustomerInvoice`), or, of kind down_payment, the customer down payment (`getCustomerDownPayment`; ADR-0061 As built A005)."}
         customer_invoice_number: {type: string}
-        kind: {type: string, description: "invoice or credit_memo. Open enumeration."}
+        kind: {type: string, description: "invoice, credit_memo, or down_payment: a customer's advance received, listed by its receipt's date where the company's down payment rule issues it a tax invoice (ADR-0061 As built A005). Open enumeration."}
         issue_date: {type: string, format: date, description: "Its invoice date, the transaction date its deadline counts from."}
         deadline: {type: string, format: date, description: "The 14th business day of the company after the issue date."}
         overdue: {type: boolean, description: "Whether the deadline is before the key date."}
@@ -80390,7 +80702,7 @@ components:
         customer_id: {type: string, format: uuid}
         customer_number: {type: string}
         customer_name: {type: string}
-        gross_amount: {$ref: "#/components/schemas/Money"}
+        gross_amount: {$ref: "#/components/schemas/Money", description: "The customer document's gross amount, not its e-invoice's: a final invoice's e-invoice under the balance reading states less (ADR-0061 As built A005)."}
         outgoing_einvoice_id: {type: [string, 'null'], format: uuid, description: "Its e-invoice; null while none is rendered."}
         einvoice_status: {type: [string, 'null'], description: "Its e-invoice's status (valid, invalid); null while none is rendered."}
         transmission_status: {type: [string, 'null'], description: "Its submission's status (queued, sending, submitted, failed); null while it is not sent."}

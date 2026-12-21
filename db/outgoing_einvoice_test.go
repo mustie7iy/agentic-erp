@@ -280,3 +280,54 @@ func TestOutgoingEInvoiceExportDownRefused(t *testing.T) {
 		})
 	}
 }
+
+// einvoiceOf writes an invalid e-invoice of the scene naming the customer
+// document (A005).
+func (s outgoingScene) einvoiceOf(document string) stmt {
+	return step(`INSERT INTO einvoicing.outgoing_einvoice (tenant_id, id, legal_entity_id, customer_invoice_id, customer_invoice_number,
+		customer_id, kind, type_code, issue_date, currency, net_amount, tax_amount, gross_amount, specification, status, problems, created_by,
+		updated_by, customer_document)
+		VALUES ($1, $2, gen_random_uuid(), $3, 'AD100001', gen_random_uuid(), 'invoice', '380', '2026-03-10', 'AED', 1000, 50, 1050,
+			'urn:peppol:pint:billing-1@ae-1', 'invalid', '[{"rule": "r"}]', $4, $4, $5)`, s.tenant, s.doc, s.invoice, s.actor, document)
+}
+
+// TestOutgoingEInvoiceCustomerDocument (A005, migrations 000597 and
+// 000598): an e-invoice names a customer invoice by default, or a
+// customer down payment, and nothing else, and an invalid one rendered
+// again keeps it (outgoing_einvoice_fixed); the down refuses, rather than
+// drops, the e-invoice of a down payment, reading every tenant's rows.
+func TestOutgoingEInvoiceCustomerDocument(t *testing.T) {
+	need(t)
+	for name, c := range map[string]struct {
+		rows func(s outgoingScene) []stmt
+		want string
+	}{
+		"a customer invoice's by default": {func(s outgoingScene) []stmt { return []stmt{s.invalid()} }, ""},
+		"a customer down payment's":       {func(s outgoingScene) []stmt { return []stmt{s.einvoiceOf("customer_down_payment")} }, ""},
+		"anything else":                   {func(s outgoingScene) []stmt { return []stmt{s.einvoiceOf("billing_document")} }, "outgoing_einvoice_customer_document"},
+		"another document rendered again": {func(s outgoingScene) []stmt {
+			return []stmt{s.invalid(), step(`UPDATE einvoicing.outgoing_einvoice SET customer_document = 'customer_down_payment', version = version + 1
+				WHERE id = $1`, s.doc)}
+		}, "keeps its customer document"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			tx, err := testDB.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			s := outgoingScene{tenant: id(), actor: id(), doc: id(), invoice: id()}
+			err = all(tx, append([]stmt{step(`SELECT set_config('app.tenant_id', $1, true)`, s.tenant.String())}, c.rows(s)...)...)
+			if c.want == "" && err != nil {
+				t.Fatalf("got %v, want it allowed", err)
+			}
+			if c.want != "" {
+				failsWith(t, err, c.want)
+			}
+		})
+	}
+	s := outgoingScene{tenant: id(), actor: id(), doc: id(), invoice: id()}
+	downRefused(t, migrationNamed(t, "000597_outgoing_einvoice_customer_document").Down, s.tenant, []stmt{s.einvoiceOf("customer_down_payment")},
+		"outgoing e-invoices of customer down payments exist")
+}

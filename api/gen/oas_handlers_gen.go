@@ -3900,21 +3900,25 @@ func (s *Server) handleApplyPlanBatchRequest(args [0]string, argsEscaped bool, w
 // `workflow.request.decide` the caller must hold the step's role and the approval permission of the
 // object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The
 // request is `approved` when the last step is complete, and the object moves on (a requisition becomes
-// `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
-// is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
-// `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-// the approver of the last step). A material change whose new material must first be confirmed no
-// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
-// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
-// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
-// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
-// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
-// `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
-// the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
-// release (`payment_run_release`) is approved by a holder of the release role who did not propose the
-// run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose
-// latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only
-// with a comment acknowledging that (422 `workflow.acknowledgement_required`).
+// `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders
+// catalog requisitions and the approver may create orders (V216; the order is found by
+// `GET /v1/purchase-orders?requisition_id=`, and what refuses it is audited, never this operation's
+// answer: the purchase order codes listed here are not returned for it), a partner change is applied,
+// a change request becomes `approved`, a manual journal entry is posted, a bank statement line is
+// posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP
+// plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material
+// change whose new material must first be confirmed no duplicate of a similar one is not approved
+// until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual
+// entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422
+// `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is
+// refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a
+// GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since
+// it was proposed), and whoever matched the line by hand cannot approve its posting (403
+// `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a
+// holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the
+// approval does not release it. A change request whose latest regression evidence replayed no case (a
+// suite captured with `allow_empty`) is approved only with a comment acknowledging that (422
+// `workflow.acknowledgement_required`).
 //
 // POST /v1/approval-requests/{id}:approve
 func (s *Server) handleApproveApprovalRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -5886,21 +5890,21 @@ func (s *Server) handleBlockPrincipalRequest(args [1]string, argsEscaped bool, w
 // contract and the line are read under their row locks, so of two call-offs of one line one creates
 // the order and the other finds the line called off (409 `procurement.schedule_line_called_off`,
 // naming the order; a line called off is refused so whatever `If-Match` carries, since both callers
-// read the same version), while the same request with its `Idempotency-Key` again answers the same
-// line and order. The contract must be a scheduling agreement (409
-// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`) and
-// valid on the legal entity's date today (409 `procurement.agreement_not_valid`, naming the validity,
-// that date and the zone); a line number the agreement lacks is answered as missing (404). What the
-// order's own checks refuse is refused as there, naming the order's field: the agreement's supplier no
-// longer one an order can be placed with (422 `procurement.supplier_not_usable`, `supplier_id`), the
-// item's account no longer postable (422 `procurement.account_not_postable`, `items[0].account_id`), a
-// validation rule of the tenant (422 `request.rule_refused`). The order is a draft and from there any
-// purchase order: it is changed, released (the release strategy and its approvals apply, and the
-// release consumes the agreement's target value, refused with 409 `procurement.contract_exceeded` when
-// the order exceeds what remains), received and invoiced as one created directly; a line whose order
-// is cancelled stays called off. An agent needs autonomy level 2: a call-off reserves the line.
-// Audited, and published as ScheduleLineCalledOff, which names the supplier by id and number, and
-// ScheduleLineChanged.
+// read the same version; a deleted line is refused so too, 409 `procurement.schedule_line_deleted`),
+// while the same request with its `Idempotency-Key` again answers the same line and order. The
+// contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is
+// `active` (409 `procurement.invalid_status`) and valid on the legal entity's date today (409
+// `procurement.agreement_not_valid`, naming the validity, that date and the zone); a line number the
+// agreement lacks is answered as missing (404). What the order's own checks refuse is refused as
+// there, naming the order's field: the agreement's supplier no longer one an order can be placed with
+// (422 `procurement.supplier_not_usable`, `supplier_id`), the item's account no longer postable (422
+// `procurement.account_not_postable`, `items[0].account_id`), a validation rule of the tenant (422
+// `request.rule_refused`). The order is a draft and from there any purchase order: it is changed,
+// released (the release strategy and its approvals apply, and the release consumes the agreement's
+// target value, refused with 409 `procurement.contract_exceeded` when the order exceeds what remains),
+// received and invoiced as one created directly; a line whose order is cancelled stays called off. An
+// agent needs autonomy level 2: a call-off reserves the line. Audited, and published as
+// ScheduleLineCalledOff, which names the supplier by id and number, and ScheduleLineChanged.
 //
 // POST /v1/contracts/{id}/schedule-lines/{line_no}:callOff
 func (s *Server) handleCallOffScheduleLineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -12169,8 +12173,11 @@ func (s *Server) handleClaimAgentRunRequest(args [1]string, argsEscaped bool, w 
 // `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment
 // becomes `cleared` when nothing of it is left. Requires status `received` (409
 // `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only
-// (`x-agent: false`).
+// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Where the company's down
+// payment rule issues a tax invoice for an advance (UAE pack 2026.14, unsigned; ADR-0061 As built
+// A005), an invoice whose e-invoice is valid, and so final, takes no clearing (409
+// `receivables.einvoice_final`): its e-invoice states the advances cleared when it was rendered.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/customer-down-payments/{id}:clear
 func (s *Server) handleClearCustomerDownPaymentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -28416,56 +28423,63 @@ func (s *Server) handleCreateMaterialRequest(args [0]string, argsEscaped bool, w
 //
 // Posts a goods movement of one movement type (ADR-0082 §7, S1c) as a material document: `501` a
 // receipt without a purchase order, `561` an initial entry of stock, `201` an issue to a cost center,
-// `551` a scrapping, `311` a transfer between storage locations of a plant, `301` a transfer between
-// plants of one company, and the transfers between stock types at a storage location (S1c3; SAP's,
-// from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection,
-// `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection,
-// `350` quality inspection to blocked; each item moves a quantity of a material at a plant's storage
-// location. Each material is an `active` material (422 `inventory.material_invalid` when there is none
-// with the id, `inventory.material_not_usable` when it is pending or blocked) kept in stock, so
-// neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an
-// active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the material is
-// extended to (422 `inventory.plant_not_extended`), each storage location an active one under it (422
-// `inventory.storage_location_invalid`) the material is kept at (422
+// `551` a scrapping, `553` a scrapping of stock in quality inspection and `555` of blocked stock
+// (V354; SAP's, from memory), `311` a transfer between storage locations of a plant, `301` a transfer
+// between plants of one company, and the transfers between stock types at a storage location (S1c3;
+// SAP's, from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality
+// inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality
+// inspection, `350` quality inspection to blocked; each item moves a quantity of a material at a
+// plant's storage location. Each material is an `active` material (422 `inventory.material_invalid`
+// when there is none with the id, `inventory.material_not_usable` when it is pending or blocked) kept
+// in stock, so neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each
+// plant an active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the
+// material is extended to (422 `inventory.plant_not_extended`), each storage location an active one
+// under it (422 `inventory.storage_location_invalid`) the material is kept at (422
 // `inventory.storage_location_not_extended`), and every plant of the document one company's (422
 // `inventory.mixed_companies`). The quantity is positive (422 `inventory.invalid_quantity`), in the
 // material's base unit or one of its alternative units (422 `inventory.unknown_unit`), and converted
-// exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201` or `551` names a
-// cost center (422 `inventory.cost_center_required`), an active one of the company in force on the
-// posting date (422 `inventory.cost_center_invalid`); another movement type names none (422
-// `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the same
-// plant (`to_storage_location_id`); a `301` the plant and storage location received at (`to_plant_id`,
-// `to_storage_location_id`), another plant of the company; each is checked as the issuing one is (422
-// `inventory.transfer_target_required`, `inventory.same_location`); another movement type names
-// neither (422 `inventory.transfer_not_allowed`). A transfer between stock types stays at the item's
-// storage location: its item is two lines there, out of the type it moves from and into the type it
-// moves to, of the same batch; it carries no serial numbers yet (422 `inventory.serial_not_supported`
-// for a serial-managed material). Only unrestricted stock is available: every other movement type
-// moves unrestricted stock, and the stock in quality inspection or blocked is moved only by these six.
-// The reversal types (`502`, `562`, `202`, `552`, `312`, `302`) are posted by
-// `reverseMaterialDocument` only, a purchase order's goods receipt (`101`) by `postGoodsReceipt`, an
-// outbound delivery's goods issue (`601`) by `postOutboundDeliveryGoodsIssue`, a stock transport
-// order's goods issue (`351`) by `postStockTransportGoodsIssue` and a count's differences (`701`,
-// `702`) by `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document
-// is posted on the company's date today in its time zone and numbered from its `material_document`
-// range of that date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none,
-// `config.no_number_range` when the range is missing). Stock never goes below zero, of any stock type:
-// an issue of more than a storage location holds is refused naming the material, the stock type, the
-// location and both quantities (409 `inventory.insufficient_stock`), and two issues of the last
-// quantity at once post one; a stock that would exceed 14 integer digits is refused (422
-// `inventory.quantity_too_large`). Each item is one line in the base unit, signed (a receipt positive,
-// an issue negative); a transfer's item is two, the issue and the receipt. The lines are applied in
-// order, and each leaves its location's stock at zero or more, so items that move stock round a circle
-// out of an empty location are refused though they change nothing in all. A material at a storage
-// location an open physical inventory count document counts is not moved there (409
-// `inventory.posting_blocked`, naming the document; S2c). A batch-managed material's item names a
-// batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another
-// material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a
-// batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming
-// the batch), so a location's batches add up to its stock. Where the company checks batch expiry
-// (S2f3, its configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life
-// expiration date check, from memory), a `201` naming a batch whose expiry date is before the
-// document's day is refused, naming the item's `batch_id`, the batch and its expiry date (422
+// exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201`, `551`, `553` or
+// `555` names a cost center (422 `inventory.cost_center_required`), an active one of the company in
+// force on the posting date (422 `inventory.cost_center_invalid`); another movement type names none
+// (422 `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the
+// same plant (`to_storage_location_id`); a `301` the plant and storage location received at
+// (`to_plant_id`, `to_storage_location_id`), another plant of the company; each is checked as the
+// issuing one is (422 `inventory.transfer_target_required`, `inventory.same_location`); another
+// movement type names neither (422 `inventory.transfer_not_allowed`). A transfer between stock types
+// stays at the item's storage location: its item is two lines there, out of the type it moves from and
+// into the type it moves to, of the same batch; it carries no serial numbers yet (422
+// `inventory.serial_not_supported` for a serial-managed material). Only unrestricted stock is
+// available: every other movement type moves unrestricted stock, and the stock in quality inspection
+// or blocked is moved only by these six and scrapped by a `553` (out of quality inspection) or `555`
+// (out of blocked stock), each a `551` of that stock type, refused below zero of it and valued and
+// posted as a `551` is, and a count's differences (`701`, `702`) post into or out of the stock type
+// the count's item counts (V356), and a purchase order's return (`122`) out of the type its item names
+// (V377); a serial-managed material holds no stock of those types and is refused (422
+// `inventory.serial_not_supported`). The reversal types (`502`, `562`, `202`, `552`, `554`, `556`,
+// `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`)
+// by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by
+// `postOutboundDeliveryGoodsIssue`, a stock transport order's goods issue (`351`) by
+// `postStockTransportGoodsIssue` and a count's differences (`701`, `702`) by
+// `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document is posted
+// on the company's date today in its time zone and numbered from its `material_document` range of that
+// date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none, `config.no_number_range`
+// when the range is missing). Stock never goes below zero, of any stock type: an issue of more than a
+// storage location holds is refused naming the material, the stock type, the location and both
+// quantities (409 `inventory.insufficient_stock`), and two issues of the last quantity at once post
+// one; a stock that would exceed 14 integer digits is refused (422 `inventory.quantity_too_large`).
+// Each item is one line in the base unit, signed (a receipt positive, an issue negative); a transfer's
+// item is two, the issue and the receipt. The lines are applied in order, and each leaves its
+// location's stock at zero or more, so items that move stock round a circle out of an empty location
+// are refused though they change nothing in all. A material at a storage location an open physical
+// inventory count document counts is not moved there (409 `inventory.posting_blocked`, naming the
+// document; S2c). A batch-managed material's item names a batch of it (`batch_id`, S2f; 422
+// `inventory.batch_required`, `inventory.batch_invalid`), another material's none (422
+// `inventory.batch_not_allowed`); a transfer receives the same batch, and a batch's stock at a
+// location never goes below zero either (409 `inventory.insufficient_stock`, naming the batch), so a
+// location's batches add up to its stock. Where the company checks batch expiry (S2f3, its
+// configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life expiration date
+// check, from memory), a `201` naming a batch whose expiry date is before the document's day is
+// refused, naming the item's `batch_id`, the batch and its expiry date (422
 // `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued, and an
 // expired batch still leaves by a `551`, a transfer (to blocked stock with a `344`) or a reversal, and
 // is still received. A serial-managed material's item names the serial number of each unit it moves
@@ -30275,8 +30289,30 @@ func (s *Server) handleCreateOutboundDeliveryRequest(args [0]string, argsEscaped
 // specialist). A customer document of a company the caller may not act in, or none, is refused as not
 // found (422 `request.reference_not_found`); one not posted is refused (409
 // `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422
-// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only
-// (`x-agent: false`).
+// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received customer
+// down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice of the
+// advance where the company's down payment rule issues one
+// (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax
+// adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing
+// Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down
+// payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an
+// exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's
+// posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross
+// payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused
+// (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is
+// refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared
+// against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows
+// them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the
+// advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line
+// of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net
+// amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an
+// advance under a tax code the invoice's lines cannot take it from keeps the document invalid,
+// `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts,
+// the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The
+// advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a
+// clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again;
+// once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/outgoing-e-invoices
 func (s *Server) handleCreateOutgoingEInvoiceRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -30427,7 +30463,7 @@ func (s *Server) handleCreateOutgoingEInvoiceRequest(args [0]string, argsEscaped
 		mreq := middleware.Request{
 			Context:          ctx,
 			OperationName:    CreateOutgoingEInvoiceOperation,
-			OperationSummary: "Render a posted customer invoice or credit memo as a PINT AE e-invoice",
+			OperationSummary: "Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice",
 			OperationID:      "createOutgoingEInvoice",
 			Body:             request,
 			RawBody:          rawBody,
@@ -31114,26 +31150,29 @@ func (s *Server) handleCreatePersonalDataDeletionRunRequest(args [0]string, args
 // handleCreatePhysicalInventoryDocumentRequest handles createPhysicalInventoryDocument operation.
 //
 // Creates a count document (ADR-0082 As built S2c; SAP MI01) for materials of one storage location of
-// a plant, freezing each one's book quantity: the unrestricted stock there as the document is created,
-// in the material's base unit (S1c3: stock in quality inspection or blocked is neither counted nor
-// booked by a count). The plant is an active plant of a company the caller may act in (422
-// `inventory.plant_invalid`), the storage location an active one under it (422
-// `inventory.storage_location_invalid`); each material one of the tenant's (422
-// `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked
+// a plant, freezing each item's book quantity: the stock there of the stock type the item counts as
+// the document is created, in the material's base unit: unrestricted unless the item names another
+// (`PhysicalInventoryItemInput.stock_type`, V356), so stock in quality inspection or blocked is
+// counted by items of its own type, one document counting all three if asked. The plant is an active
+// plant of a company the caller may act in (422 `inventory.plant_invalid`), the storage location an
+// active one under it (422 `inventory.storage_location_invalid`); each material one of the tenant's
+// (422 `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked
 // material's stock is still counted), kept in stock (422 `inventory.material_not_stocked`), extended
 // to the plant (422 `inventory.plant_not_extended`) and kept at the storage location (422
 // `inventory.storage_location_not_extended`), valued in the plant so its difference can be posted (422
-// `inventory.no_valuation`), and named once (422 `inventory.duplicate_material`). A material has one
-// open count per storage location (409 `inventory.count_open`, naming the open document). The posting
-// block is set: until the document is posted, rejected or withdrawn no goods movement moves its
-// materials at that storage location (409 `inventory.posting_blocked` on every movement, whatever
-// posts it). The document is dated the company's date today in its time zone and numbered from its
-// `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`,
-// `config.no_number_range`), status `counting`. Audited. A retry with the same `Idempotency-Key`
-// answers the document created. Human-only (`x-agent: false`). A batch-managed material is counted by
-// batch (S2c5; SAP's count item per material and batch, from memory): an item for each of its batches
-// with unrestricted stock at the storage location, in batch number order, its book quantity the
-// batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422
+// `inventory.no_valuation`), and named once in each stock type (422 `inventory.duplicate_material`); a
+// stock type is one of the three (422 `inventory.unknown_stock_type`), a serial-managed material's
+// unrestricted alone (422 `inventory.serial_not_supported`). A material has one open count per storage
+// location (409 `inventory.count_open`, naming the open document). The posting block is set: until the
+// document is posted, rejected or withdrawn no goods movement moves its materials at that storage
+// location (409 `inventory.posting_blocked` on every movement, whatever posts it). The document is
+// dated the company's date today in its time zone and numbered from its `physical_inventory` range of
+// that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status
+// `counting`. Audited. A retry with the same `Idempotency-Key` answers the document created.
+// Human-only (`x-agent: false`). A batch-managed material is counted by batch (S2c5; SAP's count item
+// per material and batch, from memory): an item for each of its batches with stock of the item's type
+// at the storage location, in batch number order, its book quantity the batch's, its `batch_id` and
+// `batch_number` given; one holding no batch's stock there is refused (422
 // `inventory.no_batch_stock`), and so is a document of more than 100 items (422
 // `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's
 // serial numbers of a count item, from memory): its item lists the units in stock at the storage
@@ -31361,13 +31400,13 @@ func (s *Server) handleCreatePhysicalInventoryDocumentRequest(args [0]string, ar
 // recounted and posted as any count document, by the same rules (approval above the company's
 // tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a
 // document whose differences are posted, wait for approval, or were rejected or withdrawn hands none
-// (409 `inventory.count_invalid_status`). The items of a batch-managed material's batches (S2c5) are
-// handed over together, the batches the count added among them, as the posting block is the material's
-// at the storage location (422 `inventory.batches_together`, naming an item left); the recount
-// document's items keep their batches. One of a company the caller may not act in is not found (404).
-// Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested
-// naming the recount document. The `ETag` is the new document's; the first's version moves by one.
-// Human-only (`x-agent: false`).
+// (409 `inventory.count_invalid_status`). All of a material's items are handed over together, of every
+// batch of a batch-managed material (S2c5), the batches the count added among them, and of every stock
+// type it is counted in (V356), as the posting block is the material's at the storage location (422
+// `inventory.batches_together`, naming an item left); the recount document's items keep their batches.
+// One of a company the caller may not act in is not found (404). Audited on both documents, each
+// naming the other, and published as PhysicalInventoryRecountRequested naming the recount document.
+// The `ETag` is the new document's; the first's version moves by one. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:createRecountDocument
 func (s *Server) handleCreatePhysicalInventoryRecountDocumentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -36565,9 +36604,10 @@ func (s *Server) handleCreateSalesPriceRequest(args [0]string, argsEscaped bool,
 // rounded half away from zero to the currency's minor unit, and must be in the range of an amount (422
 // `procurement.amount_too_large`). Lines are numbered 1 to n per agreement in the order entered
 // (`line_no`); the same request with its `Idempotency-Key` again answers the same line. A line is
-// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), and is
-// not otherwise changed or deleted in the first version. The line has no address of its own:
-// `Location` is the agreement's schedule filtered to it. Audited, and published as
+// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), or,
+// until then, has its date or quantity changed (`PATCH schedule-lines/{line_no}`) or is deleted
+// (`schedule-lines/{line_no}:delete`; ADR-0070 §6), keeping its number. The line has no address of
+// its own: `Location` is the agreement's schedule filtered to it. Audited, and published as
 // ScheduleLineChanged, which names the supplier by id and number.
 //
 // POST /v1/contracts/{id}/schedule-lines
@@ -40160,6 +40200,215 @@ func (s *Server) handleDeclineQuotationRequest(args [1]string, argsEscaped bool,
 	}
 
 	if err := encodeDeclineQuotationResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleDeleteScheduleLineRequest handles deleteScheduleLine operation.
+//
+// Deletes one line of a scheduling agreement's delivery schedule (ADR-0070 §6), at the version of the
+// line the caller read (`If-Match`): its `status` becomes `deleted`. The line is kept (no hard
+// deletes) with its number, which no later line takes, and is listed with its status; it is not called
+// off, changed or deleted again. The contract and the line are read under their row locks, the
+// contract first. The contract must be a scheduling agreement (409
+// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`); a
+// line number the agreement lacks is answered as missing (404). Only a `scheduled` line is deleted: a
+// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; cancel the
+// order instead), one already deleted is refused (409 `procurement.schedule_line_deleted`), each so
+// whatever `If-Match` carries. The answer is the line with its new version. Audited, and published as
+// ScheduleLineChanged (`deleted`), which names the supplier by id and number.
+//
+// POST /v1/contracts/{id}/schedule-lines/{line_no}:delete
+func (s *Server) handleDeleteScheduleLineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteScheduleLine"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/contracts/{id}/schedule-lines/{line_no}:delete"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), DeleteScheduleLineOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: DeleteScheduleLineOperation,
+			ID:   "deleteScheduleLine",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, DeleteScheduleLineOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeDeleteScheduleLineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response DeleteScheduleLineRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    DeleteScheduleLineOperation,
+			OperationSummary: "Delete a schedule line",
+			OperationID:      "deleteScheduleLine",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "line_no",
+					In:   "path",
+				}: params.LineNo,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = DeleteScheduleLineParams
+			Response = DeleteScheduleLineRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackDeleteScheduleLineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.DeleteScheduleLine(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.DeleteScheduleLine(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeDeleteScheduleLineResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -44934,15 +45183,23 @@ func (s *Server) handleFixSopPlanRequest(args [1]string, argsEscaped bool, w htt
 // out among a document's lines), with the document's own currency's when it is not in AED; a credit's
 // values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
 // subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
-// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
-// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
-// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
-// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
-// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
-// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
-// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
-// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
-// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+// UAE VAT, OS, the product's own code, described here: Appendix 3 gives its codes as examples (pp.
+// 20-25), read as leaving room for a code of the product's own (ADR-0061 As built A003): OS, out of
+// scope, a supply or purchase outside the scope of VAT, such as goods within or between designated
+// zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. A purchase line
+// without a tax code (bank charges, rent: posted without VAT) is reported as the company's country
+// pack reads the specification, which names nothing for it
+// (`companies[].tax_settings.audit_file.untaxed_purchases`; ADR-0061 As built A013): listed under the
+// code the pack names, its VAT 0.00, and counted in the totals (UAE pack 2026.15, unsigned: NT, no VAT
+// charged, a purchase line posted without a tax code: a code of the product's own, described here;
+// Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one, pending the tax
+// adviser, packs/ae/TAX-PENDING-A013.md), or left out of the listing and its totals (`omit`); without
+// a reading it refuses the file, as before. The writer fails the file, and its Operation, with the
+// problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one and no
+// reading of the pack for it (`tax.audit_file_tax_code_unmapped`, naming the document and line: no
+// code is guessed); a company not keeping its books in AED, or a document in another currency whose
+// entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its
+// field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 // (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 // (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
 // (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422
@@ -58383,18 +58640,18 @@ func (s *Server) handleGetCustomerSalesDataRequest(args [1]string, argsEscaped b
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3; SAP MIBC, from
 // memory), computed on read from one database state and stored nowhere: each material's consumption
 // value at the plant from `from` to `to` (the posting dates of the material documents of movement
-// types `201`, `551` and `601` less their reversals `202`, `552` and `602`, in the company's currency;
-// a net return is none); in the order of that value, the greatest first (ties by material id), a
-// material is class A while the materials before it make up less than the company's
-// `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B while less than
-// `a` + `b` percent (default 15 more), else C, as is one with none. The materials listed are those a
-// count document takes (`createCycleCountMaterial`'s rules) with stock at the plant now or consumption
-// in the window; the others' consumption is in `excluded_consumption`. Each line proposes the plant's
-// indicator of its class's code (A, B or C) and says what applying the analysis would do: give the
-// material that indicator (`create`), change the one it has (`change`) or nothing (`none`). The plant
-// has an indicator of each class code its lines need (422 `inventory.abc_indicator_missing`). The
-// window ends on or before the company's date today and spans at most 366 days (422
-// `inventory.abc_window_invalid`); at most 1,000 materials are listed (422
+// types `201`, `551`, `553`, `555` and `601` less their reversals `202`, `552`, `554`, `556` and
+// `602`, in the company's currency; a net return is none); in the order of that value, the greatest
+// first (ties by material id), a material is class A while the materials before it make up less than
+// the company's `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B
+// while less than `a` + `b` percent (default 15 more), else C, as is one with none. The materials
+// listed are those a count document takes (`createCycleCountMaterial`'s rules) with stock at the plant
+// now or consumption in the window; the others' consumption is in `excluded_consumption`. Each line
+// proposes the plant's indicator of its class's code (A, B or C) and says what applying the analysis
+// would do: give the material that indicator (`create`), change the one it has (`change`) or nothing
+// (`none`). The plant has an indicator of each class code its lines need (422
+// `inventory.abc_indicator_missing`). The window ends on or before the company's date today and spans
+// at most 366 days (422 `inventory.abc_window_invalid`); at most 1,000 materials are listed (422
 // `inventory.abc_too_many_materials`). `preview_token` is what `createCycleCountAbcApplication`
 // applies. The plant is an active plant of a company the caller may act in (422
 // `inventory.plant_invalid`).
@@ -115083,6 +115340,10 @@ func (s *Server) handleListPurchaseOrdersRequest(args [0]string, argsEscaped boo
 					In:   "query",
 				}: params.SupplierID,
 				{
+					Name: "requisition_id",
+					In:   "query",
+				}: params.RequisitionID,
+				{
 					Name: "material_id",
 					In:   "query",
 				}: params.MaterialID,
@@ -130439,16 +130700,21 @@ func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool
 // material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`),
 // else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is
 // valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or
-// blocked is not available (to the availability check, the planning run, deliveries, issues and
-// counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A
-// serial-managed material is received into unrestricted stock alone (422
-// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
-// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
-// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into. A material whose status at a plant the movement moves it at is in
-// force on the posting date and refuses goods movements is refused, naming the material, the plant and
-// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// blocked is not available (to the availability check, the planning run, deliveries and issues; a
+// count counts it by items of its type, V356) until a transfer posting (`createMaterialDocument`,
+// `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone
+// (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
+// `procurement.not_stock_item`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the
+// stock type it went into. A return (122) of a stock item takes its goods out of the stock type the
+// item names (V377; SAP's 122 naming the stock type, from memory), quality inspection or blocked stock
+// as well as unrestricted, absent: unrestricted; it is refused below zero of that type (409
+// `inventory.insufficient_stock`, naming it), valued and posted exactly as a return out of
+// unrestricted stock, and a serial-managed material is returned out of unrestricted stock alone (422
+// `inventory.serial_not_supported`); its reversal (123) puts the goods back into that type. A material
+// whose status at a plant the movement moves it at is in force on the posting date and refuses goods
+// movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (s *Server) handlePostGoodsReceiptRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -147787,8 +148053,10 @@ func (s *Server) handleReverseCustomerDownPaymentRequest(args [1]string, argsEsc
 // while what the clearing posted was cleared since, such as its credit by the customer's payment (409
 // `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409
 // `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only
-// (`x-agent: false`).
+// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Where the
+// company's down payment rule issues a tax invoice for an advance (ADR-0061 As built A005), a clearing
+// against an invoice whose e-invoice is valid is not reversed (409 `receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/customer-down-payments/{id}:reverseClearing
 func (s *Server) handleReverseCustomerDownPaymentClearingRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -149123,33 +149391,34 @@ func (s *Server) handleReverseJournalEntryRequest(args [1]string, argsEscaped bo
 // handleReverseMaterialDocumentRequest handles reverseMaterialDocument operation.
 //
 // Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
-// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
-// `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
-// and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
-// original's with their quantities negated, last first (each keeping its original item's `item_no` and
-// the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its
-// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
-// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
-// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
-// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
-// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
-// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
-// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
-// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
-// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
-// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
-// post one. The reversal moves the stock back, so it is refused when the stock the original received
-// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
-// quantities). It is refused, as a posting is, while an open count document counts one of its
-// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
-// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
-// given back: what the stock does not take of it at its price now is a price difference, and the value
-// is posted through the ledger as the original's was, reversed. A document of a company the caller may
-// not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's
-// reason for movement of the reversal movement type, from memory): a reason of the reversal's own
-// movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`,
-// `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `554` of a
+// `553`, `556` of a `555`, `312` of a `311`, `302` of a `301`; a transfer between stock types by the
+// other of its pair, `322` of a `321` and `321` of a `322`, likewise `343` and `344`, `349` and `350`,
+// S1c3) whose lines are the original's with their quantities negated, last first (each keeping its
+// original item's `item_no` and the reason it named, `reason_code`, S1c2), posted on the company's
+// date today and numbered from its `material_document` range as a posting is, naming the original
+// (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed (409
+// `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`), nor a
+// purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed by
+// reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor
+// an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
+// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
+// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
+// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
+// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
+// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
+// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
+// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
+// naming the material, the location and both quantities). It is refused, as a posting is, while an
+// open count document counts one of its materials at one of its storage locations (409
+// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
+// posted. Each line is valued at what its original line was, given back: what the stock does not take
+// of it at its price now is a price difference, and the value is posted through the ledger as the
+// original's was, reversed. A document of a company the caller may not act in is not found (404). The
+// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
+// movement type, from memory): a reason of the reversal's own movement type in the active
+// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
+// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
 // `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 // (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 // without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
@@ -150771,12 +151040,15 @@ func (s *Server) handleRunAnalyticsForecastRequest(args [0]string, argsEscaped b
 // debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
 // is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
 // `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
-// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
-// order item's account and cost center, and is under contract when the order was made on a contract,
-// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
-// is the part off contract over spend, null where there is none. They are read as
-// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
-// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+// contract the item's purchase order was made on), `material_group` (its order item's material's
+// group), `catalog_item` (the key of the catalog item its order item was ordered from, V219) and
+// `currency`; an item on a purchase order has the order item's account and cost center, and is under
+// contract when the order was made on a contract, while an item on no order, or on an order made on no
+// contract, is off contract; a query breaking down or filtering spend by `material_group` also needs
+// `materials.material.read`, one naming no material group does not; `off_contract_share` is the part
+// off contract over spend, null where there is none. They are read as `listSupplierInvoices`,
+// `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need
+// `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
 // `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
 // stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
 // valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
@@ -154810,7 +155082,16 @@ func (s *Server) handleSubmitPurchaseOrderChangeRequest(args [2]string, argsEsca
 // Submits a draft for approval and opens an approval request. Its items' account assignments are
 // checked on the company's date in its time zone (`companies[].time_zone`, UTC when it sets none;
 // T72n4); a refusal's `detail` names the date and the zone (422 `ledger.cost_center_invalid`,
-// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`.
+// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`. A
+// requisition whose amount needs no approval is `approved` at once; when the tenant's purchasing
+// configuration orders catalog requisitions (`purchasing.order_catalog_requisitions`, V216, ADR-0071
+// §7) and every item of it is a catalog item priced by the requisition's contract, it is then ordered
+// at once, as `POST /v1/purchase-orders` would order it for a caller holding
+// `procurement.order.create`: a draft purchase order against the contract, dated the company's date
+// today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's
+// path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as
+// the automatic order's refusal, and is not the submission's refusal: the purchase order codes listed
+// here are not returned for it. The order is found by `GET /v1/purchase-orders?requisition_id=`.
 //
 // POST /v1/requisitions/{id}:submit
 func (s *Server) handleSubmitRequisitionRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -164457,6 +164738,236 @@ func (s *Server) handleUpdateRoleRequest(args [1]string, argsEscaped bool, w htt
 	}
 
 	if err := encodeUpdateRoleResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleUpdateScheduleLineRequest handles updateScheduleLine operation.
+//
+// Changes the delivery date or the quantity of one line of a scheduling agreement's delivery schedule
+// (ADR-0070 §6), at the version of the line the caller read (`If-Match`). JSON Merge Patch (RFC
+// 7396): absent fields are unchanged; the item asked for and the line's number never change (a line
+// for another item is a new line). The contract and the line are read under their row locks, the
+// contract first, as for entering and calling off a line. The contract must be a scheduling agreement
+// (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`);
+// a line number the agreement lacks is answered as missing (404). Only a `scheduled` line changes: a
+// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; change or
+// cancel the order instead), a deleted one is refused too (409 `procurement.schedule_line_deleted`),
+// each so whatever `If-Match` carries. The line is then checked as when it was entered: the quantity
+// in the agreement item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`,
+// for another unit), positive (422 `procurement.invalid_quantity`), due on a date within the
+// agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date`), its
+// value in the range of an amount (422 `procurement.amount_too_large`). A patch that leaves the line
+// as it is answers it unchanged, at its version, and records nothing. The answer is the line with its
+// new version. Audited with the previous date and quantity, and published as ScheduleLineChanged
+// (`changed`), which names the supplier by id and number.
+//
+// PATCH /v1/contracts/{id}/schedule-lines/{line_no}
+func (s *Server) handleUpdateScheduleLineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateScheduleLine"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.HTTPRouteKey.String("/v1/contracts/{id}/schedule-lines/{line_no}"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), UpdateScheduleLineOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: UpdateScheduleLineOperation,
+			ID:   "updateScheduleLine",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, UpdateScheduleLineOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeUpdateScheduleLineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeUpdateScheduleLineRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response UpdateScheduleLineRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    UpdateScheduleLineOperation,
+			OperationSummary: "Change a schedule line's date or quantity",
+			OperationID:      "updateScheduleLine",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "line_no",
+					In:   "path",
+				}: params.LineNo,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ScheduleLineUpdate
+			Params   = UpdateScheduleLineParams
+			Response = UpdateScheduleLineRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackUpdateScheduleLineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.UpdateScheduleLine(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.UpdateScheduleLine(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeUpdateScheduleLineResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

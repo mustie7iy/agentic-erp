@@ -125,6 +125,7 @@ type ublTotals struct {
 	LineTotal    ublAmount `xml:"LineExtensionAmount"`
 	TaxExclusive ublAmount `xml:"TaxExclusiveAmount"`
 	TaxInclusive ublAmount `xml:"TaxInclusiveAmount"`
+	Prepaid      ublAmount `xml:"PrepaidAmount"`
 	Payable      ublAmount `xml:"PayableAmount"`
 }
 
@@ -307,6 +308,7 @@ func (u ublDocument) document(exponent func(string) (int, bool)) (Document, erro
 	}
 	d.LineTotal, d.TaxExclusive = a.of(u.Totals.LineTotal, "IBT-106"), a.of(u.Totals.TaxExclusive, "IBT-109")
 	d.TaxInclusive, d.Payable = a.of(u.Totals.TaxInclusive, "IBT-112"), a.of(u.Totals.Payable, "IBT-115")
+	d.Prepaid = a.of(u.Totals.Prepaid, "IBT-113")
 	return d, a.err
 }
 

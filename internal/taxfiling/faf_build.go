@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -88,7 +89,7 @@ const (
 	SourceJournal   = "Journal Entries"
 	fafLedgerAED    = "AED"
 	fafNoCurrency   = "XXX" // FCYCode's default (p. 29; "Xxx" on p. 31, decided by default as ISO 4217's code for no currency)
-	fafOutOfScope   = "OS"  // the product's own code for out of scope, as the UAE pack names its own (Appendix 3 allows a vendor's, p. 20)
+	fafOutOfScope   = "OS"  // the product's own code for out of scope, as the UAE pack names its own (Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one on the FTA copy of 2026-12-20; A003 quotes an explicit permission from the product owner's copy)
 	accountingInAED = "AED"
 )
 
@@ -142,6 +143,9 @@ func (e *Endpoints) fafTables(ctx context.Context, s fafScope) ([]fafTable, fafC
 		purchases, supplies = append(purchases, tagged(p, le)...), append(supplies, tagged(su, le)...)
 	}
 	l := &fafLister{e: e, s: s, codes: map[codeKey]string{}}
+	if err := l.readings(ctx); err != nil {
+		return nil, fafCounts{}, err
+	}
 	if err := l.parties(ctx, purchases, supplies); err != nil {
 		return nil, fafCounts{}, err
 	}
@@ -214,6 +218,34 @@ type fafLister struct {
 	partners  map[uuid.UUID]AuditParty
 	countries map[string]string
 	codes     map[codeKey]string
+	untaxed   map[uuid.UUID]config.UntaxedPurchases // by company: its pack's reading, none when absent
+}
+
+// readings reads each company's reading of a purchase line without a tax
+// code (config.AuditFileSettings, its country pack's; ADR-0061 As built
+// A013) from the active configuration.
+func (l *fafLister) readings(ctx context.Context) error {
+	doc, _, err := l.e.Settings.Document(ctx)
+	if err != nil {
+		return fmt.Errorf("taxfiling: configuration of audit file of %s: %w", l.s.code, err)
+	}
+	l.untaxed = map[uuid.UUID]config.UntaxedPurchases{}
+	for le, code := range l.s.companies {
+		if co := doc.Company(code); co != nil && co.TaxSettings.AuditFile != nil && co.TaxSettings.AuditFile.UntaxedPurchases != nil {
+			l.untaxed[le] = *co.TaxSettings.AuditFile.UntaxedPurchases
+		}
+	}
+	return nil
+}
+
+// omitted is the document without its lines that name no tax code when
+// its company's reading omits them from the purchase listing (A013).
+func (l *fafLister) omitted(d companyDocument, direction string) companyDocument {
+	if u, ok := l.untaxed[d.company]; !ok || u.Treatment != config.UntaxedOmit || direction != "input" {
+		return d
+	}
+	d.Lines = slices.DeleteFunc(slices.Clone(d.Lines), func(line TaxDocumentLine) bool { return line.Code == "" })
+	return d
 }
 
 // parties reads the documents' partners on the period's last day and the
@@ -291,6 +323,7 @@ func (l *fafLister) listing(ctx context.Context, docs []companyDocument, directi
 	})
 	var rows []fafRow
 	for _, d := range docs {
+		d = l.omitted(d, direction)
 		values, err := documentValues(d.TaxDocument)
 		if err != nil {
 			return nil, err
@@ -341,9 +374,14 @@ func (d TaxDocument) named() string {
 }
 
 // appendixCode is the Appendix 3 code of a line's tax code (appendix3),
-// each company's code on each day read once; a line without one, or with
-// one Appendix 3 does not cover, refuses the file.
+// each company's code on each day read once; a purchase line without one
+// is listed under the code its company's pack names for it (A013); any
+// other line without one, or with one Appendix 3 does not cover, refuses
+// the file.
 func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line TaxDocumentLine, direction string) (string, error) {
+	if u, ok := l.untaxed[d.company]; ok && line.Code == "" && direction == "input" && u.Treatment == config.UntaxedList {
+		return u.Code, nil
+	}
 	k := codeKey{company: d.company, code: line.Code, day: d.Date, direction: direction}
 	if code, ok := l.codes[k]; ok {
 		return code, nil
@@ -377,9 +415,9 @@ func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line Ta
 // the tax specialist, packs/ae/TAX-PENDING-A004.md). An out-of-scope
 // code, supply or purchase, is fafOutOfScope: Appendix 3 has no type for
 // what falls outside the scope of VAT (p. 20 names it beside zero rating
-// and exemption, as a supply that is not standard-rated) and lets the
-// vendor use a code of its own, mentioned with its description (p. 20;
-// ADR-0061 As built A003). "" for any other: an adjustment, another rate,
+// and exemption, as a supply that is not standard-rated) and gives its
+// codes as examples (pp. 20-25), read as leaving room for a code of the
+// product's own, described in the contract (ADR-0061 As built A003). "" for any other: an adjustment, another rate,
 // a zero-rated or exempt purchase (Appendix 3's purchase types are SR, RC
 // and IA alone, p. 24) and the Intra GCC (IG) and amendment (OA, IA)
 // types (pp. 22, 23, 25), which no ERP code is, so nothing is guessed
@@ -406,7 +444,7 @@ func appendix3(c ledger.TaxCode) string {
 }
 
 func codeUnmapped(code, document string, line int32) error {
-	what := "no tax code"
+	what := "no tax code (a purchase line's is listed under the reading its company's country pack names, tax_settings.audit_file.untaxed_purchases, where it names one)"
 	if code != "" {
 		what = "tax code " + code + ", which Appendix 3 does not cover"
 	}

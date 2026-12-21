@@ -624,6 +624,7 @@ func TestDiffTiers(t *testing.T) {
 		{"routing", func(c *Config) { c.Purchasing.RequisitionApproval[0].UpTo = "5000.00" }, "purchasing.requisition_approval[0].up_to", TierOperational},
 		{"order routing", func(c *Config) { c.Purchasing.OrderReleaseApproval[0].UpTo = "7500.00" }, "purchasing.order_release_approval[0].up_to", TierOperational},
 		{"expiry notice", func(c *Config) { c.Purchasing.ContractExpiryNoticeDays = 45 }, "purchasing.contract_expiry_notice_days", TierOperational},
+		{"catalog requisitions ordered", func(c *Config) { c.Purchasing.OrderCatalogRequisitions = true }, "purchasing.order_catalog_requisitions", TierOperational},
 		{"hold days", func(c *Config) { c.Payments.BankChangeHoldDays = 10 }, "payments.bank_change_hold_days", TierOperational},
 		{"output", func(c *Config) { c.Output.PurchaseOrderChannel = "edi" }, "output.purchase_order_channel", TierOperational},
 		{"account determination", func(c *Config) { c.Companies[0].AccountDetermination.InputTax = "100000" }, "companies[1000].account_determination.input_tax", TierPostingRelated},

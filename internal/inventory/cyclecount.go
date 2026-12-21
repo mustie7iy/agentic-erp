@@ -407,7 +407,7 @@ const (
 	LEFT JOIN LATERAL (SELECT d.id, d.number, d.document_date FROM inventory.count_item c
 			JOIN inventory.count_document d ON d.tenant_id = c.tenant_id AND d.id = c.count_document_id
 			WHERE c.tenant_id = s.tenant_id AND c.material_id = s.material_id AND c.plant_id = s.plant_id AND c.storage_location_id = s.storage_location_id
-				AND d.status = 'posted' AND c.recount_document_id IS NULL
+				AND d.status = 'posted' AND c.recount_document_id IS NULL AND c.stock_type = 'unrestricted'
 			ORDER BY d.document_date DESC, d.created_at DESC, d.id DESC LIMIT 1) l ON true`
 	dueWhere = `
 	WHERE s.plant_id = $1 AND s.quantity <> 0 AND ($2::uuid IS NULL OR s.storage_location_id = $2) AND ($3::uuid IS NULL OR a.indicator_id = $3)`

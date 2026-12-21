@@ -256,7 +256,7 @@ func (s *Server) contractCallOff(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	res, err := s.API.CallOffScheduleLine(r.Context(), gen.CallOffScheduleLineParams{ID: id, LineNo: int32(line), IfMatch: ifMatch, IdempotencyKey: key})
-	if _, ok := res.(*gen.CallOffScheduleLineOKHeaders); ok {
+	if _, ok := res.(*gen.UpdateScheduleLineOKHeaders); ok {
 		http.Redirect(w, r, schedulePage(id, "", r, url.Values{"done": {"called_off"}}), http.StatusSeeOther)
 		return
 	}

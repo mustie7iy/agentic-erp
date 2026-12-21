@@ -51,7 +51,7 @@ func eInvoiceJSON(id, document uuid.UUID, status, transmission string) string {
 		"kind":"credit_note","type_code":"381","transaction_type":"00000000","issue_date":"2026-10-22","currency":"AED","net_amount":%s,"tax_amount":%s,
 		"gross_amount":%s,"reference_invoice_number":"CI099999","credit_note_reason":{"code":"VD","text":"Volume discount"},
 		"specification":"urn:peppol:pint:billing-1@ae-1","status":%q,"problems":%s,"sha256":%s,"size":%s,"rendered_at":"2026-10-22T10:00:00Z",
-		"transmission":%s,"version":1,"etag":"\"1-3\""}`, id, document, uuid.New(), uuid.New(), moneyJSON("1000.00"), moneyJSON("50.00"),
+		"transmission":%s,"version":1,"etag":"\"1-3\"","customer_document":"customer_invoice"}`, id, document, uuid.New(), uuid.New(), moneyJSON("1000.00"), moneyJSON("50.00"),
 		moneyJSON("1050.00"), status, problems, sha, size, tr)
 }
 

@@ -3,6 +3,7 @@ package inventory
 import (
 	"fmt"
 
+	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
@@ -20,6 +21,61 @@ import (
 // serial-managed material's serial numbers are not held by stock type
 // (S1c3), so it is received into unrestricted stock alone.
 
+// A return to the supplier out of a stock type (V377; ADR-0082 As built
+// V377; SAP's 122 naming the stock type, from memory): each stock item of
+// a return is taken out of the stock type it names, quality inspection or
+// blocked stock as well as unrestricted, so defective goods held back
+// leave without a transfer to unrestricted stock first. It is valued and
+// posted exactly as a return out of unrestricted stock (S1e2), and its
+// reversal (123), whose lines are its own negated, puts the goods back
+// into that type.
+
+// returnTypes is the stock type each of a return's items is taken out of,
+// in item order (types, nil or "" for unrestricted), one of the three (422
+// inventory.unknown_stock_type naming items[k].stock_type); a
+// serial-managed material out of unrestricted stock alone, which is all
+// it holds (422 inventory.serial_not_supported naming it).
+func returnTypes(items []ItemInput, types []string, r refs) ([]string, error) {
+	out := make([]string, len(items))
+	for k, it := range items {
+		t := Unrestricted
+		if k < len(types) && types[k] != "" {
+			t = types[k]
+		}
+		if err := typeFor(k, t, r.materials[it.MaterialID]); err != nil {
+			return nil, err
+		}
+		out[k] = t
+	}
+	return out, nil
+}
+
+// knownStockType says whether t is one of the three stock types.
+func knownStockType(t string) bool {
+	return t == Unrestricted || t == QualityInspection || t == Blocked
+}
+
+// unknownStockType refuses a stock type that is none of the three, naming
+// its field.
+func unknownStockType(field string) error {
+	return problem.Invalid("inventory.unknown_stock_type", field, "unrestricted, quality_inspection or blocked")
+}
+
+// typeFor refuses a stock type an item k of material m cannot name: one
+// that is none of the three, or another than unrestricted for a
+// serial-managed material, whose serial numbers are not held by stock
+// type (S1c3).
+func typeFor(k int, t string, m materials.Material) error {
+	switch {
+	case !knownStockType(t):
+		return unknownStockType(fmt.Sprintf("items[%d].stock_type", k))
+	case t != Unrestricted && m.SerialManaged:
+		return problem.Invalid("inventory.serial_not_supported", fmt.Sprintf("items[%d].stock_type", k), "Material "+m.Number+
+			" is serial-managed: its units are held in unrestricted stock alone, their serial numbers not being held by stock type yet.")
+	}
+	return nil
+}
+
 // receiptTypes is the stock type each of a receipt's items goes into, in
 // item order, by its own or its material's plant's (refs r read the
 // materials), one of the three (422 inventory.unknown_stock_type naming
@@ -36,12 +92,8 @@ func receiptTypes(items []OrderItem, r refs) ([]string, error) {
 				t = QualityInspection
 			}
 		}
-		switch {
-		case t != Unrestricted && t != QualityInspection && t != Blocked:
-			return nil, problem.Invalid("inventory.unknown_stock_type", fmt.Sprintf("items[%d].stock_type", k), "unrestricted, quality_inspection or blocked")
-		case t != Unrestricted && m.SerialManaged:
-			return nil, problem.Invalid("inventory.serial_not_supported", fmt.Sprintf("items[%d].stock_type", k), "Material "+m.Number+
-				" is serial-managed: it is received into unrestricted stock, its serial numbers not being held by stock type yet.")
+		if err := typeFor(k, t, m); err != nil {
+			return nil, err
 		}
 		out[k] = t
 	}

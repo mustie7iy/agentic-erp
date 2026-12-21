@@ -15,7 +15,6 @@ var GRProblems = map[string]Key{
 	"procurement.unit_mismatch":                 GRProblemUnit,
 	"procurement.stock_item_return":             GRProblemStockItemReturn,
 	"procurement.not_stock_item":                GRProblemNotStockItem,
-	"procurement.stock_type_not_allowed":        GRProblemStockTypeNotAllowed,
 	"procurement.return_batch_dates":            GRProblemReturnBatchDates,
 	"inventory.batch_required":                  GRProblemBatchRequired,
 	"inventory.batch_not_allowed":               GRProblemBatchNotAllowed,

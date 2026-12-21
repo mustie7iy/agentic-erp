@@ -1772,7 +1772,8 @@ migrated_materials() {
 # SAP's, the trial balance leaving the take-over out.
 migrated_stock() {
   say "SAP's stock came over at its value (MBEW, MARD; S2p): each material valued at its plant as SAP values it,"
-  say "its unrestricted stock at the plant's storage locations posted as one initial entry (561) at SAP's value:"
+  say "its stock at the plant's storage locations posted as one initial entry (561) at SAP's value, each stock type in its"
+  say "own (V358):"
   jq -r '.MBEW[] | "     MBEW \(.BWKEY) \(.MATNR): price control \(.VPRSV), \(if .VPRSV == "S" then .STPRS else .VERPR end) per \(.PEINH), class \(.BKLAS), stock \(.LBKUM) worth \(.SALK3)"' \
     "$WORK/data/cutover.json"
   as ada
@@ -1805,6 +1806,39 @@ migrated_stock() {
   grep -E 'Stock' "$WORK/golive.out" | sed 's/^/     /'
   migrated_batches
   migrated_serials
+  migrated_stock_types
+}
+
+# migrated_stock_types is V358 (ADR-0082 As built V358): the steel
+# sheet SAP held in quality inspection and blocked at the cutover
+# (cutover_stock_types) came over in those stock types, each an item of
+# its initial entry worth its share of SAP's value as the unrestricted
+# stock is, and the threadlocker's blocked stock of batch L25110 as that
+# batch's blocked stock; the reconciliation agreed with SAP's stock of
+# each type, by valuation and by batch.
+migrated_stock_types() {
+  say "At the cutover SAP held some of the steel sheet in quality inspection and blocked (MARD INSME, SPEME; V358), and some"
+  say "of the threadlocker's batch L25110 blocked (MCHB CSPEM): they came over in those stock types, valued as the rest is:"
+  jq -r '.MARD[] | select((.INSME // "") != "" or (.SPEME // "") != "")
+    | "     MARD \(.MATNR) \(.WERKS)/\(.LGORT): unrestricted \(.LABST), in quality inspection \(.INSME // "0"), blocked \(.SPEME // "0")"' "$WORK/data/cutover.json"
+  as ada
+  local steel lock
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  steel=$(field '.items[] | select(.description == "Steel sheet 2 mm") | .id')
+  lock=$(field '.items[] | select(.description == "Threadlocker 50 ml") | .id')
+  api 200 '.items[] | "stock of \(.material_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.quality_inspection_quantity.value) in quality inspection, \(.blocked_quantity.value) blocked"' \
+    listStock -p "material_id=$steel"
+  expect "the steel sheet's stock by type" \
+    "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)/\(.quality_inspection_quantity.value)/\(.blocked_quantity.value)"] | join(", ")')" "0001 1150/40/10"
+  api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) \(.stock_type), \(.amount.amount) \(.amount.currency)"' listMaterialDocuments -p "material_id=$steel"
+  expect "the steel sheet's initial entry by type" "$(field '[.items[0].lines[] | "\(.quantity.value) \(.stock_type) \(.amount.amount)"] | join(", ")')" \
+    "1150 unrestricted 2875.00, 40 quality_inspection 100.00, 10 blocked 25.00"
+  api 200 '.items[] | select(.batch_number == "L25110") | "batch L25110 at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.blocked_quantity.value) blocked"' \
+    listBatchStock -p "material_id=$lock"
+  expect "the threadlocker's blocked batch" "$(field '[.items[] | select(.batch_number == "L25110") | "\(.storage_location_code) \(.quantity.value)/\(.blocked_quantity.value)"] | join(", ")')" \
+    "0003 60/20"
+  say "The reconciliation compared each type's stock with SAP's, by valuation and by batch:"
+  grep -E 'Stock: valuations|Batch stock: batches' "$WORK/golive.out" | sed 's/^/     /'
 }
 
 # migrated_batches is S2f5 (ADR-0082 As built S2f5): the threadlocker,
@@ -1827,12 +1861,12 @@ migrated_batches() {
   api 200 '.items[] | "batch \(.batch_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) \(.quantity.unit), made \(.manufacture_date), to be used by \(.expiry_date)"' \
     listBatchStock -p "material_id=$lock"
   expect "the threadlocker's stock by batch" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.manufacture_date) \(.expiry_date)"] | sort | join(", ")')" \
-    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 80 $PREV-11-01 $((PREV + 2))-10-31"
+    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 60 $PREV-11-01 $((PREV + 2))-10-31"
   say "Its initial entry names each batch on its own item, each worth its share of SAP's value (240 pieces worth 1,080.00):"
   api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) at \(.storage_location_code), batch \(.batch_number), \(.amount.amount) \(.amount.currency)"' \
     listMaterialDocuments -p "material_id=$lock"
   expect "the threadlocker's initial entry by batch" "$(field '[.items[0].lines[] | "\(.batch_number) \(.quantity.value) \(.amount.amount)"] | sort | join(", ")')" \
-    "L25091 120 540.00, L25091 40 180.00, L25110 80 360.00"
+    "L25091 120 540.00, L25091 40 180.00, L25110 20 90.00, L25110 60 270.00"
   say "The reconciliation compared each batch's stock at each storage location with SAP's:"
   grep -E 'Batch stock' "$WORK/golive.out" | sed 's/^/     /'
 }
@@ -2357,11 +2391,30 @@ delta_migration() {
 cutover_extract() {
   jq '.ACDOCA = [] | .EKKO = [] | .EKPO = [] | .MSEG = [] | .RBKP = [] | .RSEG = []' "$WORK/data/delta.json" >"$WORK/data/cutover.json" ||
     fail "SAP's extract at the cutover could not be made"
+  cutover_stock_types
   local f
   for f in extract delta; do
     jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
       mv "$WORK/data/$f.books.json" "$WORK/data/$f.json" || fail "the extract of $PREV's books could not be made"
   done
+}
+
+# cutover_stock_types is V358 (ADR-0082 As built V358): at the cutover
+# SAP holds 40 KG of the steel sheet in quality inspection and 10 KG
+# blocked at Mississauga's 0001 (MARD INSME, SPEME), and 20 pieces of the
+# threadlocker's batch L25110 blocked at Laval's 0003 (MARD SPEME, MCHB
+# CSPEM), moved there out of their unrestricted stock, so their stock and
+# value (MBEW LBKUM, SALK3) are as before. The go-live run takes them
+# over in those stock types (migrated_stock_types).
+cutover_stock_types() {
+  jq '(.MARD[] | select(.MATNR == "000000000000100001" and .WERKS == "3100" and .LGORT == "0001")) |= (.LABST = "1150.000" | .INSME = "40.000" | .SPEME = "10.000")
+    | (.MARD[] | select(.MATNR == "000000000000400001" and .WERKS == "3200" and .LGORT == "0003")) |= (.LABST = "180.000" | .SPEME = "20.000")
+    | (.MCHB[] | select(.MATNR == "000000000000400001" and .WERKS == "3200" and .LGORT == "0003" and .CHARG == "L25110")) |= (.CLABS = "60.000" | .CSPEM = "20.000")' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.types.json" && mv "$WORK/data/cutover.types.json" "$WORK/data/cutover.json" ||
+    fail "SAP's stock in quality inspection and blocked stock could not be set in the extract at the cutover"
+  expect "the cutover's stock in quality inspection and blocked" \
+    "$(jq -r '[(.MARD[] | select((.INSME // "") != "" or (.SPEME // "") != "") | "\(.MATNR) \(.LABST)/\(.INSME // "0")/\(.SPEME // "0")"), (.MCHB[] | select((.CSPEM // "") != "") | "\(.CHARG) \(.CLABS)/\(.CSPEM)")] | join(", ")' "$WORK/data/cutover.json")" \
+    "000000000000100001 1150.000/40.000/10.000, 000000000000400001 180.000/0/20.000, L25110 60.000/20.000"
 }
 
 # golive_migration is the go-live's run (ADR-0082 As built S2p): Maple
@@ -2398,7 +2451,7 @@ golive_migration() {
     " Trial balance: accounts with differences 0 0 PASS, Total debits posted 0.00 CAD 0.00 CAD PASS"
   expect "what the go-live run took over" \
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
-    "6 valuations, 6 initial entries, 3 batch stocks, 3 serial numbers"
+    "6 valuations, 6 initial entries, 4 batch stocks, 3 serial numbers"
   say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock over again,"
   say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
   say "them (S2g4), and the stock checks still agree with SAP's:"
@@ -5839,9 +5892,11 @@ step_uae() {
   say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist. 2026.12 adds"
   say "the period UAE law keeps journal entries for (step 90), which waits for a legal specialist; the pilot company stays"
   say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
-  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md)."
+  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md). 2026.14 adds the tax invoice of an advance (step 178),"
+  say "unsigned too (A005, packs/ae/TAX-PENDING-A005.md), and 2026.15 how the audit file lists a purchase line without a"
+  say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -10308,6 +10363,134 @@ step_scheduling_agreement() {
   expect "the lines still to call off" "$(field '[.items[].line_no] | join(" ")')" "2"
   passed
 }
+# step_schedule_line_change is V186 (ADR-0070 §6): delivery dates move.
+# Tyrell asks to deliver the agreement's second line (step 69) a week
+# later and Maple wants 45 cartridges instead of 40: Ben changes the line
+# at the version he read, and its value follows. He enters a third line
+# and deletes it again; the deleted line is kept with its number and
+# status, and is neither called off nor changed. A line called off is
+# fixed: its order is what changes from there.
+step_schedule_line_change() {
+  heading "Step 175 — Schedule lines changed and deleted: a scheduled line's date and quantity changed at its version, a line deleted and kept with its number; a called-off or deleted line refused"
+  as ben
+  local today second later third tag shown
+  today=$(company_day)
+  second=$(date_add "$today" 60)
+  later=$(date_add "$today" 67)
+  third=$(date_add "$today" 90)
+  shown='"line \(.line_no) of \(.contract_document_number): \(.status), \(.quantity.value) \(.quantity.unit) due \(.delivery_date) = \(.amount.amount) \(.amount.currency), version \(.version)"'
+  say "Tyrell asks to deliver the second month's toner a week later, and Maple now needs 45 cartridges, not 40."
+  say "Ben reads the line and changes both at the version he read (ADR-0070 §6):"
+  QUIET=1 api 200 '' listScheduleLines -p "id=$AGREEMENT" -p line_no=2
+  tag="\"$(field '.items[0].version')\""
+  api 200 "$shown" updateScheduleLine -p "id=$AGREEMENT" -p line_no=2 -if-match "$tag" \
+    -body "{\"delivery_date\": \"$later\", \"quantity\": {\"value\": \"45\", \"unit\": \"EA\"}}"
+  expect "the changed line" "$(field '"\(.status) \(.delivery_date) \(.quantity.value) \(.amount.amount) \(.amount.currency)"')" \
+    "scheduled $later 45 3825.00 CAD"
+  say "A change made on the version read before it is refused, and the line stays as changed:"
+  refused 412 request.version_mismatch updateScheduleLine -p "id=$AGREEMENT" -p line_no=2 -if-match "$tag" -body "{\"delivery_date\": \"$second\"}"
+  say "The first line was called off as a purchase order in step 69: it is fixed, and the order is what changes:"
+  refused 409 procurement.schedule_line_called_off updateScheduleLine -p "id=$AGREEMENT" -p line_no=1 -if-match '*' -body "{\"delivery_date\": \"$later\"}"
+  say "Ben enters a third month by mistake and deletes the line again. It is kept with its number and status:"
+  api 201 "$shown" createScheduleLine -p "id=$AGREEMENT" -body "$(schedule_line_body "$third" 30 EA)"
+  expect "the third line" "$(field '"\(.line_no) \(.status)"')" "3 scheduled"
+  api 200 "$shown" deleteScheduleLine -p "id=$AGREEMENT" -p line_no=3 -if-match "$ETAG"
+  expect "the deleted line" "$(field '"\(.line_no) \(.status) \(.version)"')" "3 deleted 2"
+  say "A deleted line is not called off, nor changed:"
+  refused 409 procurement.schedule_line_deleted callOffScheduleLine -p "id=$AGREEMENT" -p line_no=3 -if-match "$ETAG"
+  refused 409 procurement.schedule_line_deleted updateScheduleLine -p "id=$AGREEMENT" -p line_no=3 -if-match '*' -body "{\"delivery_date\": \"$later\"}"
+  say "The agreement's schedule, by delivery date:"
+  api 200 '.items[] | "  line \(.line_no): \(.status), \(.quantity.value) \(.quantity.unit) due \(.delivery_date), \(.amount.amount) \(.amount.currency)"' \
+    listScheduleLines -p "id=$AGREEMENT"
+  expect "the schedule" "$(field '[.items[] | "\(.line_no) \(.status) \(.delivery_date) \(.quantity.value)"] | join(", ")')" \
+    "1 called_off $(date_add "$today" 30) 60, 2 scheduled $later 45, 3 deleted $third 30"
+  QUIET=1 api 200 '' listScheduleLines -p "id=$AGREEMENT" -p status=scheduled
+  expect "the lines still to call off" "$(field '[.items[].line_no] | join(" ")')" "2"
+  passed
+}
+# step_catalog_order is V216 (ADR-0071 §7): the chairs of the contract
+# step 66's award created are bought from the catalog at the contract's
+# price, and Maple wants such a requisition to be ordered as soon as it is
+# approved, without a buyer entering the order. Priya loads the contract's
+# chair into the catalog; Ada sets purchasing.order_catalog_requisitions
+# through a change request; Ben raises a requisition for two chairs from
+# the catalog, Priya approves it, and the requisition is ordered under her
+# permission to create orders, which Ada gives Maple's approver role: a
+# draft purchase order against the contract at its price, dated today,
+# which Ben then releases as any order. CATALOG_ORDER is the order, for
+# step_spend_by_catalog.
+step_catalog_order() {
+  heading "Step 176 — Catalog requisitions ordered at once: a requisition of catalog items priced by a contract is a draft purchase order against the contract as soon as it is approved"
+  local contract chair base cr req request po expense today
+  today=$(company_day)
+  expense=$(account 6000)
+  as priya
+  say "Maple's chairs are bought on the contract the RFQ's award created in step 66. Priya loads the contract's"
+  say "chair into the catalog, priced by the contract's item 1 (T84c):"
+  QUIET=1 api 200 '' listContracts -p "legal_entity_id=$LE" -p kind=contract -p "supplier_id=$DP_SUPPLIER" -p status=active
+  contract=$(field '.items[0].id')
+  api 201 '"catalog item \(.item_key) of \(.supplier_number): \(.description), \(.unit_price.amount) \(.unit_price.currency) per \(.unit), contract item \(.contract_item_no)"' createCatalogItem \
+    -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$DP_SUPPLIER\", \"item_key\": \"CHAIR-ERGO\", \"description\": \"Ergonomic office chair, on contract\", \"unit\": \"EA\",
+      \"unit_price\": {\"amount\": \"425.00\", \"currency\": \"CAD\"}, \"contract_id\": \"$contract\", \"contract_item_no\": 1}"
+  chair=$(field .id)
+  expect "the chair on contract" "$(field '"\(.contract_id) \(.contract_item_no) \(.unit_price.amount)"')" "$contract 1 425.00"
+  as ada
+  say "Ada sets Maple to order such requisitions as soon as they are approved (purchasing.order_catalog_requisitions,"
+  say "ADR-0071 §7). It decides no amount and posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Catalog requisitions ordered at once\", rationale: \"Catalog items under a contract need no buyer (V216)\", base_version: $base,
+    proposed: (.items[0].document | .purchasing.order_catalog_requisitions = true)}" "$WORK/last.json" >"$WORK/catalog-order.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @catalog-order.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Catalog orders on contract need no buyer"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  say "The order is created by whoever approves the requisition, under their own permission to create orders: the"
+  say "setting saves the buyer a step, it grants nobody an order. Maple's purchasing approvers (Z_PURCH_MGR) are to"
+  say "order what they approve, so Ada gives the role the order's creation; the release stays the buyer's:"
+  grant "$(role Z_PURCH_MGR)" procurement.order.create
+  as ben
+  say "Ben needs two chairs. He takes them from the catalog: the requisition's supplier and contract are the"
+  say "catalog item's, its price the contract's:"
+  api 201 '"requisition \(.document_number): \(.items[0].quantity.value) \(.items[0].quantity.unit) of \(.items[0].item_key) at \(.items[0].unit_price.amount) \(.items[0].unit_price.currency), contract \(.contract_id)"' \
+    createRequisition -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"items\": [{\"catalog_item_id\": \"$chair\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"account_id\": \"$expense\"}]}"
+  req=$(field .id)
+  expect "the requisition" "$(field '"\(.supplier_id) \(.contract_id) \(.total_amount.amount) \(.total_amount.currency)"')" "$DP_SUPPLIER $contract 850.00 CAD"
+  api 200 '"\(.status)\(if .workflow_request_id then ": approval request \(.workflow_request_id)" else "" end)"' submitRequisition -p "id=$req" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    request=$(field .workflow_request_id)
+    say "It goes to approval as any requisition, and Priya approves it:"
+    approve priya "$request" "Chairs on contract"
+    as ben
+  fi
+  say "Approved, it is ordered at once, by whoever approved it: the requisition reads ordered, and the order is a"
+  say "draft against the contract at its price, dated today:"
+  api 200 '"requisition \(.document_number): \(.status)"' getRequisition -p "id=$req"
+  expect "the requisition ordered" "$(field .status)" ordered
+  QUIET=1 api 200 '' listPurchaseOrders -p "requisition_id=$req"
+  po=$(field '.items[0].id // ""')
+  [ -n "$po" ] || fail "no draft order of the requisition"
+  CATALOG_ORDER=$po
+  api 200 '"purchase order \(.document_number): \(.status), dated \(.order_date), \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount), contract item \(.contract_item_no)")' \
+    getPurchaseOrder -p "id=$po"
+  expect "the order" "$(field '"\(.status) \(.contract_id) \(.requisition_id) \(.order_date) \(.total_amount.amount) \(.total_amount.currency)"')" \
+    "draft $contract $req $today 850.00 CAD"
+  expect "its item" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit) \(.unit_price.amount)/\(.price_unit) \(.account_id) \(.contract_item_no)"] | join(", ")')" \
+    "2 EA 425.00/1 $expense 1"
+  say "From here it is an order like any other; Ben releases it:"
+  api 200 '"\(.status)\(if .release_request_id then ": release request \(.release_request_id)" else "" end)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Chairs on contract"
+    as ben
+    QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  fi
+  expect "order status" "$(field .status)" released
+  passed
+}
 # step_controls is T98a (ADR-0078 §2-§5): Olive, the compliance officer,
 # records a control on the release of payment runs in Maple's control
 # library, owned by Tara, the treasury manager; the library is the
@@ -11384,6 +11567,43 @@ step_spend() {
   passed
 }
 
+# step_spend_by_catalog is V219 (ADR-0071 As built V219): the chairs
+# step 176 ordered from the catalog arrive and Tyrell's sister supplier
+# invoices them; Alex posts the invoice. Ben reads spend by catalog item
+# and material group: the chairs' 850.00 CAD under the catalog item
+# CHAIR-ERGO, of no material group (the chair is bought by description),
+# the rest of the spend under no catalog item, together Maple's spend.
+step_spend_by_catalog() {
+  heading "Step 177 — Spend by material group and catalog: the chairs ordered from the catalog, received and invoiced, read under their catalog item; the rest of the spend under none, together the spend"
+  local q spend got invoice
+  [ -n "${CATALOG_ORDER:-}" ] || fail "no order of step 176"
+  as ben
+  say "The two chairs Ben's catalog requisition ordered in step 176 arrive; Ben posts the goods receipt:"
+  api 201 '"goods receipt \(.id), journal entry \(.journal_entry_id)"' postGoodsReceipt \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [{\"purchase_order_id\": \"$CATALOG_ORDER\", \"po_item_no\": 1, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$CATALOG_ORDER"
+  expect "the order item's catalog item" "$(field '.items[0] | "\(.catalog_item_key) \(.received_quantity.value)"')" "CHAIR-ERGO 2"
+  as alex
+  say "The supplier invoices them at the contract's price; Alex enters, matches and posts the invoice:"
+  api 201 '"\(.kind) \(.document_number) \(.supplier_reference): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' createSupplierInvoice \
+    -body "{\"kind\": \"invoice\", \"legal_entity_id\": \"$LE\", \"supplier_id\": \"$DP_SUPPLIER\", \"supplier_reference\": \"CHAIRS-CAT-1\", \"invoice_date\": \"$TODAY\", \"gross_amount\": {\"amount\": \"850.00\", \"currency\": \"CAD\"}, \"tax_amount\": {\"amount\": \"0.00\", \"currency\": \"CAD\"}, \"purchase_order_id\": \"$CATALOG_ORDER\", \"items\": [{\"purchase_order_id\": \"$CATALOG_ORDER\", \"po_item_no\": 1, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"850.00\", \"currency\": \"CAD\"}}]}"
+  invoice=$(field .id)
+  api 200 "$MATCHED" matchSupplierInvoice -p "id=$invoice" -if-match '"1"'
+  expect "the match" "$(field .is_clean)" true
+  api 200 '"\(.document_number): \(.status)"' postSupplierInvoice -p "id=$invoice" -if-match '"1"' -body "{\"posting_date\": \"$TODAY\"}"
+  expect "invoice status" "$(field .status)" posted
+  as ben
+  say "Ben reads Maple's spend by catalog item and material group (V219): an invoice item takes both from the order"
+  say "item it is on, the material's group and the catalog item it was ordered from; none for the others:"
+  q="{\"measures\": [\"spend\"], \"by\": [\"catalog_item\", \"material_group\", \"currency\"], \"companies\": [\"$CC\"], \"order_by\": \"catalog_item\"}"
+  api 200 '(.rows[] | "  " + (map(if .value == null or .value == "" then "-" else "\(.value)" end) | join("  ")))' runAnalyticsQuery -body "$q"
+  got=$(field '[.rows[] | select(.[0].value == "CHAIR-ERGO") | "\(if (.[1].value // "") == "" then "-" else .[1].value end) \(.[2].value) \(.[3].value)"] | join(", ")')
+  expect "the chairs' spend under their catalog item" "$got" "- CAD 850.00"
+  spend=$(field '[.rows[] | select(.[2].value == "CAD") | .[3].value | sub("\\."; "") | tonumber] | add')
+  QUIET=1 api 200 '' runAnalyticsQuery -body "{\"measures\": [\"spend\"], \"by\": [\"currency\"], \"companies\": [\"$CC\"]}"
+  expect "by catalog item and material group, together the spend in CAD" "$spend" "$(field '[.rows[] | select(.[0].value == "CAD") | .[1].value | sub("\\."; "") | tonumber] | add')"
+  passed
+}
 # step_credit_agent is T105a (ADR-0072): the credit scoring agent, erp
 # agent credit-score through the model stand-in answering from a script of
 # turns (its suite's replay, evals/credit_scoring), reviews the limit of
@@ -16609,12 +16829,14 @@ step_valuation() {
 # and as at the day before, when there was none. A scrapping names its
 # reason (movement_reasons, S1c2). Brackets wait in quality inspection,
 # some are blocked, the block is reversed and the rest released, none of
-# it posted (stock_types, S1c3). Last, the bolts' opening stock at their
-# standard price, and Ines's price change, which revalues it. Then the
+# it posted (stock_types, S1c3); two blocked brackets are scrapped out of
+# blocked stock and the scrapping reversed (scrap_types, V354). Last, the
+# bolts' opening stock at their standard price, and Ines's price change,
+# which revalues it. Then the
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; two blocked brackets scrapped out of blocked stock and posted, a scrapping out of empty quality inspection refused, the scrapping reversed (V354); a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -16676,6 +16898,7 @@ step_goods_movements() {
     listMaterialDocuments -p "material_id=$MATERIAL"
   movement_reasons "$cc"
   stock_types
+  scrap_types "$cc"
   material_movement_status "$cc"
   tenant_units "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
@@ -16918,6 +17141,45 @@ stock_types() {
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
   expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
   expect "the bracket's valuation after the release" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
+}
+
+# scrap_types CC is V354 (ADR-0082 As built V354), part of step 125:
+# Wade blocks 3 brackets (344) and scraps 2 of them out of blocked stock
+# (555) to cost center CC, valued and posted as a scrapping (551) is; a
+# scrapping out of quality inspection, which holds none, is refused
+# naming the stock type. The scrapping turns out a mistake: he reverses
+# it (556), which puts the 2 back into blocked stock, and releases the 3
+# (343), so the main store and the valuation are as before.
+scrap_types() {
+  local cc=$1 doc
+  say "Three brackets come back bent from the line; Wade blocks them (344) and scraps two out of blocked stock (555,"
+  say "V354) to cost center CC-1100: one line of blocked stock, valued and posted as a scrapping is:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"344\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), journal entry \(.journal_entry_number):", (.lines[] | "  line \(.line_no): \(.storage_location_code) \(.stock_type) \(.quantity.value) \(.quantity.unit) worth \(.amount.amount) to \(.cost_center_code)")' \
+    createMaterialDocument -body "{\"movement_type\": \"555\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  doc=$(field .id)
+  expect "the scrapping's line" "$(field '.lines | map("\(.stock_type) \(.quantity.value) \(.amount.amount)") | join(", ")')" "blocked -2 -5.00"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the scrapping" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "185 0 1"
+  expect "the bracket's valuation after the scrapping" "$(valuation "$MATERIAL")" "186 EA: 465.00 CAD at 2.50 per 1 EA"
+  say "A scrapping out of quality inspection (553) finds none there; it is refused naming the stock type:"
+  refused 409 inventory.insufficient_stock createMaterialDocument -body "{\"movement_type\": \"553\", \"items\": [{\"material_id\": \"$MATERIAL\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  case "$(field .detail)" in *"has 0 EA in quality inspection"*) ;; *) fail "the refusal: got $(field .detail), want it to name the 0 EA in quality inspection" ;; esac
+  say "The workshop straightens them after all; Wade reverses the scrapping (556 reverses a 555), which puts the two back"
+  say "into blocked stock, and releases the three (343):"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number): \([.lines[] | "\(.stock_type) \(.quantity.value)"] | join(", "))"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the scrapping's reversal" "$(field '"\(.movement_type) \(.lines[0].stock_type) \(.lines[0].quantity.value)"')" "556 blocked 2"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"343\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
+  expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
 
 # stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the
@@ -17170,7 +17432,7 @@ as_at_query() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17249,6 +17511,40 @@ step_stock_receipt() {
   passed
 }
 
+# stock_receipt_quality_return is stock_receipt_inspection's return out of
+# quality inspection (V377, ADR-0082 As built V377): two of the ten
+# brackets in quality inspection fail it, and Ben returns them to Tyrell
+# straight out of quality inspection (122 naming the stock type), valued
+# as any return, without releasing them first; Tyrell's engineer accepts
+# them on site after all, so the return is reversed (123), the two back
+# in quality inspection, and the step's release takes all ten.
+stock_receipt_quality_return() {
+  local po=$1 ret
+  as ben
+  say "Two of the ten fail the inspection. Ben returns them to Tyrell straight out of quality inspection (122 naming"
+  say "the stock type, V377), with no release to unrestricted stock first, valued against GR/IR as any return:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) out of \(.stock_type)")' \
+    postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"movement_type\": \"122\", \"reason\": \"Failed inspection\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"stock_type\": \"quality_inspection\"}]}"
+  ret=$(field .id)
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the return's line" "$(field '.lines[0] | "\(.stock_type) \(.quantity.value)"')" "quality_inspection -2"
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's brackets in quality inspection after the return" "$(field '.items[0].quality_inspection_quantity.value')" 8
+  as ben
+  say "Tyrell's engineer re-tests the two on site and accepts them: Ben reverses the return (123), which puts them back"
+  say "into quality inspection, where they left from:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$ret"
+  api 200 '"reversal \(.document_number) (\(.movement_type)): \([.items[] | "\(.quantity.value) \(.quantity.unit) into \(.stock_type)"] | join(", "))"' \
+    reverseGoodsReceipt -p "id=$ret" -if-match "$ETAG" -body '{}'
+  expect "the reversal's stock type" "$(field '.items[0].stock_type')" quality_inspection
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's brackets in quality inspection after the reversal" "$(field '.items[0].quality_inspection_quantity.value')" 10
+}
+
 # stock_receipt_inspection is step_stock_receipt's receipt into quality
 # inspection (S1c4, ADR-0082 As built S1c4): Mira has Toronto send the
 # bracket's receipts into quality inspection, a change of its plant Priya
@@ -17301,6 +17597,8 @@ stock_receipt_inspection() {
     listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
   expect "the main store's unrestricted brackets" "$(stock_at "$MAIN_STORE")" "$before"
   expect "the main store's brackets in quality inspection" "$(field '.items[0].quality_inspection_quantity.value')" 10
+  stock_receipt_quality_return "$po"
+  as wade
   say "The inspection passes; Wade releases the ten to unrestricted stock (321):"
   api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"321\",
       \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
@@ -18606,9 +18904,71 @@ count_recount_document() {
   expect "the first's bolts" "$(field '.items[1].recount_document_status')" posted
 }
 
+# count_stock_types: step 141's count of blocked stock (V356, ADR-0082 As
+# built V356; SAP's physical inventory item of a stock type, from memory).
+# Wade blocks three bolts pending a supplier claim (344); Ines counts the
+# bolts at the main store in unrestricted and blocked stock on one
+# document, an item each with that type's book; one blocked bolt is
+# missing, a 702 out of blocked stock; it turns up in the cage, and a
+# count of blocked stock alone posts it back (701 into blocked stock); the
+# three are released (343). At the bolt's standard price the two
+# differences cancel on the stock and difference accounts, and the
+# unrestricted bolts are as they were.
+count_stock_types() {
+  local doc bolts before
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
+  before=$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')
+  say "Wade blocks three bolts at the main store pending a claim on their thread (344):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"344\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  as ines
+  say "Ines counts the bolts at the main store in unrestricted and in blocked stock on one document (V356): an item for"
+  say "each stock type, each with that type's book quantity:"
+  api 201 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) \(.stock_type), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$BOLT\"}, {\"material_id\": \"$BOLT\", \"stock_type\": \"blocked\"}]}"
+  doc=$(field .id)
+  bolts=$(field '.items[0].book_quantity.value')
+  expect "the items by stock type" "$(field '[.items[] | "\(.stock_type) \(.book_quantity.value)"] | join(", ")')" "unrestricted $bolts, blocked 3"
+  as wade
+  say "Wade finds the unrestricted bolts as the book has them, but only two of the three blocked:"
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"$bolts\", \"unit\": \"EA\"}},
+      {\"item_no\": 2, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines posts the difference: a 702 out of blocked stock at the bolt's standard price:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.stock_type): difference \(.difference.value) worth \(.difference_value.amount)")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field '.items[1].material_document_id')"
+  expect "the 702's line" "$(field '.lines[0] | "\(.stock_type) \(.quantity.value) \(.amount.amount)"')" "blocked -1 -0.55"
+  say "The missing bolt turns up in the blocked cage; Ines counts blocked stock alone, and Wade finds the three:"
+  api 201 '"count document \(.number): \(.status), item 1 \(.items[0].stock_type), book \(.items[0].book_quantity.value)"' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"stock_type\": \"blocked\"}]}"
+  doc=$(field .id)
+  as wade
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
+  as ines
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status), item 1 \(.items[0].stock_type): difference \(.items[0].difference.value) worth \(.items[0].difference_value.amount)"' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the gain into blocked stock" "$(field '"\(.items[0].stock_type) \(.items[0].difference.value) \(.items[0].difference_value.amount)"')" "blocked 1 0.55"
+  as wade
+  say "The claim is settled; Wade releases the three (343), and the bolts are as they were:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"343\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's bolts" "$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')" "$before"
+  as ines
+}
+
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks day
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount; bolts blocked and counted in unrestricted and blocked stock on one document, the blocked loss posted out of blocked stock and found again by a count of blocked stock alone (V356)"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -18758,6 +19118,7 @@ step_count() {
     getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
   expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
   count_recount_document
+  count_stock_types
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0
@@ -22141,7 +22502,7 @@ step_count_agent() {
   passed
 }
 
-# uae_camt NUMBER AMOUNT [TEXT [OPENING]] is a camt.053 statement NUMBER of
+# uae_camt NUMBER AMOUNT [TEXT [OPENING [DEBTOR]]] is a camt.053 statement NUMBER of
 # today of the UAE company's Emirates NBD account (the IBAN illustrative)
 # with one credit of AMOUNT from Oasis Office Supplies, its remittance TEXT,
 # opening at OPENING cents (50,000.00 for the first; the previous
@@ -22156,7 +22517,7 @@ uae_camt() {
     printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$(amount "${4:-5000000}")" "$TODAY"
     printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' \
       "$(amount $((${4:-5000000} + $(cents "$2"))))" "$TODAY"
-    printf '<Ntry><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Oasis Office Supplies</Nm></Dbtr></RltdPties><RmtInf><Ustrd>%s</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$2" "$TODAY" "$TODAY" "${3:-Invoice less 2% cash discount}"
+    printf '<Ntry><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>%s</Nm></Dbtr></RltdPties><RmtInf><Ustrd>%s</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$2" "$TODAY" "$TODAY" "${5:-Oasis Office Supplies}" "${3:-Invoice less 2% cash discount}"
     printf '</Stmt></BkToCstmrStmt></Document>\n'
   } >"$WORK/camt053-uae.xml"
 }
@@ -23759,8 +24120,8 @@ step_tax_audit_file() {
   awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
   expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
   expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
-  say "Ruth's out-of-scope line is listed with OS, the product's own code for out of scope, which Appendix 3 lets a vendor"
-  say "use when it names it (p. 20; the contract does): its value in AED, VAT 0.00:"
+  say "Ruth's out-of-scope line is listed with OS, the product's own code for out of scope (Appendix 3 gives its codes as"
+  say "examples, read as leaving room for one; the contract describes it): its value in AED, VAT 0.00:"
   # the customer table's rows: 15 fields, InvoiceNo the 5th
   awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f1,5,8-11 | sed 's/^/  /'
   expect "the out-of-scope line" "$(awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f9-11)" "1500.00,0.00,OS"
@@ -24804,6 +25165,221 @@ ask_agent_served() {
   wait "$RUNNER_PID" || fail "erp agent serve stopped with exit $? ($(cat "$WORK/runner.log"))"
   RUNNER_PID=''
   grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
+}
+
+# tax_setting_governed CR TITLE REASON has Ada submit the change request
+# CR of a pack's tax setting (tier 3), evidence it, have the process owner
+# approve it for REASON and the controller to be tried before the tax
+# adviser signs, and activate it.
+tax_setting_governed() {
+  local cr=$1 request
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "$2: the change's tier" "$(field .tier)" 3
+  QUIET=1 api 201 '' createRegressionSuite -body "{\"name\": \"Before $2\", \"window_days\": 366}"
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "$2: status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "$3"
+  approve carla "$request" "Tried before the adviser signs it"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "$2: status after activation" "$(field .status)" active
+}
+
+# step_uae_untaxed_purchase is A013 (ADR-0061 As built A013; po:2026-12-06,
+# po:2026-12-20): a supplier invoice line without a tax code in the FTA VAT
+# Audit File, read from the specification and unsigned
+# (packs/ae/TAX-PENDING-A013.md). Alex posts Gulf Office Interiors'
+# invoice of office partitions on V5 and a late payment fee it charged
+# without VAT, no tax code; on 2026.14 Carla's audit file fails naming the
+# line, as before. Ada applies UAE pack 2026.15, whose reading lists such a
+# line under the product's own code NT; Carla's file is then ready: the
+# fee's row NT, its value as posted, VAT 0.00, counted in the purchase
+# totals, which add up to the listing's rows.
+step_uae_untaxed_purchase() {
+  heading "Step 179 — A purchase line without a tax code in the FTA VAT Audit File: refused on 2026.14; UAE pack 2026.15 applied (unsigned); the line listed under NT, VAT 0.00, in the totals"
+  local ae supplier expense invoice registration from body op i status file cr
+  as alex
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Gulf Office Interiors" -p role=supplier
+  supplier=$(field '.items[0].id')
+  expense=$(company_account "$ae" 6000)
+  say "Gulf Office Interiors invoices office partitions, AED 1,000.00 plus 50.00 VAT on V5, and a late payment fee of"
+  say "AED 150.00 it charged without VAT. Alex posts the fee's line as invoiced, with no tax code:"
+  api 201 '"\(.kind) \(.supplier_reference): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' createSupplierInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"supplier_id\": \"$supplier\", \"supplier_reference\": \"GOI-1005\", \"invoice_date\": \"$TODAY\", \"gross_amount\": {\"amount\": \"1200.00\", \"currency\": \"AED\"}, \"tax_amount\": {\"amount\": \"50.00\", \"currency\": \"AED\"}, \"items\": [{\"account_id\": \"$expense\", \"description\": \"Office partitions\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"V5\"}, {\"account_id\": \"$expense\", \"description\": \"Late payment fee\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"150.00\", \"currency\": \"AED\"}}]}"
+  invoice=$(field .id)
+  api 200 '"\(.document_number): \(.status)"' postSupplierInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the invoice's status" "$(field .status)" posted
+  as carla
+  QUIET=1 api 200 '' listTaxRegistrations -p "legal_entity_id=$ae" -p authority=FTA
+  registration=$(field '.items[0].id')
+  from=$(uae_first)
+  body="{\"registration_id\": \"$registration\", \"from\": \"$from\", \"to\": \"$TODAY\"}"
+  say "On 2026.14 the audit file names no code for a purchase line without one, so Carla's file fails, naming the line:"
+  api 202 '"operation \(.kind): \(.status)"' generateTaxAuditFile -body "$body"
+  op=$(field .id)
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' getOperation -p "id=$op"
+    status=$(field .status)
+    [ "$status" = failed ] || [ "$status" = succeeded ] && break
+    sleep 0.25
+  done
+  say "  operation: $status, $(field '"\(.error.code): \(.error.detail)"')"
+  expect "the file of 2026.14" "$(field '"\(.status) \(.error.code)"')" "failed tax.audit_file_tax_code_unmapped"
+  expect "the line named" "$(field '.error.detail | contains("(GOI-1005) line 2 has no tax code")')" true
+  as ada
+  say "UAE pack 2026.15 adds the audit file's reading: the FTA's requirements document (Appendix 3, Appendix 5) names no"
+  say "treatment for such a line, so the pack lists it under the product's own code NT, no VAT charged, VAT 0.00, counted"
+  say "in the totals. It is a reading no adviser has signed (packs/ae/TAX-PENDING-A013.md); Ada applies it here:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.15\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.15 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the reading in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$AE"'") | .tax_settings.audit_file.untaxed_purchases | "\(.treatment) \(.code)"')" "list NT"
+  tax_setting_governed "$cr" "UAE pack 2026.15" "A purchase line without VAT is listed, not refused"
+  as carla
+  say "Carla asks again; the file is ready:"
+  api 202 '"operation \(.kind): \(.status)"' generateTaxAuditFile -body "$body"
+  wait_op
+  file=$(field '.resource | sub(".*/"; "")')
+  api 200 '"audit file of \(.registration_code): \(.status), \(.purchase_lines) purchase lines"' getTaxAuditFile -p "id=$file"
+  expect "the file of 2026.15" "$(field .status)" ready
+  api 200 '' getTaxAuditFileContent -p "id=$file" -out "$WORK/faf-untaxed.csv"
+  tr -d '\r' <"$WORK/faf-untaxed.csv" >"$WORK/faf-untaxed.txt"
+  say "GOI-1005's rows: the partitions SR with their VAT, the fee NT, VAT 0.00:"
+  awk -F, 'NF == 15 && $5 == "GOI-1005"' "$WORK/faf-untaxed.txt" | cut -d, -f1,5,9-13 | sed 's/^/  /'
+  expect "the fee's row" "$(awk -F, 'NF == 15 && $5 == "GOI-1005" && $9 == "Late payment fee"' "$WORK/faf-untaxed.txt" | cut -d, -f10-13)" "150.00,0.00,NT,XXX"
+  expect "the partitions' row" "$(awk -F, 'NF == 15 && $5 == "GOI-1005" && $9 == "Office partitions"' "$WORK/faf-untaxed.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
+  say "The purchase listing's totals row adds up every row, the NT line included:"
+  expect "PurchaseTotalAED and VATTotalAED against the listing's rows" "$(awk -F, '
+    /^SupplierName,/ { on = 1; next }
+    /^PurchaseTotalAED,/ { on = 0; getline; total = $1 " " $2; next }
+    on && NF != 15 { total = "a row of " NF " fields"; exit }
+    on { v += fils($10); t += fils($11); n++ }
+    function fils(x,  p) { p = index(x, "."); return (substr(x, 1, p - 1) substr(x, p + 1)) + 0 }
+    END { if (n == 0 || total == "") { printf "no listing or no totals row"; exit }
+      printf "%s %s", (v == fils(substr(total, 1, index(total, " ") - 1)) ? "equal" : "unequal"), (t == fils(substr(total, index(total, " ") + 1)) ? "equal" : "unequal") }' "$WORK/faf-untaxed.txt")" \
+    "equal equal"
+  as ada
+  passed
+}
+
+# step_uae_advance_invoice is A005 (ADR-0061 As built A005; po:2026-12-04,
+# po:2026-12-20): the tax invoice of a customer's advance and the final
+# invoice after it, built on the best reading of the texts and unsigned
+# (packs/ae/TAX-PENDING-A005.md). On 2026.13 the company issues no tax
+# invoice for an advance, so step 156's advance is refused as an e-invoice.
+# Ada applies UAE pack 2026.14, which adds the rule (Decree-Law Art. 25(7),
+# 67(1); the Ministry of Finance's e-invoicing guidelines v2.1, Appendix 5
+# §17.1-§17.1.1): Ruth requests an advance of AED 3,150.00 of Desert Rose
+# Retail (S5, Dubai), Tom posts its receipt, she receives it and renders
+# its tax invoice, a valid 380 of the advance, AED 3,000.00 and 150.00 of
+# VAT, which the transmission worklist lists. She invoices the order,
+# 6,000.00 and 4,000.00, clears the advance against it and renders the
+# final e-invoice: only the balance, 7,000.00 and 350.00 of VAT, each line
+# reduced by its share of the advance, citing the advance's tax invoice.
+# Once it is valid, reversing the clearing is refused.
+step_uae_advance_invoice() {
+  heading "Step 178 — The tax invoice of a customer's advance: refused as an e-invoice without the rule; UAE pack 2026.14 applied (unsigned); an advance received and its tax invoice rendered; the final invoice's e-invoice states only the balance and cites it; its clearing then kept"
+  local ae customer sales dp old st receipt rendered number invoice final xml want cr
+  as ruth
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listCustomerDownPayments -p "legal_entity_id=$ae" -p status=cleared
+  old=$(field '.items[0].id')
+  say "Step 156's advance bore its VAT when Oasis paid it. On 2026.13 the company issues no tax invoice for an advance, so"
+  say "it is not rendered as an e-invoice:"
+  refused 422 einvoicing.advance_not_invoiced createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$old\"}"
+  as ada
+  say "UAE pack 2026.14 adds the rule, read from the Decree-Law (Art. 25(7): an advance's date of supply is its receipt;"
+  say "Art. 67(1): a tax invoice within 14 days of it) and the Ministry of Finance's e-invoicing guidelines v2.1 (Appendix"
+  say "5: a tax invoice when the advance is received; the final invoice for the remaining balance only, citing it). It is"
+  say "tax content no adviser has signed (packs/ae/TAX-PENDING-A005.md), so production refuses it; Ada applies it here:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.14\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.14 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the rule in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$AE"'") | .tax_settings.down_payments.tax_invoice.final_invoice')" balance
+  say "A tax setting is tier 3: evidenced, then approved by the process owner and the controller:"
+  tax_setting_governed "$cr" "UAE pack 2026.14" "Advances get their tax invoice; the final invoice states the balance"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  sales=$(company_account "$ae" 4000)
+  say "Desert Rose Retail orders shelving for its Dubai store and pays an advance. Ruth requests AED 3,150.00, VAT at 5%"
+  say "included (S5, Dubai):"
+  api 201 '"customer down payment \(.document_number): \(.amount.amount) \(.amount.currency), VAT \(.tax_amount.amount), \(.status)"' \
+    createCustomerDownPayment -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"amount\": {\"amount\": \"3150.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\", \"due_date\": \"$TODAY\", \"reference\": \"Shelving advance\"}"
+  dp=$(field .id)
+  number=$(field .document_number)
+  as tom
+  say "Desert Rose pays it; Tom imports Emirates NBD's statement and posts the credit as incoming:"
+  QUIET=1 api 200 '' listHouseBanks -p "legal_entity_id=$ae"
+  uae_camt 3 3150.00 "Advance for the shelving" $((5000000 + $(cents 1234.80) + $(cents 10500.00))) "Desert Rose Retail"
+  api 201 '.statements[] | "statement \(.statement_ref): \(.status), \(.line_count) line"' importBankStatements \
+    -body "{\"house_bank_id\": \"$(field '.items[] | select(.code == "ENBD") | .id')\", \"format\": \"camt.053\"}" -file file=@camt053-uae.xml
+  st=$(field '.statements[0].id')
+  if [ -z "$st" ] || [ "$st" = null ]; then fail "the advance's statement was not imported"; fi
+  QUIET=1 api 200 '' getBankStatement -p "id=$st"
+  QUIET=1 api 201 '' matchBankStatementLine -p "id=$st" -p line_no=1 -if-match "$ETAG" -body '{"incoming": true, "reason": "Desert Rose Retail pays the shelving advance."}'
+  api 200 '"  ENBD statement line posted in journal entry \(.journal_entry_id[0:8])…, waiting on 1055"' postBankStatementLine -p "id=$st" -p line_no=1 -if-match "$ETAG"
+  receipt=$(field .journal_entry_id)
+  as ruth
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  api 200 '"customer down payment \(.document_number): \(.status)"' receiveCustomerDownPayment -p "id=$dp" -if-match "$ETAG" \
+    -body "{\"receipt_journal_entry_id\": \"$receipt\", \"posting_date\": \"$TODAY\"}"
+  say "Its tax invoice is the advance's e-invoice: a tax invoice 380 numbered $number, dated the receipt, of one line,"
+  say "the advance net of VAT, its VAT and its gross payable:"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), net \(.net_amount.amount), VAT \(.tax_amount.amount), issued \(.issue_date)"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$dp\"}"
+  expect "the advance's tax invoice" "$(field '"\(.status) \(.type_code) \(.customer_document) \(.customer_invoice_number) \(.net_amount.amount) \(.tax_amount.amount) \(.issue_date)"')" \
+    "valid 380 customer_down_payment $number 3000.00 150.00 $TODAY"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-advance.xml"
+  xml=$(cat "$WORK/einvoice-advance.xml")
+  case "$xml" in *'<cbc:TaxInclusiveAmount currencyID="AED">3150.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="AED">3150.00</cbc:PayableAmount>'*) ;;
+    *) fail "the advance's e-invoice does not state 3150.00 payable" ;; esac
+  say "Not transmitted yet, it is on the worklist of documents to transmit, as a down payment:"
+  api 200 '.items[] | select(.customer_invoice_number == "'"$number"'") | "  \(.customer_invoice_number) \(.kind): issued \(.issue_date), deadline \(.deadline)"' \
+    listEInvoiceTransmissionDeadlines -p "legal_entity_id=$ae" -p "key_date=$TODAY" -p page_size=100
+  expect "the advance on the worklist" "$(field '[.items[] | select(.customer_invoice_number == "'"$number"'") | .kind] | join(",")')" down_payment
+  say "The shelving is delivered. Ruth invoices it, AED 6,000.00 of shelving and 4,000.00 of fitting, both S5 in Dubai,"
+  say "the whole supply's VAT, 500.00, and clears the advance against it:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Shelving\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"6000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}, {\"description\": \"Fitting\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"4000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
+  invoice=$(field .id)
+  final=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  api 200 '"customer down payment \(.document_number): \(.status)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount)")' \
+    clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
+  expect "the advance cleared" "$(field '"\(.status) \(.clearings[0].amount.amount) \(.clearings[0].tax_amount.amount)"')" "cleared 3150.00 150.00"
+  say "The final e-invoice states only what the advance left (guidelines §17.1.1): each line reduced by its share of the"
+  say "advance's 3,000.00 and 150.00 by net amount, 1,800.00 and 1,200.00, so 4,200.00 and 2,800.00 with 350.00 of VAT, no"
+  say "paid amount, and the advance's tax invoice cited by number and date (IBT-025, IBT-026):"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), net \(.net_amount.amount), VAT \(.tax_amount.amount)"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the final e-invoice" "$(field '"\(.status) \(.customer_document) \(.net_amount.amount) \(.tax_amount.amount) \(.gross_amount.amount)"')" \
+    "valid customer_invoice 7000.00 350.00 7350.00"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-final.xml"
+  xml=$(cat "$WORK/einvoice-final.xml")
+  for want in "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>$number</cbc:ID><cbc:IssueDate>$TODAY</cbc:IssueDate>" \
+    '<cbc:LineExtensionAmount currencyID="AED">4200.00</cbc:LineExtensionAmount>' '<cbc:LineExtensionAmount currencyID="AED">2800.00</cbc:LineExtensionAmount>' \
+    '<cbc:TaxAmount currencyID="AED">350.00</cbc:TaxAmount>' '<cbc:TaxInclusiveAmount currencyID="AED">7350.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="AED">7350.00</cbc:PayableAmount>'; do
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the final e-invoice's XML lacks $want" ;; esac
+  done
+  say "Its e-invoice is final and states the advance as cleared, so Ruth may not reverse that clearing any more:"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  refused 409 receivables.einvoice_final reverseCustomerDownPaymentClearing -p "id=$dp" -if-match "$ETAG"
+  expect "the invoice the refusal names" "$(field '.detail | startswith("Invoice '"$final"'")')" true
+  passed
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it
@@ -27017,7 +27593,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_close'
 
 main() {
   stop_unseen

@@ -63,9 +63,13 @@ func emirate(region string) string {
 }
 
 // buildDocument is the PINT AE document of a posted customer document
-// (ADR-0061 §9: from its items and tax codes, no second mapping), and
-// what the seller or buyer lacks that the Document cannot show.
+// (ADR-0061 §9: from its items and tax codes, no second mapping), a
+// received advance's a tax invoice and a final invoice's after the
+// advances cleared against it as the company's rule says (As built A005),
+// and what the seller or buyer lacks that the Document cannot show.
 func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document, []Finding) {
+	adj := withAdvances(s) // a final invoice after advances (As built A005)
+	s = adj.sale
 	d := Document{Kind: KindTaxInvoice, TypeCode: TypeTaxInvoice, Number: s.Number, UUID: s.ID.String(), IssueDate: s.IssueDate, DueDate: s.DueDate,
 		Currency: s.Currency, Customization: PINTAECustomization, Profile: PINTAEProfile, TransactionType: noTransactionFlags,
 		Reason: reason, PaymentMeans: creditTransfer, PaymentAccount: seller.Account, Tax: s.Tax, LineTotal: s.Net, TaxExclusive: s.Net,
@@ -76,6 +80,7 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 	if s.ReferenceNumber != nil {
 		d.Reference = *s.ReferenceNumber
 	}
+	d.Cited, d.Prepaid, d.Payable = adj.cited, adj.prepaid, s.Gross-adj.prepaid // the paid amount at most the gross (withAdvances)
 	if s.Currency != accountingCurrency {
 		lc := s.LocalTax.Abs()
 		d.TaxCurrency, d.AccountingTax, d.AccountingCurrency = accountingCurrency, &lc, accountingCurrency
@@ -85,7 +90,7 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 	}
 	d.Seller = Party{Name: seller.Name, TRN: seller.TRN, Address: address(seller.Address), Legal: seller.Legal}
 	d.Buyer = Party{Name: buyer.Name, TRN: buyer.TRN, Address: address(buyer.Address), Number: buyer.Number}
-	var found []Finding
+	found := adj.found
 	if seller.Member {
 		found = append(found, Finding{Rule: "einvoicing.pint_ae.seller", Term: "IBT-034", Message: "the company's VAT TRN is its tax group's, " +
 			"so its own TIN, the electronic address, is not recorded"})

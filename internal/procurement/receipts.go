@@ -56,7 +56,8 @@ type ReceiptItem struct {
 	// found or created by inventory (ReceiveForOrder).
 	Batch *inventory.ReceiptBatch `json:"-"`
 	// StockType is the stock type a stock item's receipt names, "" for its
-	// material's plant's (S1c4), and, as stored, the one its material
+	// material's plant's (S1c4), or its return is taken out of, "" for
+	// unrestricted (V377), and, as stored, the one its material
 	// document's line moved, a reversal's its original's; "" on another
 	// item.
 	StockType string `json:"stock_type"`
@@ -391,9 +392,6 @@ func itemRefused(field string, it ReceiptItem, oi orderItem, mt string, le uuid.
 		return problem.Invalid("procurement.unit_mismatch", field+".quantity.unit", "the purchase order item's unit "+oi.unit)
 	case oi.storageLocation == nil && (it.Batch != nil || len(it.SerialNumbers) > 0 || it.StockType != ""):
 		return notStockItem(field, it, oi)
-	case mt == Return && it.StockType != "":
-		return problem.Invalid("procurement.stock_type_not_allowed", field+".stock_type", "A return to the supplier takes unrestricted "+
-			"stock; a return out of quality inspection or blocked stock is not posted yet.")
 	case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
 		return problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
 			"the batch's dates are its own.")

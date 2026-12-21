@@ -124134,6 +124134,234 @@ func (s *DeclineQuotationPreconditionRequired) UnmarshalJSON(data []byte) error 
 	return s.Decode(d)
 }
 
+// Encode encodes DeleteScheduleLineBadRequest as json.
+func (s *DeleteScheduleLineBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes DeleteScheduleLineBadRequest from json.
+func (s *DeleteScheduleLineBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeleteScheduleLineBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = DeleteScheduleLineBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeleteScheduleLineBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeleteScheduleLineBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeleteScheduleLineForbidden as json.
+func (s *DeleteScheduleLineForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes DeleteScheduleLineForbidden from json.
+func (s *DeleteScheduleLineForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeleteScheduleLineForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = DeleteScheduleLineForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeleteScheduleLineForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeleteScheduleLineForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeleteScheduleLineNotFound as json.
+func (s *DeleteScheduleLineNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes DeleteScheduleLineNotFound from json.
+func (s *DeleteScheduleLineNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeleteScheduleLineNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = DeleteScheduleLineNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeleteScheduleLineNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeleteScheduleLineNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeleteScheduleLinePreconditionFailed as json.
+func (s *DeleteScheduleLinePreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes DeleteScheduleLinePreconditionFailed from json.
+func (s *DeleteScheduleLinePreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeleteScheduleLinePreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = DeleteScheduleLinePreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeleteScheduleLinePreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeleteScheduleLinePreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeleteScheduleLinePreconditionRequired as json.
+func (s *DeleteScheduleLinePreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes DeleteScheduleLinePreconditionRequired from json.
+func (s *DeleteScheduleLinePreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeleteScheduleLinePreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = DeleteScheduleLinePreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeleteScheduleLinePreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeleteScheduleLinePreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes DeleteScheduleLineUnprocessableEntity as json.
+func (s *DeleteScheduleLineUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes DeleteScheduleLineUnprocessableEntity from json.
+func (s *DeleteScheduleLineUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeleteScheduleLineUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = DeleteScheduleLineUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeleteScheduleLineUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeleteScheduleLineUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes DeleteWebhookSubscriptionBadRequest as json.
 func (s *DeleteWebhookSubscriptionBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -253017,6 +253245,10 @@ func (s *OutgoingEInvoice) encodeFields(e *jx.Encoder) {
 		json.EncodeUUID(e, s.CustomerInvoiceID)
 	}
 	{
+		e.FieldStart("customer_document")
+		e.Str(s.CustomerDocument)
+	}
+	{
 		e.FieldStart("customer_invoice_number")
 		e.Str(s.CustomerInvoiceNumber)
 	}
@@ -253136,37 +253368,38 @@ func (s *OutgoingEInvoice) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfOutgoingEInvoice = [30]string{
+var jsonFieldsNameOfOutgoingEInvoice = [31]string{
 	0:  "id",
 	1:  "customer_invoice_id",
-	2:  "customer_invoice_number",
-	3:  "source_document_id",
-	4:  "source_document_number",
-	5:  "legal_entity_id",
-	6:  "company_code",
-	7:  "company_name",
-	8:  "customer_id",
-	9:  "customer_number",
-	10: "customer_name",
-	11: "kind",
-	12: "type_code",
-	13: "transaction_type",
-	14: "issue_date",
-	15: "currency",
-	16: "net_amount",
-	17: "tax_amount",
-	18: "gross_amount",
-	19: "reference_invoice_number",
-	20: "credit_note_reason",
-	21: "specification",
-	22: "status",
-	23: "problems",
-	24: "sha256",
-	25: "size",
-	26: "rendered_at",
-	27: "transmission",
-	28: "version",
-	29: "etag",
+	2:  "customer_document",
+	3:  "customer_invoice_number",
+	4:  "source_document_id",
+	5:  "source_document_number",
+	6:  "legal_entity_id",
+	7:  "company_code",
+	8:  "company_name",
+	9:  "customer_id",
+	10: "customer_number",
+	11: "customer_name",
+	12: "kind",
+	13: "type_code",
+	14: "transaction_type",
+	15: "issue_date",
+	16: "currency",
+	17: "net_amount",
+	18: "tax_amount",
+	19: "gross_amount",
+	20: "reference_invoice_number",
+	21: "credit_note_reason",
+	22: "specification",
+	23: "status",
+	24: "problems",
+	25: "sha256",
+	26: "size",
+	27: "rendered_at",
+	28: "transmission",
+	29: "version",
+	30: "etag",
 }
 
 // Decode decodes OutgoingEInvoice from json.
@@ -253202,8 +253435,20 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customer_invoice_id\"")
 			}
-		case "customer_invoice_number":
+		case "customer_document":
 			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.CustomerDocument = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"customer_document\"")
+			}
+		case "customer_invoice_number":
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.CustomerInvoiceNumber = string(v)
@@ -253215,7 +253460,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"customer_invoice_number\"")
 			}
 		case "source_document_id":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				if err := s.SourceDocumentID.Decode(d); err != nil {
 					return err
@@ -253225,7 +253470,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"source_document_id\"")
 			}
 		case "source_document_number":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				if err := s.SourceDocumentNumber.Decode(d); err != nil {
 					return err
@@ -253235,7 +253480,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"source_document_number\"")
 			}
 		case "legal_entity_id":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.LegalEntityID = v
@@ -253247,7 +253492,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"legal_entity_id\"")
 			}
 		case "company_code":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.CompanyCode = string(v)
@@ -253259,7 +253504,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"company_code\"")
 			}
 		case "company_name":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.CompanyName = string(v)
@@ -253271,7 +253516,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"company_name\"")
 			}
 		case "customer_id":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CustomerID = v
@@ -253283,7 +253528,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"customer_id\"")
 			}
 		case "customer_number":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.CustomerNumber = string(v)
@@ -253295,7 +253540,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"customer_number\"")
 			}
 		case "customer_name":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.CustomerName = string(v)
@@ -253307,7 +253552,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"customer_name\"")
 			}
 		case "kind":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.Kind = string(v)
@@ -253319,7 +253564,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"kind\"")
 			}
 		case "type_code":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.TypeCode = string(v)
@@ -253331,7 +253576,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"type_code\"")
 			}
 		case "transaction_type":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.TransactionType = string(v)
@@ -253343,7 +253588,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"transaction_type\"")
 			}
 		case "issue_date":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.IssueDate = v
@@ -253355,7 +253600,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"issue_date\"")
 			}
 		case "currency":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -253367,7 +253612,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -253377,7 +253622,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "tax_amount":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -253387,7 +253632,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "gross_amount":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				if err := s.GrossAmount.Decode(d); err != nil {
 					return err
@@ -253397,7 +253642,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"gross_amount\"")
 			}
 		case "reference_invoice_number":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				if err := s.ReferenceInvoiceNumber.Decode(d); err != nil {
 					return err
@@ -253417,7 +253662,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_note_reason\"")
 			}
 		case "specification":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Specification = string(v)
@@ -253429,7 +253674,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"specification\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -253441,7 +253686,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "problems":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				s.Problems = make([]OutgoingEInvoiceProblem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -253459,7 +253704,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"problems\"")
 			}
 		case "sha256":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				if err := s.SHA256.Decode(d); err != nil {
 					return err
@@ -253469,7 +253714,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha256\"")
 			}
 		case "size":
-			requiredBitSet[3] |= 1 << 1
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				if err := s.Size.Decode(d); err != nil {
 					return err
@@ -253479,7 +253724,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"size\"")
 			}
 		case "rendered_at":
-			requiredBitSet[3] |= 1 << 2
+			requiredBitSet[3] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.RenderedAt = v
@@ -253491,7 +253736,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rendered_at\"")
 			}
 		case "transmission":
-			requiredBitSet[3] |= 1 << 3
+			requiredBitSet[3] |= 1 << 4
 			if err := func() error {
 				if err := s.Transmission.Decode(d); err != nil {
 					return err
@@ -253501,7 +253746,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"transmission\"")
 			}
 		case "version":
-			requiredBitSet[3] |= 1 << 4
+			requiredBitSet[3] |= 1 << 5
 			if err := func() error {
 				v, err := d.Int32()
 				s.Version = int32(v)
@@ -253513,7 +253758,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "etag":
-			requiredBitSet[3] |= 1 << 5
+			requiredBitSet[3] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Etag = string(v)
@@ -253536,8 +253781,8 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 	for i, mask := range [4]uint8{
 		0b11111111,
 		0b11111111,
-		0b11101111,
-		0b00111111,
+		0b11011111,
+		0b01111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -265620,15 +265865,22 @@ func (s *PhysicalInventoryCountInput) encodeFields(e *jx.Encoder) {
 			s.BatchNumber.Encode(e)
 		}
 	}
+	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryCountInput = [6]string{
+var jsonFieldsNameOfPhysicalInventoryCountInput = [7]string{
 	0: "item_no",
 	1: "quantity",
 	2: "reason_code",
 	3: "material_id",
 	4: "serial_numbers",
 	5: "batch_number",
+	6: "stock_type",
 }
 
 // Decode decodes PhysicalInventoryCountInput from json.
@@ -265708,6 +265960,16 @@ func (s *PhysicalInventoryCountInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
+			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -267030,6 +267292,12 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("added")
 		e.Bool(s.Added)
 	}
@@ -267145,32 +267413,33 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryItem = [25]string{
+var jsonFieldsNameOfPhysicalInventoryItem = [26]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "material_number",
 	3:  "material_description",
 	4:  "batch_id",
 	5:  "batch_number",
-	6:  "added",
-	7:  "book_quantity",
-	8:  "counted_quantity",
-	9:  "entry_quantity",
-	10: "counted_at",
-	11: "counted_by",
-	12: "counted_by_name",
-	13: "reason_code",
-	14: "reason_description",
-	15: "difference",
-	16: "difference_value",
-	17: "material_document_id",
-	18: "material_document_number",
-	19: "count_no",
-	20: "earlier_counts",
-	21: "recount_document_id",
-	22: "recount_document_number",
-	23: "recount_document_status",
-	24: "serial_numbers",
+	6:  "stock_type",
+	7:  "added",
+	8:  "book_quantity",
+	9:  "counted_quantity",
+	10: "entry_quantity",
+	11: "counted_at",
+	12: "counted_by",
+	13: "counted_by_name",
+	14: "reason_code",
+	15: "reason_description",
+	16: "difference",
+	17: "difference_value",
+	18: "material_document_id",
+	19: "material_document_number",
+	20: "count_no",
+	21: "earlier_counts",
+	22: "recount_document_id",
+	23: "recount_document_number",
+	24: "recount_document_status",
+	25: "serial_numbers",
 }
 
 // Decode decodes PhysicalInventoryItem from json.
@@ -267250,8 +267519,18 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
 			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
+			}
 		case "added":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Bool()
 				s.Added = bool(v)
@@ -267263,7 +267542,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"added\"")
 			}
 		case "book_quantity":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				if err := s.BookQuantity.Decode(d); err != nil {
 					return err
@@ -267383,7 +267662,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"material_document_number\"")
 			}
 		case "count_no":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.CountNo = int32(v)
@@ -267395,7 +267674,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"count_no\"")
 			}
 		case "earlier_counts":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				s.EarlierCounts = make([]PhysicalInventoryEarlierCount, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -267469,9 +267748,9 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [4]uint8{
-		0b11001111,
-		0b00000000,
-		0b00011000,
+		0b10001111,
+		0b00000001,
+		0b00110000,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -267531,10 +267810,17 @@ func (s *PhysicalInventoryItemInput) encodeFields(e *jx.Encoder) {
 		e.FieldStart("material_id")
 		json.EncodeUUID(e, s.MaterialID)
 	}
+	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryItemInput = [1]string{
+var jsonFieldsNameOfPhysicalInventoryItemInput = [2]string{
 	0: "material_id",
+	1: "stock_type",
 }
 
 // Decode decodes PhysicalInventoryItemInput from json.
@@ -267557,6 +267843,16 @@ func (s *PhysicalInventoryItemInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"material_id\"")
+			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -285575,6 +285871,18 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CatalogItemID.Set {
+			e.FieldStart("catalog_item_id")
+			s.CatalogItemID.Encode(e)
+		}
+	}
+	{
+		if s.CatalogItemKey.Set {
+			e.FieldStart("catalog_item_key")
+			s.CatalogItemKey.Encode(e)
+		}
+	}
+	{
 		if s.PlantCode.Set {
 			e.FieldStart("plant_code")
 			s.PlantCode.Encode(e)
@@ -285646,7 +285954,7 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [26]string{
+var jsonFieldsNameOfPurchaseOrderItem = [28]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -285662,17 +285970,19 @@ var jsonFieldsNameOfPurchaseOrderItem = [26]string{
 	12: "contract_item_no",
 	13: "plant_id",
 	14: "storage_location_id",
-	15: "plant_code",
-	16: "plant_name",
-	17: "storage_location_code",
-	18: "storage_location_name",
-	19: "delivery_date",
-	20: "received_quantity",
-	21: "delivery_completed",
-	22: "open_quantity",
-	23: "valuation_price",
-	24: "valuation_price_unit",
-	25: "serial_numbers_in_transit",
+	15: "catalog_item_id",
+	16: "catalog_item_key",
+	17: "plant_code",
+	18: "plant_name",
+	19: "storage_location_code",
+	20: "storage_location_name",
+	21: "delivery_date",
+	22: "received_quantity",
+	23: "delivery_completed",
+	24: "open_quantity",
+	25: "valuation_price",
+	26: "valuation_price_unit",
+	27: "serial_numbers_in_transit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -285838,6 +286148,26 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_location_id\"")
+			}
+		case "catalog_item_id":
+			if err := func() error {
+				s.CatalogItemID.Reset()
+				if err := s.CatalogItemID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"catalog_item_id\"")
+			}
+		case "catalog_item_key":
+			if err := func() error {
+				s.CatalogItemKey.Reset()
+				if err := s.CatalogItemKey.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"catalog_item_key\"")
 			}
 		case "plant_code":
 			if err := func() error {
@@ -333829,6 +334159,97 @@ func (s *ScheduleLinePage) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode implements json.Marshaler.
+func (s *ScheduleLineUpdate) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ScheduleLineUpdate) encodeFields(e *jx.Encoder) {
+	{
+		if s.DeliveryDate.Set {
+			e.FieldStart("delivery_date")
+			s.DeliveryDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.Quantity.Set {
+			e.FieldStart("quantity")
+			s.Quantity.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfScheduleLineUpdate = [2]string{
+	0: "delivery_date",
+	1: "quantity",
+}
+
+// Decode decodes ScheduleLineUpdate from json.
+func (s *ScheduleLineUpdate) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ScheduleLineUpdate to nil")
+	}
+	var propertiesCount int
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		propertiesCount++
+		switch string(k) {
+		case "delivery_date":
+			if err := func() error {
+				s.DeliveryDate.Reset()
+				if err := s.DeliveryDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_date\"")
+			}
+		case "quantity":
+			if err := func() error {
+				s.Quantity.Reset()
+				if err := s.Quantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"quantity\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ScheduleLineUpdate")
+	}
+	// Validate properties count.
+	if err := (validate.Object{
+		MinProperties:    1,
+		MinPropertiesSet: true,
+		MaxProperties:    0,
+		MaxPropertiesSet: false,
+	}).ValidateProperties(propertiesCount); err != nil {
+		return errors.Wrap(err, "object")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ScheduleLineUpdate) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ScheduleLineUpdate) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ScheduleReportBadRequest as json.
 func (s *ScheduleReportBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -366056,6 +366477,234 @@ func (s *UpdateRoleUnprocessableEntity) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *UpdateRoleUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes UpdateScheduleLineBadRequest as json.
+func (s *UpdateScheduleLineBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes UpdateScheduleLineBadRequest from json.
+func (s *UpdateScheduleLineBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode UpdateScheduleLineBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = UpdateScheduleLineBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *UpdateScheduleLineBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *UpdateScheduleLineBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes UpdateScheduleLineForbidden as json.
+func (s *UpdateScheduleLineForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes UpdateScheduleLineForbidden from json.
+func (s *UpdateScheduleLineForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode UpdateScheduleLineForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = UpdateScheduleLineForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *UpdateScheduleLineForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *UpdateScheduleLineForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes UpdateScheduleLineNotFound as json.
+func (s *UpdateScheduleLineNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes UpdateScheduleLineNotFound from json.
+func (s *UpdateScheduleLineNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode UpdateScheduleLineNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = UpdateScheduleLineNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *UpdateScheduleLineNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *UpdateScheduleLineNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes UpdateScheduleLinePreconditionFailed as json.
+func (s *UpdateScheduleLinePreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes UpdateScheduleLinePreconditionFailed from json.
+func (s *UpdateScheduleLinePreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode UpdateScheduleLinePreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = UpdateScheduleLinePreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *UpdateScheduleLinePreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *UpdateScheduleLinePreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes UpdateScheduleLinePreconditionRequired as json.
+func (s *UpdateScheduleLinePreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes UpdateScheduleLinePreconditionRequired from json.
+func (s *UpdateScheduleLinePreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode UpdateScheduleLinePreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = UpdateScheduleLinePreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *UpdateScheduleLinePreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *UpdateScheduleLinePreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes UpdateScheduleLineUnprocessableEntity as json.
+func (s *UpdateScheduleLineUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes UpdateScheduleLineUnprocessableEntity from json.
+func (s *UpdateScheduleLineUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode UpdateScheduleLineUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = UpdateScheduleLineUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *UpdateScheduleLineUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *UpdateScheduleLineUnprocessableEntity) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

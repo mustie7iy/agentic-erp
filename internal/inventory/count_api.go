@@ -30,7 +30,7 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 		item := gen.PhysicalInventoryItem{ItemNo: int32(it.ItemNo), MaterialID: it.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description,
 			BookQuantity: gen.Quantity{Value: it.Book, Unit: m.BaseUnit}, CountedAt: apitypes.OptDateTime(it.CountedAt), CountedBy: apitypes.OptUUID(it.CountedBy),
 			CountedByName: apitypes.OptString(it.CountedByName), BatchID: apitypes.OptUUID(it.BatchID), BatchNumber: apitypes.OptString(it.BatchNumber),
-			Added: it.Added}
+			Added: it.Added, StockType: gen.NewOptString(it.StockType)}
 		if it.Counted != nil {
 			item.CountedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Counted, Unit: m.BaseUnit})
 			item.EntryQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Entry, Unit: *it.EntryUnit})
@@ -157,11 +157,11 @@ func (e *Endpoints) oneCount(ctx context.Context, d CountDocument, err error) (g
 // CreatePhysicalInventoryDocument implements POST /v1/physical-inventory-documents.
 func (e *Endpoints) CreatePhysicalInventoryDocument(ctx context.Context, req *gen.PhysicalInventoryDocumentCreate,
 	_ gen.CreatePhysicalInventoryDocumentParams) (gen.CreatePhysicalInventoryDocumentRes, error) {
-	ms := make([]uuid.UUID, len(req.Items))
+	ms, types := make([]uuid.UUID, len(req.Items)), make([]string, len(req.Items))
 	for i, it := range req.Items {
-		ms[i] = it.MaterialID
+		ms[i], types[i] = it.MaterialID, it.StockType.Value
 	}
-	d, err := e.CreateCount(ctx, CountInput{PlantID: req.PlantID, StorageLocationID: req.StorageLocationID, Materials: ms})
+	d, err := e.CreateCount(ctx, CountInput{PlantID: req.PlantID, StorageLocationID: req.StorageLocationID, Materials: ms, StockTypes: types})
 	out, tag, err := e.oneCount(ctx, d, err)
 	if err != nil {
 		return nil, err
@@ -189,7 +189,8 @@ func (e *Endpoints) EnterPhysicalInventoryCount(ctx context.Context, req *gen.Ph
 	entries := make([]CountEntry, len(req.Items))
 	for i, it := range req.Items {
 		entries[i] = CountEntry{ItemNo: int(it.ItemNo.Value), MaterialID: apitypes.Ptr[uuid.UUID](it.MaterialID), BatchNumber: apitypes.Ptr[string](it.BatchNumber),
-			Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode), SerialNumbers: it.SerialNumbers}
+			Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode), SerialNumbers: it.SerialNumbers,
+			StockType: apitypes.Ptr[string](it.StockType)}
 	}
 	d, err := e.EnterCount(ctx, params.ID, versionOf(params.IfMatch), entries)
 	out, tag, err := e.oneCount(ctx, d, err)

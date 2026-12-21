@@ -30,7 +30,48 @@ type TaxSettings struct {
 	// law says; nil: the person receiving it decides, by naming an output
 	// tax code or not.
 	DownPayments *DownPaymentTax `yaml:"down_payments,omitempty" json:"down_payments,omitempty"`
+	// AuditFile is how the country's tax audit file reports what its
+	// specification leaves open (ADR-0061 As built A013); nil: as the
+	// specification alone says, which refuses what it does not cover.
+	AuditFile *AuditFileSettings `yaml:"audit_file,omitempty" json:"audit_file,omitempty"`
 }
+
+// AuditFileSettings are a country pack's readings of its tax audit file's
+// specification where the specification names nothing (ADR-0061 As built
+// A013).
+type AuditFileSettings struct {
+	// UntaxedPurchases is how a supplier document's line that names no tax
+	// code (bank charges, rent: posted without VAT) is reported; nil: such
+	// a line refuses the file.
+	UntaxedPurchases *UntaxedPurchases `yaml:"untaxed_purchases,omitempty" json:"untaxed_purchases,omitempty"`
+}
+
+// UntaxedPurchases is the treatment of a purchase line without a tax code
+// in the audit file.
+type UntaxedPurchases struct {
+	// Treatment is UntaxedList (the line is listed under Code, its VAT
+	// zero, and counted in the totals) or UntaxedOmit (it is left out of
+	// the purchase listing and its totals).
+	Treatment string `yaml:"treatment" json:"treatment"`
+	// Code is, with UntaxedList, the code the line is listed under: two
+	// capital letters, a code of the product's own, described in the
+	// contract (Appendix 3 gives its codes as examples, pp. 20-25, read
+	// so since A003; pending the tax adviser), never one of Appendix 3's
+	// categories (untaxedReserved), so no tax category is claimed.
+	Code string `yaml:"code,omitempty" json:"code,omitempty"`
+	// Source is the specification the treatment rests on.
+	Source string `yaml:"source" json:"source"`
+}
+
+// Treatments of UntaxedPurchases.
+const (
+	UntaxedList = "list"
+	UntaxedOmit = "omit"
+)
+
+// untaxedReserved are the FTA audit file's own categories (Appendix 3:
+// SR, RC, ZR, EX, IG, OA, IA): an untaxed line claims none of them.
+var untaxedReserved = []string{"SR", "RC", "ZR", "EX", "IG", "OA", "IA"}
 
 // DownPaymentTax is the country's rule for the output tax of a down
 // payment received from a customer (ADR-0063 As built V005).
@@ -45,7 +86,32 @@ type DownPaymentTax struct {
 	Source string `yaml:"source" json:"source"`
 	// PendingSignOff marks a rule the tax specialist has not confirmed yet.
 	PendingSignOff bool `yaml:"pending_sign_off,omitempty" json:"pending_sign_off,omitempty"`
+	// TaxInvoice is whether a tax invoice is issued for an advance taxed
+	// at receipt and how the final invoice then shows it (ADR-0061 As
+	// built A005); nil: none is issued, and the final invoice states the
+	// whole supply.
+	TaxInvoice *AdvanceTaxInvoice `yaml:"tax_invoice,omitempty" json:"tax_invoice,omitempty"`
 }
+
+// AdvanceTaxInvoice is the country's rule for the tax invoice of an
+// advance (ADR-0061 As built A005): one is issued for it, dated its
+// receipt, and the final invoice shows the advances cleared against it as
+// FinalInvoice says.
+type AdvanceTaxInvoice struct {
+	// FinalInvoice is AdvanceBalance (the final invoice states only what
+	// the advances left, its lines reduced by them) or AdvancePaidAmount
+	// (it states the whole supply and the advances as its paid amount).
+	FinalInvoice string `yaml:"final_invoice" json:"final_invoice"`
+	// Source is the law or guidance the rule rests on.
+	Source string `yaml:"source" json:"source"`
+}
+
+// How a final invoice shows the advances cleared against it
+// (AdvanceTaxInvoice.FinalInvoice).
+const (
+	AdvanceBalance    = "balance"
+	AdvancePaidAmount = "paid_amount"
+)
 
 // DocumentaryRequirement is one tier of documentary requirements: a
 // document whose total, in the company's currency, is at least AtLeast or
@@ -92,7 +158,7 @@ func (s TaxSettings) RateTypeOrAverage() string {
 
 // IsZero reports whether the settings are all defaults.
 func (s TaxSettings) IsZero() bool {
-	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil
+	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil && s.AuditFile == nil
 }
 
 // Threshold is the tier's amount and whether a total equal to it is in the
@@ -114,9 +180,64 @@ func CheckTaxSettings(path string, s TaxSettings, decimals int) []Finding {
 	return v.out
 }
 
+// downPayments checks the rule for down payments: its source, and a tax
+// invoice only for an advance taxed at receipt, with how the final
+// invoice shows it and its source.
+func (v *validator) downPayments(path string, d DownPaymentTax) {
+	if strings.TrimSpace(d.Source) == "" {
+		v.err(path+".source", "the law the down payments' tax rests on is required")
+	}
+	t := d.TaxInvoice
+	if t == nil {
+		return
+	}
+	if !d.TaxAtReceipt {
+		v.err(path+".tax_invoice", "a tax invoice is issued only for an advance taxed when received (tax_at_receipt)")
+	}
+	if t.FinalInvoice != AdvanceBalance && t.FinalInvoice != AdvancePaidAmount {
+		v.err(path+".tax_invoice.final_invoice", "final invoice %q must be %s or %s", t.FinalInvoice, AdvanceBalance, AdvancePaidAmount)
+	}
+	if strings.TrimSpace(t.Source) == "" {
+		v.err(path+".tax_invoice.source", "the law or guidance the tax invoice of an advance rests on is required")
+	}
+}
+
+// auditFile checks the audit file's readings: an untaxed purchase listed
+// under two capital letters of the vendor's own, or omitted with no code,
+// and the specification it rests on.
+func (v *validator) auditFile(path string, a AuditFileSettings) {
+	u := a.UntaxedPurchases
+	if u == nil {
+		return
+	}
+	path += ".untaxed_purchases"
+	switch u.Treatment {
+	case UntaxedList:
+		if !twoCapitals(u.Code) || slices.Contains(untaxedReserved, u.Code) {
+			v.err(path+".code", "code %q must be two capital letters other than the audit file's own categories %v", u.Code, untaxedReserved)
+		}
+	case UntaxedOmit:
+		if u.Code != "" {
+			v.err(path+".code", "an omitted line is listed under no code")
+		}
+	default:
+		v.err(path+".treatment", "treatment %q must be %s or %s", u.Treatment, UntaxedList, UntaxedOmit)
+	}
+	if strings.TrimSpace(u.Source) == "" {
+		v.err(path+".source", "the specification the treatment rests on is required")
+	}
+}
+
+func twoCapitals(s string) bool {
+	return len(s) == 2 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'A' && s[1] <= 'Z'
+}
+
 func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
-	if s.DownPayments != nil && strings.TrimSpace(s.DownPayments.Source) == "" {
-		v.err(path+".down_payments.source", "the law the down payments' tax rests on is required")
+	if s.DownPayments != nil {
+		v.downPayments(path+".down_payments", *s.DownPayments)
+	}
+	if s.AuditFile != nil {
+		v.auditFile(path+".audit_file", *s.AuditFile)
 	}
 	if !slices.Contains(rateTypes, s.RateTypeOrAverage()) {
 		v.err(path+".rate_type", "rate type %q must be one of %v", s.RateType, rateTypes)

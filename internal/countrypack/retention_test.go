@@ -18,7 +18,8 @@ import (
 // the periods (packs/<cc>/LEGAL-PENDING-V493.md). Canada's follows a
 // signed-off version; the UAE's follows 2026.11, itself unsigned (V005).
 // Canada's is its latest by number, after 2026.1 by number, not by text;
-// the UAE's is followed by 2026.13 (A004), unsigned too.
+// the UAE's is followed by 2026.13 (A004), 2026.14 (A005) and 2026.15
+// (A013), unsigned too.
 func TestRetentionPacks(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -32,7 +33,7 @@ func TestRetentionPacks(t *testing.T) {
 		source, url         string
 	}{
 		{"CA", "2026.13", "2026.14", "2026.14", true, 6, "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b)", "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-230.html"},
-		{"AE", "2026.11", "2026.12", "2026.13", false, 7, "Federal Decree-Law No. 47 of 2022", "https://mof.gov.ae/wp-content/uploads/2022/12/Federal-Decree-Law-No.-47-of-2022-EN.pdf"},
+		{"AE", "2026.11", "2026.12", "2026.15", false, 7, "Federal Decree-Law No. 47 of 2022", "https://mof.gov.ae/wp-content/uploads/2022/12/Federal-Decree-Law-No.-47-of-2022-EN.pdf"},
 	} {
 		t.Run(c.country, func(t *testing.T) {
 			prev, next := lib.Get(c.country, c.prev), lib.Get(c.country, c.next)

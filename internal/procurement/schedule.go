@@ -51,22 +51,25 @@ type ScheduleLine struct {
 	// (T83b); nil while the line is scheduled.
 	OrderID     *uuid.UUID
 	OrderNumber *string
-	Version     int32
-	CreatedAt   time.Time
-	CreatedBy   uuid.UUID
-	UpdatedAt   time.Time
-	UpdatedBy   uuid.UUID
+	// Deleted is true once the line was deleted (V186, ADR-0070 §6): it is
+	// kept with its number and is then fixed.
+	Deleted   bool
+	Version   int32
+	CreatedAt time.Time
+	CreatedBy uuid.UUID
+	UpdatedAt time.Time
+	UpdatedBy uuid.UUID
 }
 
 const scheduleLineSelect = `SELECT l.id, l.contract_id, l.line_no, l.contract_item_no, l.delivery_date, trim_scale(l.quantity)::text, l.version,
 		l.created_at, l.created_by, l.updated_at, l.updated_by, l.purchase_order_id,
-		(SELECT o.document_number FROM procurement.purchase_order o WHERE o.tenant_id = l.tenant_id AND o.id = l.purchase_order_id)
+		(SELECT o.document_number FROM procurement.purchase_order o WHERE o.tenant_id = l.tenant_id AND o.id = l.purchase_order_id), l.is_deleted
 	FROM procurement.schedule_line l`
 
 func scanScheduleLine(row pgx.Row) (ScheduleLine, error) {
 	var l ScheduleLine
 	if err := row.Scan(&l.ID, &l.ContractID, &l.No, &l.ItemNo, &l.DeliveryDate, &l.Quantity, &l.Version, &l.CreatedAt, &l.CreatedBy, &l.UpdatedAt,
-		&l.UpdatedBy, &l.OrderID, &l.OrderNumber); err != nil {
+		&l.UpdatedBy, &l.OrderID, &l.OrderNumber, &l.Deleted); err != nil {
 		return ScheduleLine{}, fmt.Errorf("scan schedule line: %w", err)
 	}
 	return l, nil
@@ -152,20 +155,32 @@ func (e *Endpoints) createScheduleLine(ctx context.Context, contract uuid.UUID, 
 		p.TenantID, id, c.ID, in.ItemNo, in.DeliveryDate, in.Quantity, p.ID); err != nil {
 		return Contract{}, ScheduleLine{}, fmt.Errorf("procurement: enter a schedule line of contract %s: %w", c.ID, err)
 	}
+	l, err := readLine(ctx, tx, id)
+	if err != nil {
+		return Contract{}, ScheduleLine{}, err
+	}
+	return c, l, e.scheduleChanged(ctx, c, l, "create", "created", nil)
+}
+
+// readLine reads schedule line id as a write left it.
+func readLine(ctx context.Context, tx pgx.Tx, id uuid.UUID) (ScheduleLine, error) {
 	l, err := scanScheduleLine(tx.QueryRow(ctx, scheduleLineSelect+` WHERE l.id = $1`, id))
 	if err != nil {
-		return Contract{}, ScheduleLine{}, fmt.Errorf("procurement: read schedule line %s: %w", id, err)
+		return ScheduleLine{}, fmt.Errorf("procurement: read schedule line %s: %w", id, err)
 	}
-	return c, l, e.scheduleChanged(ctx, c, l, "create", "created")
+	return l, nil
 }
 
 // scheduleChanged audits a change of line l of agreement c and publishes
 // ScheduleLineChanged, naming the agreement's company by its code and
 // its supplier by id and number, never by name (product owner
-// 2026-11-05); a line called off names its order. more gives the events
-// published beside it, each from the line's payload (a call-off's
-// ScheduleLineCalledOff).
-func (e *Endpoints) scheduleChanged(ctx context.Context, c Contract, l ScheduleLine, action, change string, more ...func(payload map[string]any) outbox.Event) error {
+// 2026-11-05); a line called off names its order. prev, for a change of
+// the line's date or quantity (V186), is the line before it: its date and
+// quantity go on the event and the audit record beside the new ones. more
+// gives the events published beside it, each from the line's payload (a
+// call-off's ScheduleLineCalledOff).
+func (e *Endpoints) scheduleChanged(ctx context.Context, c Contract, l ScheduleLine, action, change string, prev *ScheduleLine,
+	more ...func(payload map[string]any) outbox.Event) error {
 	le, err := e.legalEntity(ctx, c.LegalEntityID)
 	if err != nil {
 		return err
@@ -188,11 +203,15 @@ func (e *Endpoints) scheduleChanged(ctx context.Context, c Contract, l ScheduleL
 	}
 	changed := payload()
 	changed["status"], changed["change"] = l.Status(), change
+	detail := map[string]any{"contract_id": c.ID, "line_no": l.No, "contract_item_no": l.ItemNo, "delivery_date": l.DeliveryDate.Format(time.DateOnly),
+		"quantity": l.Quantity, "unit": it.Unit, "amount": value, "purchase_order_id": l.OrderID}
+	if prev != nil {
+		changed["previous_delivery_date"], changed["previous_quantity"] = prev.DeliveryDate.Format(time.DateOnly), map[string]string{"value": prev.Quantity, "unit": it.Unit}
+		detail["previous_delivery_date"], detail["previous_quantity"] = prev.DeliveryDate.Format(time.DateOnly), prev.Quantity
+	}
 	events := []outbox.Event{event("schedule_line_changed", "schedule_line", l.ID, changed)}
 	for _, m := range more {
 		events = append(events, m(payload()))
 	}
-	detail := map[string]any{"contract_id": c.ID, "line_no": l.No, "contract_item_no": l.ItemNo, "delivery_date": l.DeliveryDate.Format(time.DateOnly),
-		"quantity": l.Quantity, "unit": it.Unit, "amount": value, "purchase_order_id": l.OrderID}
 	return e.record(ctx, "procurement.schedule_line."+action, "procurement.schedule_line", l.ID, detail, events...)
 }

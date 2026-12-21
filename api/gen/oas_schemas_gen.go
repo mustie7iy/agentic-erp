@@ -21149,45 +21149,6 @@ type CallOffScheduleLineNotFound Problem
 
 func (*CallOffScheduleLineNotFound) callOffScheduleLineRes() {}
 
-// CallOffScheduleLineOKHeaders wraps ScheduleLine with response headers.
-type CallOffScheduleLineOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           ScheduleLine
-}
-
-// GetETag returns the value of ETag.
-func (s *CallOffScheduleLineOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *CallOffScheduleLineOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *CallOffScheduleLineOKHeaders) GetResponse() ScheduleLine {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *CallOffScheduleLineOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *CallOffScheduleLineOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *CallOffScheduleLineOKHeaders) SetResponse(val ScheduleLine) {
-	s.Response = val
-}
-
-func (*CallOffScheduleLineOKHeaders) callOffScheduleLineRes() {}
-
 type CallOffScheduleLinePreconditionFailed Problem
 
 func (*CallOffScheduleLinePreconditionFailed) callOffScheduleLineRes() {}
@@ -31735,6 +31696,7 @@ func (*ConflictHeaders) createYearCloseRes()                             {}
 func (*ConflictHeaders) decideRecommendationRes()                        {}
 func (*ConflictHeaders) declineCreditMemoRequestRes()                    {}
 func (*ConflictHeaders) declineQuotationRes()                            {}
+func (*ConflictHeaders) deleteScheduleLineRes()                          {}
 func (*ConflictHeaders) deleteWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) disableConnectorRes()                            {}
 func (*ConflictHeaders) discardConsolidationRunRes()                     {}
@@ -32021,6 +31983,7 @@ func (*ConflictHeaders) updateRequisitionRes()                           {}
 func (*ConflictHeaders) updateRevenueContractRes()                       {}
 func (*ConflictHeaders) updateRiskRes()                                  {}
 func (*ConflictHeaders) updateRoleRes()                                  {}
+func (*ConflictHeaders) updateScheduleLineRes()                          {}
 func (*ConflictHeaders) updateSegmentRes()                               {}
 func (*ConflictHeaders) updateSopPlanRes()                               {}
 func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
@@ -50226,6 +50189,30 @@ type DeclineQuotationPreconditionRequired Problem
 
 func (*DeclineQuotationPreconditionRequired) declineQuotationRes() {}
 
+type DeleteScheduleLineBadRequest Problem
+
+func (*DeleteScheduleLineBadRequest) deleteScheduleLineRes() {}
+
+type DeleteScheduleLineForbidden Problem
+
+func (*DeleteScheduleLineForbidden) deleteScheduleLineRes() {}
+
+type DeleteScheduleLineNotFound Problem
+
+func (*DeleteScheduleLineNotFound) deleteScheduleLineRes() {}
+
+type DeleteScheduleLinePreconditionFailed Problem
+
+func (*DeleteScheduleLinePreconditionFailed) deleteScheduleLineRes() {}
+
+type DeleteScheduleLinePreconditionRequired Problem
+
+func (*DeleteScheduleLinePreconditionRequired) deleteScheduleLineRes() {}
+
+type DeleteScheduleLineUnprocessableEntity Problem
+
+func (*DeleteScheduleLineUnprocessableEntity) deleteScheduleLineRes() {}
+
 type DeleteWebhookSubscriptionBadRequest Problem
 
 func (*DeleteWebhookSubscriptionBadRequest) deleteWebhookSubscriptionRes() {}
@@ -55703,10 +55690,13 @@ func (s *EInvoice) SetVersion(val int32) {
 // A posted customer document whose e-invoice is not yet transmitted, with its deadline.
 // Ref: #/components/schemas/EInvoiceDeadline
 type EInvoiceDeadline struct {
-	// The customer invoice or credit memo (`getCustomerInvoice`).
+	// The customer invoice or credit memo (`getCustomerInvoice`), or, of kind down_payment, the customer
+	// down payment (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID     uuid.UUID `json:"customer_invoice_id"`
 	CustomerInvoiceNumber string    `json:"customer_invoice_number"`
-	// Invoice or credit_memo. Open enumeration.
+	// Invoice, credit_memo, or down_payment: a customer's advance received, listed by its receipt's date
+	// where the company's down payment rule issues it a tax invoice (ADR-0061 As built A005). Open
+	// enumeration.
 	Kind string `json:"kind"`
 	// Its invoice date, the transaction date its deadline counts from.
 	IssueDate time.Time `json:"issue_date"`
@@ -55721,7 +55711,9 @@ type EInvoiceDeadline struct {
 	CustomerID       uuid.UUID `json:"customer_id"`
 	CustomerNumber   string    `json:"customer_number"`
 	CustomerName     string    `json:"customer_name"`
-	GrossAmount      Money     `json:"gross_amount"`
+	// The customer document's gross amount, not its e-invoice's: a final invoice's e-invoice under the
+	// balance reading states less (ADR-0061 As built A005).
+	GrossAmount Money `json:"gross_amount"`
 	// Its e-invoice; null while none is rendered.
 	OutgoingEinvoiceID NilUUID `json:"outgoing_einvoice_id"`
 	// Its e-invoice's status (valid, invalid); null while none is rendered.
@@ -66006,9 +65998,9 @@ type GoodsReceiptItem struct {
 	// another item.
 	SerialNumbers []string `json:"serial_numbers"`
 	// The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4):
-	// `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item
-	// that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration:
-	// values may be added within /v1.
+	// `unrestricted`, `quality_inspection` or `blocked`; a return's the type its goods were taken out of,
+	// or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration
+	// run recorded, which moved no stock. Open enumeration: values may be added within /v1.
 	StockType OptString `json:"stock_type"`
 }
 
@@ -66115,14 +66107,15 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
-	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`,
-	// `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only
-	// unrestricted stock being available. Open enumeration: values may be added within /v1. Absent:
-	// quality inspection when the material's plant sends its receipts there
-	// (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into
-	// unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names
-	// none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock
-	// (422 `procurement.stock_type_not_allowed`).
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4), or a return takes its
+	// goods out of (As built V377): `unrestricted`, `quality_inspection` or `blocked` (422
+	// `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open
+	// enumeration: values may be added within /v1. Absent: quality inspection when the material's plant
+	// sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed
+	// material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an
+	// item that is no stock item names none (422 `procurement.not_stock_item`). On a return (122) the
+	// stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's
+	// alone unrestricted (422 `inventory.serial_not_supported`).
 	StockType OptString `json:"stock_type"`
 }
 
@@ -85806,11 +85799,12 @@ func (s *MaterialDocument) SetCreatedBy(val uuid.UUID) {
 // Ref: #/components/schemas/MaterialDocumentCreate
 type MaterialDocumentCreate struct {
 	// `501` receipt without purchase order, `561` initial entry of stock, `201` issue to a cost center,
-	// `551` scrapping, `311` transfer between storage locations, `301` transfer between plants; transfers
-	// between stock types at a storage location (S1c3): `321` quality inspection to unrestricted, `322`
-	// unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked,
-	// `349` blocked to quality inspection, `350` quality inspection to blocked. Open enumeration: values
-	// may be added within /v1.
+	// `551` scrapping, `553` scrapping from quality inspection, `555` scrapping from blocked stock (V354),
+	// `311` transfer between storage locations, `301` transfer between plants; transfers between stock
+	// types at a storage location (S1c3): `321` quality inspection to unrestricted, `322` unrestricted to
+	// quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to
+	// quality inspection, `350` quality inspection to blocked. Open enumeration: values may be added
+	// within /v1.
 	MovementType string `json:"movement_type"`
 	// What the movement is for, kept on the document.
 	HeaderText OptString `json:"header_text"`
@@ -85910,7 +85904,8 @@ type MaterialDocumentItemInput struct {
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
 	// The quantity moved, positive, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
-	// The cost center of a `201` or `551` (`GET /v1/cost-centers/{id}`); no other movement type names one.
+	// The cost center of a `201`, `551`, `553` or `555` (`GET /v1/cost-centers/{id}`); no other movement
+	// type names one.
 	CostCenterID OptUUID `json:"cost_center_id"`
 	// The plant a `301` receives at, another of the company's.
 	ToPlantID OptUUID `json:"to_plant_id"`
@@ -86105,8 +86100,11 @@ type MaterialDocumentLine struct {
 	// (unrestricted-use stock, which alone is available to orders, deliveries, the planning run and
 	// counts), `quality_inspection` or `blocked`. Every line is `unrestricted` but those of a transfer
 	// between stock types (`321` to `350`), whose item's first line leaves the type it moves from and
-	// second enters the type it moves to, at the same storage location. Open enumeration: clients must
-	// accept and preserve values not listed here; values may be added within /v1.
+	// second enters the type it moves to, at the same storage location, those of a scrapping out of
+	// quality inspection or blocked stock (`553` to `556`, V354), and those of a purchase order's receipt
+	// into a stock type or return out of one and their reversals (`101` to `123`, S1c4, V377). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	StockType string `json:"stock_type"`
 	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
 	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the
@@ -104393,8 +104391,15 @@ func (s *OutboundDeliveryTradeCompliance) SetReleasedAt(val OptDateTime) {
 // Ref: #/components/schemas/OutgoingEInvoice
 type OutgoingEInvoice struct {
 	ID uuid.UUID `json:"id"`
-	// The customer invoice or credit memo it renders.
+	// The customer document it renders, as `customer_document` says: a customer invoice or credit memo
+	// (`getCustomerInvoice`), or a customer down payment whose tax invoice it is
+	// (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
+	// What `customer_invoice_id` names: customer_invoice (a customer invoice or credit memo,
+	// `getCustomerInvoice`) or customer_down_payment (a customer down payment received, rendered as the
+	// tax invoice of the advance, `getCustomerDownPayment`; ADR-0061 As built A005). Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	CustomerDocument string `json:"customer_document"`
 	// Its document number, the e-invoice's number (IBT-001).
 	CustomerInvoiceNumber string `json:"customer_invoice_number"`
 	// The document of another context the customer document posted from (a billing document,
@@ -104415,9 +104420,9 @@ type OutgoingEInvoice struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name.
 	CustomerName string `json:"customer_name"`
-	// Invoice (a tax invoice, from a customer invoice) or credit_note (a tax credit note, from a customer
-	// credit memo). Open enumeration: clients must accept and preserve values not listed here; values may
-	// be added within /v1.
+	// Invoice (a tax invoice, from a customer invoice or a received customer down payment, A005) or
+	// credit_note (a tax credit note, from a customer credit memo). Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
 	Kind string `json:"kind"`
 	// Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note; 480 for a
 	// commercial invoice and 81 for a commercial credit note, a document whose lines are all exempt or out
@@ -104470,6 +104475,11 @@ func (s *OutgoingEInvoice) GetID() uuid.UUID {
 // GetCustomerInvoiceID returns the value of CustomerInvoiceID.
 func (s *OutgoingEInvoice) GetCustomerInvoiceID() uuid.UUID {
 	return s.CustomerInvoiceID
+}
+
+// GetCustomerDocument returns the value of CustomerDocument.
+func (s *OutgoingEInvoice) GetCustomerDocument() string {
+	return s.CustomerDocument
 }
 
 // GetCustomerInvoiceNumber returns the value of CustomerInvoiceNumber.
@@ -104620,6 +104630,11 @@ func (s *OutgoingEInvoice) SetID(val uuid.UUID) {
 // SetCustomerInvoiceID sets the value of CustomerInvoiceID.
 func (s *OutgoingEInvoice) SetCustomerInvoiceID(val uuid.UUID) {
 	s.CustomerInvoiceID = val
+}
+
+// SetCustomerDocument sets the value of CustomerDocument.
+func (s *OutgoingEInvoice) SetCustomerDocument(val string) {
+	s.CustomerDocument = val
 }
 
 // SetCustomerInvoiceNumber sets the value of CustomerInvoiceNumber.
@@ -104919,7 +104934,9 @@ func (s *OutgoingEInvoiceProblem) SetMessage(val string) {
 // A posted customer document to render as an e-invoice (ADR-0061 §9, As built E2).
 // Ref: #/components/schemas/OutgoingEInvoiceRender
 type OutgoingEInvoiceRender struct {
-	// The posted customer invoice or customer credit memo (`getCustomerInvoice`).
+	// The posted customer invoice or customer credit memo (`getCustomerInvoice`), or a received customer
+	// down payment (`getCustomerDownPayment`) whose company issues a tax invoice for an advance (ADR-0061
+	// As built A005).
 	CustomerInvoiceID uuid.UUID           `json:"customer_invoice_id"`
 	CreditNoteReason  OptCreditNoteReason `json:"credit_note_reason"`
 }
@@ -110666,6 +110683,13 @@ type PhysicalInventoryCountInput struct {
 	// other open document (409 `inventory.count_open`); the document has at most 100 items (422
 	// `inventory.too_many_items`).
 	BatchNumber OptString `json:"batch_number"`
+	// With `material_id` and `batch_number`: the stock type the batch is found in (V356), absent:
+	// `unrestricted`; the document must count the material in that type (422
+	// `inventory.material_not_counted`), and the item the count adds counts that type. One of
+	// `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type`). An entry of
+	// an item names none (422 `inventory.stock_type_not_allowed`): it counts the item's type. Open
+	// enumeration: values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -110698,6 +110722,11 @@ func (s *PhysicalInventoryCountInput) GetBatchNumber() OptString {
 	return s.BatchNumber
 }
 
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryCountInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryCountInput) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -110726,6 +110755,11 @@ func (s *PhysicalInventoryCountInput) SetSerialNumbers(val []string) {
 // SetBatchNumber sets the value of BatchNumber.
 func (s *PhysicalInventoryCountInput) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryCountInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // The reasons of a count document's differences named or changed as they are posted (S2d4).
@@ -111076,7 +111110,7 @@ type PhysicalInventoryDocumentCreate struct {
 	PlantID uuid.UUID `json:"plant_id"`
 	// The storage location under the plant whose stock is counted.
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
-	// The materials counted, each once.
+	// The materials counted, each once in each stock type.
 	Items []PhysicalInventoryItemInput `json:"items"`
 }
 
@@ -111351,12 +111385,16 @@ type PhysicalInventoryItem struct {
 	BatchID OptUUID `json:"batch_id"`
 	// That batch's number; absent with it.
 	BatchNumber OptString `json:"batch_number"`
+	// The stock type the item counts (V356): its book quantity is that type's stock and its difference
+	// posts into or out of it; `unrestricted` for an item created before V356. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 	// Whether the count added the item: a batch found at the storage location that the book did not hold
 	// there (S2c5), its book quantity zero. False for an item the document was created with, or that a
 	// recount document took over from one.
 	Added bool `json:"added"`
-	// The stock at the storage location as the document was created, in the material's base unit: frozen,
-	// as the posting block keeps it.
+	// The stock of the item's stock type (and batch) at the storage location as the document was created,
+	// in the material's base unit: frozen, as the posting block keeps it.
 	BookQuantity Quantity `json:"book_quantity"`
 	// The quantity counted, in the base unit; absent until the item is counted.
 	CountedQuantity OptQuantity `json:"counted_quantity"`
@@ -111443,6 +111481,11 @@ func (s *PhysicalInventoryItem) GetBatchID() OptUUID {
 // GetBatchNumber returns the value of BatchNumber.
 func (s *PhysicalInventoryItem) GetBatchNumber() OptString {
 	return s.BatchNumber
+}
+
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryItem) GetStockType() OptString {
+	return s.StockType
 }
 
 // GetAdded returns the value of Added.
@@ -111570,6 +111613,11 @@ func (s *PhysicalInventoryItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
 }
 
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryItem) SetStockType(val OptString) {
+	s.StockType = val
+}
+
 // SetAdded sets the value of Added.
 func (s *PhysicalInventoryItem) SetAdded(val bool) {
 	s.Added = val
@@ -111665,11 +111713,21 @@ func (s *PhysicalInventoryItem) SetSerialNumbers(val []PhysicalInventorySerialNu
 	s.SerialNumbers = val
 }
 
-// A material to count.
+// A material to count, in a stock type.
 // Ref: #/components/schemas/PhysicalInventoryItemInput
 type PhysicalInventoryItemInput struct {
 	// The material (`GET /v1/materials/{id}`).
 	MaterialID uuid.UUID `json:"material_id"`
+	// The stock type counted (V356; ADR-0082 As built V356; SAP's physical inventory item of a stock type,
+	// from memory), absent: `unrestricted`: the item's book quantity is that type's stock at the storage
+	// location as the document is created, of a batch-managed material one item for each batch holding
+	// stock of the type there (422 `inventory.no_batch_stock` when none does), and its difference posts
+	// into or out of that type, valued as any difference. One of `unrestricted`, `quality_inspection` or
+	// `blocked` (422 `inventory.unknown_stock_type`); a serial-managed material is counted in unrestricted
+	// stock alone (422 `inventory.serial_not_supported`). A material is named once in each stock type (422
+	// `inventory.duplicate_material`), so a year-end count of a location counts all three in one document.
+	// Open enumeration: values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -111677,9 +111735,19 @@ func (s *PhysicalInventoryItemInput) GetMaterialID() uuid.UUID {
 	return s.MaterialID
 }
 
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryItemInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *PhysicalInventoryItemInput) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryItemInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // Counted items of a count document to recount.
@@ -118353,6 +118421,13 @@ type PurchaseOrderItem struct {
 	// The storage location (an org unit of kind `storage_location` under `plant_id`) a stock item is
 	// received into; see `plant_id`.
 	StorageLocationID OptUUID `json:"storage_location_id"`
+	// The catalog item the item was ordered from: set when a requisition of catalog items under its
+	// contract is ordered at its approval (V216, ADR-0071 §7); absent on an item the buyer entered. An
+	// order change keeps it while the item's material and contract item stay the same, and drops it when
+	// they change (V219).
+	CatalogItemID OptUUID `json:"catalog_item_id"`
+	// Derived: `catalog_item_id`'s item key; with it.
+	CatalogItemKey OptString `json:"catalog_item_key"`
 	// Derived: `plant_id`'s code (`GET /v1/org-units/{id}`); with it.
 	PlantCode OptString `json:"plant_code"`
 	// Derived: `plant_id`'s name; with it.
@@ -118467,6 +118542,16 @@ func (s *PurchaseOrderItem) GetPlantID() OptUUID {
 // GetStorageLocationID returns the value of StorageLocationID.
 func (s *PurchaseOrderItem) GetStorageLocationID() OptUUID {
 	return s.StorageLocationID
+}
+
+// GetCatalogItemID returns the value of CatalogItemID.
+func (s *PurchaseOrderItem) GetCatalogItemID() OptUUID {
+	return s.CatalogItemID
+}
+
+// GetCatalogItemKey returns the value of CatalogItemKey.
+func (s *PurchaseOrderItem) GetCatalogItemKey() OptString {
+	return s.CatalogItemKey
 }
 
 // GetPlantCode returns the value of PlantCode.
@@ -118597,6 +118682,16 @@ func (s *PurchaseOrderItem) SetPlantID(val OptUUID) {
 // SetStorageLocationID sets the value of StorageLocationID.
 func (s *PurchaseOrderItem) SetStorageLocationID(val OptUUID) {
 	s.StorageLocationID = val
+}
+
+// SetCatalogItemID sets the value of CatalogItemID.
+func (s *PurchaseOrderItem) SetCatalogItemID(val OptUUID) {
+	s.CatalogItemID = val
+}
+
+// SetCatalogItemKey sets the value of CatalogItemKey.
+func (s *PurchaseOrderItem) SetCatalogItemKey(val OptString) {
+	s.CatalogItemKey = val
 }
 
 // SetPlantCode sets the value of PlantCode.
@@ -136903,8 +136998,9 @@ type ScheduleLine struct {
 	// currency's minor unit.
 	Amount Money `json:"amount"`
 	// `scheduled` until the line is called off, then `called_off` (`schedule-lines/{line_no}:callOff`); a
-	// line is called off once. Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// line is called off once. A scheduled line deleted is `deleted` (`schedule-lines/{line_no}:delete`,
+	// ADR-0070 §6), and is kept with its number. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// The purchase order the line was called off as; absent while the line is `scheduled`. What became of
 	// it (released, received, cancelled) is the order's own status.
@@ -137247,6 +137343,36 @@ func (s *ScheduleLinePage) SetTotalEstimate(val OptInt64) {
 }
 
 func (*ScheduleLinePage) listScheduleLinesRes() {}
+
+// Merge patch of a schedule line (ADR-0070 §6): its delivery date, its quantity, or both. The item
+// asked for is not changed.
+// Ref: #/components/schemas/ScheduleLineUpdate
+type ScheduleLineUpdate struct {
+	// The date the quantity is due, within the agreement's validity.
+	DeliveryDate OptDate `json:"delivery_date"`
+	// The quantity due, in the agreement item's unit; positive.
+	Quantity OptQuantity `json:"quantity"`
+}
+
+// GetDeliveryDate returns the value of DeliveryDate.
+func (s *ScheduleLineUpdate) GetDeliveryDate() OptDate {
+	return s.DeliveryDate
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *ScheduleLineUpdate) GetQuantity() OptQuantity {
+	return s.Quantity
+}
+
+// SetDeliveryDate sets the value of DeliveryDate.
+func (s *ScheduleLineUpdate) SetDeliveryDate(val OptDate) {
+	s.DeliveryDate = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *ScheduleLineUpdate) SetQuantity(val OptQuantity) {
+	s.Quantity = val
+}
 
 type ScheduleReportBadRequest Problem
 
@@ -138187,6 +138313,7 @@ func (*ServiceUnavailableHeaders) createVarianceCommentRes()                 {}
 func (*ServiceUnavailableHeaders) createWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) createYearCloseRes()                       {}
 func (*ServiceUnavailableHeaders) decideRecommendationRes()                  {}
+func (*ServiceUnavailableHeaders) deleteScheduleLineRes()                    {}
 func (*ServiceUnavailableHeaders) deleteWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) disableConnectorRes()                      {}
 func (*ServiceUnavailableHeaders) drillAnalyticsQueryRes()                   {}
@@ -138344,6 +138471,7 @@ func (*ServiceUnavailableHeaders) updatePurchaseOrderChangeRes()             {}
 func (*ServiceUnavailableHeaders) updatePurchaseOrderRes()                   {}
 func (*ServiceUnavailableHeaders) updateRequisitionRes()                     {}
 func (*ServiceUnavailableHeaders) updateRoleRes()                            {}
+func (*ServiceUnavailableHeaders) updateScheduleLineRes()                    {}
 func (*ServiceUnavailableHeaders) updateSegmentRes()                         {}
 func (*ServiceUnavailableHeaders) updateSupplierInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateWebhookSubscriptionRes()             {}
@@ -146840,6 +146968,7 @@ func (*TooManyRequestsHeaders) createYearCloseRes()                             
 func (*TooManyRequestsHeaders) decideRecommendationRes()                        {}
 func (*TooManyRequestsHeaders) declineCreditMemoRequestRes()                    {}
 func (*TooManyRequestsHeaders) declineQuotationRes()                            {}
+func (*TooManyRequestsHeaders) deleteScheduleLineRes()                          {}
 func (*TooManyRequestsHeaders) deleteWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) disableConnectorRes()                            {}
 func (*TooManyRequestsHeaders) discardConsolidationRunRes()                     {}
@@ -147431,6 +147560,7 @@ func (*TooManyRequestsHeaders) updateRequisitionRes()                           
 func (*TooManyRequestsHeaders) updateRevenueContractRes()                       {}
 func (*TooManyRequestsHeaders) updateRiskRes()                                  {}
 func (*TooManyRequestsHeaders) updateRoleRes()                                  {}
+func (*TooManyRequestsHeaders) updateScheduleLineRes()                          {}
 func (*TooManyRequestsHeaders) updateSegmentRes()                               {}
 func (*TooManyRequestsHeaders) updateSopPlanRes()                               {}
 func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       {}
@@ -147933,6 +148063,7 @@ func (*UnauthorizedHeaders) createYearCloseRes()                             {}
 func (*UnauthorizedHeaders) decideRecommendationRes()                        {}
 func (*UnauthorizedHeaders) declineCreditMemoRequestRes()                    {}
 func (*UnauthorizedHeaders) declineQuotationRes()                            {}
+func (*UnauthorizedHeaders) deleteScheduleLineRes()                          {}
 func (*UnauthorizedHeaders) deleteWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) disableConnectorRes()                            {}
 func (*UnauthorizedHeaders) discardConsolidationRunRes()                     {}
@@ -148524,6 +148655,7 @@ func (*UnauthorizedHeaders) updateRequisitionRes()                           {}
 func (*UnauthorizedHeaders) updateRevenueContractRes()                       {}
 func (*UnauthorizedHeaders) updateRiskRes()                                  {}
 func (*UnauthorizedHeaders) updateRoleRes()                                  {}
+func (*UnauthorizedHeaders) updateScheduleLineRes()                          {}
 func (*UnauthorizedHeaders) updateSegmentRes()                               {}
 func (*UnauthorizedHeaders) updateSopPlanRes()                               {}
 func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
@@ -150900,6 +151032,71 @@ func (*UpdateRolePreconditionRequired) updateRoleRes() {}
 type UpdateRoleUnprocessableEntity Problem
 
 func (*UpdateRoleUnprocessableEntity) updateRoleRes() {}
+
+type UpdateScheduleLineBadRequest Problem
+
+func (*UpdateScheduleLineBadRequest) updateScheduleLineRes() {}
+
+type UpdateScheduleLineForbidden Problem
+
+func (*UpdateScheduleLineForbidden) updateScheduleLineRes() {}
+
+type UpdateScheduleLineNotFound Problem
+
+func (*UpdateScheduleLineNotFound) updateScheduleLineRes() {}
+
+// UpdateScheduleLineOKHeaders wraps ScheduleLine with response headers.
+type UpdateScheduleLineOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ScheduleLine
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateScheduleLineOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateScheduleLineOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateScheduleLineOKHeaders) GetResponse() ScheduleLine {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateScheduleLineOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateScheduleLineOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateScheduleLineOKHeaders) SetResponse(val ScheduleLine) {
+	s.Response = val
+}
+
+func (*UpdateScheduleLineOKHeaders) callOffScheduleLineRes() {}
+func (*UpdateScheduleLineOKHeaders) deleteScheduleLineRes()  {}
+func (*UpdateScheduleLineOKHeaders) updateScheduleLineRes()  {}
+
+type UpdateScheduleLinePreconditionFailed Problem
+
+func (*UpdateScheduleLinePreconditionFailed) updateScheduleLineRes() {}
+
+type UpdateScheduleLinePreconditionRequired Problem
+
+func (*UpdateScheduleLinePreconditionRequired) updateScheduleLineRes() {}
+
+type UpdateScheduleLineUnprocessableEntity Problem
+
+func (*UpdateScheduleLineUnprocessableEntity) updateScheduleLineRes() {}
 
 type UpdateSegmentBadRequest Problem
 

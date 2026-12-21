@@ -28,12 +28,27 @@ func TestTaxSettings(t *testing.T) {
 	}
 	c.Companies[0].TaxSettings = TaxSettings{RateType: "bank_selling", Rounding: TaxRoundLine, DocumentaryRequirements: append(canadaTiers(),
 		DocumentaryRequirement{Above: "10000.00", Requires: []string{RequiresSupplierTaxID}, Source: "UAE Executive Regulation Art. 59", PendingSignOff: true}),
-		DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)"}}
+		DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)",
+			TaxInvoice: &AdvanceTaxInvoice{FinalInvoice: AdvancePaidAmount, Source: "UAE Decree-Law Art. 67(1)"}},
+		AuditFile: &AuditFileSettings{UntaxedPurchases: &UntaxedPurchases{Treatment: UntaxedList, Code: "NT", Source: "FTA FAF pp. 20-25"}}}
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("validate: got %v, want no errors", fs)
 	}
+	for name, u := range map[string]*UntaxedPurchases{
+		"listed as out of scope":         {Treatment: UntaxedList, Code: "OS", Source: "FTA FAF pp. 20-25"},
+		"omitted":                        {Treatment: UntaxedOmit, Source: "FTA FAF p. 29"},
+		"audit file readings without it": nil,
+	} {
+		c.Companies[0].TaxSettings.AuditFile = &AuditFileSettings{UntaxedPurchases: u}
+		if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+			t.Errorf("validate %s: got %v, want no errors", name, fs)
+		}
+	}
 	if (TaxSettings{DownPayments: &DownPaymentTax{}}).IsZero() {
 		t.Error("settings with a down payment rule alone: got IsZero true, want false")
+	}
+	if (TaxSettings{AuditFile: &AuditFileSettings{}}).IsZero() {
+		t.Error("settings with audit file readings alone: got IsZero true, want false")
 	}
 	if got := classify("companies[1000].tax_settings.documentary_requirements[0].at_least"); got != TierPostingRelated {
 		t.Errorf("tier: got %v, want %v", got, TierPostingRelated)
@@ -69,6 +84,18 @@ func TestTaxSettingsRules(t *testing.T) {
 		"a requirement twice":                    {tier(func(r *DocumentaryRequirement) { r.Requires = []string{RequiresSupplierTaxID, RequiresSupplierTaxID} }), p + ".documentary_requirements[0].requires"},
 		"no source":                              {tier(func(r *DocumentaryRequirement) { r.Source = "" }), p + ".documentary_requirements[0].source"},
 		"a down payment rule without its source": {TaxSettings{DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: " "}}, p + ".down_payments.source"},
+		"an advance's tax invoice not taxed at receipt": {advanceInvoice(func(d *DownPaymentTax) { d.TaxAtReceipt = false }), p + ".down_payments.tax_invoice"},
+		"an unknown final invoice": {advanceInvoice(func(d *DownPaymentTax) { d.TaxInvoice.FinalInvoice = "net" }),
+			p + ".down_payments.tax_invoice.final_invoice"},
+		"an advance's tax invoice without its source": {advanceInvoice(func(d *DownPaymentTax) { d.TaxInvoice.Source = "" }),
+			p + ".down_payments.tax_invoice.source"},
+		"an unknown treatment":        {untaxed(UntaxedPurchases{Treatment: "zero", Code: "NT", Source: "s"}), p + ".audit_file.untaxed_purchases.treatment"},
+		"a listed line without code":  {untaxed(UntaxedPurchases{Treatment: UntaxedList, Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
+		"a lower-case code":           {untaxed(UntaxedPurchases{Treatment: UntaxedList, Code: "nt", Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
+		"a code of three letters":     {untaxed(UntaxedPurchases{Treatment: UntaxedList, Code: "NTX", Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
+		"an Appendix 3 category":      {untaxed(UntaxedPurchases{Treatment: UntaxedList, Code: "EX", Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
+		"an omitted line with a code": {untaxed(UntaxedPurchases{Treatment: UntaxedOmit, Code: "NT", Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
+		"a treatment without source":  {untaxed(UntaxedPurchases{Treatment: UntaxedOmit, Source: " "}), p + ".audit_file.untaxed_purchases.source"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -82,4 +109,18 @@ func TestTaxSettingsRules(t *testing.T) {
 	if fs := CheckTaxSettings("tax.yaml", TaxSettings{DocumentaryRequirements: canadaTiers()}, 0); len(fs) != 0 {
 		t.Errorf("CheckTaxSettings of whole amounts: got %v, want none", fs)
 	}
+}
+
+// advanceInvoice is a down payment rule with a tax invoice for the advance
+// (A005), changed by f.
+func advanceInvoice(f func(d *DownPaymentTax)) TaxSettings {
+	d := DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)",
+		TaxInvoice: &AdvanceTaxInvoice{FinalInvoice: AdvanceBalance, Source: "UAE Decree-Law Art. 67(1)"}}
+	f(&d)
+	return TaxSettings{DownPayments: &d}
+}
+
+// untaxed is audit file readings with u (A013).
+func untaxed(u UntaxedPurchases) TaxSettings {
+	return TaxSettings{AuditFile: &AuditFileSettings{UntaxedPurchases: &u}}
 }
