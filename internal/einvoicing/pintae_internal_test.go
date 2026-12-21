@@ -396,7 +396,8 @@ func TestWriteFindsItValid(t *testing.T) {
 	d := valid(t)
 	o := OutgoingEInvoice{ID: uuid.Must(uuid.NewV7()), LegalEntityID: uuid.New(), CustomerInvoiceID: uuid.New(), CustomerInvoiceNumber: "CI1",
 		CustomerID: uuid.New(), Kind: d.Kind, TypeCode: d.TypeCode, TransactionType: d.TransactionType, IssueDate: d.IssueDate, Currency: "AED", Exponent: 2,
-		Specification: PINTAECustomization, Status: StatusValid, SHA256: make([]byte, 32), Size: ptr(int64(10)), ContentRef: ptr("k")}
+		Specification: PINTAECustomization, Status: StatusValid, SHA256: make([]byte, 32), Size: ptr(int64(10)), ContentRef: ptr("k"),
+		CustomerDocument: DocumentCustomerInvoice}
 	p := reqctx.Principal{ID: actor, TenantID: tenant}
 	if _, err := tx.Exec(ctx, `INSERT INTO einvoicing.outgoing_einvoice (tenant_id, id, legal_entity_id, customer_invoice_id, customer_invoice_number,
 			customer_id, kind, type_code, issue_date, currency, net_amount, tax_amount, gross_amount, specification, status, sha256, size, content_ref,

@@ -373,7 +373,9 @@ func typeCategories(d Document) []string {
 }
 
 // totals checks the arithmetic that involves no tax rule: the lines sum to
-// the net total, net and VAT to the gross, which is what is payable.
+// the net total, net and VAT to the gross, which less the paid amount
+// (IBT-113, a final invoice's advances under the paid_amount reading, As
+// built A005) is what is payable.
 func totals(d Document) []string {
 	nets := make([]money.Minor, len(d.Lines))
 	for i, l := range d.Lines {
@@ -384,8 +386,14 @@ func totals(d Document) []string {
 		return []string{"the lines' net amounts do not add up to the net total"}
 	}
 	gross, err := money.Sum(d.TaxExclusive, d.Tax)
-	if err != nil || gross != d.TaxInclusive || d.TaxInclusive != d.Payable {
-		return []string{"the net total and the VAT do not add up to the gross total payable"}
+	if err != nil || gross != d.TaxInclusive {
+		return []string{"the net total and the VAT do not add up to the gross total"}
+	}
+	if d.Prepaid < 0 {
+		return []string{"the paid amount (IBT-113) is below zero"}
+	}
+	if payable, err := money.Sum(d.TaxInclusive, -d.Prepaid); err != nil || payable != d.Payable {
+		return []string{"the gross total less the paid amount (IBT-113) is not the amount payable"}
 	}
 	return nil
 }

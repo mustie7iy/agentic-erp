@@ -4529,7 +4529,7 @@ components:
       examples:
         - name: valid
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f01, source: /erp/eu-1/einvoicing, type: com.example.erp.einvoicing.outgoing_einvoice_rendered.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-19T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_id: 0192a000-0000-7000-8000-000000000f01, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000301, customer_number: '100045', kind: invoice, type_code: '380', transaction_type: '00000000', status: valid, status_before: null, problem_rules: [], sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, version: 1}
+          payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_id: 0192a000-0000-7000-8000-000000000f01, customer_document: customer_invoice, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000301, customer_number: '100045', kind: invoice, type_code: '380', transaction_type: '00000000', status: valid, status_before: null, problem_rules: [], sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, version: 1}
     OutgoingEInvoiceTransmissionChanged:
       name: OutgoingEInvoiceTransmissionChanged
       x-webhook: true
@@ -6456,7 +6456,8 @@ components:
       required: [outgoing_einvoice_id, customer_invoice_id, customer_invoice_number, legal_entity_id, legal_entity_code, customer_id, customer_number, kind, type_code, status, status_before, problem_rules, sha256, version]
       properties:
         outgoing_einvoice_id: {$ref: '#/components/schemas/Uuid', description: '`einvoicing.outgoing_einvoice.id`.'}
-        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: The customer invoice or credit memo it renders.}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: "The customer document it renders, as `customer_document` says: a customer invoice or credit memo, or a customer down payment whose tax invoice it is (ADR-0061 As built A005)."}
+        customer_document: {type: string, description: "What `customer_invoice_id` names. Open enum: customer_invoice (`GET /v1/customer-invoices/{id}`), customer_down_payment (`GET /v1/customer-down-payments/{id}`; ADR-0061 As built A005). Added within v1, so not required (ADR-0041); every event carries it."}
         customer_invoice_number: {type: string, description: "That document's number, the e-invoice's (IBT-001)."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that issues it.}
         legal_entity_code: {type: string, description: 'The company code, as LegalEntityCreated gives it.'}

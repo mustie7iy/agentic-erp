@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,20 +69,24 @@ func (e *Endpoints) CreateOutgoingEInvoice(ctx context.Context, req *gen.Outgoin
 }
 
 // renderable reads the customer document and refuses one the format does
-// not render: not found, not posted, not an invoice or credit memo, not
-// of a UAE company in AED, or a credit memo without its reason (an
-// invoice with one).
+// not render: not found, a down payment whose company issues no tax
+// invoice for an advance, not posted (a down payment not received), not
+// an invoice, credit memo or down payment, not of a UAE company in AED,
+// or a credit memo without its reason (an invoice with one).
 func (e *Endpoints) renderable(ctx context.Context, req *gen.OutgoingEInvoiceRender) (Sale, *Reason, error) {
 	s, ok, err := e.Sales.Sale(ctx, req.CustomerInvoiceID)
 	switch {
 	case err != nil:
 		return Sale{}, nil, err
 	case !ok:
-		return Sale{}, nil, problem.ReferenceNotFound("customer_invoice_id", "customer invoice", "no customer invoice or credit memo with this id")
+		return Sale{}, nil, problem.ReferenceNotFound("customer_invoice_id", "customer invoice", "no customer invoice, credit memo or down payment with this id")
+	case s.Kind == SaleDownPayment && s.AdvanceRule == "":
+		return Sale{}, nil, problem.Invalid("einvoicing.advance_not_invoiced", "customer_invoice_id",
+			"customer down payment "+s.Number+"'s company issues no tax invoice for an advance (its country pack's tax_settings.down_payments.tax_invoice)")
 	case s.Status != salePosted:
 		return Sale{}, nil, problem.Conflict("einvoicing.document_not_posted", "Customer document "+s.Number+" is "+s.Status+
-			"; only a posted one is rendered as an e-invoice.")
-	case s.Kind != saleInvoice && s.Kind != saleCreditMemo:
+			"; only a posted invoice or credit memo, or a received down payment, is rendered as an e-invoice.")
+	case s.Kind != saleInvoice && s.Kind != saleCreditMemo && s.Kind != SaleDownPayment:
 		return Sale{}, nil, problem.Invalid("einvoicing.unsupported_document", "customer_invoice_id",
 			"a "+s.Kind+" is not rendered: PINT AE renders tax invoices and tax credit notes")
 	case s.Location != "AE" || s.LocalCurrency != accountingCurrency:
@@ -131,8 +136,14 @@ func (e *Endpoints) render(ctx context.Context, tx pgx.Tx, p reqctx.Principal, s
 	o := OutgoingEInvoice{ID: uuid.Must(uuid.NewV7()), LegalEntityID: s.CompanyID, CustomerInvoiceID: s.ID, CustomerInvoiceNumber: s.Number,
 		SourceDocumentID: s.SourceID, SourceDocumentNumber: s.SourceNumber, CustomerID: s.CustomerID, Kind: d.Kind, TypeCode: d.TypeCode,
 		TransactionType: d.TransactionType,
-		IssueDate:       s.IssueDate, Currency: s.Currency, Exponent: s.Exponent, Net: s.Net, Tax: s.Tax, Gross: s.Gross,
+		// The amounts the document states: under the balance reading of a
+		// final invoice what the advances left (As built A005).
+		IssueDate: s.IssueDate, Currency: s.Currency, Exponent: s.Exponent, Net: d.TaxExclusive, Tax: d.Tax, Gross: d.TaxInclusive,
 		ReferenceNumber: s.ReferenceNumber, Specification: PINTAECustomization, Status: StatusInvalid, Problems: append(found, Check(d)...)}
+	o.CustomerDocument = DocumentCustomerInvoice
+	if s.Kind == SaleDownPayment {
+		o.CustomerDocument = DocumentDownPayment
+	}
 	if reason != nil {
 		o.ReasonCode, o.ReasonText = &reason.Code, &reason.Text
 	}
@@ -141,7 +152,31 @@ func (e *Endpoints) render(ctx context.Context, tx pgx.Tx, p reqctx.Principal, s
 			return OutgoingEInvoice{}, false, err
 		}
 	}
+	if err := e.advancesHeld(ctx, s); err != nil {
+		return OutgoingEInvoice{}, false, err
+	}
 	return e.write(ctx, tx, p, o, seller.Company, buyer.Number)
+}
+
+// advancesHeld reads a final invoice's advances again, now under the
+// invoice's row lock, which a clearing waits for until this transaction
+// ends (As built A005): if one was cleared or reversed since the document
+// was built, it states what no longer is, and is refused (409
+// einvoicing.advances_changed) to be rendered again. The lock is taken
+// here, after the document store was called, not before.
+func (e *Endpoints) advancesHeld(ctx context.Context, s Sale) error {
+	if s.Kind != saleInvoice || s.AdvanceRule == "" {
+		return nil
+	}
+	now, err := e.Sales.Advances(ctx, s.ID)
+	if err != nil {
+		return err
+	}
+	if !slices.EqualFunc(now, s.Advances, func(a, b Advance) bool { return a.Number == b.Number && a.Amount == b.Amount && a.Tax == b.Tax }) {
+		return problem.Conflict("einvoicing.advances_changed", "An advance was cleared against invoice "+s.Number+
+			", or a clearing reversed, while its e-invoice was rendered; render it again.")
+	}
+	return nil
 }
 
 // keep renders the valid document, parses its XML back and checks it
@@ -176,8 +211,8 @@ func (e *Endpoints) write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o 
 	err := tx.QueryRow(ctx, `INSERT INTO einvoicing.outgoing_einvoice AS o (tenant_id, id, legal_entity_id, customer_invoice_id,
 			customer_invoice_number, source_document_id, source_document_number, customer_id, kind, type_code, issue_date, currency,
 			net_amount, tax_amount, gross_amount, reference_invoice_number, credit_reason_code, credit_reason_text, specification, status,
-			problems, sha256, size, content_ref, created_by, updated_by, transaction_type)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25, $26)
+			problems, sha256, size, content_ref, created_by, updated_by, transaction_type, customer_document)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25, $26, $27)
 		ON CONFLICT ON CONSTRAINT outgoing_einvoice_once DO UPDATE SET source_document_id = EXCLUDED.source_document_id,
 			source_document_number = EXCLUDED.source_document_number, type_code = EXCLUDED.type_code, transaction_type = EXCLUDED.transaction_type,
 			issue_date = EXCLUDED.issue_date,
@@ -189,7 +224,7 @@ func (e *Endpoints) write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o 
 		WHERE o.status = 'invalid' RETURNING o.id, o.rendered_at, o.version, o.xmax = 0`,
 		p.TenantID, o.ID, o.LegalEntityID, o.CustomerInvoiceID, o.CustomerInvoiceNumber, o.SourceDocumentID, o.SourceDocumentNumber, o.CustomerID,
 		o.Kind, o.TypeCode, o.IssueDate, o.Currency, o.Net, o.Tax, o.Gross, o.ReferenceNumber, o.ReasonCode, o.ReasonText, o.Specification,
-		o.Status, problemsJSON(o.Problems), o.SHA256, o.Size, o.ContentRef, p.ID, o.TransactionType).Scan(&o.ID, &o.RenderedAt, &o.Version, &inserted)
+		o.Status, problemsJSON(o.Problems), o.SHA256, o.Size, o.ContentRef, p.ID, o.TransactionType, o.CustomerDocument).Scan(&o.ID, &o.RenderedAt, &o.Version, &inserted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		kept, _, err := outgoingOf(ctx, tx, o.CustomerInvoiceID) // valid meanwhile: the row exists
 		return kept, false, err
@@ -443,7 +478,8 @@ func (n outgoingNames) toAPI(o OutgoingEInvoice) gen.OutgoingEInvoice {
 		CustomerName: cu.Name, Kind: o.Kind, TypeCode: o.TypeCode, TransactionType: o.TransactionType, IssueDate: o.IssueDate, Currency: o.Currency,
 		NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), TaxAmount: apitypes.Money(o.Tax, o.Currency, o.Exponent),
 		GrossAmount: apitypes.Money(o.Gross, o.Currency, o.Exponent), Specification: o.Specification, Status: o.Status,
-		Problems: make([]gen.OutgoingEInvoiceProblem, len(o.Problems)), RenderedAt: o.RenderedAt, Version: o.Version}
+		Problems: make([]gen.OutgoingEInvoiceProblem, len(o.Problems)), RenderedAt: o.RenderedAt, Version: o.Version,
+		CustomerDocument: o.CustomerDocument}
 	for i, f := range o.Problems {
 		out.Problems[i] = gen.OutgoingEInvoiceProblem{Rule: f.Rule, Term: f.Term, Message: f.Message}
 	}

@@ -270,6 +270,9 @@ func (w *ublWriter) totals(d Document) {
 	w.amount("cbc:LineExtensionAmount", d.LineTotal, d.Currency)
 	w.amount("cbc:TaxExclusiveAmount", d.TaxExclusive, d.Currency)
 	w.amount("cbc:TaxInclusiveAmount", d.TaxInclusive, d.Currency)
+	if d.Prepaid != 0 {
+		w.amount("cbc:PrepaidAmount", d.Prepaid, d.Currency)
+	}
 	w.amount("cbc:PayableAmount", d.Payable, d.Currency)
 	w.close("cac:LegalMonetaryTotal")
 }

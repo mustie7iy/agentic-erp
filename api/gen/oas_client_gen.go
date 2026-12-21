@@ -1038,8 +1038,11 @@ type Invoker interface {
 	// `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment
 	// becomes `cleared` when nothing of it is left. Requires status `received` (409
 	// `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-	// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only
-	// (`x-agent: false`).
+	// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Where the company's down
+	// payment rule issues a tax invoice for an advance (UAE pack 2026.14, unsigned; ADR-0061 As built
+	// A005), an invoice whose e-invoice is valid, and so final, takes no clearing (409
+	// `receivables.einvoice_final`): its e-invoice states the advances cleared when it was rendered.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-down-payments/{id}:clear
 	ClearCustomerDownPayment(ctx context.Context, request *CustomerDownPaymentClear, params ClearCustomerDownPaymentParams) (ClearCustomerDownPaymentRes, error)
@@ -3192,8 +3195,30 @@ type Invoker interface {
 	// specialist). A customer document of a company the caller may not act in, or none, is refused as not
 	// found (422 `request.reference_not_found`); one not posted is refused (409
 	// `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422
-	// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only
-	// (`x-agent: false`).
+	// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received customer
+	// down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice of the
+	// advance where the company's down payment rule issues one
+	// (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax
+	// adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing
+	// Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down
+	// payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an
+	// exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's
+	// posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross
+	// payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused
+	// (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is
+	// refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared
+	// against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows
+	// them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the
+	// advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line
+	// of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net
+	// amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an
+	// advance under a tax code the invoice's lines cannot take it from keeps the document invalid,
+	// `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts,
+	// the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The
+	// advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a
+	// clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again;
+	// once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`).
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/outgoing-e-invoices
 	CreateOutgoingEInvoice(ctx context.Context, request *OutgoingEInvoiceRender, params CreateOutgoingEInvoiceParams) (CreateOutgoingEInvoiceRes, error)
@@ -4469,15 +4494,23 @@ type Invoker interface {
 	// out among a document's lines), with the document's own currency's when it is not in AED; a credit's
 	// values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
 	// subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
-	// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
-	// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
-	// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
-	// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
-	// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
-	// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
-	// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
-	// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
-	// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+	// UAE VAT, OS, the product's own code, described here: Appendix 3 gives its codes as examples (pp.
+	// 20-25), read as leaving room for a code of the product's own (ADR-0061 As built A003): OS, out of
+	// scope, a supply or purchase outside the scope of VAT, such as goods within or between designated
+	// zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. A purchase line
+	// without a tax code (bank charges, rent: posted without VAT) is reported as the company's country
+	// pack reads the specification, which names nothing for it
+	// (`companies[].tax_settings.audit_file.untaxed_purchases`; ADR-0061 As built A013): listed under the
+	// code the pack names, its VAT 0.00, and counted in the totals (UAE pack 2026.15, unsigned: NT, no VAT
+	// charged, a purchase line posted without a tax code: a code of the product's own, described here;
+	// Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one, pending the tax
+	// adviser, packs/ae/TAX-PENDING-A013.md), or left out of the listing and its totals (`omit`); without
+	// a reading it refuses the file, as before. The writer fails the file, and its Operation, with the
+	// problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one and no
+	// reading of the pack for it (`tax.audit_file_tax_code_unmapped`, naming the document and line: no
+	// code is guessed); a company not keeping its books in AED, or a document in another currency whose
+	// entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its
+	// field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 	// (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 	// (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
 	// (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422
@@ -11138,8 +11171,10 @@ type Invoker interface {
 	// while what the clearing posted was cleared since, such as its credit by the customer's payment (409
 	// `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409
 	// `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-	// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only
-	// (`x-agent: false`).
+	// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Where the
+	// company's down payment rule issues a tax invoice for an advance (ADR-0061 As built A005), a clearing
+	// against an invoice whose e-invoice is valid is not reversed (409 `receivables.einvoice_final`).
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-down-payments/{id}:reverseClearing
 	ReverseCustomerDownPaymentClearing(ctx context.Context, params ReverseCustomerDownPaymentClearingParams) (ReverseCustomerDownPaymentClearingRes, error)
@@ -22532,8 +22567,11 @@ func (c *Client) sendClaimAgentRun(ctx context.Context, params ClaimAgentRunPara
 // `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment
 // becomes `cleared` when nothing of it is left. Requires status `received` (409
 // `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only
-// (`x-agent: false`).
+// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Where the company's down
+// payment rule issues a tax invoice for an advance (UAE pack 2026.14, unsigned; ADR-0061 As built
+// A005), an invoice whose e-invoice is valid, and so final, takes no clearing (409
+// `receivables.einvoice_final`): its e-invoice states the advances cleared when it was rendered.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/customer-down-payments/{id}:clear
 func (c *Client) ClearCustomerDownPayment(ctx context.Context, request *CustomerDownPaymentClear, params ClearCustomerDownPaymentParams) (ClearCustomerDownPaymentRes, error) {
@@ -35450,8 +35488,30 @@ func (c *Client) sendCreateOutboundDelivery(ctx context.Context, request *Outbou
 // specialist). A customer document of a company the caller may not act in, or none, is refused as not
 // found (422 `request.reference_not_found`); one not posted is refused (409
 // `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422
-// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only
-// (`x-agent: false`).
+// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received customer
+// down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice of the
+// advance where the company's down payment rule issues one
+// (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax
+// adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing
+// Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down
+// payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an
+// exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's
+// posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross
+// payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused
+// (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is
+// refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared
+// against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows
+// them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the
+// advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line
+// of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net
+// amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an
+// advance under a tax code the invoice's lines cannot take it from keeps the document invalid,
+// `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts,
+// the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The
+// advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a
+// clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again;
+// once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/outgoing-e-invoices
 func (c *Client) CreateOutgoingEInvoice(ctx context.Context, request *OutgoingEInvoiceRender, params CreateOutgoingEInvoiceParams) (CreateOutgoingEInvoiceRes, error) {
@@ -46187,15 +46247,23 @@ func (c *Client) sendFixSopPlan(ctx context.Context, params FixSopPlanParams) (r
 // out among a document's lines), with the document's own currency's when it is not in AED; a credit's
 // values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
 // subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
-// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
-// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
-// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
-// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
-// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
-// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
-// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
-// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
-// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+// UAE VAT, OS, the product's own code, described here: Appendix 3 gives its codes as examples (pp.
+// 20-25), read as leaving room for a code of the product's own (ADR-0061 As built A003): OS, out of
+// scope, a supply or purchase outside the scope of VAT, such as goods within or between designated
+// zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. A purchase line
+// without a tax code (bank charges, rent: posted without VAT) is reported as the company's country
+// pack reads the specification, which names nothing for it
+// (`companies[].tax_settings.audit_file.untaxed_purchases`; ADR-0061 As built A013): listed under the
+// code the pack names, its VAT 0.00, and counted in the totals (UAE pack 2026.15, unsigned: NT, no VAT
+// charged, a purchase line posted without a tax code: a code of the product's own, described here;
+// Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one, pending the tax
+// adviser, packs/ae/TAX-PENDING-A013.md), or left out of the listing and its totals (`omit`); without
+// a reading it refuses the file, as before. The writer fails the file, and its Operation, with the
+// problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one and no
+// reading of the pack for it (`tax.audit_file_tax_code_unmapped`, naming the document and line: no
+// code is guessed); a company not keeping its books in AED, or a document in another currency whose
+// entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its
+// field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 // (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 // (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
 // (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422
@@ -139475,8 +139543,10 @@ func (c *Client) sendReverseCustomerDownPayment(ctx context.Context, request *Re
 // while what the clearing posted was cleared since, such as its credit by the customer's payment (409
 // `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409
 // `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only
-// (`x-agent: false`).
+// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Where the
+// company's down payment rule issues a tax invoice for an advance (ADR-0061 As built A005), a clearing
+// against an invoice whose e-invoice is valid is not reversed (409 `receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/customer-down-payments/{id}:reverseClearing
 func (c *Client) ReverseCustomerDownPaymentClearing(ctx context.Context, params ReverseCustomerDownPaymentClearingParams) (ReverseCustomerDownPaymentClearingRes, error) {

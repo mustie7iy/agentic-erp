@@ -605,6 +605,22 @@ settings cannot simply overwrite their document.
   (`retention`, `contents.retention_rules`). The lane built the UAE's as
   2026.11 on 2026.10; batch 113F's integration renumbered it 2026.12 on
   uaeadvance's 2026.11, a version number being taken once.
+- **As built (A005, the tax invoice of an advance): UAE 2026.14** is
+  2026.13 plus `tax_settings.down_payments.tax_invoice` (its
+  `final_invoice`, `balance`, and its source), unsigned
+  (`packs/ae/TAX-PENDING-A005.md`): production refuses it until the tax
+  adviser confirms the reading, and 2026.10 stays the latest signed
+  version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_14`).
+  The setting changes nothing in 2026.10 to 2026.13 (ADR-0061 As built
+  A005).
+- **As built (A013, purchase lines without a tax code): UAE 2026.15** is
+  2026.14 plus `tax_settings.audit_file.untaxed_purchases` (`list` under
+  `NT`, its source the FTA's requirements document), unsigned
+  (`packs/ae/TAX-PENDING-A013.md`): production refuses it until the tax
+  adviser confirms the reading, and 2026.10 stays the latest signed
+  version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_15`).
+  The setting changes nothing in 2026.10 to 2026.14 (ADR-0061 As built
+  A013).
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

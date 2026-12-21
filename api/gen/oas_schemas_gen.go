@@ -55690,10 +55690,13 @@ func (s *EInvoice) SetVersion(val int32) {
 // A posted customer document whose e-invoice is not yet transmitted, with its deadline.
 // Ref: #/components/schemas/EInvoiceDeadline
 type EInvoiceDeadline struct {
-	// The customer invoice or credit memo (`getCustomerInvoice`).
+	// The customer invoice or credit memo (`getCustomerInvoice`), or, of kind down_payment, the customer
+	// down payment (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID     uuid.UUID `json:"customer_invoice_id"`
 	CustomerInvoiceNumber string    `json:"customer_invoice_number"`
-	// Invoice or credit_memo. Open enumeration.
+	// Invoice, credit_memo, or down_payment: a customer's advance received, listed by its receipt's date
+	// where the company's down payment rule issues it a tax invoice (ADR-0061 As built A005). Open
+	// enumeration.
 	Kind string `json:"kind"`
 	// Its invoice date, the transaction date its deadline counts from.
 	IssueDate time.Time `json:"issue_date"`
@@ -55708,7 +55711,9 @@ type EInvoiceDeadline struct {
 	CustomerID       uuid.UUID `json:"customer_id"`
 	CustomerNumber   string    `json:"customer_number"`
 	CustomerName     string    `json:"customer_name"`
-	GrossAmount      Money     `json:"gross_amount"`
+	// The customer document's gross amount, not its e-invoice's: a final invoice's e-invoice under the
+	// balance reading states less (ADR-0061 As built A005).
+	GrossAmount Money `json:"gross_amount"`
 	// Its e-invoice; null while none is rendered.
 	OutgoingEinvoiceID NilUUID `json:"outgoing_einvoice_id"`
 	// Its e-invoice's status (valid, invalid); null while none is rendered.
@@ -104386,8 +104391,15 @@ func (s *OutboundDeliveryTradeCompliance) SetReleasedAt(val OptDateTime) {
 // Ref: #/components/schemas/OutgoingEInvoice
 type OutgoingEInvoice struct {
 	ID uuid.UUID `json:"id"`
-	// The customer invoice or credit memo it renders.
+	// The customer document it renders, as `customer_document` says: a customer invoice or credit memo
+	// (`getCustomerInvoice`), or a customer down payment whose tax invoice it is
+	// (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
+	// What `customer_invoice_id` names: customer_invoice (a customer invoice or credit memo,
+	// `getCustomerInvoice`) or customer_down_payment (a customer down payment received, rendered as the
+	// tax invoice of the advance, `getCustomerDownPayment`; ADR-0061 As built A005). Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	CustomerDocument string `json:"customer_document"`
 	// Its document number, the e-invoice's number (IBT-001).
 	CustomerInvoiceNumber string `json:"customer_invoice_number"`
 	// The document of another context the customer document posted from (a billing document,
@@ -104408,9 +104420,9 @@ type OutgoingEInvoice struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name.
 	CustomerName string `json:"customer_name"`
-	// Invoice (a tax invoice, from a customer invoice) or credit_note (a tax credit note, from a customer
-	// credit memo). Open enumeration: clients must accept and preserve values not listed here; values may
-	// be added within /v1.
+	// Invoice (a tax invoice, from a customer invoice or a received customer down payment, A005) or
+	// credit_note (a tax credit note, from a customer credit memo). Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
 	Kind string `json:"kind"`
 	// Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note; 480 for a
 	// commercial invoice and 81 for a commercial credit note, a document whose lines are all exempt or out
@@ -104463,6 +104475,11 @@ func (s *OutgoingEInvoice) GetID() uuid.UUID {
 // GetCustomerInvoiceID returns the value of CustomerInvoiceID.
 func (s *OutgoingEInvoice) GetCustomerInvoiceID() uuid.UUID {
 	return s.CustomerInvoiceID
+}
+
+// GetCustomerDocument returns the value of CustomerDocument.
+func (s *OutgoingEInvoice) GetCustomerDocument() string {
+	return s.CustomerDocument
 }
 
 // GetCustomerInvoiceNumber returns the value of CustomerInvoiceNumber.
@@ -104613,6 +104630,11 @@ func (s *OutgoingEInvoice) SetID(val uuid.UUID) {
 // SetCustomerInvoiceID sets the value of CustomerInvoiceID.
 func (s *OutgoingEInvoice) SetCustomerInvoiceID(val uuid.UUID) {
 	s.CustomerInvoiceID = val
+}
+
+// SetCustomerDocument sets the value of CustomerDocument.
+func (s *OutgoingEInvoice) SetCustomerDocument(val string) {
+	s.CustomerDocument = val
 }
 
 // SetCustomerInvoiceNumber sets the value of CustomerInvoiceNumber.
@@ -104912,7 +104934,9 @@ func (s *OutgoingEInvoiceProblem) SetMessage(val string) {
 // A posted customer document to render as an e-invoice (ADR-0061 §9, As built E2).
 // Ref: #/components/schemas/OutgoingEInvoiceRender
 type OutgoingEInvoiceRender struct {
-	// The posted customer invoice or customer credit memo (`getCustomerInvoice`).
+	// The posted customer invoice or customer credit memo (`getCustomerInvoice`), or a received customer
+	// down payment (`getCustomerDownPayment`) whose company issues a tax invoice for an advance (ADR-0061
+	// As built A005).
 	CustomerInvoiceID uuid.UUID           `json:"customer_invoice_id"`
 	CreditNoteReason  OptCreditNoteReason `json:"credit_note_reason"`
 }

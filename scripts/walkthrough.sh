@@ -5892,9 +5892,11 @@ step_uae() {
   say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist. 2026.12 adds"
   say "the period UAE law keeps journal entries for (step 90), which waits for a legal specialist; the pilot company stays"
   say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
-  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md)."
+  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md). 2026.14 adds the tax invoice of an advance (step 175),"
+  say "unsigned too (A005, packs/ae/TAX-PENDING-A005.md), and 2026.15 how the audit file lists a purchase line without a"
+  say "tax code (step 176), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -22500,7 +22502,7 @@ step_count_agent() {
   passed
 }
 
-# uae_camt NUMBER AMOUNT [TEXT [OPENING]] is a camt.053 statement NUMBER of
+# uae_camt NUMBER AMOUNT [TEXT [OPENING [DEBTOR]]] is a camt.053 statement NUMBER of
 # today of the UAE company's Emirates NBD account (the IBAN illustrative)
 # with one credit of AMOUNT from Oasis Office Supplies, its remittance TEXT,
 # opening at OPENING cents (50,000.00 for the first; the previous
@@ -22515,7 +22517,7 @@ uae_camt() {
     printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$(amount "${4:-5000000}")" "$TODAY"
     printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' \
       "$(amount $((${4:-5000000} + $(cents "$2"))))" "$TODAY"
-    printf '<Ntry><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Oasis Office Supplies</Nm></Dbtr></RltdPties><RmtInf><Ustrd>%s</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$2" "$TODAY" "$TODAY" "${3:-Invoice less 2% cash discount}"
+    printf '<Ntry><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>%s</Nm></Dbtr></RltdPties><RmtInf><Ustrd>%s</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$2" "$TODAY" "$TODAY" "${5:-Oasis Office Supplies}" "${3:-Invoice less 2% cash discount}"
     printf '</Stmt></BkToCstmrStmt></Document>\n'
   } >"$WORK/camt053-uae.xml"
 }
@@ -24118,8 +24120,8 @@ step_tax_audit_file() {
   awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
   expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
   expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
-  say "Ruth's out-of-scope line is listed with OS, the product's own code for out of scope, which Appendix 3 lets a vendor"
-  say "use when it names it (p. 20; the contract does): its value in AED, VAT 0.00:"
+  say "Ruth's out-of-scope line is listed with OS, the product's own code for out of scope (Appendix 3 gives its codes as"
+  say "examples, read as leaving room for one; the contract describes it): its value in AED, VAT 0.00:"
   # the customer table's rows: 15 fields, InvoiceNo the 5th
   awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f1,5,8-11 | sed 's/^/  /'
   expect "the out-of-scope line" "$(awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f9-11)" "1500.00,0.00,OS"
@@ -25163,6 +25165,221 @@ ask_agent_served() {
   wait "$RUNNER_PID" || fail "erp agent serve stopped with exit $? ($(cat "$WORK/runner.log"))"
   RUNNER_PID=''
   grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
+}
+
+# tax_setting_governed CR TITLE REASON has Ada submit the change request
+# CR of a pack's tax setting (tier 3), evidence it, have the process owner
+# approve it for REASON and the controller to be tried before the tax
+# adviser signs, and activate it.
+tax_setting_governed() {
+  local cr=$1 request
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "$2: the change's tier" "$(field .tier)" 3
+  QUIET=1 api 201 '' createRegressionSuite -body "{\"name\": \"Before $2\", \"window_days\": 366}"
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "$2: status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "$3"
+  approve carla "$request" "Tried before the adviser signs it"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "$2: status after activation" "$(field .status)" active
+}
+
+# step_uae_untaxed_purchase is A013 (ADR-0061 As built A013; po:2026-12-06,
+# po:2026-12-20): a supplier invoice line without a tax code in the FTA VAT
+# Audit File, read from the specification and unsigned
+# (packs/ae/TAX-PENDING-A013.md). Alex posts Gulf Office Interiors'
+# invoice of office partitions on V5 and a late payment fee it charged
+# without VAT, no tax code; on 2026.14 Carla's audit file fails naming the
+# line, as before. Ada applies UAE pack 2026.15, whose reading lists such a
+# line under the product's own code NT; Carla's file is then ready: the
+# fee's row NT, its value as posted, VAT 0.00, counted in the purchase
+# totals, which add up to the listing's rows.
+step_uae_untaxed_purchase() {
+  heading "Step 179 — A purchase line without a tax code in the FTA VAT Audit File: refused on 2026.14; UAE pack 2026.15 applied (unsigned); the line listed under NT, VAT 0.00, in the totals"
+  local ae supplier expense invoice registration from body op i status file cr
+  as alex
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Gulf Office Interiors" -p role=supplier
+  supplier=$(field '.items[0].id')
+  expense=$(company_account "$ae" 6000)
+  say "Gulf Office Interiors invoices office partitions, AED 1,000.00 plus 50.00 VAT on V5, and a late payment fee of"
+  say "AED 150.00 it charged without VAT. Alex posts the fee's line as invoiced, with no tax code:"
+  api 201 '"\(.kind) \(.supplier_reference): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' createSupplierInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"supplier_id\": \"$supplier\", \"supplier_reference\": \"GOI-1005\", \"invoice_date\": \"$TODAY\", \"gross_amount\": {\"amount\": \"1200.00\", \"currency\": \"AED\"}, \"tax_amount\": {\"amount\": \"50.00\", \"currency\": \"AED\"}, \"items\": [{\"account_id\": \"$expense\", \"description\": \"Office partitions\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"V5\"}, {\"account_id\": \"$expense\", \"description\": \"Late payment fee\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"150.00\", \"currency\": \"AED\"}}]}"
+  invoice=$(field .id)
+  api 200 '"\(.document_number): \(.status)"' postSupplierInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the invoice's status" "$(field .status)" posted
+  as carla
+  QUIET=1 api 200 '' listTaxRegistrations -p "legal_entity_id=$ae" -p authority=FTA
+  registration=$(field '.items[0].id')
+  from=$(uae_first)
+  body="{\"registration_id\": \"$registration\", \"from\": \"$from\", \"to\": \"$TODAY\"}"
+  say "On 2026.14 the audit file names no code for a purchase line without one, so Carla's file fails, naming the line:"
+  api 202 '"operation \(.kind): \(.status)"' generateTaxAuditFile -body "$body"
+  op=$(field .id)
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' getOperation -p "id=$op"
+    status=$(field .status)
+    [ "$status" = failed ] || [ "$status" = succeeded ] && break
+    sleep 0.25
+  done
+  say "  operation: $status, $(field '"\(.error.code): \(.error.detail)"')"
+  expect "the file of 2026.14" "$(field '"\(.status) \(.error.code)"')" "failed tax.audit_file_tax_code_unmapped"
+  expect "the line named" "$(field '.error.detail | contains("(GOI-1005) line 2 has no tax code")')" true
+  as ada
+  say "UAE pack 2026.15 adds the audit file's reading: the FTA's requirements document (Appendix 3, Appendix 5) names no"
+  say "treatment for such a line, so the pack lists it under the product's own code NT, no VAT charged, VAT 0.00, counted"
+  say "in the totals. It is a reading no adviser has signed (packs/ae/TAX-PENDING-A013.md); Ada applies it here:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.15\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.15 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the reading in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$AE"'") | .tax_settings.audit_file.untaxed_purchases | "\(.treatment) \(.code)"')" "list NT"
+  tax_setting_governed "$cr" "UAE pack 2026.15" "A purchase line without VAT is listed, not refused"
+  as carla
+  say "Carla asks again; the file is ready:"
+  api 202 '"operation \(.kind): \(.status)"' generateTaxAuditFile -body "$body"
+  wait_op
+  file=$(field '.resource | sub(".*/"; "")')
+  api 200 '"audit file of \(.registration_code): \(.status), \(.purchase_lines) purchase lines"' getTaxAuditFile -p "id=$file"
+  expect "the file of 2026.15" "$(field .status)" ready
+  api 200 '' getTaxAuditFileContent -p "id=$file" -out "$WORK/faf-untaxed.csv"
+  tr -d '\r' <"$WORK/faf-untaxed.csv" >"$WORK/faf-untaxed.txt"
+  say "GOI-1005's rows: the partitions SR with their VAT, the fee NT, VAT 0.00:"
+  awk -F, 'NF == 15 && $5 == "GOI-1005"' "$WORK/faf-untaxed.txt" | cut -d, -f1,5,9-13 | sed 's/^/  /'
+  expect "the fee's row" "$(awk -F, 'NF == 15 && $5 == "GOI-1005" && $9 == "Late payment fee"' "$WORK/faf-untaxed.txt" | cut -d, -f10-13)" "150.00,0.00,NT,XXX"
+  expect "the partitions' row" "$(awk -F, 'NF == 15 && $5 == "GOI-1005" && $9 == "Office partitions"' "$WORK/faf-untaxed.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
+  say "The purchase listing's totals row adds up every row, the NT line included:"
+  expect "PurchaseTotalAED and VATTotalAED against the listing's rows" "$(awk -F, '
+    /^SupplierName,/ { on = 1; next }
+    /^PurchaseTotalAED,/ { on = 0; getline; total = $1 " " $2; next }
+    on && NF != 15 { total = "a row of " NF " fields"; exit }
+    on { v += fils($10); t += fils($11); n++ }
+    function fils(x,  p) { p = index(x, "."); return (substr(x, 1, p - 1) substr(x, p + 1)) + 0 }
+    END { if (n == 0 || total == "") { printf "no listing or no totals row"; exit }
+      printf "%s %s", (v == fils(substr(total, 1, index(total, " ") - 1)) ? "equal" : "unequal"), (t == fils(substr(total, index(total, " ") + 1)) ? "equal" : "unequal") }' "$WORK/faf-untaxed.txt")" \
+    "equal equal"
+  as ada
+  passed
+}
+
+# step_uae_advance_invoice is A005 (ADR-0061 As built A005; po:2026-12-04,
+# po:2026-12-20): the tax invoice of a customer's advance and the final
+# invoice after it, built on the best reading of the texts and unsigned
+# (packs/ae/TAX-PENDING-A005.md). On 2026.13 the company issues no tax
+# invoice for an advance, so step 156's advance is refused as an e-invoice.
+# Ada applies UAE pack 2026.14, which adds the rule (Decree-Law Art. 25(7),
+# 67(1); the Ministry of Finance's e-invoicing guidelines v2.1, Appendix 5
+# §17.1-§17.1.1): Ruth requests an advance of AED 3,150.00 of Desert Rose
+# Retail (S5, Dubai), Tom posts its receipt, she receives it and renders
+# its tax invoice, a valid 380 of the advance, AED 3,000.00 and 150.00 of
+# VAT, which the transmission worklist lists. She invoices the order,
+# 6,000.00 and 4,000.00, clears the advance against it and renders the
+# final e-invoice: only the balance, 7,000.00 and 350.00 of VAT, each line
+# reduced by its share of the advance, citing the advance's tax invoice.
+# Once it is valid, reversing the clearing is refused.
+step_uae_advance_invoice() {
+  heading "Step 178 — The tax invoice of a customer's advance: refused as an e-invoice without the rule; UAE pack 2026.14 applied (unsigned); an advance received and its tax invoice rendered; the final invoice's e-invoice states only the balance and cites it; its clearing then kept"
+  local ae customer sales dp old st receipt rendered number invoice final xml want cr
+  as ruth
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listCustomerDownPayments -p "legal_entity_id=$ae" -p status=cleared
+  old=$(field '.items[0].id')
+  say "Step 156's advance bore its VAT when Oasis paid it. On 2026.13 the company issues no tax invoice for an advance, so"
+  say "it is not rendered as an e-invoice:"
+  refused 422 einvoicing.advance_not_invoiced createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$old\"}"
+  as ada
+  say "UAE pack 2026.14 adds the rule, read from the Decree-Law (Art. 25(7): an advance's date of supply is its receipt;"
+  say "Art. 67(1): a tax invoice within 14 days of it) and the Ministry of Finance's e-invoicing guidelines v2.1 (Appendix"
+  say "5: a tax invoice when the advance is received; the final invoice for the remaining balance only, citing it). It is"
+  say "tax content no adviser has signed (packs/ae/TAX-PENDING-A005.md), so production refuses it; Ada applies it here:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.14\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.14 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the rule in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$AE"'") | .tax_settings.down_payments.tax_invoice.final_invoice')" balance
+  say "A tax setting is tier 3: evidenced, then approved by the process owner and the controller:"
+  tax_setting_governed "$cr" "UAE pack 2026.14" "Advances get their tax invoice; the final invoice states the balance"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  sales=$(company_account "$ae" 4000)
+  say "Desert Rose Retail orders shelving for its Dubai store and pays an advance. Ruth requests AED 3,150.00, VAT at 5%"
+  say "included (S5, Dubai):"
+  api 201 '"customer down payment \(.document_number): \(.amount.amount) \(.amount.currency), VAT \(.tax_amount.amount), \(.status)"' \
+    createCustomerDownPayment -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"amount\": {\"amount\": \"3150.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\", \"due_date\": \"$TODAY\", \"reference\": \"Shelving advance\"}"
+  dp=$(field .id)
+  number=$(field .document_number)
+  as tom
+  say "Desert Rose pays it; Tom imports Emirates NBD's statement and posts the credit as incoming:"
+  QUIET=1 api 200 '' listHouseBanks -p "legal_entity_id=$ae"
+  uae_camt 3 3150.00 "Advance for the shelving" $((5000000 + $(cents 1234.80) + $(cents 10500.00))) "Desert Rose Retail"
+  api 201 '.statements[] | "statement \(.statement_ref): \(.status), \(.line_count) line"' importBankStatements \
+    -body "{\"house_bank_id\": \"$(field '.items[] | select(.code == "ENBD") | .id')\", \"format\": \"camt.053\"}" -file file=@camt053-uae.xml
+  st=$(field '.statements[0].id')
+  if [ -z "$st" ] || [ "$st" = null ]; then fail "the advance's statement was not imported"; fi
+  QUIET=1 api 200 '' getBankStatement -p "id=$st"
+  QUIET=1 api 201 '' matchBankStatementLine -p "id=$st" -p line_no=1 -if-match "$ETAG" -body '{"incoming": true, "reason": "Desert Rose Retail pays the shelving advance."}'
+  api 200 '"  ENBD statement line posted in journal entry \(.journal_entry_id[0:8])…, waiting on 1055"' postBankStatementLine -p "id=$st" -p line_no=1 -if-match "$ETAG"
+  receipt=$(field .journal_entry_id)
+  as ruth
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  api 200 '"customer down payment \(.document_number): \(.status)"' receiveCustomerDownPayment -p "id=$dp" -if-match "$ETAG" \
+    -body "{\"receipt_journal_entry_id\": \"$receipt\", \"posting_date\": \"$TODAY\"}"
+  say "Its tax invoice is the advance's e-invoice: a tax invoice 380 numbered $number, dated the receipt, of one line,"
+  say "the advance net of VAT, its VAT and its gross payable:"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), net \(.net_amount.amount), VAT \(.tax_amount.amount), issued \(.issue_date)"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$dp\"}"
+  expect "the advance's tax invoice" "$(field '"\(.status) \(.type_code) \(.customer_document) \(.customer_invoice_number) \(.net_amount.amount) \(.tax_amount.amount) \(.issue_date)"')" \
+    "valid 380 customer_down_payment $number 3000.00 150.00 $TODAY"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-advance.xml"
+  xml=$(cat "$WORK/einvoice-advance.xml")
+  case "$xml" in *'<cbc:TaxInclusiveAmount currencyID="AED">3150.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="AED">3150.00</cbc:PayableAmount>'*) ;;
+    *) fail "the advance's e-invoice does not state 3150.00 payable" ;; esac
+  say "Not transmitted yet, it is on the worklist of documents to transmit, as a down payment:"
+  api 200 '.items[] | select(.customer_invoice_number == "'"$number"'") | "  \(.customer_invoice_number) \(.kind): issued \(.issue_date), deadline \(.deadline)"' \
+    listEInvoiceTransmissionDeadlines -p "legal_entity_id=$ae" -p "key_date=$TODAY" -p page_size=100
+  expect "the advance on the worklist" "$(field '[.items[] | select(.customer_invoice_number == "'"$number"'") | .kind] | join(",")')" down_payment
+  say "The shelving is delivered. Ruth invoices it, AED 6,000.00 of shelving and 4,000.00 of fitting, both S5 in Dubai,"
+  say "the whole supply's VAT, 500.00, and clears the advance against it:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Shelving\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"6000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}, {\"description\": \"Fitting\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"4000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
+  invoice=$(field .id)
+  final=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  api 200 '"customer down payment \(.document_number): \(.status)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount)")' \
+    clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
+  expect "the advance cleared" "$(field '"\(.status) \(.clearings[0].amount.amount) \(.clearings[0].tax_amount.amount)"')" "cleared 3150.00 150.00"
+  say "The final e-invoice states only what the advance left (guidelines §17.1.1): each line reduced by its share of the"
+  say "advance's 3,000.00 and 150.00 by net amount, 1,800.00 and 1,200.00, so 4,200.00 and 2,800.00 with 350.00 of VAT, no"
+  say "paid amount, and the advance's tax invoice cited by number and date (IBT-025, IBT-026):"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), net \(.net_amount.amount), VAT \(.tax_amount.amount)"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the final e-invoice" "$(field '"\(.status) \(.customer_document) \(.net_amount.amount) \(.tax_amount.amount) \(.gross_amount.amount)"')" \
+    "valid customer_invoice 7000.00 350.00 7350.00"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-final.xml"
+  xml=$(cat "$WORK/einvoice-final.xml")
+  for want in "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>$number</cbc:ID><cbc:IssueDate>$TODAY</cbc:IssueDate>" \
+    '<cbc:LineExtensionAmount currencyID="AED">4200.00</cbc:LineExtensionAmount>' '<cbc:LineExtensionAmount currencyID="AED">2800.00</cbc:LineExtensionAmount>' \
+    '<cbc:TaxAmount currencyID="AED">350.00</cbc:TaxAmount>' '<cbc:TaxInclusiveAmount currencyID="AED">7350.00</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="AED">7350.00</cbc:PayableAmount>'; do
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the final e-invoice's XML lacks $want" ;; esac
+  done
+  say "Its e-invoice is final and states the advance as cleared, so Ruth may not reverse that clearing any more:"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  refused 409 receivables.einvoice_final reverseCustomerDownPaymentClearing -p "id=$dp" -if-match "$ETAG"
+  expect "the invoice the refusal names" "$(field '.detail | startswith("Invoice '"$final"'")')" true
+  passed
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it
@@ -27376,7 +27593,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_close'
 
 main() {
   stop_unseen

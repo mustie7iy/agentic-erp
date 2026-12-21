@@ -3188,6 +3188,20 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "A005 the tax invoice of a customer's advance and the advance on the final e-invoice (UAE pack 2026.14, unsigned until the tax adviser signs, packs/ae/TAX-PENDING-A005.md; never a default): where the company's down payment rule issues one (tax_settings.down_payments.tax_invoice, Decree-Law Art. 25(7), 67(1), Executive Regulation Art. 59(13), the Ministry of Finance's UAE Electronic Invoicing Guidelines v2.1 Appendix 5), a received down payment is rendered as a tax invoice 380 of one line, numbered as the down payment and dated its receipt, and listed on the transmission worklist (kind down_payment); the final invoice's e-invoice cites each advance cleared against it (IBG-03) and states only the balance, its lines of the advance's code reduced by their share (final_invoice balance), or the whole supply with the advances as the paid amount IBT-113 (paid_amount); an advance its lines cannot take keeps it invalid (einvoicing.pint_ae.advance); the advances read again under the invoice's row lock before keeping (409 einvoicing.advances_changed); once the final e-invoice is valid its advances are neither cleared nor reset (409 receivables.einvoice_final); refused without the rule (422 einvoicing.advance_not_invoiced)",
+          "r": "packs/ae/2026.14 · migrations 000597, 000598 (einvoicing.outgoing_einvoice.customer_document) · OutgoingEInvoice.customer_document · config.AdvanceTaxInvoice · einvoicing.withAdvances · einvoicing.Final · einvoicing.Document.Prepaid · receivables.ClearedAdvances · receivables.ReceivedAdvances · receivables.EInvoices · app.einvoiceSales.advanceSale · TestFinalInvoiceBalance · TestFinalInvoicePaidAmount · TestAdvanceTaxInvoice · TestClearingWaitsForTheAdvancesRead · TestRenderWaitsForTheClearing · TestOutgoingEInvoiceCustomerDocument · walkthrough step_uae_advance_invoice · ADR-0061 As built A005",
+          "src": "po:2026-12-04 · po:2026-12-06 · po:2026-12-20 · adr:ADR-0061",
+          "c": []
+         },
+         {
+          "s": "D",
+          "t": "A013 a supplier invoice line without a tax code (bank charges, rent) no longer refuses the whole UAE audit file (UAE pack 2026.15, unsigned until the tax adviser signs, packs/ae/TAX-PENDING-A013.md; never a default): the FTA's requirements document names no treatment, so the company's pack reading (tax_settings.audit_file.untaxed_purchases) lists the line under the product's own code NT, VAT 0.00, counted in the totals (treatment list; OS reachable as its code), or leaves it out of the listing and its totals (omit); without a reading, and for a supply line, it still refuses (tax.audit_file_tax_code_unmapped)",
+          "r": "packs/ae/2026.15 · config.UntaxedPurchases · taxfiling.fafLister.readings · taxfiling.fafLister.omitted · TestTaxSettingsRules · TestUAEPack2026_15 · TestAuditFileUntaxedPurchases · TestAuditFileUntaxedRefused · walkthrough step_uae_untaxed_purchase · ADR-0061 As built A013",
+          "src": "po:2026-12-04 · po:2026-12-06 · po:2026-12-20 · adr:ADR-0061",
+          "c": []
+         },
+         {
           "s": "T",
           "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of billing documents (customer invoices' built by A004, unsigned until the tax adviser signs) (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022; BTAE-20 built by A001; the buyer's legal registration built by A002, its takeover from SAP not)",
           "r": "coordinator plan einvoicing-evatra Later",
