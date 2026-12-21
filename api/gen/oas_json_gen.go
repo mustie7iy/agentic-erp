@@ -190711,6 +190711,10 @@ func (s *LeaseContract) encodeFields(e *jx.Encoder) {
 		e.Int32(s.ScheduleVersion)
 	}
 	{
+		e.FieldStart("payment_posting")
+		e.Str(s.PaymentPosting)
+	}
+	{
 		if s.Payments != nil {
 			e.FieldStart("payments")
 			e.ArrStart()
@@ -190722,7 +190726,7 @@ func (s *LeaseContract) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfLeaseContract = [33]string{
+var jsonFieldsNameOfLeaseContract = [34]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -190755,7 +190759,8 @@ var jsonFieldsNameOfLeaseContract = [33]string{
 	29: "journal_entry_year",
 	30: "journal_entry_number",
 	31: "schedule_version",
-	32: "payments",
+	32: "payment_posting",
+	33: "payments",
 }
 
 // Decode decodes LeaseContract from json.
@@ -191135,6 +191140,18 @@ func (s *LeaseContract) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"schedule_version\"")
 			}
+		case "payment_posting":
+			requiredBitSet[4] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.PaymentPosting = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_posting\"")
+			}
 		case "payments":
 			if err := func() error {
 				s.Payments = make([]LeasePayment, 0)
@@ -191166,7 +191183,7 @@ func (s *LeaseContract) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b10000011,
-		0b00000000,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -191257,9 +191274,15 @@ func (s *LeaseContractCreate) encodeFields(e *jx.Encoder) {
 		e.FieldStart("cost_center_id")
 		json.EncodeUUID(e, s.CostCenterID)
 	}
+	{
+		if s.PaymentPosting.Set {
+			e.FieldStart("payment_posting")
+			s.PaymentPosting.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfLeaseContractCreate = [9]string{
+var jsonFieldsNameOfLeaseContractCreate = [10]string{
 	0: "legal_entity_id",
 	1: "lessor_id",
 	2: "commencement_date",
@@ -191269,6 +191292,7 @@ var jsonFieldsNameOfLeaseContractCreate = [9]string{
 	6: "payment_timing",
 	7: "annual_discount_rate_percent",
 	8: "cost_center_id",
+	9: "payment_posting",
 }
 
 // Decode decodes LeaseContractCreate from json.
@@ -191385,6 +191409,16 @@ func (s *LeaseContractCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"cost_center_id\"")
+			}
+		case "payment_posting":
+			if err := func() error {
+				s.PaymentPosting.Reset()
+				if err := s.PaymentPosting.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_posting\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -191624,6 +191658,12 @@ func (s *LeaseContractUpdate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PaymentPosting.Set {
+			e.FieldStart("payment_posting")
+			s.PaymentPosting.Encode(e)
+		}
+	}
+	{
 		if s.Reason.Set {
 			e.FieldStart("reason")
 			s.Reason.Encode(e)
@@ -191631,7 +191671,7 @@ func (s *LeaseContractUpdate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfLeaseContractUpdate = [9]string{
+var jsonFieldsNameOfLeaseContractUpdate = [10]string{
 	0: "lessor_id",
 	1: "commencement_date",
 	2: "term_months",
@@ -191640,7 +191680,8 @@ var jsonFieldsNameOfLeaseContractUpdate = [9]string{
 	5: "payment_timing",
 	6: "annual_discount_rate_percent",
 	7: "cost_center_id",
-	8: "reason",
+	8: "payment_posting",
+	9: "reason",
 }
 
 // Decode decodes LeaseContractUpdate from json.
@@ -191730,6 +191771,16 @@ func (s *LeaseContractUpdate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"cost_center_id\"")
+			}
+		case "payment_posting":
+			if err := func() error {
+				s.PaymentPosting.Reset()
+				if err := s.PaymentPosting.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_posting\"")
 			}
 		case "reason":
 			if err := func() error {
@@ -193582,12 +193633,19 @@ func (s *LeasePayment) encodeFields(e *jx.Encoder) {
 		e.FieldStart("amount")
 		s.Amount.Encode(e)
 	}
+	{
+		if s.Posting.Set {
+			e.FieldStart("posting")
+			s.Posting.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfLeasePayment = [3]string{
+var jsonFieldsNameOfLeasePayment = [4]string{
 	0: "payment_no",
 	1: "due_date",
 	2: "amount",
+	3: "posting",
 }
 
 // Decode decodes LeasePayment from json.
@@ -193632,6 +193690,16 @@ func (s *LeasePayment) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"amount\"")
+			}
+		case "posting":
+			if err := func() error {
+				s.Posting.Reset()
+				if err := s.Posting.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"posting\"")
 			}
 		default:
 			return d.Skip()
@@ -193685,6 +193753,153 @@ func (s *LeasePayment) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *LeasePayment) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *LeasePaymentPosting) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *LeasePaymentPosting) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("lease_run_id")
+		json.EncodeUUID(e, s.LeaseRunID)
+	}
+	{
+		e.FieldStart("journal_entry_id")
+		json.EncodeUUID(e, s.JournalEntryID)
+	}
+	{
+		e.FieldStart("journal_entry_year")
+		e.Int32(s.JournalEntryYear)
+	}
+	{
+		e.FieldStart("journal_entry_number")
+		e.Str(s.JournalEntryNumber)
+	}
+}
+
+var jsonFieldsNameOfLeasePaymentPosting = [4]string{
+	0: "lease_run_id",
+	1: "journal_entry_id",
+	2: "journal_entry_year",
+	3: "journal_entry_number",
+}
+
+// Decode decodes LeasePaymentPosting from json.
+func (s *LeasePaymentPosting) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode LeasePaymentPosting to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "lease_run_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.LeaseRunID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lease_run_id\"")
+			}
+		case "journal_entry_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.JournalEntryID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_entry_id\"")
+			}
+		case "journal_entry_year":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int32()
+				s.JournalEntryYear = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_entry_year\"")
+			}
+		case "journal_entry_number":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.JournalEntryNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_entry_number\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode LeasePaymentPosting")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfLeasePaymentPosting) {
+					name = jsonFieldsNameOfLeasePaymentPosting[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *LeasePaymentPosting) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *LeasePaymentPosting) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -193747,6 +193962,14 @@ func (s *LeaseRun) encodeFields(e *jx.Encoder) {
 		s.DepreciationAmount.Encode(e)
 	}
 	{
+		e.FieldStart("payment_count")
+		e.Int32(s.PaymentCount)
+	}
+	{
+		e.FieldStart("payment_amount")
+		s.PaymentAmount.Encode(e)
+	}
+	{
 		e.FieldStart("created_at")
 		json.EncodeDateTime(e, s.CreatedAt)
 	}
@@ -193764,9 +193987,19 @@ func (s *LeaseRun) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.Payments != nil {
+			e.FieldStart("payments")
+			e.ArrStart()
+			for _, elem := range s.Payments {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfLeaseRun = [15]string{
+var jsonFieldsNameOfLeaseRun = [18]string{
 	0:  "id",
 	1:  "legal_entity_id",
 	2:  "company_code",
@@ -193779,9 +194012,12 @@ var jsonFieldsNameOfLeaseRun = [15]string{
 	9:  "posting_count",
 	10: "interest_amount",
 	11: "depreciation_amount",
-	12: "created_at",
-	13: "created_by",
-	14: "postings",
+	12: "payment_count",
+	13: "payment_amount",
+	14: "created_at",
+	15: "created_by",
+	16: "postings",
+	17: "payments",
 }
 
 // Decode decodes LeaseRun from json.
@@ -193789,7 +194025,7 @@ func (s *LeaseRun) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode LeaseRun to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -193933,8 +194169,30 @@ func (s *LeaseRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"depreciation_amount\"")
 			}
-		case "created_at":
+		case "payment_count":
 			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int32()
+				s.PaymentCount = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_count\"")
+			}
+		case "payment_amount":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				if err := s.PaymentAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_amount\"")
+			}
+		case "created_at":
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -193946,7 +194204,7 @@ func (s *LeaseRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "created_by":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CreatedBy = v
@@ -193974,6 +194232,23 @@ func (s *LeaseRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"postings\"")
 			}
+		case "payments":
+			if err := func() error {
+				s.Payments = make([]LeaseRunPayment, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem LeaseRunPayment
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Payments = append(s.Payments, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payments\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -193983,9 +194258,10 @@ func (s *LeaseRun) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11111111,
-		0b00111111,
+		0b11111111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -194280,6 +194556,288 @@ func (s *LeaseRunPage) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *LeaseRunPage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *LeaseRunPayment) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *LeaseRunPayment) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("lease_contract_id")
+		json.EncodeUUID(e, s.LeaseContractID)
+	}
+	{
+		e.FieldStart("document_number")
+		e.Str(s.DocumentNumber)
+	}
+	{
+		e.FieldStart("lessor_id")
+		json.EncodeUUID(e, s.LessorID)
+	}
+	{
+		e.FieldStart("lessor_number")
+		e.Str(s.LessorNumber)
+	}
+	{
+		e.FieldStart("lessor_name")
+		e.Str(s.LessorName)
+	}
+	{
+		e.FieldStart("first_payment_no")
+		e.Int32(s.FirstPaymentNo)
+	}
+	{
+		e.FieldStart("last_payment_no")
+		e.Int32(s.LastPaymentNo)
+	}
+	{
+		e.FieldStart("payment_amount")
+		s.PaymentAmount.Encode(e)
+	}
+	{
+		e.FieldStart("posting_date")
+		json.EncodeDate(e, s.PostingDate)
+	}
+	{
+		e.FieldStart("journal_entry_id")
+		json.EncodeUUID(e, s.JournalEntryID)
+	}
+	{
+		e.FieldStart("journal_entry_year")
+		e.Int32(s.JournalEntryYear)
+	}
+	{
+		e.FieldStart("journal_entry_number")
+		e.Str(s.JournalEntryNumber)
+	}
+}
+
+var jsonFieldsNameOfLeaseRunPayment = [12]string{
+	0:  "lease_contract_id",
+	1:  "document_number",
+	2:  "lessor_id",
+	3:  "lessor_number",
+	4:  "lessor_name",
+	5:  "first_payment_no",
+	6:  "last_payment_no",
+	7:  "payment_amount",
+	8:  "posting_date",
+	9:  "journal_entry_id",
+	10: "journal_entry_year",
+	11: "journal_entry_number",
+}
+
+// Decode decodes LeaseRunPayment from json.
+func (s *LeaseRunPayment) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode LeaseRunPayment to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "lease_contract_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.LeaseContractID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lease_contract_id\"")
+			}
+		case "document_number":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.DocumentNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"document_number\"")
+			}
+		case "lessor_id":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.LessorID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lessor_id\"")
+			}
+		case "lessor_number":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.LessorNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lessor_number\"")
+			}
+		case "lessor_name":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.LessorName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lessor_name\"")
+			}
+		case "first_payment_no":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int32()
+				s.FirstPaymentNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"first_payment_no\"")
+			}
+		case "last_payment_no":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Int32()
+				s.LastPaymentNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_payment_no\"")
+			}
+		case "payment_amount":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				if err := s.PaymentAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_amount\"")
+			}
+		case "posting_date":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.PostingDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"posting_date\"")
+			}
+		case "journal_entry_id":
+			requiredBitSet[1] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.JournalEntryID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_entry_id\"")
+			}
+		case "journal_entry_year":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int32()
+				s.JournalEntryYear = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_entry_year\"")
+			}
+		case "journal_entry_number":
+			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.JournalEntryNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"journal_entry_number\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode LeaseRunPayment")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b11111111,
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfLeaseRunPayment) {
+					name = jsonFieldsNameOfLeaseRunPayment[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *LeaseRunPayment) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *LeaseRunPayment) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -247388,6 +247946,39 @@ func (s OptJournalEntryReverse) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptJournalEntryReverse) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes LeasePaymentPosting as json.
+func (o OptLeasePaymentPosting) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes LeasePaymentPosting from json.
+func (o *OptLeasePaymentPosting) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptLeasePaymentPosting to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptLeasePaymentPosting) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptLeasePaymentPosting) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

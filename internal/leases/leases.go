@@ -59,6 +59,14 @@ const (
 	Arrears = "arrears"
 )
 
+// How a contract's payments reach the lessor's account (ADR-0073 §13): a
+// person posts the lessor's invoice against the lease liability, or the
+// lease run posts each payment due as the lessor's open item.
+const (
+	PostedByInvoice = "invoice"
+	PostedByRun     = "run"
+)
+
 // LegalEntities is what leases reads about legal entities (tenancy
 // context): a company's code, name and local currency.
 type LegalEntities interface {
@@ -157,10 +165,10 @@ func record(ctx context.Context, action string, c Contract, le tenancy.Entity, l
 		"status": c.Status, "status_before": before, "lease_liability": nil, "right_of_use_amount": nil, "journal_entry_id": c.EntryID,
 		"journal_entry_year": c.EntryYear, "journal_entry_number": c.EntryNumber, "version": c.Version, "cost_center_id": c.CostCenterID,
 		"corrected_fields": corrected, "schedule_version": c.ScheduleVersion, "modification_kind": nil, "modification_effective_date": nil,
-		"modification_changes_from": nil}
+		"modification_changes_from": nil, "payment_posting": c.PaymentPosting}
 	detail := map[string]any{"document_number": c.DocumentNumber, "lessor_id": c.LessorID, "commencement_date": day, "term_months": c.TermMonths,
 		"payment_amount": amount, "payment_frequency": c.Frequency, "payment_timing": c.Timing, "annual_discount_rate_percent": c.AnnualRate,
-		"cost_center_id": c.CostCenterID, "status": c.Status, "status_before": before}
+		"cost_center_id": c.CostCenterID, "payment_posting": c.PaymentPosting, "status": c.Status, "status_before": before}
 	if len(ch.fields) > 0 {
 		detail["corrected_fields"], detail["before"], detail["reason"] = ch.fields, ch.before, ch.reason
 	}

@@ -155,6 +155,19 @@ func TestRunTotals(t *testing.T) {
 	}
 }
 
+// TestPaymentTotal (V102): a run's payments add up its payment postings,
+// and a sum beyond an amount is refused.
+func TestPaymentTotal(t *testing.T) {
+	total, err := paymentTotal([]PaymentPosting{{Amount: 5}, {Amount: 7}})
+	if got := fmt.Sprint(int64(total), " ", err); got != "12 <nil>" {
+		t.Errorf("total: got %s, want 12 <nil>", got)
+	}
+	big := PaymentPosting{Amount: math.MaxInt64}
+	if _, err := paymentTotal([]PaymentPosting{big, big}); problem.From(err).Code != "leases.amount_too_large" {
+		t.Errorf("beyond an amount: got %v, want leases.amount_too_large", err)
+	}
+}
+
 // TestSplitTotal (V103): a split's totals add its lines up and reconcile
 // to the account's debit balance as a credit; sums beyond an amount, and
 // a balance whose credit is not one, are 422 leases.amount_too_large.

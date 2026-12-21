@@ -246,8 +246,10 @@ dated the period's last day (document type `SA`, `source_context`
 debited to `lease_interest` and credited to `lease_liability`, their
 depreciation debited to `right_of_use_depreciation` and credited to
 `right_of_use_accumulated_depreciation`, the expenses on the contract's
-cost center. The run never posts the lease payment: a person posts the
-lessor's invoice against the lease liability (the plan's default 7).
+cost center. The run posts no lease payment of a contract whose payments
+the lessor's invoice posts: a person posts the invoice against the lease
+liability (the plan's default 7); a contract may have the run post them
+instead (§13, V102).
 
 One run per company and period, each for a later period than the
 company's last, under the company's advisory lock, as a revenue
@@ -436,6 +438,50 @@ nothing below rests on them. What the text says, in close paraphrase:
   ending before the interval of `changes_from` is refused, 422
   `leases.term_ends_before_changes`), a change from a posted interval or
   mid-interval.
+
+### 13. Payments posted by the run (V102)
+
+A lessor often sends no invoice for each rent payment: the contract is
+the document the lessee pays by. A contract says how its payments reach
+the lessor's account (`payment_posting`): `invoice`, the default and the
+behaviour before V102, where a person posts the lessor's invoice against
+the lease liability; or `run`, where the lease run posts them. It is
+corrected on a draft and fixed once the contract is active, as its other
+terms are (§10).
+
+- **What a run posts.** For a `run` contract, each run posts, besides
+  §9's entry, the contract's payments of the version it reads whose due
+  date is on or before the period's last day and that no earlier run
+  posted, as one entry per contract: document type `KR` (a vendor
+  invoice), `source_context` `leases`, the contract's number as its
+  reference, the lease liability (`lease_liability`) debited and the
+  lessor's reconciliation account credited with the lessor as partner,
+  by the payments' sum. The entry is dated the last payment's due date,
+  or the period's first day when that falls in an earlier period (a first
+  run that catches up): the period's own payments keep their day, and
+  nothing is posted in a period the run does not post. Its open item
+  carries the payment terms `LEASE` with the posting date as baseline and
+  no days: it is due on that date, so a payment run on or after it pays
+  it (the ledger's payable items, ADR-0037).
+- **Payment numbers.** A payment is numbered as its schedule line (one
+  line per payment, §8), so a payment posting names its payments as a
+  range of the stored lines (`leases.payment_posting`), each posted once
+  under the company's runs' lock (as §9's lines are).
+- **A lessor not usable** (blocked for posting in the company, or not a
+  supplier of it) refuses the whole run (422 `leases.lessor_not_usable`,
+  naming the contract): the payment would otherwise be due and unposted
+  without anyone being told.
+- **Modifications.** §12's change from a posted interval is refused also
+  when the run posted that interval's payment: a payment in advance is
+  posted before the interval's line is (409
+  `leases.modification_before_posted`, naming the next interval).
+- **Tax.** The entry carries no tax line and no withholding: rent posted
+  by the run is posted gross of tax, as the contract's payment is
+  entered. A taxed rent needs the specialist (the batch digest lists what
+  it would need).
+- **Not built**: matching a lessor's invoice to the payment it bills
+  (V102's second half), reversing a payment posting, a payment posted in
+  a foreign currency.
 
 ## Consequences
 
@@ -709,4 +755,49 @@ nothing below rests on them. What the text says, in close paraphrase:
   asset takes the difference, one entry dated today debits 1660 and
   credits 2650 by it, the schedule's version 2 keeps line 1 and closes at
   zero, and the split at the period's end reads the remeasured liability
-  with the same 5,000.00 difference.
+  with the same 5,000.00 difference. (From V102 the story's contract has
+  its payments posted by the run, and the difference is 0.00.)
+
+### V102 part 1 (2026-12-21)
+
+- Built: §13's `run` half as one slice. Migration 000592 adds
+  `leases.contract.payment_posting` (`invoice` for every contract
+  entered before), the run's `payment_count` and `payment_amount`, and
+  `leases.payment_posting` with its trigger (`lease_payment_posted_by_run`,
+  `lease_schedule_of_current_version`, `lease_payment_posted_once`, under
+  the runs' advisory lock as the run posting's trigger). Its down refuses
+  while any contract is a `run` one, a payment posting is kept or a run
+  counted payments. No new operation: `payment_posting` on the contract's
+  create, correction and read; the contract's payments' `posting` (the
+  run and the entry); the run's `payment_count`, `payment_amount` and
+  `payments`; `LeaseContractChanged.payment_posting`,
+  `LeaseRunPosted.payment_count` and `.payment_amount` (optional, additive).
+- Problem codes: 422 `leases.unknown_payment_posting`,
+  `leases.lessor_not_usable`.
+- Improved on the previous lane's proposal: the payment postings are a
+  table of their own, not columns of `run_posting`, so a run posting stays
+  what it was and a payment range needs no line columns made nullable.
+- Decided by default (each for the product owner to overrule; the
+  accounting and payment ones for the specialist, not confirmed): one
+  open item per contract and run, dated as §13 says and due that day
+  (terms key `LEASE`, net 0: a convention of SAP RE-FX's periodic posting
+  as remembered, not checked against its documentation); document type
+  `KR`; a lessor not usable refuses the run rather than skipping the
+  contract; the way of posting is fixed once active; a payment posting
+  keeps the lessor it credited, as an active contract's lessor may be
+  corrected afterwards. Posting rent with no tax line is a tax rule: built
+  so, as the contract's payment is entered, and put to the product owner
+  and the tax specialist (a taxed rent would need a tax code on the
+  contract, the input tax split out of the payment, the lessor's tax
+  invoice as the evidence for the deduction, and the UAE and Canadian
+  rules for commercial and residential rent).
+- Not built: matching the lessor's invoice to the payment (V102's second
+  half): payables' published API (`payables.Invoices.Sources`) gives an
+  invoice's supplier and status but not its amount, entry or open item,
+  so the match needs a new port in payables and a new operation, more
+  than this slice holds. A screen (listed for January).
+- Walkthrough step 96 extended (`lease_run_payment`): the story's
+  contract is entered with `payment_posting` `run`; its first run posts
+  payment 1 (5,000.00 CAD) as Tyrell's open item, a `KR` entry dated the
+  commencement date debiting 2650, due that day; the contract's payment 1
+  names the run and the entry. The liability split's difference is 0.00.

@@ -132,7 +132,7 @@ func checkChange(ch Change) error {
 // commencement date (422 leases.effective_date_before_commencement) and no
 // later than that day (422 leases.changes_before_effective_date), a line
 // after the first (422 leases.changes_not_from_interval_start), after the
-// last line a run posted (409 leases.modification_before_posted).
+// last line or payment a run posted (409 leases.modification_before_posted).
 func fromLine(c Contract, s Schedule, ch Change, posted int32) (int, error) {
 	if ch.Effective.Before(c.CommencementDate) {
 		return 0, problem.Invalid("leases.effective_date_before_commencement", "effective_date",
@@ -155,7 +155,7 @@ func fromLine(c Contract, s Schedule, ch Change, posted int32) (int, error) {
 				ch.From.Format(time.DateOnly), c.DocumentNumber, s.Lines[min(1, len(s.Lines)-1)].Start.Format(time.DateOnly)))
 	}
 	if int32(from) < posted {
-		p := problem.Conflict("leases.modification_before_posted", fmt.Sprintf("A lease run posted line %d of lease contract %s, whose interval starts "+
+		p := problem.Conflict("leases.modification_before_posted", fmt.Sprintf("A lease run posted line or payment %d of lease contract %s, whose interval starts "+
 			"on %s or later; a change applies from an interval no run posted, the first on %s.", posted, c.DocumentNumber,
 			ch.From.Format(time.DateOnly), nextStart(s, posted)))
 		p.Errors = []problem.FieldError{{Field: "changes_from", Code: "invalid", Message: "in an interval a lease run posted"}}
@@ -254,11 +254,14 @@ func remeasure(c Contract, s Schedule, ch Change, t Terms, rate string, amount m
 	return r
 }
 
-// lastPosted is the last schedule line a run posted of the contract, 0
-// when none.
+// lastPosted is the last schedule line a run posted of the contract, or
+// the last payment it posted as the lessor's open item when that is later
+// (a payment in advance is posted before its interval's line, ADR-0073
+// §13), 0 when none: an interval whose payment is posted is not changed.
 func lastPosted(ctx context.Context, tx pgx.Tx, c Contract) (int32, error) {
 	var last int32
-	if err := tx.QueryRow(ctx, `SELECT coalesce(max(last_line_no), 0) FROM leases.run_posting WHERE contract_id = $1`, c.ID).Scan(&last); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT greatest((SELECT coalesce(max(last_line_no), 0) FROM leases.run_posting WHERE contract_id = $1),
+			(SELECT coalesce(max(last_payment_no), 0) FROM leases.payment_posting WHERE contract_id = $1))`, c.ID).Scan(&last); err != nil {
 		return 0, fmt.Errorf("leases: lines posted of contract %s: %w", c.DocumentNumber, err)
 	}
 	return last, nil

@@ -4,17 +4,30 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 )
 
 // Payment is a row of leases.payment: a payment of a contract's
 // schedule, numbered from 1 in date order, due on Due, in minor units of
-// the contract's currency.
+// the contract's currency. Posting is the run's posting of it, for a
+// contract whose payments the run posts (ADR-0073 §13), nil until then.
 type Payment struct {
-	No     int32       `json:"payment_no"`
-	Due    time.Time   `json:"due_date"`
-	Amount money.Minor `json:"amount"`
+	No      int32          `json:"payment_no"`
+	Due     time.Time      `json:"due_date"`
+	Amount  money.Minor    `json:"amount"`
+	Posting *PaymentPosted `json:"posting"`
+}
+
+// PaymentPosted is the lease run and the entry that posted a payment as the
+// lessor's open item (ADR-0073 §13).
+type PaymentPosted struct {
+	RunID       uuid.UUID `json:"lease_run_id"`
+	EntryID     uuid.UUID `json:"journal_entry_id"`
+	EntryYear   int16     `json:"journal_entry_year"`
+	EntryNumber string    `json:"journal_entry_number"`
 }
 
 // Terms are what a contract's payment schedule follows from: the

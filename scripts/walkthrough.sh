@@ -13752,9 +13752,12 @@ month_first() {
 # entered with the offer's payment and is corrected before activation;
 # the active contract's cost center is corrected after the run, and a
 # correction of its payment is refused (V092, lease_draft_corrected and
-# lease_active_corrected).
+# lease_active_corrected). The contract's payments are posted by the lease
+# run (V102, ADR-0073 §13): the run posts the payment due on the
+# commencement date as Tyrell's open item, due that day, which the payment
+# run of step 101, for what is due within 30 days, pays.
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account; a market rent review from the next interval reassessed, the liability remeasured, the asset adjusted and the schedule's version 2 read"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation and the first payment as Tyrell's open item; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account; a market rent review from the next interval reassessed, the liability remeasured, the asset adjusted and the schedule's version 2 read"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -13768,16 +13771,17 @@ step_lease() {
   start=$(month_first "$TODAY" 0)
   say "Maple leases a floor of office space from Tyrell for three years from $start, at 5,000.00 CAD a month,"
   say "paid at the start of each month. Lena decides that the contract is a lease, its term and its discount rate,"
-  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). She types the payment"
-  say "from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
+  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). Tyrell sends no invoice"
+  say "for the rent, so the lease run posts each payment due to Tyrell's account (payment_posting run, ADR-0073 §13)."
+  say "She types the payment from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
   body="{\"legal_entity_id\": \"$LE\", \"lessor_id\": \"$supplier\", \"commencement_date\": \"$start\", \"term_months\": 36,
     \"payment_amount\": {\"amount\": \"5500.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
-    \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\"}"
+    \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\", \"payment_posting\": \"run\"}"
   api 201 '"lease contract \(.document_number) of \(.company_code) \(.company_name) with \(.lessor_number) \(.lessor_name): \(.status), from \(.commencement_date) to \(.end_date), \(.term_months) months, \(.payment_amount.amount) \(.payment_amount.currency) \(.payment_frequency) in \(.payment_timing), \(.annual_discount_rate_percent) percent, cost center \(.cost_center_code); \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
     createLeaseContract -body "$body"
   contract=$(field .id)
   number=$(field .document_number)
-  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount)"')" "draft 1 198000.00"
+  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount) \(.payment_posting)"')" "draft 1 198000.00 run"
   lease_draft_corrected "$contract"
   expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 2 $supplier CC-1100"
   expect "the term's last day" "$(field .end_date)" "$(date_add "$(month_first "$TODAY" 36)" -1)"
@@ -13819,7 +13823,7 @@ step_lease() {
     "$(field "[(.totals.depreciation | $cents) == (.right_of_use_asset | $cents), (.totals.interest | $cents) == (.totals.payments | $cents) - (.right_of_use_asset | $cents)] | map(tostring) | join(\" \")")" "true true"
   say "Lena activates the contract at the version she read. One entry dated the commencement date debits the"
   say "right-of-use asset (1660) and credits the lease liability (2650) with $rou CAD: the liability and the payment due"
-  say "that day, which the liability holds until Tyrell's invoice for it is posted (ADR-0073 §7)."
+  say "that day, which the liability holds until the lease run posts it to Tyrell's account (ADR-0073 §7, §13)."
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   api 200 '"lease contract \(.document_number): \(.status), version \(.version), lease liability \(.lease_liability.amount), right-of-use asset \(.right_of_use_asset.amount) \(.right_of_use_asset.currency), journal entry \(.journal_entry_number)"' \
     activateLeaseContract -p "id=$contract" -if-match "$ETAG"
@@ -13900,10 +13904,10 @@ lease_active_corrected() {
 # non-current. The contract's liability is its schedule's first closing
 # liability, its non-current part the closing liability twelve months
 # later (line 13), its current part the rest, exactly. It reconciles to
-# the lease liability account 2650: the activation's and the run's
-# credits are the account's balance, and the difference is the payment
-# due on the commencement date, whose invoice from Tyrell is not posted
-# against the account in the story.
+# the lease liability account 2650 without a difference: the activation's
+# and the run's credits less the payment due on the commencement date,
+# which the run debited as Tyrell's open item (V102), are the account's
+# balance.
 lease_split() {
   local contract=$1 number=$2 key cents='(.amount | sub("\\."; "") | tonumber)' credit
   QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
@@ -13911,7 +13915,7 @@ lease_split() {
   local liability non_current
   liability=$(field .lines[0].closing_liability.amount)
   non_current=$(field .lines[12].closing_liability.amount)
-  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents)")
+  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents) - (.lines[0].payment | $cents)")
   say "At the period's end, $key, Lena reads Maple's lease liability split for the balance sheet (ADR-0073 §11): what is"
   say "due within twelve months is current (IAS 1.69(c)), the rest non-current; lease liabilities stand apart from other"
   say "liabilities (IFRS 16.47(b)). Nothing is posted; the split is read from the stored schedule and reconciled to 2650:"
@@ -13923,13 +13927,13 @@ lease_split() {
     "$(field "[(.items[0], .totals) | (.current | $cents) + (.non_current | $cents) == (.liability | $cents)] | map(tostring) | join(\" \")")" "true true"
   expect "the totals: the one contract's" "$(field '"\(.totals.liability.amount) \(.totals.non_current.amount) \(.totals.interest_not_posted.amount)"')" \
     "$liability $non_current 0.00"
-  say "The account holds the activation's and the run's credits; it differs from the split by the 5,000.00 due on the"
-  say "commencement date, which the liability holds until Tyrell's invoice for it is posted against 2650:"
-  expect "the account's balance: the right-of-use amount and the first interest, to the cent" \
+  say "The account holds the activation's and the run's credits less the 5,000.00 due on the commencement date, which the"
+  say "run posted to Tyrell's account; it agrees with the split:"
+  expect "the account's balance: the right-of-use amount and the first interest less the first payment, to the cent" \
     "$(field "[.reconciliation.account_number, (.reconciliation.account_balance | $cents)] | map(tostring) | join(\" \")")" "2650 $credit"
   expect "the reconciliation: balance less the split as posted is the payment due" \
     "$(field "[(.reconciliation.account_balance | $cents) - (.reconciliation.posted_liability | $cents) == (.reconciliation.difference | $cents), .reconciliation.difference.amount] | map(tostring) | join(\" \")")" \
-    "true 5000.00"
+    "true 0.00"
 }
 
 # lease_modified CONTRACT NUMBER is V093's and V105's part of step_lease
@@ -13990,8 +13994,8 @@ lease_modified() {
     "5 2 5250.00 5250.00"
   say "At the period's end the split reads the remeasured liability, still reconciled to 2650:"
   QUIET=1 api 200 '' getLeaseLiabilitySplit -p "legal_entity_id=$LE" -p "key_date=$key"
-  expect "the split's liability: the remeasured one, and the reconciliation's difference the payment due" \
-    "$(field '"\([.items[] | select(.document_number == "'"$number"'") | .liability.amount] | join(" ")) \(.reconciliation.difference.amount)"')" "$liability 5000.00"
+  expect "the split's liability: the remeasured one, and no difference in the reconciliation" \
+    "$(field '"\([.items[] | select(.document_number == "'"$number"'") | .liability.amount] | join(" ")) \(.reconciliation.difference.amount)"')" "$liability 0.00"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease
@@ -14001,19 +14005,23 @@ lease_modified() {
 # one entry dated that day, its interest debited to 6720 and credited to
 # the lease liability (2650), its depreciation debited to 6730 and
 # credited to accumulated depreciation (1669), the expenses on the
-# contract's cost center. The lease payment is not posted by the run. A
-# second run of the period is refused.
+# contract's cost center. The contract's payments are posted by the run
+# (V102, ADR-0073 §13): the payment due on the commencement date is posted
+# as Tyrell's open item, one entry of type KR dated that day debiting the
+# liability, due that day; the contract's payment 1 names the run and the
+# entry. A second run of the period is refused.
 lease_run() {
   local contract=$1 number=$2 year=$3 period=$4 run interest depreciation entry body
   say "At the end of the period Lena runs lease accounting for Maple and period $period of $year (ADR-0073 §9). For each active"
   say "contract the run posts the stored schedule lines whose interval ends by the period's last day, here the first:"
   say "its interest against the lease liability (2650) and its depreciation against accumulated depreciation (1669), the"
-  say "expenses (6720, 6730) on the contract's cost center. Tyrell's invoice for the payment is posted by a person:"
+  say "expenses (6720, 6730) on the contract's cost center. The contract's payments are posted by the run: the payment due"
+  say "on the commencement date is posted to Tyrell's account as an open item due that day, the liability debited (ADR-0073 §13):"
   QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
   interest=$(field .lines[0].interest.amount)
   depreciation=$(field .lines[0].depreciation.amount)
   body="{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $year, \"fiscal_period\": $period}"
-  api 201 '"lease run of \(.company_code) \(.company_name) for \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.contract_count) contracts read, \(.posting_count) posted; interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount) \(.currency)", (.postings[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name) on \(.cost_center_code): lines \(.first_line_no) to \(.last_line_no), interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), journal entry \(.journal_entry_number)")' \
+  api 201 '"lease run of \(.company_code) \(.company_name) for \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.contract_count) contracts read, \(.posting_count) posted; interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), payments \(.payment_amount.amount) \(.currency)", (.postings[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name) on \(.cost_center_code): lines \(.first_line_no) to \(.last_line_no), interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), journal entry \(.journal_entry_number)"), (.payments[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name): payments \(.first_payment_no) to \(.last_payment_no), \(.payment_amount.amount) \(.payment_amount.currency) dated \(.posting_date), journal entry \(.journal_entry_number)")' \
     createLeaseRun -body "$body"
   run=$(field .id)
   expect "the run's period, contracts read and posted" "$(field '"\(.fiscal_year)/\(.fiscal_period) \(.contract_count) \(.posting_count) \(.currency)"')" "$year/$period 1 1 CAD"
@@ -14030,12 +14038,41 @@ lease_run() {
     "$(field "[.lines[] | select(.account_id == \"$(account 6730)\" or .account_id == \"$(account 1669)\") | .amount.amount] | sort | join(\" \")")" \
     "$(printf '%s\n' "$depreciation" "-$depreciation" | sort | paste -sd' ' -)"
   expect "the entry's four lines" "$(field '.lines | length')" 4
+  lease_run_payment "$contract" "$number" "$run"
   say "The run is read back and listed; one run per company and period, so a second is refused:"
   QUIET=1 api 200 '' getLeaseRun -p "id=$run"
-  expect "the run read back" "$(field '"\(.id) \(.posting_count) \(.postings | length)"')" "$run 1 1"
+  expect "the run read back" "$(field '"\(.id) \(.posting_count) \(.postings | length) \(.payment_count) \(.payments | length)"')" "$run 1 1 1 1"
   api 200 '.items[] | "  \(.company_code) \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.posting_count) of \(.contract_count) contracts posted"' \
     listLeaseRuns -p "legal_entity_id=$LE"
   refused 409 leases.run_exists createLeaseRun -body "$body"
+}
+
+# lease_run_payment CONTRACT NUMBER RUN is V102's part of step_lease
+# (ADR-0073 §13), read from the run's answer in last.json: the run posted
+# the contract's first payment, due on the commencement date, as one entry
+# of type KR dated that day, 5,000.00 debited to the lease liability (2650)
+# and credited to Tyrell's account; Tyrell's open item is due that day, and
+# the contract's payment 1 names the run and the entry, payment 2 nothing.
+lease_run_payment() {
+  local contract=$1 number=$2 run=$3 start entry
+  QUIET=1 api 200 '' getLeaseRun -p "id=$run"
+  expect "the run's payments: one contract's, the first payment" \
+    "$(field '"\(.payment_count) \(.payment_amount.amount) \(.payments[0].document_number) \(.payments[0].first_payment_no) \(.payments[0].last_payment_no)"')" "1 5000.00 $number 1 1"
+  start=$(field '.payments[0].posting_date')
+  entry=$(field '.payments[0].journal_entry_id')
+  api 200 '"journal entry \(.document_number), \(.document_type), source \(.source_context), posted \(.posting_date), reference \(.reference)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
+    getJournalEntry -p "id=$entry"
+  expect "the payment entry: type, source, reference and date" "$(field '"\(.document_type) \(.source_context) \(.reference) \(.posting_date)"')" "KR leases $number $start"
+  expect "the lease liability debited by the payment" "$(field "[.lines[] | select(.account_id == \"$(account 2650)\") | .amount.amount] | join(\" \")")" "5000.00"
+  say "Tyrell's open item from the run is due on the payment's date, so a payment run takes it as any supplier's item"
+  say "(step 101's run, for what is due within 30 days, pays it with the cleaning invoice):"
+  api 200 ".items[] | select(.journal_entry_id == \"$entry\") | \"  open item of Tyrell: \\(.amount.amount) \\(.amount.currency), due \\(.payment_terms.net_due_date)\"" \
+    listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$SUPPLIER" -p "due_date_to=$start" -p page_size=500
+  expect "Tyrell's item from the run and its due date" \
+    "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | \"\\(.amount.amount) \\(.payment_terms.net_due_date)\"] | join(\", \")")" "-5000.00 $start"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract's payments 1 and 2: posted by the run, not yet" \
+    "$(field '"\(.payments[0].posting.lease_run_id) \(.payments[0].posting.journal_entry_id) \(.payments[1].posting // "none")"')" "$run $entry none"
 }
 
 # step_expense_report is T87a (ADR-0074): Ada gives Maple two expense

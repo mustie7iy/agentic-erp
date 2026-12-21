@@ -89,9 +89,11 @@ type RunPosting struct {
 }
 
 // Run is a row of leases.run: Contracts is the active contracts it read,
-// Posted those that posted, and Interest and Depreciation what its entries
-// posted, in minor units of Currency, the company's local currency.
-// Postings are read by GetRun and given by PostRun.
+// Posted those that posted lines, and Interest and Depreciation what their
+// entries posted; PaymentCount is the contracts whose payments it posted
+// and PaymentAmount those payments (ADR-0073 §13); amounts in minor units
+// of Currency, the company's local currency. Postings and Payments are
+// read by GetRun and given by PostRun.
 type Run struct {
 	ID            uuid.UUID
 	LegalEntityID uuid.UUID
@@ -104,9 +106,12 @@ type Run struct {
 	Posted        int32
 	Interest      money.Minor
 	Depreciation  money.Minor
+	PaymentCount  int32
+	PaymentAmount money.Minor
 	CreatedAt     time.Time
 	CreatedBy     uuid.UUID
 	Postings      []RunPosting
+	Payments      []PaymentPosting
 }
 
 // runBasis is what a run is made on: the company, its currency's digits,
@@ -188,55 +193,62 @@ func runsInOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le tenancy.
 }
 
 // due are the number of the company's active contracts, at most the
-// run's bound (422 leases.run_too_large), and, by contract number, what
-// each has to post: its stored lines that end on or before the day and
-// come after the last line a run posted, added up. A contract whose lines
-// add up to nothing posts nothing.
-func (e *Endpoints) due(ctx context.Context, tx pgx.Tx, le tenancy.Entity, day time.Time) (int32, []RunPosting, error) {
+// run's bound (422 leases.run_too_large), by contract number what each has
+// to post, its stored lines that end on or before the day and come after
+// the last line a run posted, added up, and the active contracts whose
+// payments the run posts (ADR-0073 §13). A contract whose lines add up to
+// nothing posts no lines.
+func (e *Endpoints) due(ctx context.Context, tx pgx.Tx, le tenancy.Entity, day time.Time) (int32, []RunPosting, []uuid.UUID, error) {
 	limit := e.MaxRunContracts
 	if limit == 0 {
 		limit = MaxRunContracts
 	}
 	// One statement reads the active contracts, at most one more than the
-	// bound, and their lines due, so the count and the lines are of one
-	// state: an activation committing between two statements would post a
-	// contract the count did not read.
+	// bound, their lines due and those whose payments the run posts, so the
+	// count, the lines and the payments are of one state: an activation
+	// committing between two statements would post a contract the count did
+	// not read.
 	rows, _ := tx.Query(ctx, `WITH active AS (
-			SELECT k.tenant_id, k.id, k.document_number, k.lessor_id, k.cost_center_id, k.schedule_version FROM leases.contract k
+			SELECT k.tenant_id, k.id, k.document_number, k.lessor_id, k.cost_center_id, k.schedule_version, k.payment_posting FROM leases.contract k
 			WHERE k.legal_entity_id = $1 AND k.status = $2 ORDER BY k.document_number, k.id LIMIT $4)
 		SELECT (SELECT count(*) FROM active)::int, a.id, a.document_number, a.lessor_id, a.cost_center_id, a.schedule_version, min(l.line_no),
-			max(l.line_no), sum(l.interest)::bigint, sum(l.depreciation)::bigint
+			max(l.line_no), sum(l.interest)::bigint, sum(l.depreciation)::bigint, NULL::uuid[]
 		FROM active a JOIN leases.schedule_line l ON l.tenant_id = a.tenant_id AND l.contract_id = a.id AND l.schedule_version = a.schedule_version
 		WHERE l.period_end <= $3
 			AND l.line_no > coalesce((SELECT max(p.last_line_no) FROM leases.run_posting p WHERE p.tenant_id = a.tenant_id AND p.contract_id = a.id), 0)
 		GROUP BY a.id, a.document_number, a.lessor_id, a.cost_center_id, a.schedule_version
 		HAVING sum(l.interest) <> 0 OR sum(l.depreciation) <> 0
-		UNION ALL SELECT (SELECT count(*) FROM active)::int, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
-		ORDER BY 3 NULLS FIRST, 2`, le.ID, Active, day, limit+1)
+		UNION ALL SELECT (SELECT count(*) FROM active)::int, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+			(SELECT coalesce(array_agg(a.id ORDER BY a.document_number, a.id), '{}') FROM active a WHERE a.payment_posting = $5)
+		ORDER BY 3 NULLS FIRST, 2`, le.ID, Active, day, limit+1, PostedByRun)
 	var active int32
 	var postings []RunPosting
+	var byRun []uuid.UUID
 	var r struct {
 		id, lessor, center     *uuid.UUID
 		number                 *string
 		version, first, last   *int32
 		interest, depreciation *money.Minor
+		byRun                  []uuid.UUID
 	}
 	_, err := pgx.ForEachRow(rows, []any{&active, &r.id, &r.number, &r.lessor, &r.center, &r.version, &r.first, &r.last, &r.interest,
-		&r.depreciation}, func() error {
-		if r.id != nil {
-			postings = append(postings, RunPosting{ContractID: *r.id, DocumentNumber: *r.number, LessorID: *r.lessor, CostCenterID: *r.center,
-				ScheduleVersion: *r.version, FirstLine: *r.first, LastLine: *r.last, Interest: *r.interest, Depreciation: *r.depreciation})
+		&r.depreciation, &r.byRun}, func() error {
+		if r.id == nil {
+			byRun = r.byRun
+			return nil
 		}
+		postings = append(postings, RunPosting{ContractID: *r.id, DocumentNumber: *r.number, LessorID: *r.lessor, CostCenterID: *r.center,
+			ScheduleVersion: *r.version, FirstLine: *r.first, LastLine: *r.last, Interest: *r.interest, Depreciation: *r.depreciation})
 		return nil
 	})
 	if err != nil {
-		return 0, nil, fmt.Errorf("leases: lines due of company %s to %s: %w", le.Code, day.Format(time.DateOnly), err)
+		return 0, nil, nil, fmt.Errorf("leases: lines due of company %s to %s: %w", le.Code, day.Format(time.DateOnly), err)
 	}
 	if int(active) > limit {
-		return 0, nil, problem.Unprocessable("leases.run_too_large", fmt.Sprintf("Company %s has more than %d active lease contracts, "+
+		return 0, nil, nil, problem.Unprocessable("leases.run_too_large", fmt.Sprintf("Company %s has more than %d active lease contracts, "+
 			"the most one run reads; larger runs are not supported yet.", le.Code, limit))
 	}
-	return active, postings, nil
+	return active, postings, byRun, nil
 }
 
 // entryLines are the lines of a contract's entry (ADR-0073 §9): the
@@ -295,19 +307,15 @@ func (e *Endpoints) PostRun(ctx context.Context, legalEntity uuid.UUID, year, nu
 	if err != nil {
 		return Run{}, err
 	}
-	run := Run{ID: uuid.Must(uuid.NewV7()), LegalEntityID: b.le.ID, FiscalYear: b.period.FiscalYear, FiscalPeriod: b.period.Number,
-		PostingDate: b.period.End, Currency: b.le.LocalCurrency, Exponent: b.exp, CreatedBy: p.ID}
-	if run.Contracts, run.Postings, err = e.due(ctx, tx, b.le, b.period.End); err != nil {
-		return Run{}, err
-	}
-	run.Posted = int32(len(run.Postings))
-	if run.Interest, run.Depreciation, err = runTotals(run.Postings); err != nil {
+	run, err := e.runDue(ctx, tx, p, b)
+	if err != nil {
 		return Run{}, err
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO leases.run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, currency, contract_count,
-			posting_count, interest_amount, depreciation_amount, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING created_at`, p.TenantID, run.ID, run.LegalEntityID, run.FiscalYear,
-		run.FiscalPeriod, run.PostingDate, run.Currency, run.Contracts, run.Posted, run.Interest, run.Depreciation, run.CreatedBy).Scan(&run.CreatedAt)
+			posting_count, interest_amount, depreciation_amount, payment_count, payment_amount, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING created_at`, p.TenantID, run.ID, run.LegalEntityID, run.FiscalYear,
+		run.FiscalPeriod, run.PostingDate, run.Currency, run.Contracts, run.Posted, run.Interest, run.Depreciation, run.PaymentCount, run.PaymentAmount,
+		run.CreatedBy).Scan(&run.CreatedAt)
 	if err != nil {
 		return Run{}, fmt.Errorf("leases: keep the lease run of company %s for %d/%d: %w", b.le.Code, run.FiscalYear, run.FiscalPeriod, err)
 	}
@@ -316,7 +324,36 @@ func (e *Endpoints) PostRun(ctx context.Context, legalEntity uuid.UUID, year, nu
 			return Run{}, err
 		}
 	}
+	for i := range run.Payments {
+		if err := e.postPayments(ctx, tx, p, b, run, &run.Payments[i]); err != nil {
+			return Run{}, err
+		}
+	}
 	return run, recordRun(ctx, run, b.le)
+}
+
+// runDue is the run of the basis with what it is to post: the active
+// contracts' lines due and, of those whose payments the run posts, the
+// payments due (ADR-0073 §13), with their totals; sums beyond an amount
+// are refused (422 leases.amount_too_large).
+func (e *Endpoints) runDue(ctx context.Context, tx pgx.Tx, p reqctx.Principal, b runBasis) (Run, error) {
+	run := Run{ID: uuid.Must(uuid.NewV7()), LegalEntityID: b.le.ID, FiscalYear: b.period.FiscalYear, FiscalPeriod: b.period.Number,
+		PostingDate: b.period.End, Currency: b.le.LocalCurrency, Exponent: b.exp, CreatedBy: p.ID}
+	var byRun []uuid.UUID
+	var err error
+	if run.Contracts, run.Postings, byRun, err = e.due(ctx, tx, b.le, b.period.End); err != nil {
+		return Run{}, err
+	}
+	run.Posted = int32(len(run.Postings))
+	if run.Interest, run.Depreciation, err = runTotals(run.Postings); err != nil {
+		return Run{}, err
+	}
+	if run.Payments, err = paymentsDue(ctx, tx, b, byRun); err != nil {
+		return Run{}, err
+	}
+	run.PaymentCount = int32(len(run.Payments))
+	run.PaymentAmount, err = paymentTotal(run.Payments)
+	return run, err
 }
 
 // postContract posts the contract's entry and keeps the posting: the
@@ -345,21 +382,30 @@ func (e *Endpoints) postContract(ctx context.Context, tx pgx.Tx, pr reqctx.Princ
 
 // recordRun adds the run's audit record and publishes LeaseRunPosted in
 // the same transaction (ADR-0007, ADR-0011): the run with its counts and
-// totals; the audit record also lists its postings, by contract number.
+// totals; the audit record also lists its postings and its payment
+// postings, by contract number.
 func recordRun(ctx context.Context, r Run, le tenancy.Entity) error {
 	day := r.PostingDate.Format(time.DateOnly)
 	payload := map[string]any{"lease_run_id": r.ID, "legal_entity_id": r.LegalEntityID, "legal_entity_code": le.Code, "fiscal_year": r.FiscalYear,
 		"fiscal_period": r.FiscalPeriod, "posting_date": day, "contract_count": r.Contracts, "posting_count": r.Posted,
-		"interest_amount": money.EventAmount(r.Interest, r.Currency, r.Exponent), "depreciation_amount": money.EventAmount(r.Depreciation, r.Currency, r.Exponent)}
+		"interest_amount": money.EventAmount(r.Interest, r.Currency, r.Exponent), "depreciation_amount": money.EventAmount(r.Depreciation, r.Currency, r.Exponent),
+		"payment_count": r.PaymentCount, "payment_amount": money.EventAmount(r.PaymentAmount, r.Currency, r.Exponent)}
 	postings := make([]map[string]any, len(r.Postings))
 	for i, p := range r.Postings {
 		postings[i] = map[string]any{"lease_contract_id": p.ContractID, "document_number": p.DocumentNumber, "first_line_no": p.FirstLine,
 			"last_line_no": p.LastLine, "interest_amount": p.Interest.Plain(r.Exponent), "depreciation_amount": p.Depreciation.Plain(r.Exponent),
 			"journal_entry_id": p.EntryID, "journal_entry_number": p.EntryNumber}
 	}
+	payments := make([]map[string]any, len(r.Payments))
+	for i, p := range r.Payments {
+		payments[i] = map[string]any{"lease_contract_id": p.ContractID, "document_number": p.DocumentNumber, "lessor_id": p.LessorID,
+			"first_payment_no": p.First, "last_payment_no": p.Last, "payment_amount": p.Amount.Plain(r.Exponent),
+			"posting_date": p.PostingDate.Format(time.DateOnly), "journal_entry_id": p.EntryID, "journal_entry_number": p.EntryNumber}
+	}
 	detail := map[string]any{"legal_entity_id": r.LegalEntityID, "fiscal_year": r.FiscalYear, "fiscal_period": r.FiscalPeriod, "posting_date": day,
 		"currency": r.Currency, "contract_count": r.Contracts, "posting_count": r.Posted, "interest_amount": r.Interest.Plain(r.Exponent),
-		"depreciation_amount": r.Depreciation.Plain(r.Exponent), "postings": postings}
+		"depreciation_amount": r.Depreciation.Plain(r.Exponent), "postings": postings, "payment_count": r.PaymentCount,
+		"payment_amount": r.PaymentAmount.Plain(r.Exponent), "payments": payments}
 	if err := audit.Record(ctx, "leases.run.post", "leases.run", r.ID, detail,
 		outbox.Event{Context: "leases", Name: "lease_run_posted", AggregateType: "leases.run", AggregateID: r.ID, Payload: payload}); err != nil {
 		return fmt.Errorf("leases: record lease run %s: %w", r.ID, err)

@@ -38,6 +38,8 @@ type Correction struct {
 	Frequency, Timing      *string
 	// Rate is the annual discount rate in percent, a decimal string.
 	Rate *string
+	// PaymentPosting is how the payments are posted (ADR-0073 §13).
+	PaymentPosting *string
 	// Reason is why the contract is corrected, required for an active one.
 	Reason *string
 }
@@ -56,7 +58,7 @@ const (
 // (lease_contract_fixed_once_active); TestLeaseCorrectionRules changes
 // each figure's column so that the two cannot drift apart.
 var figureFields = map[string]bool{"commencement_date": true, "term_months": true, "payment_amount": true, "payment_frequency": true,
-	"payment_timing": true, "annual_discount_rate_percent": true}
+	"payment_timing": true, "annual_discount_rate_percent": true, "payment_posting": true}
 
 // paymentFields are the figure fields the payments are written from; the
 // rate discounts them and changes none.
@@ -116,6 +118,7 @@ func apply(c Contract, corr Correction) (corrected, error) {
 		{"payment_frequency", corr.Frequency, c.Frequency, &k.in.Frequency, equal},
 		{"payment_timing", corr.Timing, c.Timing, &k.in.Timing, equal},
 		{"annual_discount_rate_percent", corr.Rate, c.AnnualRate, &k.in.Rate, sameRate},
+		{"payment_posting", corr.PaymentPosting, c.PaymentPosting, &k.in.PaymentPosting, equal},
 	} {
 		if f.sent != nil && !f.sameValue(*f.sent, f.now) {
 			*f.set = *f.sent
@@ -135,7 +138,7 @@ func inputOf(c Contract) Input {
 		LegalEntityID: c.LegalEntityID, LessorID: c.LessorID, CostCenterID: c.CostCenterID,
 		Commencement: c.CommencementDate, TermMonths: c.TermMonths,
 		Payment:   Amount{Value: c.PaymentAmount.Plain(c.Exponent), Currency: c.Currency},
-		Frequency: c.Frequency, Timing: c.Timing, Rate: c.AnnualRate,
+		Frequency: c.Frequency, Timing: c.Timing, Rate: c.AnnualRate, PaymentPosting: c.PaymentPosting,
 	}
 }
 
@@ -177,7 +180,7 @@ func (e *Endpoints) judgeActive(ctx context.Context, c Contract, le tenancy.Enti
 	}
 	for _, f := range k.ch.fields {
 		if figureFields[f] {
-			p := problem.Conflict("leases.terms_fixed_once_active", fmt.Sprintf("Lease contract %s is active: its activation and runs posted from its %s, "+
+			p := problem.Conflict("leases.terms_fixed_once_active", fmt.Sprintf("Lease contract %s is active: its activation and runs post from its %s, "+
 				"which a correction does not change. Only its lessor and its cost center are corrected once it is active.", c.DocumentNumber, f))
 			p.Errors = []problem.FieldError{{Field: f, Code: "invalid", Message: "fixed once the contract is active"}}
 			return p
@@ -298,9 +301,9 @@ func rewrite(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c Contract, in 
 	}
 	if _, err := tx.Exec(ctx, `UPDATE leases.contract SET lessor_id = $3, cost_center_id = $4, commencement_date = $5, term_months = $6,
 			payment_amount = $7, payment_frequency = $8, payment_timing = $9, annual_rate = $10::numeric, payments_revision = $11,
-			version = version + 1, updated_by = $12
+			payment_posting = $12, version = version + 1, updated_by = $13
 		WHERE id = $1 AND version = $2`, c.ID, c.Version, in.LessorID, in.CostCenterID, in.Commencement, in.TermMonths, amount, in.Frequency,
-		in.Timing, in.Rate, revision, p.ID); err != nil {
+		in.Timing, in.Rate, revision, in.PaymentPosting, p.ID); err != nil {
 		return Contract{}, fmt.Errorf("leases: correct contract %s: %w", c.DocumentNumber, err)
 	}
 	if payments != nil {

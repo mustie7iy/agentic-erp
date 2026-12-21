@@ -3111,14 +3111,18 @@ func (UnimplementedHandler) CreateInternalOrderBudgetTransfer(ctx context.Contex
 // not supported yet). The annual discount rate is a percentage above zero and at most 100 with up to
 // six decimals, given as a decimal string, never a number (422 `leases.invalid_discount_rate` naming
 // `annual_discount_rate_percent`). The cost center is an active cost center of the company in force on
-// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). The contract is
-// numbered from the company's `lease_contract` number range of the fiscal year of its date today (422
-// `config.no_number_range` when there is none) and created `draft` with one payment per interval,
-// numbered from 1: the n-th interval starts n-1 intervals after the commencement date, on its day of
-// the month or the month's last day when it has fewer, and ends the day before the next one starts; a
-// payment in advance is due on its interval's first day, one in arrears on its last. Nothing is
-// posted. Audited, and published as LeaseContractChanged. A retry with the same `Idempotency-Key`
-// answers the contract created. Human-only (`x-agent: false`).
+// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). `payment_posting`
+// says how the payments reach the lessor's account (ADR-0073 §13): `invoice` (left out: this), a
+// person posts the lessor's invoice against the lease liability; `run`, the company's lease run posts
+// each payment due as the lessor's open item, which a payment run pays (another value is 422
+// `leases.unknown_payment_posting`). The contract is numbered from the company's `lease_contract`
+// number range of the fiscal year of its date today (422 `config.no_number_range` when there is none)
+// and created `draft` with one payment per interval, numbered from 1: the n-th interval starts n-1
+// intervals after the commencement date, on its day of the month or the month's last day when it has
+// fewer, and ends the day before the next one starts; a payment in advance is due on its interval's
+// first day, one in arrears on its last. Nothing is posted. Audited, and published as
+// LeaseContractChanged. A retry with the same `Idempotency-Key` answers the contract created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/lease-contracts
 func (UnimplementedHandler) CreateLeaseContract(ctx context.Context, req *LeaseContractCreate, params CreateLeaseContractParams) (r CreateLeaseContractRes, _ error) {
@@ -3196,22 +3200,31 @@ func (UnimplementedHandler) CreateLeaseModification(ctx context.Context, req *Le
 // debited to the company's `lease_interest` account and credited to its `lease_liability` account, and
 // their depreciation debited to its `right_of_use_depreciation` account and credited to its
 // `right_of_use_accumulated_depreciation` account, both expenses on the contract's cost center; a
-// contract without such lines posts nothing. The lease payment itself is not posted by the run: a
-// person posts the lessor's invoice against the lease liability account. One run per company and
-// period: a second is refused (409 `leases.run_exists`), and a retry with the same `Idempotency-Key`
-// answers the run as the first answered it. A company's first run is for any open period; each later
-// run is for a later period than its last (409 `leases.run_period_not_later`): a run is not reversed
-// or repeated in the first version. `legal_entity_id` is a company the caller may act in (422
-// `request.reference_not_found`); `fiscal_period` is a regular posting period of `fiscal_year` in the
-// company's calendar (422 `ledger.no_fiscal_period` for a year that is not set up, 422
-// `ledger.period_not_regular`); the company has the four accounts (422 `leases.no_lease_accounts`,
-// naming the keys missing); the period is open in every ledger the company keeps (409
-// `ledger.period_not_open`), also when nothing is to post; the company has at most 2,000 active
-// contracts (422 `leases.run_too_large`: larger runs are not supported yet). What the ledger refuses
-// of an entry refuses the run (for example a cost center no longer valid on the period's last day).
-// The answer is the run with its counts, the interest and depreciation it posted and its postings, one
-// per contract that posted, each naming its lines and its journal entry. Audited, and published as
-// LeaseRunPosted. Human-only (`x-agent: false`).
+// contract without such lines posts nothing. The lease payments of a contract whose `payment_posting`
+// is `invoice` are not posted by the run: a person posts the lessor's invoice against the lease
+// liability account. Of a contract whose `payment_posting` is `run` (ADR-0073 §13), the run also
+// posts the payments due on or before the period's last day that no earlier run posted, as one journal
+// entry (document type `KR`, `source_context` `leases`, the contract's number as its reference) dated
+// the last payment's due date, or the period's first day for payments of earlier periods caught up:
+// the payments debited to the `lease_liability` account and credited to the lessor's reconciliation
+// account as one open item due that day, which a payment run pays; no tax is posted. The lessor must
+// be a supplier that is set up and not blocked for posting in the company (422
+// `leases.lessor_not_usable` naming the contract). One run per company and period: a second is refused
+// (409 `leases.run_exists`), and a retry with the same `Idempotency-Key` answers the run as the first
+// answered it. A company's first run is for any open period; each later run is for a later period than
+// its last (409 `leases.run_period_not_later`): a run is not reversed or repeated in the first
+// version. `legal_entity_id` is a company the caller may act in (422 `request.reference_not_found`);
+// `fiscal_period` is a regular posting period of `fiscal_year` in the company's calendar (422
+// `ledger.no_fiscal_period` for a year that is not set up, 422 `ledger.period_not_regular`); the
+// company has the four accounts (422 `leases.no_lease_accounts`, naming the keys missing); the period
+// is open in every ledger the company keeps (409 `ledger.period_not_open`), also when nothing is to
+// post; the company has at most 2,000 active contracts (422 `leases.run_too_large`: larger runs are
+// not supported yet). What the ledger refuses of an entry refuses the run (for example a cost center
+// no longer valid on the period's last day). The answer is the run with its counts, the interest,
+// depreciation and payments it posted, its postings, one per contract that posted lines, each naming
+// its lines and its journal entry, and its payment postings, one per contract whose payments it
+// posted, each naming its payments and its journal entry. Audited, and published as LeaseRunPosted.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/lease-runs
 func (UnimplementedHandler) CreateLeaseRun(ctx context.Context, req *LeaseRunCreate, params CreateLeaseRunParams) (r CreateLeaseRunRes, _ error) {
@@ -14716,15 +14729,15 @@ func (UnimplementedHandler) UpdateInternalOrderSettlementRule(ctx context.Contex
 // expenses on; what was posted stays as it was. `reason` is then required (422
 // `leases.reason_required`), and a reason of white space alone is refused (422
 // `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
-// payment, frequency, timing or discount rate) on an active contract is refused (409
-// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
-// after posting is not settled by the design and waits for the product owner; a change of the lease's
-// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
-// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
-// contract's `version` moves; the correction is audited with each field before and after and the
-// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
-// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
-// Human-only (`x-agent: false`).
+// payment, frequency, timing or discount rate) or of how the payments are posted (`payment_posting`,
+// ADR-0073 §13) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the
+// field): how an entry error in those figures is corrected after posting is not settled by the design
+// and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease
+// modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the
+// contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction
+// is audited with each field before and after and the reason, and published as LeaseContractChanged
+// with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key`
+// answers the contract as the first answered it. Human-only (`x-agent: false`).
 //
 // PATCH /v1/lease-contracts/{id}
 func (UnimplementedHandler) UpdateLeaseContract(ctx context.Context, req *LeaseContractUpdate, params UpdateLeaseContractParams) (r UpdateLeaseContractRes, _ error) {

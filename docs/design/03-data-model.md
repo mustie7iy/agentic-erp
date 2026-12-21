@@ -7130,7 +7130,9 @@ the lease liability and stores its schedule. T88c (migrations 000332,
 000333) keeps the lease runs, which post the stored lines' interest and
 depreciation per company and period. V092 (migration 000580) corrects a
 contract entered wrong: a draft's terms, its payments written again as
-a new revision, and an active contract's lessor and cost center.
+a new revision, and an active contract's lessor and cost center. V102
+(migration 000592) lets the lease run post a contract's payments as the
+lessor's open item.
 
 ```mermaid
 erDiagram
@@ -7140,6 +7142,8 @@ erDiagram
   contract ||--o{ run_posting : "posted by"
   schedule_line ||--o{ run_posting : "first and last line"
   contract ||--o{ modification : "remeasured by"
+  run ||--o{ payment_posting : "posts payments"
+  contract ||--o{ payment_posting : "payments posted by"
   contract { uuid id PK
     text document_number "lease_contract range, once per company"
     uuid legal_entity_id "tenancy"
@@ -7158,6 +7162,7 @@ erDiagram
     uuid journal_entry_id "ledger: the activation's entry"
     int payments_revision "the payments it reads, from 1"
     int schedule_version "the schedule it reads, from 1"
+    text payment_posting "invoice, run; fixed once active"
     int version }
   payment { int payment_no PK
     uuid contract_id FK
@@ -7184,7 +7189,19 @@ erDiagram
     int contract_count
     int posting_count
     bigint interest_amount
-    bigint depreciation_amount }
+    bigint depreciation_amount
+    int payment_count "payment postings, at most contract_count"
+    bigint payment_amount "zero exactly when payment_count is" }
+  payment_posting { uuid run_id PK
+    uuid contract_id PK
+    uuid id "once; the entry's source document"
+    int schedule_version FK "the contract's when posted"
+    int first_payment_no FK "a payment is numbered as its line"
+    int last_payment_no FK
+    bigint payment_amount "above 0"
+    date posting_date "the entry's; the open item's due date"
+    uuid lessor_id "partner: whose item was posted"
+    uuid journal_entry_id "ledger" }
   run_posting { uuid run_id PK
     uuid contract_id PK
     uuid id "the entry's source document"
@@ -7235,7 +7252,10 @@ erDiagram
   1 or more (`contract_schedule_version_check`; a draft's stays 1): an
   active contract's term, payment, rate and payments' revision change
   only as its schedule version and payments' revision move on together,
-  one each, as a modification remeasures it (V093, V105). The list reads the
+  one each, as a modification remeasures it (V093, V105). Its payments
+  reach the lessor's account by the lessor's invoice or by the lease run
+  (`payment_posting`, `invoice` or `run`, `contract_payment_posting_check`,
+  V102), fixed once active as its other terms are. The list reads the
   tenant's contracts by number (`contract_by_number`) and a lessor's
   (`contract_by_lessor`), and a run a company's active contracts
   (`contract_by_company`, T88c). The application creates contracts, may set
@@ -7274,7 +7294,10 @@ erDiagram
   `depreciation_amount`, minor units of `currency`, are what the run's
   entries posted, the depreciation not negative
   (`run_depreciation_check`), both zero when nothing was posted
-  (`run_nothing_posted_check`). The list reads runs latest first
+  (`run_nothing_posted_check`); the payment postings it made are at most
+  its contracts (`run_payment_count_check`) and their payments added up
+  (`payment_amount`, not negative, `run_payment_amount_check`) are zero
+  exactly when it made none (`run_payments_posted_check`, V102). The list reads runs latest first
   (`run_by_date`) and a company's last (`run_by_company`). Insert-only.
 - `leases.run_posting` (T88c): what a run (`run_posting_run_fkey`) posted
   for one contract (`run_posting_contract_fkey`), once per run and
@@ -7292,6 +7315,23 @@ erDiagram
   (`run_posting_id_once`), is the entry's source document. A contract's
   postings are read by their last line (`run_posting_by_contract`).
   Insert-only.
+- `leases.payment_posting` (V102): what a run (`payment_posting_run_fkey`)
+  posted of one contract's payments (`payment_posting_contract_fkey`), once
+  per run and contract (`payment_posting_pkey`), of a contract whose
+  payments the run posts (`lease_payment_posted_by_run`, a trigger): its
+  payments `first_payment_no` to `last_payment_no`, numbered as the lines
+  of the schedule version the contract reads
+  (`payment_posting_first_fkey`, `payment_posting_last_fkey`,
+  `lease_schedule_of_current_version`), in order
+  (`payment_posting_payments_check`), each posted once
+  (`lease_payment_posted_once`, a trigger under the company's runs' lock);
+  their amount added up, above zero (`payment_posting_amount_check`); the
+  entry's date, which is its lessor item's due date; the lessor whose
+  item it posted, kept as the contract's may be corrected later; the entry by id,
+  year and number (`payment_posting_journal_entry_number_check`); `id`,
+  once (`payment_posting_id_once`), is the entry's source document. A
+  contract's postings are read by their last payment
+  (`payment_posting_by_contract`). Insert-only.
 - `ledger.account_determination` takes the keys `right_of_use_asset` and
   `lease_liability`, and `ledger.journal_entry` the source context
   `leases` (T88b, both checks validated by 000328); and the lease run's

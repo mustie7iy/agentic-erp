@@ -34,7 +34,7 @@ import (
 //     which goes to zero; the 8.01 over is a gain (IFRS 16.39).
 func TestRemeasureByHand(t *testing.T) {
 	tm, payments := lease(12, 3, Arrears, 10000)
-	c := Contract{TermMonths: 36, PaymentAmount: 10000, AnnualRate: "10", Payments: payments, Timing: Arrears, Frequency: "yearly",
+	c := Contract{TermMonths: 36, PaymentAmount: 10000, AnnualRate: "10", Payments: payments, Timing: Arrears, Frequency: "yearly", PaymentPosting: PostedByInvoice,
 		CommencementDate: tm.Commencement, ScheduleVersion: 1}
 	s := tm.Schedule(payments, big.NewRat(10, 1))
 	two := int32(24)
