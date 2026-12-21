@@ -17,6 +17,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	orders "github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/payments"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
@@ -70,8 +71,8 @@ func deps() configuration.Dependencies {
 func endpoints() *ledger.Endpoints {
 	pages, _ := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
 	return &ledger.Endpoints{Pages: pages, LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, PartnerNames: app.LedgerPartners{}, PersonNames: app.LedgerPeople{}, Releases: payments.PeriodReleases{},
-		CostObjects: orders.CostObjects{},
-		Numbers:     configuration.Numbers{}, Orders: procurement.Orders{}, Approvals: fixture.Approvals(), Settings: configuration.Settings{}, TaxReturns: taxfiling.Holds{},
+		CostObjects: orders.CostObjects{}, Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{},
+		Numbers: configuration.Numbers{}, Orders: procurement.Orders{}, Approvals: fixture.Approvals(), Settings: configuration.Settings{}, TaxReturns: taxfiling.Holds{},
 		Clearings: receivables.Clearings{WriteOffs: collections.WriteOffs{}}}
 }
 

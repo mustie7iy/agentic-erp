@@ -70,6 +70,12 @@ func (einvoiceSales) Issued(ctx context.Context, company uuid.UUID, from, to tim
 	return out, err
 }
 
+// Hold holds the customer document FOR SHARE and returns its status
+// (receivables.HoldInvoice).
+func (einvoiceSales) Hold(ctx context.Context, id uuid.UUID) (string, error) {
+	return receivables.HoldInvoice(ctx, id)
+}
+
 // advanceRule is how the company's down payment rule shows advances on
 // the final invoice (config.AdvanceTaxInvoice.FinalInvoice), "" where it
 // issues no tax invoice for an advance.

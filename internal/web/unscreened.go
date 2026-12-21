@@ -80,13 +80,18 @@ const (
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
 	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
+	uRunReversal   = "No screen yet, and no tracker leaf plans one: reversing a revenue recognition run (V047; the revenue screens run and read runs)." + gapOfADR
+	uDraftInvoice  = "No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one)." + gapOfADR
 	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
+	uPriceBatches  = "No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276)."
 	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
+	uSegmentMargin = "No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157)."
+	uMarginLevels  = "No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163)."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -159,6 +164,9 @@ var unscreened = map[string]noScreen{
 	"getPromiseToPay":           {catUndecided, uCollections, ""},
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
+	// controlling
+	"getSegmentMarginReport": {catUndecided, uSegmentMargin, ""},
+	"getMarginLevelReport":   {catUndecided, uMarginLevels, ""},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
@@ -269,6 +277,8 @@ var unscreened = map[string]noScreen{
 	"reverseCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
 	"reverseCustomerDownPaymentClearing": {catUndecided, uCustomerDP, ""},
 	"resetIncomingPaymentApplication":    {catUndecided, uReset, ""},
+	"updateCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
+	"cancelCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},
@@ -276,6 +286,8 @@ var unscreened = map[string]noScreen{
 	"listPersonalDataDeletionSubjects": {catUndecided, uRecords, ""},
 	"getPersonalDataInventory":         {catUndecided, uRecords, ""},
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
+	// revenue
+	"reverseRevenueRecognitionRun": {catUndecided, uRunReversal, ""},
 	// sales
 	"listCreditMemoRequests":          {catUndecided, uMemoRequests, ""},
 	"createCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
@@ -286,6 +298,10 @@ var unscreened = map[string]noScreen{
 	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
+	"previewSalesPriceChange":         {catUndecided, uPriceBatches, ""},
+	"changeSalesPrices":               {catUndecided, uPriceBatches, ""},
+	"previewSalesPriceUpload":         {catUndecided, uPriceBatches, ""},
+	"uploadSalesPrices":               {catUndecided, uPriceBatches, ""},
 	"createIntercompanyBilling":       {catUndecided, uIntercompany, ""},
 	"listIntercompanyBillings":        {catUndecided, uIntercompany, ""},
 	"getIntercompanyBilling":          {catUndecided, uIntercompany, ""},

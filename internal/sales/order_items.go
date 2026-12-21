@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -77,14 +78,14 @@ func (e *Endpoints) changedTerm(ctx context.Context, tx pgx.Tx, o Order, given *
 }
 
 // changeCheck is the item check a change prices its items with: the
-// order's document on the order's date, with the units and materials of
+// order's document on the day given (pricedOn), with the units and materials of
 // the order's items and of the items added known.
-func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, added []ItemInput) (itemCheck, error) {
+func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, on time.Time, added []ItemInput) (itemCheck, error) {
 	doc, err := e.document(ctx, tx, le, o.CustomerID, o.Currency)
 	if err != nil {
 		return itemCheck{}, err
 	}
-	doc.date = o.OrderDate
+	doc.date, doc.headers = on, o.Headers
 	if o.PlantID != nil && len(added) > 0 { // the plant an added item's jurisdiction defaults from (defaultJurisdiction)
 		plants, err := e.LegalEntities.OrgUnits(ctx, []uuid.UUID{*o.PlantID})
 		if err != nil {
@@ -93,11 +94,7 @@ func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 		plant := plants[*o.PlantID] // a stored order's plant exists
 		doc.plant = &plant
 	}
-	kept := make([]Item, len(o.Items))
-	for i, it := range o.Items {
-		kept[i] = it.Item
-	}
-	return e.keptCheck(ctx, tx, doc, kept, added)
+	return e.keptCheck(ctx, tx, doc, itemsOf(o.Items), added)
 }
 
 // removeItems removes the items the request names (T78e), each once and
@@ -182,9 +179,15 @@ func addItems(ctx context.Context, check itemCheck, o Order, items []OrderItem, 
 }
 
 // asNewItem names, in a refusal of an item the request adds, the
-// request's new_items[i] where the item check names items[i]. The problem
-// is copied, never changed: its maker may keep it (as asPosting does).
+// request's new_items[i] where the item check names items[i].
 func asNewItem(err error) error {
+	return refield(err, func(rest string) string { return "new_items[" + rest })
+}
+
+// refield names, in a refusal of an item, the field to gives where the
+// item check names items[i] (rest is what follows "items["). The problem
+// is copied, never changed: its maker may keep it (as asPosting does).
+func refield(err error, to func(rest string) string) error {
 	var p *problem.Problem
 	if !errors.As(err, &p) {
 		return err
@@ -193,7 +196,7 @@ func asNewItem(err error) error {
 	refused.Errors = slices.Clone(p.Errors)
 	for i, f := range refused.Errors {
 		if rest, ok := strings.CutPrefix(f.Field, "items["); ok {
-			refused.Errors[i].Field = "new_items[" + rest
+			refused.Errors[i].Field = to(rest)
 		}
 	}
 	return &refused

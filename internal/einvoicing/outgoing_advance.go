@@ -138,8 +138,11 @@ func deduct(s *Sale, code string, c codeAdvance) *Finding {
 }
 
 // Final says whether a customer document's e-invoice is valid, and so
-// final (receivables' EInvoices port: a final invoice's advances are not
-// cleared or reset once its e-invoice states them, As built A005).
+// final, issued to the customer and the tax authority (receivables'
+// EInvoices port: a final invoice's advances are not cleared or reset
+// once its e-invoice states them, As built A005, and the invoice is
+// corrected by a credit memo, not reversed, ADR-0063 As built V001). An
+// invalid e-invoice was never issued.
 func Final(ctx context.Context, customerDocument uuid.UUID) (bool, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {

@@ -479,6 +479,18 @@ func (r rates) Conversion(_ context.Context, from, to string, _ time.Time) (ledg
 	return ledger.Conversion{From: from, To: to, Rate: string(r), FromExp: 2, ToExp: 2}, nil
 }
 
+func (r rates) OfType(ctx context.Context, _, from, to string, date time.Time) (ledger.Conversion, bool, error) {
+	c, err := r.Conversion(ctx, from, to, date)
+	return c, true, err
+}
+
+// rateless fails to read a rate.
+type rateless struct{ rates }
+
+func (rateless) OfType(context.Context, string, string, string, time.Time) (ledger.Conversion, bool, error) {
+	return ledger.Conversion{}, false, errors.New("no rates today")
+}
+
 // refusing refuses every credit check.
 type refusing struct{}
 

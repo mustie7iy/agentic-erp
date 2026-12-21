@@ -59,8 +59,8 @@ func (e env) openItems(t *testing.T) []string {
 // published (T85d acceptance).
 func TestCreditMemoRequestPosted(t *testing.T) {
 	e := setup(t)
-	_, doc, today := e.postedOrder(t, []string{e.item(line{quantity: "3", price: "10.00", priceUnit: 3, code: "A1"}), e.item(line{price: "5.00", account: e.other})},
-		"1 3 EA", "2 1 EA")
+	_, doc, today := e.postedOrder(t, []string{e.item(line{quantity: "3", price: "10.00", priceUnit: 3, code: "A1", key: "BRACKET-M8"}),
+		e.item(line{price: "5.00", account: e.other})}, "1 3 EA", "2 1 EA")
 	billing, _ := e.Must(200, "GET", billings+"/"+doc, "", "")
 	invoice := billing["customer_invoice_id"].(string)
 	returns := e.returnedOrder(t, doc, "1 3 EA")
@@ -87,6 +87,9 @@ func TestCreditMemoRequestPosted(t *testing.T) {
 	}
 	if its := invoiceItems(t, memo); its != "400000 3.33 EUR A1 = 0.63 EUR" {
 		t.Errorf("the credit memo's items: got %s, want 400000 3.33 EUR A1 = 0.63 EUR", its)
+	}
+	if keys := e.itemKeys(t, memo["id"]); keys != "BRACKET-M8" {
+		t.Errorf("the credit memo's item's key (V158): got %s, want BRACKET-M8, the order item's", keys)
 	}
 	t.Run("the entry and the open items", func(t *testing.T) {
 		if lines := e.entryLines(t, posted["journal_entry_id"]); lines != "120000 -396 - t; 400000 333 A1 f; 230000 63 A1 f" {

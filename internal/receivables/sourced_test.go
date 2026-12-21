@@ -17,8 +17,8 @@ import (
 // its document reverses it, naming that document, on the memo's posting
 // date, the memo then reversed with the reason, once; another document
 // named, a credit memo so entered or a memo a person entered is an
-// error, not a refusal; one that does not exist is not found; outside a
-// unit of work it fails.
+// error, not a refusal; one that does not exist is not found, one whose
+// item is cleared is refused; outside a unit of work it fails.
 func TestReverseSourced(t *testing.T) {
 	e := setup(t)
 	h := endpoints(t)
@@ -55,6 +55,15 @@ func TestReverseSourced(t *testing.T) {
 	if _, err := h.ReverseSourced(context.Background(), memo, notice, receivables.Reversal{Reason: "x"}); err == nil {
 		t.Error("outside a unit of work: got nil error, want an error")
 	}
+	t.Run("a memo whose item is cleared", func(t *testing.T) {
+		paidNotice := uuid.Must(uuid.NewV7())
+		paid := e.sourced(t, receivables.KindDebitMemo, paidNotice, paidNotice.String())
+		got, _ := e.Must(200, "GET", "/v1/customer-invoices/"+paid.String(), "", "")
+		e.Must(201, "POST", "/v1/incoming-payments", e.payment(e.customer, e.receipt(t, 500, "2026-03-14").ID, "2026-03-15", itemRef(got["journal_entry_id"], 1)), "")
+		if _, err := reverse(paid, paidNotice); problem.From(err).Code != "receivables.document_cleared" {
+			t.Errorf("got %v, want receivables.document_cleared", err)
+		}
+	})
 	v, err := reverse(memo, notice)
 	if err != nil {
 		t.Fatalf("the dunning notice's memo: got %v, want it reversed", err)

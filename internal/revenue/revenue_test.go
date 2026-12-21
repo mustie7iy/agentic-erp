@@ -52,6 +52,8 @@ func setup(t *testing.T) env {
 		de.AccountDetermination.ContractAsset, de.AccountDetermination.ContractLiability = "125000", "245000"
 		// An order item's rest is rejected for a configured reason (T78f).
 		doc.Sales.RejectionReasons = []config.RejectionReason{{Code: "LATE", Description: "Delivery too late"}}
+		// Revenue carries a profitability segment (V158).
+		doc.Controlling.ProfitabilitySegments = []config.SegmentChart{{Chart: "2000", SegmentAccounts: []config.AccountRange{{From: "400000"}}}}
 		// The entries customer invoices post draw their numbers from journal_dr (T79b).
 		for _, y := range fixture.Years() {
 			doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999})

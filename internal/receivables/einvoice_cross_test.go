@@ -96,3 +96,39 @@ func TestFinalInvoiceOfAnAdvanceRendered(t *testing.T) {
 		})
 	}
 }
+
+// TestIssuedInvoiceNotReversed (V001 × ADR-0061 §9): an invoice whose
+// e-invoice was rendered valid, issued, is not reversed but credited
+// (409 receivables.invoice_not_reversible); one whose e-invoice is
+// invalid was never issued and is reversed, and is not rendered again.
+func TestIssuedInvoiceNotReversed(t *testing.T) {
+	for _, c := range []struct {
+		name, code, emirate, rendered string
+		status                        int
+	}{
+		{"issued", "S5", "AE-DU", "valid 380", 409},
+		{"invalid", "E0", "", "invalid 480 einvoicing.pint_ae.buyer_legal_registration", 200},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := einvoiceEnv(t)
+			item := strings.Replace(e.item("2000.00", c.code, c.emirate), "{", `{"description": "Office chairs", `, 1)
+			invoice := e.invoiced(t, "2026-03-24", item)
+			if got := e.rendered(t, invoice, 201); got != c.rendered {
+				t.Fatalf("the e-invoice: got %s, want %s", got, c.rendered)
+			}
+			path := fmt.Sprintf("/v1/customer-invoices/%v:reverse", invoice["id"])
+			if c.status == 409 {
+				p := e.Problem(409, "receivables.invoice_not_reversible", "POST", path, reverseBecause, `"2"`)
+				if detail, _ := p["detail"].(string); !strings.Contains(detail, "e-invoice was issued") {
+					t.Errorf("detail: got %q, want it to say the e-invoice was issued", detail)
+				}
+				return
+			}
+			got, _ := e.Must(200, "POST", path, reverseBecause, `"2"`)
+			if got["status"] != "reversed" {
+				t.Errorf("the invoice whose e-invoice is invalid: got %v, want reversed", got["status"])
+			}
+			e.Problem(409, "einvoicing.document_not_posted", "POST", "/v1/outgoing-e-invoices", fmt.Sprintf(`{"customer_invoice_id": "%v"}`, invoice["id"]), "")
+		})
+	}
+}

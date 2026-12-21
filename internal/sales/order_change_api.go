@@ -20,7 +20,7 @@ import (
 func changeInput(req *gen.SalesOrderChangeRequest) OrderChangeInput {
 	in := OrderChangeInput{Reason: apitypes.Ptr[string](req.Reason), DeliveryDateSet: req.RequestedDeliveryDate.Set,
 		Items: make([]ItemChangeInput, len(req.Items)), NewItems: itemInputs(req.NewItems), Removed: req.RemovedItems,
-		PaymentTerm: apitypes.Ptr[string](req.PaymentTermCode)}
+		PaymentTerm: apitypes.Ptr[string](req.PaymentTermCode), Reprice: req.Reprice.Or(false)}
 	if d, ok := req.RequestedDeliveryDate.Get(); ok {
 		in.DeliveryDate = &d
 	}

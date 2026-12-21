@@ -47,7 +47,8 @@ func TestOperationsFromTheContract(t *testing.T) {
 		if op.Proposes && op.Method == "GET" {
 			t.Errorf("%s: a read marked x-autonomy: propose", id)
 		}
-		if op.Reads != (id == "verifyAuditChain" || id == "previewRevaluation" || id == "runAnalyticsQuery" || id == "drillAnalyticsQuery" || id == "previewDepreciationRun" || id == "previewInternalOrderSettlementRun" || id == "runReport" || id == "runAnalyticsForecast") {
+		if op.Reads != (id == "verifyAuditChain" || id == "previewRevaluation" || id == "runAnalyticsQuery" || id == "drillAnalyticsQuery" || id == "previewDepreciationRun" || id == "previewInternalOrderSettlementRun" || id == "runReport" || id == "runAnalyticsForecast" ||
+			id == "previewSalesPriceChange" || id == "previewSalesPriceUpload") {
 			t.Errorf("%s reads: got %v", id, op.Reads)
 		}
 	}

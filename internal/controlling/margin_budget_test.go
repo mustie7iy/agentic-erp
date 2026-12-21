@@ -78,15 +78,17 @@ func marginBudgetData(t *testing.T, p plan) {
 		p.Tenant.ID, chart, p.Tenant.Human.ID)
 	pgtest.Exec(t, `INSERT INTO ledger.company_account (tenant_id, legal_entity_id, account_id, created_by, updated_by)
 		SELECT $1, $2, id, $3, $3 FROM ledger.gl_account WHERE chart_id = $4 AND number ~ '^[RE][0-9]+$'`, p.Tenant.ID, p.DE, p.Tenant.Human.ID, chart)
-	// The configuration's chart has the expense accounts too, as an
-	// activated document would, and names them all as cost of sales.
+	// The configuration's chart has the revenue and expense accounts too, as
+	// an activated document would, and names every expense account as cost
+	// of sales.
 	var company int
 	pgtest.Scan(t, `SELECT c.n - 1 FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number,
 		jsonb_array_elements(v.document -> 'companies') WITH ORDINALITY c(co, n) WHERE v.tenant_id = $1 AND c.co ->> 'code' = '2000'`,
 		[]any{p.Tenant.ID}, &company)
 	chartPath := fmt.Sprintf("{companies,%d,chart_of_accounts}", company)
 	p.reconfigure(t, `jsonb_set(v.document, $2::text[], v.document #> $2::text[]
-		|| (SELECT jsonb_agg(jsonb_build_object('number', 'E' || n, 'name', 'Account ' || n, 'type', 'expense')) FROM generate_series(1, 2500) n))`, chartPath)
+		|| (SELECT jsonb_agg(jsonb_build_object('number', k.prefix || n, 'name', 'Account ' || n, 'type', k.type))
+			FROM generate_series(1, 2500) n, (VALUES ('R', 'revenue'), ('E', 'expense')) k(prefix, type)))`, chartPath)
 	p.nameCostOfSales(t, `[{"chart": "2000", "cost_of_sales_accounts": [{"from": "E0", "to": "EZ"}]}]`)
 	// Active centers sit in the standard hierarchy at commit (T56b): each is
 	// created with its place, beside PC1, in one statement.

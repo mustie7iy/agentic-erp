@@ -26,6 +26,8 @@ var RefusalsAudited = map[string]audit.Entry{
 	"postSupplierInvoice":              {Action: "payables.supplier_invoice.post", ObjectType: "payables.supplier_invoice"},
 	"releaseSupplierInvoice":           {Action: "payables.supplier_invoice.release", ObjectType: "payables.supplier_invoice"},
 	"reverseSupplierInvoice":           {Action: "payables.supplier_invoice.reverse", ObjectType: "payables.supplier_invoice"},
+	"updateCustomerInvoice":            {Action: "receivables.customer_invoice.update", ObjectType: "receivables.customer_invoice"},
+	"cancelCustomerInvoice":            {Action: "receivables.customer_invoice.cancel", ObjectType: "receivables.customer_invoice"},
 	"postCustomerInvoice":              {Action: "receivables.customer_invoice.post", ObjectType: "receivables.customer_invoice"},
 	"reverseCustomerInvoice":           {Action: "receivables.customer_invoice.reverse", ObjectType: "receivables.customer_invoice"},
 	"reverseJournalEntry":              {Action: "ledger.journal_entry.reverse", ObjectType: "ledger.journal_entry"},

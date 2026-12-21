@@ -98,7 +98,7 @@ func toAPI(v Invoice, refs references) gen.CustomerInvoice {
 		TaxAmount: m(v.Tax), GrossAmount: m(v.Gross), Status: v.Status, PaymentTermCode: apitypes.OptString(v.PaymentTermCode),
 		NetDueDate: apitypes.OptDate(v.NetDueDate), JournalEntryID: apitypes.OptUUID(v.EntryID),
 		SourceDocumentID: apitypes.OptUUID(v.SourceDocumentID), SourceDocumentNumber: apitypes.OptString(v.SourceDocumentNumber),
-		Items: make([]gen.CustomerInvoiceItem, len(v.Items))}
+		CancellationReason: apitypes.OptString(v.CancellationReason), Items: make([]gen.CustomerInvoiceItem, len(v.Items))}
 	if v.EntryID != nil { // posted: its entry's year and number are known with it
 		out.JournalEntryYear.SetTo(int32(*v.EntryYear))
 		out.JournalEntryNumber.SetTo(refs.entries[*v.EntryID])
@@ -133,13 +133,7 @@ func (e *Endpoints) CreateCustomerInvoice(ctx context.Context, req *gen.Customer
 	in := Input{LegalEntityID: req.LegalEntityID, CustomerID: req.CustomerID, Kind: req.Kind.Value,
 		ReferenceInvoiceID: apitypes.Ptr[uuid.UUID](req.ReferenceInvoiceID), InvoiceDate: req.InvoiceDate,
 		PostingDate: apitypes.Ptr[time.Time](req.PostingDate), Currency: req.Currency, PaymentTermCode: apitypes.Ptr[string](req.PaymentTermCode),
-		Items: make([]ItemInput, len(req.Items))}
-	for i, it := range req.Items {
-		in.Items[i] = ItemInput{Description: apitypes.Ptr[string](it.Description), AccountID: it.AccountID,
-			Net: Amount{Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency}, TaxCode: apitypes.Ptr[string](it.TaxCode),
-			TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction), GoodsType: apitypes.Ptr[string](it.GoodsType), GTIN: apitypes.Ptr[string](it.Gtin),
-			CostCenterID: apitypes.Ptr[uuid.UUID](it.CostCenterID), ProfitCenterID: apitypes.Ptr[uuid.UUID](it.ProfitCenterID)}
-	}
+		Items: fromItems(req.Items)}
 	v, err := e.CreateInvoice(ctx, in)
 	if err != nil {
 		return nil, err
@@ -152,17 +146,82 @@ func (e *Endpoints) CreateCustomerInvoice(ctx context.Context, req *gen.Customer
 		Response: toAPI(v, refs)}, nil
 }
 
+// fromItems is the items of a request as entered.
+func fromItems(items []gen.CustomerInvoiceItemCreate) []ItemInput {
+	out := make([]ItemInput, len(items))
+	for i, it := range items {
+		out[i] = ItemInput{Description: apitypes.Ptr[string](it.Description), AccountID: it.AccountID,
+			Net: Amount{Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency}, TaxCode: apitypes.Ptr[string](it.TaxCode),
+			TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction), GoodsType: apitypes.Ptr[string](it.GoodsType), GTIN: apitypes.Ptr[string](it.Gtin),
+			CostCenterID: apitypes.Ptr[uuid.UUID](it.CostCenterID), ProfitCenterID: apitypes.Ptr[uuid.UUID](it.ProfitCenterID)}
+	}
+	return out
+}
+
 // PostCustomerInvoice implements POST /v1/customer-invoices/{id}:post.
 func (e *Endpoints) PostCustomerInvoice(ctx context.Context, req gen.OptCustomerInvoicePost, params gen.PostCustomerInvoiceParams) (gen.PostCustomerInvoiceRes, error) {
 	v, err := e.PostInvoice(ctx, params.ID, etag.IfMatch(params.IfMatch), apitypes.Ptr[time.Time](req.Value.PostingDate))
 	if err != nil {
 		return nil, err
 	}
+	out, err := e.answer(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// UpdateCustomerInvoice implements PATCH /v1/customer-invoices/{id}.
+func (e *Endpoints) UpdateCustomerInvoice(ctx context.Context, req *gen.CustomerInvoiceUpdate, params gen.UpdateCustomerInvoiceParams) (gen.UpdateCustomerInvoiceRes, error) {
+	ch := Change{InvoiceDate: apitypes.Ptr[time.Time](req.InvoiceDate), Currency: apitypes.Ptr[string](req.Currency)}
+	if req.PostingDate.Set {
+		d := apitypes.Ptr[time.Time](req.PostingDate)
+		ch.PostingDate = &d
+	}
+	if req.PaymentTermCode.Set {
+		term := apitypes.Ptr[string](req.PaymentTermCode)
+		ch.PaymentTermCode = &term
+	}
+	if req.ReferenceInvoiceID.Set {
+		ref := apitypes.Ptr[uuid.UUID](req.ReferenceInvoiceID)
+		ch.ReferenceInvoiceID = &ref
+	}
+	if req.Items != nil {
+		ch.Items = fromItems(req.Items)
+	}
+	v, err := e.UpdateInvoice(ctx, params.ID, etag.IfMatch(params.IfMatch), ch)
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.answer(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CancelCustomerInvoice implements POST /v1/customer-invoices/{id}:cancel.
+func (e *Endpoints) CancelCustomerInvoice(ctx context.Context, req *gen.CustomerInvoiceCancel, params gen.CancelCustomerInvoiceParams) (gen.CancelCustomerInvoiceRes, error) {
+	v, err := e.CancelInvoice(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.answer(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// answer is a document as an operation on it answers it, with its ETag.
+// Its callers return nil, not its nil pointer, on an error, so the
+// operation's response interface is never a typed nil.
+func (e *Endpoints) answer(ctx context.Context, v Invoice) (*gen.UpdateCustomerInvoiceOKHeaders, error) {
 	refs, err := e.references(ctx, []Invoice{v})
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PostCustomerInvoiceOKHeaders{ETag: gen.NewOptString(etag.Format(v.Version)), Response: toAPI(v, refs)}, nil
+	return &gen.UpdateCustomerInvoiceOKHeaders{ETag: gen.NewOptString(etag.Format(v.Version)), Response: toAPI(v, refs)}, nil
 }
 
 // ReverseCustomerInvoice implements POST /v1/customer-invoices/{id}:reverse.
@@ -171,11 +230,11 @@ func (e *Endpoints) ReverseCustomerInvoice(ctx context.Context, req *gen.Custome
 	if err != nil {
 		return nil, err
 	}
-	refs, err := e.references(ctx, []Invoice{v})
+	out, err := e.answer(ctx, v)
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PostCustomerInvoiceOKHeaders{ETag: gen.NewOptString(etag.Format(v.Version)), Response: toAPI(v, refs)}, nil
+	return out, nil
 }
 
 // GetCustomerInvoice implements GET /v1/customer-invoices/{id}.

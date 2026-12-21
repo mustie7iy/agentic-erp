@@ -62,6 +62,10 @@ type Partners interface {
 	// GroupCompany is the legal entity of the tenant the partner is, when
 	// it is one of the group's companies, or nil (ADR-0059 §4a, T68c).
 	GroupCompany(ctx context.Context, partnerID uuid.UUID) (*uuid.UUID, error)
+	// Regions are the ISO 3166 regions of the customers that are
+	// organizations, on the day: a profitability segment's region
+	// (ADR-0075 As built V159); a person or a missing partner is absent.
+	Regions(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]string, error)
 }
 
 // Numbers issues document numbers (configuration context).
@@ -82,6 +86,11 @@ type Endpoints struct {
 	LegalEntities LegalEntities
 	Partners      Partners
 	PartnerNames  PartnerNames // names a revaluation's partners (T73i2)
+	// Organizations and MaterialGroups give a profitability segment's
+	// sales organization and product group (ADR-0075 As built V159);
+	// nil: a posting deriving a segment fails (ErrNoSources).
+	Organizations  Organizations
+	MaterialGroups MaterialGroups
 	// CostObjects answers for the internal orders lines name (ADR-0064 §2).
 	// nil on the posting paths of other contexts, whose lines name none.
 	CostObjects CostObjects

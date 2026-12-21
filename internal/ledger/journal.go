@@ -157,6 +157,17 @@ type Line struct {
 	// line, given by a posting context, or copied from the line a reversal
 	// or a clearing offsets.
 	TradingPartnerID *uuid.UUID `json:"trading_partner_id"`
+	// ProfitabilitySegment is the line's profitability segment (ADR-0075
+	// As built V158), derived at posting on an account whose lines carry
+	// one (deriveSegments) or copied from the line a reversal reverses;
+	// nil when it has none.
+	ProfitabilitySegment *ProfitabilitySegment `json:"profitability_segment"`
+	// enteredSegment and givenSegment are what the line's segment is
+	// derived from: the characteristics a manual line enters
+	// (NewLine.Profitability), checked first (checkEnteredSegments), and
+	// those a posting context gives (PostingLine.Profitability); never
+	// read back.
+	enteredSegment, givenSegment *Characteristics
 	// offsets: the line offsets an open item and keeps the item's trading
 	// partner, none included, which the derivation leaves as it is
 	// (deriveTradingPartners): a clearing's, a settlement's, a bank
@@ -194,9 +205,13 @@ const entryColumns = `SELECT e.id, e.legal_entity_id, e.ledger_id,
 			'special_gl', l.special_gl, 'tax_base_tc', l.tax_base_tc, 'tax_base_lc', l.tax_base_lc, 'tax_jurisdiction', l.tax_jurisdiction,
 			'cost_center_id', l.cost_center_id, 'profit_center_id', l.profit_center_id, 'segment_id', l.segment_id,
 			'cost_center_code', cc.code, 'profit_center_code', pc.code, 'segment_code', sg.code, 'trading_partner_id', l.trading_partner_id,
-			'internal_order_id', l.internal_order_id)
+			'internal_order_id', l.internal_order_id, 'profitability_segment', CASE WHEN ps.id IS NOT NULL THEN json_build_object('id', ps.id,
+			'customer_id', ps.customer_id, 'item_key', ps.item_key, 'region', ps.region, 'sales_organization_id', ps.sales_organization_id,
+			'product_group', ps.product_group) END)
 			ORDER BY l.line_no)
-		 FROM ledger.journal_line l` + centerJoins + ` WHERE l.tenant_id = e.tenant_id AND l.fiscal_year = e.fiscal_year AND l.journal_entry_id = e.id)`
+		 FROM ledger.journal_line l` + centerJoins + `
+		LEFT JOIN ledger.profitability_segment ps ON ps.tenant_id = l.tenant_id AND ps.id = l.profitability_segment_id
+		WHERE l.tenant_id = e.tenant_id AND l.fiscal_year = e.fiscal_year AND l.journal_entry_id = e.id)`
 
 // entryJoins joins an entry e's currencies and its reversal.
 const entryJoins = `
@@ -295,6 +310,10 @@ type draft struct {
 	// collective: the entry gathers unrelated lines (Posting.Collective),
 	// so its partner lines' trading partner is not given to its others.
 	collective bool
+	// accounts are the lines' accounts a manual entry's checks read
+	// (prepared.accounts); nil, or an account missing (a tax line added
+	// since): deriveSegments reads what it lacks.
+	accounts map[uuid.UUID]account
 }
 
 // target is a ledger a posting goes to, with the status of its period.
@@ -429,6 +448,9 @@ func (e *Endpoints) postAll(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 		if err := e.deriveTradingPartners(ctx, d.entity.ID, d.lines, !d.collective); err != nil {
 			return nil, err
 		}
+		if err := e.deriveSegments(ctx, tx, p, d); err != nil {
+			return nil, err
+		}
 	} else if err := e.holdOrders(ctx, d.lines); err != nil {
 		return nil, err
 	}
@@ -502,6 +524,7 @@ type lineColumns struct {
 	jurisdictions                             []*string
 	costCenters, profitCenters, segments      []*uuid.UUID
 	tradingPartners, internalOrders           []*uuid.UUID
+	profitabilitySegments                     []*uuid.UUID
 }
 
 func lineColumnsOf(lines []Line) lineColumns {
@@ -511,7 +534,7 @@ func lineColumnsOf(lines []Line) lineColumns {
 		taxes: make([]*string, n), quantities: make([]*string, n), units: make([]*string, n), texts: make([]*string, n), specials: make([]*string, n),
 		bases: make([]*money.Minor, n), basesLC: make([]*money.Minor, n), jurisdictions: make([]*string, n),
 		costCenters: make([]*uuid.UUID, n), profitCenters: make([]*uuid.UUID, n), segments: make([]*uuid.UUID, n), tradingPartners: make([]*uuid.UUID, n),
-		internalOrders: make([]*uuid.UUID, n)}
+		internalOrders: make([]*uuid.UUID, n), profitabilitySegments: make([]*uuid.UUID, n)}
 	for i, l := range lines {
 		c.nos[i], c.accounts[i], c.partners[i] = int32(i+1), l.AccountID, l.PartnerID
 		c.tcs[i], c.lcs[i], c.gcs[i] = l.TC, l.LC, l.GC
@@ -520,6 +543,9 @@ func lineColumnsOf(lines []Line) lineColumns {
 		c.bases[i], c.basesLC[i], c.jurisdictions[i] = l.TaxBase, l.TaxBaseLC, l.TaxJurisdiction
 		c.costCenters[i], c.profitCenters[i], c.segments[i], c.tradingPartners[i] = l.CostCenterID, l.ProfitCenterID, l.SegmentID, l.TradingPartnerID
 		c.internalOrders[i] = l.InternalOrderID
+		if l.ProfitabilitySegment != nil {
+			c.profitabilitySegments[i] = &l.ProfitabilitySegment.ID
+		}
 	}
 	return c
 }
@@ -551,15 +577,15 @@ func insertEntry(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d draft, c 
 	if _, err := tx.Exec(ctx, `INSERT INTO ledger.journal_line (tenant_id, fiscal_year, journal_entry_id, line_no, legal_entity_id, ledger_id,
 			fiscal_period, posting_date, account_id, amount_tc, amount_lc, amount_gc, partner_id, tax_code, quantity, uom_code, line_text,
 			purchase_order_id, po_item_no, special_gl, tax_base_tc, tax_base_lc, tax_jurisdiction, cost_center_id, profit_center_id, segment_id,
-			trading_partner_id, internal_order_id)
-		SELECT $1, $2, $3, n, $4, $5, $6, $7, a, tc, lc, gc, pa, tx, q::numeric, u, t, o, i, s, b, bl, j, cc, pc, sg, tp, io
+			trading_partner_id, internal_order_id, profitability_segment_id)
+		SELECT $1, $2, $3, n, $4, $5, $6, $7, a, tc, lc, gc, pa, tx, q::numeric, u, t, o, i, s, b, bl, j, cc, pc, sg, tp, io, ps
 		FROM unnest($8::int[], $9::uuid[], $10::bigint[], $11::bigint[], $12::bigint[], $13::uuid[], $14::text[], $15::text[], $16::text[], $17::text[],
 			$18::uuid[], $19::int[], $20::text[], $21::bigint[], $22::bigint[], $23::text[], $24::uuid[], $25::uuid[], $26::uuid[], $27::uuid[],
-			$28::uuid[])
-			AS x(n, a, tc, lc, gc, pa, tx, q, u, t, o, i, s, b, bl, j, cc, pc, sg, tp, io)`,
+			$28::uuid[], $29::uuid[])
+			AS x(n, a, tc, lc, gc, pa, tx, q, u, t, o, i, s, b, bl, j, cc, pc, sg, tp, io, ps)`,
 		p.TenantID, h.year, h.id, d.entity.ID, h.ledger, h.period, d.postingDate, c.nos, c.accounts, c.tcs, c.lcs, c.gcs, c.partners,
 		c.taxes, c.quantities, c.units, c.texts, c.orders, c.items, c.specials, c.bases, c.basesLC, c.jurisdictions,
-		c.costCenters, c.profitCenters, c.segments, c.tradingPartners, c.internalOrders); err != nil {
+		c.costCenters, c.profitCenters, c.segments, c.tradingPartners, c.internalOrders, c.profitabilitySegments); err != nil {
 		return Entry{}, fmt.Errorf("ledger: post entry %s: lines: %w", h.id, err)
 	}
 	// Tax items are the leading ledger's (ADR-0045, ADR-0049 §5): returns
@@ -643,6 +669,7 @@ func postedEvent(e Entry) outbox.Event {
 		if l.InternalOrderID != nil {
 			line["internal_order_id"] = *l.InternalOrderID
 		}
+		addSegment(line, l)
 		lines[i] = line
 	}
 	return outbox.Event{Context: "ledger", Name: "journal_entry_posted", AggregateType: "ledger.journal_entry", AggregateID: e.ID,
@@ -671,10 +698,16 @@ type NewLine struct {
 	TaxJurisdiction *string // the subdivision its tax is levied in (Line.TaxJurisdiction)
 	// The assignment entered (Line.CostCenterID...); the rest is derived.
 	CostCenterID, ProfitCenterID, SegmentID *uuid.UUID
-	TradingPartnerID                        *uuid.UUID   // the line's trading partner (Line.TradingPartnerID)
-	InternalOrderID                         *uuid.UUID   // the internal order its cost is posted to (Line.InternalOrderID)
-	lc                                      *money.Minor // a kept local amount (PostingLine.LC): the posting contexts only
-	gc                                      *money.Minor // a kept group amount (PostingLine.GC), with lc
+	TradingPartnerID                        *uuid.UUID // the line's trading partner (Line.TradingPartnerID)
+	InternalOrderID                         *uuid.UUID // the internal order its cost is posted to (Line.InternalOrderID)
+	// Profitability is the profitability segment's characteristics the
+	// line enters (ADR-0075 As built V158), checked by
+	// checkEnteredSegments; profitability is those a posting context gives
+	// (PostingLine.Profitability). Either is what the segment is derived
+	// from on an account whose lines carry one.
+	Profitability, profitability *Characteristics
+	lc                           *money.Minor // a kept local amount (PostingLine.LC): the posting contexts only
+	gc                           *money.Minor // a kept group amount (PostingLine.GC), with lc
 }
 
 // NewEntry is a manual journal entry to post.
@@ -803,6 +836,9 @@ type account struct {
 	set          bool               // has settings in the legal entity
 	blocked      bool
 	downPayment  bool // the legal entity's down payment account (ADR-0037)
+	// segment: its lines carry a profitability segment (ADR-0075 As built
+	// V158, gl_account.profitability_segment).
+	segment bool
 }
 
 // checkAccounts requires every line's account to be postable in the legal
@@ -866,13 +902,13 @@ func lineAccounts(ctx context.Context, tx pgx.Tx, le uuid.UUID, lines []Line) (m
 	}
 	rows, _ := tx.Query(ctx, `SELECT a.id, a.reconciliation_kind, a.status, a.cost_element, ca.account_id IS NOT NULL, coalesce(ca.is_posting_blocked, false),
 			EXISTS (SELECT FROM ledger.account_determination d WHERE d.tenant_id = a.tenant_id AND d.legal_entity_id = $2
-				AND d.key IN ('down_payment', 'customer_down_payment') AND d.account_id = a.id)
+				AND d.key IN ('down_payment', 'customer_down_payment') AND d.account_id = a.id), a.profitability_segment
 		FROM ledger.gl_account a LEFT JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $2
 		WHERE a.id = ANY($1)`, ids, le)
 	accounts := map[uuid.UUID]account{}
 	var id uuid.UUID
 	var a account
-	if _, err := pgx.ForEachRow(rows, []any{&id, &a.kind, &a.status, &a.element, &a.set, &a.blocked, &a.downPayment}, func() error { accounts[id] = a; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &a.kind, &a.status, &a.element, &a.set, &a.blocked, &a.downPayment, &a.segment}, func() error { accounts[id] = a; return nil }); err != nil {
 		return nil, fmt.Errorf("ledger: check accounts in %s: %w", le, err)
 	}
 	return accounts, nil
@@ -1189,6 +1225,9 @@ type prepared struct {
 	exps   currency.Exponents
 	expTC  int
 	lines  []Line // amounts in transaction currency only
+	// accounts are the lines' accounts as checkedAccounts read them, which
+	// the segments are checked and derived by without reading them again.
+	accounts map[uuid.UUID]account
 }
 
 // prepare checks a manual entry as parking and posting both need it, in a
@@ -1252,7 +1291,7 @@ func (e *Endpoints) prepareFor(ctx context.Context, tx pgx.Tx, le tenancy.Entity
 	if err := checkOutputTax(ctx, le.ID, in.taxDay(), lines, expTC); err != nil {
 		return prepared{}, err
 	}
-	return prepared{le: le, choice: choice, group: group, exps: exps, expTC: expTC, lines: lines}, nil
+	return prepared{le: le, choice: choice, group: group, exps: exps, expTC: expTC, lines: lines, accounts: accounts}, nil
 }
 
 // postJournalEntry validates and posts an entry another context posts
@@ -1293,7 +1332,7 @@ func (e *Endpoints) postPrepared(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 	posted, err := e.post(ctx, tx, p, draft{entity: v.le, ledgers: v.choice.ledgers, ledgerGroup: v.choice.group, documentType: in.DocumentType, documentDate: in.DocumentDate,
 		postingDate: in.PostingDate, special: in.specialNumber(), taxDate: in.taxDay(), taxDocument: in.TaxDocument, hold: e.holding(v.le.ID, in.heldTaxDate(), in.taxDay(), v.lines), currencyTC: in.Currency, currencyLC: v.le.LocalCurrency, currencyGC: v.group, rateTCLC: rateLC.shown,
 		rateLCGC: rateGC.shown, reference: in.Reference, headerText: in.HeaderText, sourceContext: cmp.Or(in.SourceContext, "ledger"),
-		sourceDocumentID: in.SourceDocumentID, lines: v.lines, givenItems: in.taxItems, collective: in.collective})
+		sourceDocumentID: in.SourceDocumentID, lines: v.lines, givenItems: in.taxItems, collective: in.collective, accounts: v.accounts})
 	if err != nil {
 		return Entry{}, err
 	}
@@ -1332,7 +1371,8 @@ func entryLines(in NewEntry, expTC int) ([]Line, error) {
 		amounts[i] = tc
 		lines[i] = Line{AccountID: l.AccountID, TC: tc, PartnerID: l.PartnerID, TaxCode: l.TaxCode, Quantity: l.Quantity, Unit: l.Unit, Text: l.Text,
 			SpecialGL: l.SpecialGL, TaxBase: base, TaxJurisdiction: l.TaxJurisdiction, CostCenterID: l.CostCenterID, ProfitCenterID: l.ProfitCenterID,
-			SegmentID: l.SegmentID, TradingPartnerID: l.TradingPartnerID, InternalOrderID: l.InternalOrderID, keptLC: l.lc, keptGC: l.gc}
+			SegmentID: l.SegmentID, TradingPartnerID: l.TradingPartnerID, InternalOrderID: l.InternalOrderID, keptLC: l.lc, keptGC: l.gc,
+			enteredSegment: l.Profitability, givenSegment: l.profitability}
 	}
 	sum, err := money.Sum(amounts...)
 	if err != nil {
@@ -1631,12 +1671,18 @@ func requireOwnEntry(orig Entry) error {
 			":reverse, and an allocation cycle's run with POST /v1/allocation-runs/"+orig.SourceDocumentID.String()+":reverse.")
 	case orig.SourceContext == "receivables" && orig.SourceDocumentID != nil:
 		// A customer invoice's, credit memo's or debit memo's, or an
-		// incoming payment's application (ADR-0063 §5, As built T75i, T75k).
+		// incoming payment's application (ADR-0063 §5, As built T75i, T75k,
+		// V001).
 		return problem.Conflict("ledger.entry_owned_elsewhere", "The journal entry was posted for receivables document "+orig.SourceDocumentID.String()+
-			"; a customer credit memo or debit memo is reversed with POST /v1/customer-invoices/"+orig.SourceDocumentID.String()+
-			":reverse, a customer invoice is corrected by a credit memo, and an incoming payment's application is undone with POST /v1/incoming-payments/{id}:reset.")
+			"; a customer invoice, credit memo or debit memo is reversed with POST /v1/customer-invoices/"+orig.SourceDocumentID.String()+
+			":reverse, and an incoming payment's application is undone with POST /v1/incoming-payments/{id}:reset.")
 	case orig.SourceContext == "inventory" && orig.SourceDocumentID != nil:
 		return inventoryOwned(orig)
+	case orig.SourceContext == "revenue" && orig.SourceDocumentID != nil:
+		// A recognition run's posting (ADR-0068 §9, As built V047).
+		return problem.Conflict("ledger.entry_owned_elsewhere", "The journal entry was posted for revenue recognition posting "+
+			orig.SourceDocumentID.String()+"; a recognition run is reversed as a whole with POST /v1/revenue-recognition-runs/{run id}:reverse "+
+			"(GET /v1/revenue-recognition-runs?legal_entity_id=&fiscal_year=&fiscal_period= finds the run).")
 	case orig.SourceContext == "assets" && orig.SourceDocumentID != nil:
 		// The entry does not say which kind of assets document posted it,
 		// so the document's paths are named (ADR-0057 §4).
@@ -1680,7 +1726,8 @@ func inventoryOwned(orig Entry) error {
 
 // reversalLines are the entry's lines with every amount and quantity
 // negated, each on the order item and with the assignment, internal order
-// (ADR-0064 §2) and trading partner of the line it reverses: a reversal undoes, it does not charge
+// (ADR-0064 §2), trading partner and profitability segment (ADR-0075 As
+// built V158) of the line it reverses: a reversal undoes, it does not charge
 // new cost, so it is not refused for a center locked or ended since
 // (ADR-0050 §5), and its intercompany lines cancel their originals by
 // trading partner (ADR-0059 §4).
@@ -1691,7 +1738,7 @@ func reversalLines(orig Entry) []Line {
 			Quantity: negate(l.Quantity), Unit: l.Unit, Text: l.Text, PurchaseOrderID: l.PurchaseOrderID, POItemNo: l.POItemNo, SpecialGL: l.SpecialGL,
 			TaxBase: negatedAmount(l.TaxBase), TaxBaseLC: negatedAmount(l.TaxBaseLC), TaxJurisdiction: l.TaxJurisdiction,
 			CostCenterID: l.CostCenterID, ProfitCenterID: l.ProfitCenterID, SegmentID: l.SegmentID, TradingPartnerID: l.TradingPartnerID,
-			InternalOrderID: l.InternalOrderID}
+			InternalOrderID: l.InternalOrderID, ProfitabilitySegment: l.ProfitabilitySegment}
 	}
 	return lines
 }

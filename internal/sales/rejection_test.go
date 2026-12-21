@@ -250,3 +250,45 @@ func TestOrderItemRejectionFailures(t *testing.T) {
 		})
 	}
 }
+
+// TestRejectedRestKeepsConditionShares: an item priced from the price
+// records with item and header conditions, 2 of its 7 delivered, has its
+// rest rejected: each condition keeps its share of the 2, the shares
+// rounded together by largest remainder, so they add up to the net value
+// the item keeps to the cent; the header condition's total drops by what
+// the rest took; withdrawing the rejection gives the conditions back as
+// priced (ADR-0067, As built, the rejected rest's conditions).
+func TestRejectedRestKeepsConditionShares(t *testing.T) {
+	e := setupHeadersWith(t, func(doc *config.Config) {
+		doc.Sales.RejectionReasons = []config.RejectionReason{{Code: "PRICE", Description: "Price too high"}}
+	})
+	order, _ := e.Must(201, "POST", "/v1/sales-orders", withHeaders(e.direct(e.customer, "", e.unpriced(line{quantity: "7"}), e.unpriced(line{key: "CLIP"})),
+		headerPercent("HA00", "2"), headerAmount("HB00", "10.00", "EUR")), "")
+	id := order["id"].(string)
+	e.Must(200, "POST", "/v1/sales-orders/"+id+":confirm", "", `"1"`)
+	// 70.00 less 5%, 66.50; 2% of it 1.33, 65.17; CLIP 20.00 less 0.40,
+	// 19.60; 10.00 by 65.17 : 19.60 is 7.687… and 2.312…: 7.69 and 2.31.
+	priced := "PR00 Price 10.00 EUR per 1 = 70.00 EUR; K007 Customer discount 5% = -3.50 EUR; HA00 Order discount 2% = -1.33 EUR; " +
+		"HB00 Order allowance share = -7.69 EUR"
+	if got := applied(t, items(t, order)[0]); got != priced {
+		t.Fatalf("item 1 as priced: got %s, want %s", got, priced)
+	}
+	e.Must(201, "POST", deliveries(id), delivered(order["order_date"].(string), "1 2 EA"), "")
+	got, _ := e.Must(200, "POST", changing(id), rejecting("", "1 PRICE"), e.version(t, id))
+	// 2/7 of 57.48 is 16.422…: 16.42. Of each: 20.00, -1.00, -0.38 and
+	// -2.197…, which the largest remainder takes to -2.20.
+	kept := "PR00 Price 10.00 EUR per 1 = 20.00 EUR; K007 Customer discount 5% = -1.00 EUR; HA00 Order discount 2% = -0.38 EUR; " +
+		"HB00 Order allowance share = -2.20 EUR"
+	it := items(t, got)[0]
+	if c, n := applied(t, it), amount(t, it, "net_amount"); c != kept || n != "16.42 EUR" {
+		t.Errorf("item 1 with its rest rejected: got %s, net %s, want %s, net 16.42 EUR", c, n, kept)
+	}
+	if h := headersShown(t, got); h != "HA00 discount_percent 2% = -0.78 EUR; HB00 discount_amount 10.00 EUR = -4.51 EUR" {
+		t.Errorf("the header conditions: got %s, want HA00 -0.38 - 0.40, HB00 -2.20 - 2.31", h)
+	}
+	back, _ := e.Must(200, "POST", withdrawing(id), withdrawal(1, "The customer takes the rest after all"), e.version(t, id))
+	it = items(t, back)[0]
+	if c, n := applied(t, it), amount(t, it, "net_amount"); c != priced || n != "57.48 EUR" {
+		t.Errorf("item 1 with the rejection withdrawn: got %s, net %s, want %s, net 57.48 EUR", c, n, priced)
+	}
+}

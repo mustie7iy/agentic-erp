@@ -23,11 +23,7 @@ func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, 
 	docs := make([]named, len(orders))
 	var plants []uuid.UUID
 	for i, o := range orders {
-		items := make([]Item, len(o.Items))
-		for j, it := range o.Items {
-			items[j] = it.Item
-		}
-		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: items}
+		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: itemsOf(o.Items)}
 		if o.PlantID != nil {
 			plants = append(plants, *o.PlantID)
 		}
@@ -50,7 +46,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		UpdatedBy: gen.NewOptUUID(o.UpdatedBy), DocumentNumber: o.DocumentNumber, LegalEntityID: o.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: o.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
 		QuotationID: apitypes.OptUUID(o.QuotationID), QuotationNumber: apitypes.OptString(o.QuotationNumber), OrderDate: o.OrderDate,
-		Currency: o.Currency, PaymentTermCode: o.PaymentTermCode, NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), Status: o.Status,
+		PricingDate: gen.NewOptDate(pricedOn(o.PricingDate, o.OrderDate)), Currency: o.Currency, PaymentTermCode: o.PaymentTermCode, NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), Status: o.Status,
 		CreditBlock: o.CreditBlock, CreditReleasedBy: apitypes.OptUUID(o.CreditReleasedBy),
 		CreditReleasedByName: apitypes.OptString(o.CreditReleasedByName), RequestedDeliveryDate: apitypes.OptDate(o.DeliveryDate),
 		Changes: o.Changes, CancellationReason: apitypes.OptString(o.CancellationReason), CancelledBy: apitypes.OptUUID(o.CancelledBy),
@@ -75,6 +71,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 	for i, it := range o.Items {
 		out.Items[i] = orderItemAPI(it, o, refs)
 	}
+	out.HeaderConditions = headersAPI(o.Headers, itemsOf(standing(o.Items)), o.Currency, o.Exponent)
 	return out
 }
 
@@ -83,7 +80,7 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 	base := itemAPI(it.Item, o.Currency, o.Exponent, refs)
 	out := gen.SalesOrderItem{ItemNo: base.ItemNo, ItemKey: base.ItemKey, MaterialID: base.MaterialID, Description: base.Description, Quantity: base.Quantity,
 		UnitPrice: base.UnitPrice, PriceUnit: base.PriceUnit, PriceSource: base.PriceSource, Conditions: base.Conditions, NetAmount: base.NetAmount, AccountID: base.AccountID,
-		AccountNumber: base.AccountNumber, AccountName: base.AccountName, TaxCode: base.TaxCode, TaxJurisdiction: base.TaxJurisdiction,
+		AccountNumber: base.AccountNumber, AccountName: base.AccountName, TaxCode: base.TaxCode, TaxJurisdiction: base.TaxJurisdiction, PriceConversion: base.PriceConversion,
 		DeliveredQuantity: gen.Quantity{Value: it.Delivered, Unit: it.Unit}, InDeliveryQuantity: gen.Quantity{Value: it.InDelivery, Unit: it.Unit},
 		BilledQuantity:   gen.Quantity{Value: it.Billed, Unit: it.Unit},
 		ReturnedQuantity: gen.Quantity{Value: it.Returned, Unit: it.Unit}, RemovedInChange: apitypes.OptInt32(it.RemovedInChange),
@@ -138,7 +135,7 @@ func (e *Endpoints) CreateSalesOrder(ctx context.Context, req *gen.SalesOrderCre
 	in := OrderInput{QuotationID: apitypes.Ptr[uuid.UUID](req.QuotationID), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
 		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency),
 		PaymentTermCode: apitypes.Ptr[string](req.PaymentTermCode), DeliveryDate: apitypes.Ptr[time.Time](req.RequestedDeliveryDate),
-		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID)}
+		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID), Headers: headerInputs(req.HeaderConditions)}
 	if req.Items != nil {
 		in.Items = itemInputs(req.Items)
 	}

@@ -164,6 +164,8 @@ type Ledger interface {
 	UnsettledOrders(ctx context.Context, le uuid.UUID, orders []uuid.UUID, upTo ledger.PeriodKey) (map[uuid.UUID]ledger.OrderUnsettled, error)
 	CostAccounts(ctx context.Context, le uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]ledger.CostAccount, error)
 	Margin(ctx context.Context, q ledger.MarginQuery) (ledger.Margin, error)
+	SegmentMargin(ctx context.Context, q ledger.SegmentMarginQuery) (ledger.SegmentMargin, error)
+	GroupBalances(ctx context.Context, q ledger.GroupsQuery) (ledger.Groups, error)
 	CenterNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.CenterName, error)
 	AccountNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.AccountRef, error)
 	PlanCodes(ctx context.Context, le uuid.UUID, accounts, costCenters, profitCenters []string) (ledger.PlanCodes, error)
@@ -186,9 +188,12 @@ type Calendar interface {
 	FiscalYear(ctx context.Context, legalEntity uuid.UUID, date time.Time) (int16, error)
 }
 
-// LegalEntities reads legal entities (tenancy context).
+// LegalEntities reads legal entities and their org units (tenancy
+// context): the segment margin report names its rows' sales organizations
+// by code.
 type LegalEntities interface {
 	Entity(ctx context.Context, id uuid.UUID) (tenancy.Entity, bool, error)
+	OrgUnits(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]tenancy.Unit, error)
 }
 
 // Settings reads the active configuration (configuration context): the

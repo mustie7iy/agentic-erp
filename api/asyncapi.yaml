@@ -494,6 +494,7 @@ channels:
     messages:
       RevenueContractChanged: {$ref: '#/components/messages/RevenueContractChanged'}
       RevenueRecognized: {$ref: '#/components/messages/RevenueRecognized'}
+      RevenueRecognitionReversed: {$ref: '#/components/messages/RevenueRecognitionReversed'}
   credit:
     address: 'erp.{cell}.credit.{tenant}.{event}'
     title: Credit management events
@@ -894,6 +895,7 @@ operations:
     messages:
       - $ref: '#/channels/revenue/messages/RevenueContractChanged'
       - $ref: '#/channels/revenue/messages/RevenueRecognized'
+      - $ref: '#/channels/revenue/messages/RevenueRecognitionReversed'
   publishCreditEvents:
     action: send
     title: Credit management publishes
@@ -4566,10 +4568,12 @@ components:
       name: CustomerInvoiceChanged
       x-webhook: true
       title: Customer invoice changed
-      summary: A customer invoice was entered.
+      summary: A customer invoice was entered, or its draft changed or cancelled.
       description: |
         Emitted when a customer invoice, credit memo or debit memo is entered
-        (ADR-0063 §9, T75a, T75d, T75j): `draft`, status_before null. Its posting is
+        (ADR-0063 §9, T75a, T75d, T75j): `draft`, status_before null; when its
+        draft is changed (`draft`, status_before `draft`, V002) or cancelled
+        (`cancelled`, status_before `draft`, without the reason). Its posting is
         CustomerInvoicePosted, which is emitted alone. It carries the
         document's totals, not its items, and names the customer by id and
         number, never by name. A credit memo's amounts are negative.
@@ -4586,6 +4590,9 @@ components:
         - name: entered
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f01, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_invoice_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-11T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {customer_invoice_id: 0192a000-0000-7000-8000-000000000f11, document_number: CI100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, kind: invoice, invoice_date: '2026-11-11', net_amount: {amount: '1000.00', currency: CAD}, tax_amount: {amount: '50.00', currency: CAD}, gross_amount: {amount: '1050.00', currency: CAD}, status: draft, status_before: null, version: 1}
+        - name: cancelled
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f02, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_invoice_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-11T11:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {customer_invoice_id: 0192a000-0000-7000-8000-000000000f11, document_number: CI100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, kind: invoice, invoice_date: '2026-11-11', net_amount: {amount: '1000.00', currency: CAD}, tax_amount: {amount: '50.00', currency: CAD}, gross_amount: {amount: '1050.00', currency: CAD}, status: cancelled, status_before: draft, version: 2}
     CustomerInvoicePosted:
       name: CustomerInvoicePosted
       x-webhook: true
@@ -4617,14 +4624,14 @@ components:
     CustomerInvoiceReversed:
       name: CustomerInvoiceReversed
       x-webhook: true
-      title: Customer credit memo or debit memo reversed
-      summary: A posted customer credit memo or debit memo was reversed.
+      title: Customer invoice, credit memo or debit memo reversed
+      summary: A posted customer invoice, credit memo or debit memo was reversed.
       description: |
-        Emitted when a posted credit memo or debit memo is reversed (ADR-0063
-        As built T75k): the ledger posted the reversal of its journal entry
-        and cleared the memo's open item against the reversal's, so neither
-        is open; a reversed credit memo no longer counts against the invoice
-        it names. It carries the document's totals as CustomerInvoicePosted
+        Emitted when a posted invoice, credit memo or debit memo is reversed
+        (ADR-0063 As built T75k; an invoice since V001, `kind` `invoice`):
+        the ledger posted the reversal of its journal entry and cleared the
+        document's open item against the reversal's, so neither is open; a
+        reversed credit memo no longer counts against the invoice it names. It carries the document's totals as CustomerInvoicePosted
         did (a credit memo's negative), names the customer by id and number,
         never by name, and carries no reason, which is free text.
         `GET /v1/customer-invoices/{id}` returns the document at `version`
@@ -4960,7 +4967,9 @@ components:
         customer_number null) or for one, valid from a day. `kind` says
         which: a `price` carries unit, unit_price and price_unit, and a
         null percent; a `discount_percent` carries percent, and the three
-        null. A record with a scale (T80e) carries its scale_basis and
+        null; a `discount_amount` or `surcharge_amount` (V265) carries
+        amount, a fixed amount an item takes off or adds once, and the
+        others null. A record with a scale (T80e) carries its scale_basis and
         its levels, each with its rate of the record's kind. A record is never changed: a new price is a new record
         with a later valid_from, and this event again. It names the
         customer by id and number, never by name.
@@ -5606,6 +5615,33 @@ components:
         - name: run
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001201, source: /erp/eu-1/revenue, type: com.example.erp.revenue.revenue_recognized.v1, subject: 0192a000-0000-7000-8000-000000001211, time: '2026-12-02T09:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {revenue_recognition_run_id: 0192a000-0000-7000-8000-000000001211, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', fiscal_year: 2026, fiscal_period: 11, posting_date: '2026-11-30', contract_count: 3, posting_count: 2, recognized_amount: {amount: '8085.28', currency: CAD}, billed_amount: {amount: '4437.53', currency: CAD}, contract_asset_amount: {amount: '5000.00', currency: CAD}, contract_liability_amount: {amount: '1352.25', currency: CAD}, revenue_amount: {amount: '3647.75', currency: CAD}}
+    RevenueRecognitionReversed:
+      name: RevenueRecognitionReversed
+      title: Revenue recognition reversed
+      summary: A revenue recognition run was reversed.
+      description: |
+        Emitted by `POST /v1/revenue-recognition-runs/{id}:reverse`
+        (ADR-0068 As built V047), once per run reversed: the company's
+        latest run in force, whose entries were reversed on its posting
+        date. It names the run, the company and the period, the number of
+        entries reversed and what the reversed run had moved revenue by,
+        which the reversal moves back. Each reversal entry is published by
+        the ledger as JournalEntryPosted with `source_context` `revenue`;
+        `GET /v1/revenue-recognition-runs/{id}` returns the run with each
+        posting's reversal entry. The reason is not in the event. Not
+        offered to webhooks until a consumer asks, as RevenueRecognized.
+        Subject is the run id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.revenue.revenue_recognition_reversed.v1}
+      payload: {$ref: '#/components/schemas/RevenueRecognitionReversedV1'}
+      examples:
+        - name: reversed
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001202, source: /erp/eu-1/revenue, type: com.example.erp.revenue.revenue_recognition_reversed.v1, subject: 0192a000-0000-7000-8000-000000001211, time: '2026-12-03T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {revenue_recognition_run_id: 0192a000-0000-7000-8000-000000001211, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', fiscal_year: 2026, fiscal_period: 11, posting_date: '2026-11-30', posting_count: 2, revenue_amount: {amount: '3647.75', currency: CAD}, reversed_at: '2026-12-03T10:00:00Z'}
     BillingDocumentPosted:
       name: BillingDocumentPosted
       x-webhook: true
@@ -6127,6 +6163,17 @@ components:
               segment_code: {type: string, description: 'Code of the segment, set with segment_id.'}
               internal_order_id: {$ref: '#/components/schemas/Uuid', description: 'The internal order the line''s cost is posted to (ADR-0064 §2), `controlling.internal_order.id`. Absent on lines without one.'}
               trading_partner_id: {$ref: '#/components/schemas/Uuid', description: 'The line''s trading partner (ADR-0059 §4), a legal entity of the tenant other than the entry''s. Absent on lines without one.'}
+              profitability_segment:
+                type: object
+                description: "The line's profitability segment (ADR-0075 As built V158), derived at posting, entered or copied by a reversal, as `GET /v1/journal-entries/{id}` shows it, the customer by id alone. Absent on lines without one."
+                required: [id]
+                properties:
+                  id: {$ref: '#/components/schemas/Uuid'}
+                  customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer (business partner). Absent when the segment has none.'}
+                  item_key: {type: string, description: 'The item key. Absent when the segment has none.'}
+                  region: {type: string, description: 'The region, an ISO 3166 code (ADR-0075 As built V159). Absent when the segment has none.'}
+                  sales_organization_id: {$ref: '#/components/schemas/Uuid', description: 'The sales organization (an org unit). Absent when the segment has none.'}
+                  product_group: {type: string, description: 'The product group, a material group. Absent when the segment has none.'}
     JournalEntryReversedV1:
       type: object
       required: [journal_entry_id, fiscal_year, legal_entity_id, document_number, reversal_entry_id, reversal_fiscal_year, reversal_document_number, reversal_posting_date]
@@ -6514,8 +6561,8 @@ components:
         net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' net amounts; negative for a credit memo."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' tax; negative for a credit memo."}
         gross_amount: {$ref: '#/components/schemas/Money', description: 'What the customer owes: net and tax; negative for a credit memo, which the customer is credited.'}
-        status: {type: string, description: "The document's status after the change. Open enum: draft."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered.'}
+        status: {type: string, description: "The document's status after the change. Open enum: draft, cancelled."}
+        status_before: {type: [string, 'null'], description: 'Its status before: null when it was entered, `draft` when its draft was changed or cancelled.'}
         version: {type: integer, description: "The document's version after the change."}
     CustomerInvoicePostedV1:
       type: object
@@ -6553,8 +6600,8 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
-        kind: {type: string, description: 'Open enum: credit_memo, debit_memo.'}
-        reference_invoice_id: {type: [string, 'null'], format: uuid, description: "The invoice a credit memo credits, whose limit the reversal frees: `receivables.customer_invoice.id`; null on a debit memo and on a credit memo naming none."}
+        kind: {type: string, description: 'Open enum: invoice, credit_memo, debit_memo.'}
+        reference_invoice_id: {type: [string, 'null'], format: uuid, description: "The invoice a credit memo credits, whose limit the reversal frees: `receivables.customer_invoice.id`; null on an invoice, a debit memo and a credit memo naming none."}
         reference_invoice_number: {type: [string, 'null'], description: "That invoice's document number; null with `reference_invoice_id`."}
         net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' net amounts, as CustomerInvoicePosted gave it; negative for a credit memo."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' tax; negative for a credit memo."}
@@ -6875,12 +6922,14 @@ components:
         customer_id: {type: [string, 'null'], format: uuid, description: 'The customer the price is for (`partner.business_partner.id`); null for a general price.'}
         customer_number: {type: [string, 'null'], description: "The customer's business partner number; null for a general price."}
         price_group: {type: [string, 'null'], description: "The customer price group the record is for (`pricing.price_groups`, T80f); null for a general record and a customer's. Always sent from T80f; optional, as a field added to a published event is (ADR-0041)."}
-        kind: {type: string, description: 'What the record is. Open enum: price, discount_percent.'}
+        kind: {type: string, description: 'What the record is. Open enum: price, discount_percent, discount_amount, surcharge_amount.'}
         condition_type: {type: [string, 'null'], description: "The record's condition type of the configuration (`pricing.condition_types`); null for a price recorded without one."}
         unit: {type: [string, 'null'], description: "A price's unit of measure; null for a discount."}
         unit_price: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A price: the net price per `price_unit`; null for a discount."}
         price_unit: {type: [integer, 'null'], description: "The quantity a price's unit price refers to; null for a discount."}
-        percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price."}
+        percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price and a fixed amount."}
+        amount: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A fixed amount (V265): the amount an item takes off or adds once, whatever its quantity; null for a price and a discount. Always sent from V265; optional, as a field added to a published event is (ADR-0041)."}
+        batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded the record (V276, `SalesPriceBatch`); absent for a record recorded alone. Optional, as a field added to a published event is (ADR-0041)."}
         valid_from: {$ref: '#/components/schemas/Date', description: 'The first day the price is valid.'}
         valid_to: {type: [string, 'null'], format: date, description: 'The last day the price is valid; null: no last day.'}
         scale_basis: {type: [string, 'null'], description: "What the record's scale is read by (ADR-0067 §12, T80e); null: no scale. Open enum: quantity, value. Always sent from T80e, with scale; optional, as a field added to a published event is (ADR-0041)."}
@@ -7609,6 +7658,19 @@ components:
         contract_asset_amount: {$ref: '#/components/schemas/Money', description: 'The contract assets after the run: the positions of the contracts whose revenue recognized exceeds their revenue billed.'}
         contract_liability_amount: {$ref: '#/components/schemas/Money', description: 'The contract liabilities after the run: the positions of the contracts whose revenue billed exceeds their revenue recognized.'}
         revenue_amount: {$ref: '#/components/schemas/Money', description: "What the run's entries moved revenue by: positive when the run credited revenue on balance, negative when it debited it, zero when it posted nothing."}
+    RevenueRecognitionReversedV1:
+      type: object
+      required: [revenue_recognition_run_id, legal_entity_id, legal_entity_code, fiscal_year, fiscal_period, posting_date, posting_count, revenue_amount, reversed_at]
+      properties:
+        revenue_recognition_run_id: {$ref: '#/components/schemas/Uuid', description: '`revenue.recognition_run.id`: the run reversed.'}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company of the run.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        fiscal_year: {type: integer, description: The fiscal year of the run.}
+        fiscal_period: {type: integer, description: The fiscal period of the run.}
+        posting_date: {$ref: '#/components/schemas/Date', description: "The run's posting date, on which its entries were reversed."}
+        posting_count: {type: integer, description: "The run's postings: the journal entries reversed, one each."}
+        revenue_amount: {$ref: '#/components/schemas/Money', description: "What the reversed run's entries had moved revenue by, positive when they credited it on balance; the reversal moves revenue back by as much."}
+        reversed_at: {type: string, format: date-time, description: When the run was reversed.}
     BillingDocumentPostedV1:
       type: object
       required: [billing_document_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, sales_order_id, sales_order_number, billing_date, posting_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, status, status_before, version]

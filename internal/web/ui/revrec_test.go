@@ -39,6 +39,7 @@ func revRecComponents() map[string]templ.Component {
 		"revrec runs refused":      RevRecRuns(signedIn(), RevRecRunList{Refusal: &r}),
 		"RevRecRun":                RevRecRun(signedIn(), revRecRunOf(true)),
 		"revrec run nothing":       revRecRunDocument(revRecRunOf(false)),
+		"revrec run reversed":      revRecRunDocument(revRecReversedRun()),
 		"RevRecRunFormPage":        RevRecRunFormPage(signedIn(), revRecRunFormOf(true)),
 		"revrec run form plain":    revRecRunFormPage(revRecRunFormOf(false)),
 		"revrec run form barred":   revRecRunFormPage(RevRecRunForm{Barred: true}),
@@ -130,15 +131,25 @@ func revRecEditOf(refused bool) RevRecEditForm {
 	return f
 }
 
-// revRecRunsOf is the runs' list with a next page and the way to a new
-// run; or none.
+// revRecRunsOf is the runs' list, a run in force and one reversed, with a
+// next page and the way to a new run; or none.
 func revRecRunsOf(full bool) RevRecRunList {
 	if !full {
 		return RevRecRunList{}
 	}
 	return RevRecRunList{Companies: []Option{{Value: "c1", Text: "3000 Maple"}}, New: NewRevenueRunPath, More: RevenueRunsPath + "?page=t2",
 		Rows: []RevRecRunRow{{Path: RevenueRunPath("r1"), Company: "3000", Year: 2026, Period: 11, Posted: day, At: day, Contracts: 1, Entries: 1,
-			Revenue: revRecCAD("1500.00"), Assets: revRecCAD("1500.00"), Liabilities: revRecCAD("0.00"), By: Name{Text: "Nora"}}}}
+			Revenue: revRecCAD("1500.00"), Assets: revRecCAD("1500.00"), Liabilities: revRecCAD("0.00"), By: Name{Text: "Nora"}},
+			{Path: RevenueRunPath("r0"), Company: "3000", Year: 2026, Period: 10, Posted: day, At: day, Contracts: 1, Entries: 1,
+				Revenue: revRecCAD("900.00"), Assets: revRecCAD("900.00"), Liabilities: revRecCAD("0.00"), By: Name{Text: "Nora"}, Reversed: true}}}
+}
+
+// revRecReversedRun is a run reversed through the API (V047).
+func revRecReversedRun() RevRecRunDoc {
+	d := revRecRunOf(true)
+	d.Done, d.Reversal = "", &RevRecReversal{At: day, By: Name{Text: "Ruth"}, Reason: "Posted on the wrong contract figures"}
+	d.Postings[0].Reversal, d.Postings[0].ReversalPath = "100077", "/journal/entries/e2"
+	return d
 }
 
 // revRecRunOf is a run that posted for a contract, with a further page
@@ -255,12 +266,15 @@ func TestRevRecPages(t *testing.T) {
 		"the form refused": {revRecEditPage(revRecEditOf(true)), []string{"An obligation over time needs both days", "Refused by the ERP (revenue.odd).",
 			`href="#revrec-from-2"`, "Obligation 2: Support"}, nil},
 		"a fixed contract": {revRecEditPage(RevRecEditForm{ID: "c1", Order: "SO100002", Fixed: true}), []string{"The contract is fixed"}, []string{"<form"}},
-		"runs":             {RevRecRuns(signedIn(), revRecRunsOf(true)), []string{`href="/revenue-runs/new"`, `href="/revenue-runs/r1"`, "Period 11 of 2026"}, nil},
-		"a run": {revRecRunDocument(revRecRunOf(true)), []string{`href="/revenue-contracts/c1"`, `href="/journal/entries/e1"`, "from=25", "The run is posted."},
-			nil},
+		"runs": {RevRecRuns(signedIn(), revRecRunsOf(true)), []string{`href="/revenue-runs/new"`, `href="/revenue-runs/r1"`, "Period 11 of 2026",
+			"In force", `href="/revenue-runs/r0"`, ">Reversed<"}, nil},
+		"a run": {revRecRunDocument(revRecRunOf(true)), []string{`href="/revenue-contracts/c1"`, `href="/journal/entries/e1"`, "from=25", "The run is posted.",
+			"In force"}, []string{"Reversed", "Reason for the reversal", "Reversal entry"}},
+		"a reversed run": {revRecRunDocument(revRecReversedRun()), []string{">Reversed<", "Reversed at", "Reversed by", "Ruth", "Reason for the reversal",
+			"Posted on the wrong contract figures", "Reversal entry", `href="/journal/entries/e2"`}, []string{"In force"}},
 		"a run of nothing": {revRecRunDocument(revRecRunOf(false)), []string{"The run posted nothing"}, nil},
 		"the run's form": {revRecRunFormPage(revRecRunFormOf(true)), []string{"erp-btn--danger", "Run and post", "Enter a fiscal year from 1900 to 9999.",
-			"neither reversed nor repeated"}, nil},
+			"this screen does not reverse it"}, []string{"neither reversed nor repeated"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := markup(t, tc.page)

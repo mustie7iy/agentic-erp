@@ -110,10 +110,20 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // runs), askrun2's of 000588 (agent runs claimed and settled),
 // askrun3's of 000589 (agent runs' leases), qstock's of 000591 and
 // 000590 (scrapping out of quality inspection or blocked stock) and of
-// 000593 and 000592 (counts by stock type), and procure's of 000594 (a
+// 000593 and 000592 (counts by stock type), procure's of 000594 (a
 // schedule line changed or deleted) and of 000596 and 000595 (an order
-// item's catalog item), and uaemust's of 000598 and 000597 (what an
-// e-invoice's customer document is) revert what their ups added,
+// item's catalog item), uaemust's of 000598 and 000597 (what an
+// e-invoice's customer document is), profseg's of 000600 and
+// 000599 (profitability segments on journal lines), 000601 (a customer
+// invoice item's key) and 000602 (cost of sales characteristics), each
+// with 000603 (their checks validated), and of 000604 (balances by
+// profitability segment), and margin's of 000606 and 000605 (a segment's
+// further characteristics; 000607's and 000608's indexes are built and
+// dropped concurrently, outside a transaction, and go with the columns
+// they name), pricing's of 000609 (fixed amounts), 000610 (header
+// conditions) and 000611 (pricing dates), prices2's of 000612 (a rejected
+// rest's conditions) and 000613 (converted prices), and prices3's of
+// 000614 (price batches) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -220,6 +230,21 @@ func TestDownsRevert(t *testing.T) {
 			"catalog_item_id", ""},
 		{[]string{"000598_validate_outgoing_einvoice_customer_document", "000597_outgoing_einvoice_customer_document"}, "einvoicing", "outgoing_einvoice",
 			"customer_document", ""},
+		{[]string{"000604_profitability_segment_balance", "000600_validate_profitability_segment", "000599_profitability_segment"}, "ledger", "journal_line", "profitability_segment_id", ""},
+		{[]string{"000603_validate_item_key_checks", "000601_customer_invoice_item_key"}, "receivables", "customer_invoice_item", "item_key", ""},
+		{[]string{"000603_validate_item_key_checks", "000602_cost_of_sales_segments"}, "inventory", "movement", "customer_id", ""},
+		{[]string{"000603_validate_item_key_checks", "000602_cost_of_sales_segments"}, "shipping", "outbound_delivery_item", "item_key", ""},
+		{[]string{"000604_profitability_segment_balance"}, "ledger", "profitability_segment_balance", "debit_lc", ""},
+		{[]string{"000606_validate_profitability_characteristics", "000605_profitability_characteristics"}, "ledger", "profitability_segment", "region", ""},
+		{[]string{"000609_sales_price_fixed_amount"}, "sales", "price", "amount", ""},
+		{[]string{"000610_sales_header_conditions"}, "sales", "quotation", "header_conditions", ""},
+		{[]string{"000610_sales_header_conditions"}, "sales", "sales_order", "header_conditions", ""},
+		{names: []string{"000612_sales_rejected_rest_conditions"}, check: `SELECT EXISTS (SELECT FROM pg_proc WHERE proname = 'conditions_shared')`},
+		{[]string{"000611_sales_pricing_date"}, "sales", "quotation", "pricing_date", ""},
+		{[]string{"000611_sales_pricing_date"}, "sales", "sales_order", "pricing_date", ""},
+		{[]string{"000613_sales_price_conversion"}, "sales", "quotation_item", "price_conversion", ""},
+		{[]string{"000613_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
+		{[]string{"000614_sales_price_batch"}, "sales", "price", "batch_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

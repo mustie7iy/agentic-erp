@@ -18,7 +18,9 @@
 // one naming an invoice may not, with the other posted memos naming it,
 // exceed that invoice's gross amount (T75d, ADR-0063 §7; kinds.go). A
 // debit memo charges the customer more and posts as an invoice does, as
-// its own journal document type (T75j). The AR aging is computed on read from the ledger's customer open items
+// its own journal document type (T75j). A posted document is reversed
+// once, an invoice only while no credit memo, down payment clearing or
+// e-invoice stands on it (T75k, V001; reverse.go). The AR aging is computed on read from the ledger's customer open items
 // (T75e, ADR-0063 §10; aging.go). A document's amounts are never
 // negative: the kind gives their direction.
 //
@@ -50,12 +52,14 @@ import (
 )
 
 // The statuses of a customer invoice: entered as a draft, posted once
-// (ADR-0063 §2, §5); a credit memo or debit memo is reversed once
-// (T75k).
+// (ADR-0063 §2, §5); a posted document is reversed once (T75k; an
+// invoice since V001); a draft a person entered is cancelled instead,
+// once, keeping its number (V002).
 const (
-	Draft    = "draft"
-	Posted   = "posted"
-	Reversed = "reversed"
+	Draft     = "draft"
+	Posted    = "posted"
+	Reversed  = "reversed"
+	Cancelled = "cancelled"
 )
 
 // NumberRange is the document type customer invoices draw their numbers
@@ -197,7 +201,7 @@ type Endpoints struct {
 	TaxItems      TaxItems
 	// EInvoices says whether an invoice's e-invoice is final, which stops
 	// an advance's clearing against it where the company issues tax
-	// invoices for advances (A005).
+	// invoices for advances (A005) and the invoice's reversal (V001).
 	EInvoices EInvoices
 	// Now is the clock a posting without a date is dated by, in the
 	// company's time zone; nil: the wall clock.
@@ -225,6 +229,9 @@ type Item struct {
 	Tax             money.Minor `json:"tax_amount"`
 	CostCenterID    *uuid.UUID  `json:"cost_center_id"`
 	ProfitCenterID  *uuid.UUID  `json:"profit_center_id"`
+	// ItemKey is the sales order item's key a billing document's item
+	// gave it (ItemInput.ItemKey), nil on an item entered without sales.
+	ItemKey *string `json:"item_key"`
 }
 
 // Invoice is a row of receivables.customer_invoice with its items.
@@ -260,15 +267,18 @@ type Invoice struct {
 	// sales, T79b); nil for an invoice a person entered.
 	SourceDocumentID     *uuid.UUID
 	SourceDocumentNumber *string
-	// Reversal is the reversal of a credit memo's or debit memo's entry
-	// (T75k), nil until reversed.
-	Reversal  *InvoiceReversal
-	Items     []Item
-	Version   int32
-	CreatedAt time.Time
-	CreatedBy uuid.UUID
-	UpdatedAt time.Time
-	UpdatedBy uuid.UUID
+	// Reversal is the reversal of the document's entry (T75k; an
+	// invoice's since V001), nil until reversed.
+	Reversal *InvoiceReversal
+	// CancellationReason is why a draft was cancelled (V002), nil for
+	// any other document.
+	CancellationReason *string
+	Items              []Item
+	Version            int32
+	CreatedAt          time.Time
+	CreatedBy          uuid.UUID
+	UpdatedAt          time.Time
+	UpdatedBy          uuid.UUID
 }
 
 // InvoiceReversal is how a document was reversed: the reversal entry by
@@ -286,10 +296,10 @@ const invoiceSelect = `SELECT i.id, i.document_number, i.legal_entity_id, i.cust
 		(SELECT r.document_number FROM receivables.customer_invoice r WHERE r.tenant_id = i.tenant_id AND r.id = i.reference_invoice_id), i.invoice_date, i.posting_date, i.currency, c.exponent,
 		i.net_amount, i.tax_amount, i.gross_amount, i.status, i.payment_term_code, i.net_due_date, i.journal_entry_year, i.journal_entry_id,
 		i.source_document_id, i.source_document_number, i.reversal_entry_year, i.reversal_entry_id, i.reversal_date, i.reversal_reason,
-		coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'description', t.description, 'account_id', t.account_id,
+		i.cancellation_reason, coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'description', t.description, 'account_id', t.account_id,
 			'net_amount', t.net_amount, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction, 'goods_type', t.goods_type, 'gtin', t.gtin, 'tax_amount', t.tax_amount,
-			'cost_center_id', t.cost_center_id, 'profit_center_id', t.profit_center_id) ORDER BY t.item_no)
-		 FROM receivables.customer_invoice_item t WHERE t.tenant_id = i.tenant_id AND t.customer_invoice_id = i.id), '[]'),
+			'cost_center_id', t.cost_center_id, 'profit_center_id', t.profit_center_id, 'item_key', t.item_key) ORDER BY t.item_no)
+		 FROM receivables.customer_invoice_item t WHERE t.tenant_id = i.tenant_id AND t.customer_invoice_id = i.id AND NOT t.is_removed), '[]'),
 		i.version, i.created_at, i.created_by, i.updated_at, i.updated_by
 	FROM receivables.customer_invoice i JOIN ref.currency c ON c.code = i.currency`
 
@@ -301,7 +311,7 @@ func scanInvoice(row pgx.Row) (Invoice, error) {
 	var revReason *string
 	err := row.Scan(&v.ID, &v.DocumentNumber, &v.LegalEntityID, &v.CustomerID, &v.Kind, &v.ReferenceInvoiceID, &v.ReferenceInvoiceNumber, &v.InvoiceDate, &v.PostingDate, &v.Currency, &v.Exponent,
 		&v.Net, &v.Tax, &v.Gross, &v.Status, &v.PaymentTermCode, &v.NetDueDate, &v.EntryYear, &v.EntryID,
-		&v.SourceDocumentID, &v.SourceDocumentNumber, &revYear, &revID, &revDate, &revReason, &v.Items, &v.Version, &v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy)
+		&v.SourceDocumentID, &v.SourceDocumentNumber, &revYear, &revID, &revDate, &revReason, &v.CancellationReason, &v.Items, &v.Version, &v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy)
 	if err == nil && revID != nil { // all four or none (customer_invoice_reversed)
 		v.Reversal = &InvoiceReversal{EntryYear: *revYear, EntryID: *revID, PostingDate: *revDate, Reason: *revReason}
 	}
@@ -333,6 +343,34 @@ func GetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error) {
 		return Invoice{}, err
 	}
 	return get(ctx, tx, id, false)
+}
+
+// HoldInvoice holds a customer document of a legal entity the caller may
+// act in FOR SHARE to the end of the request's transaction and returns
+// its status: e-invoicing holds the document it renders before it writes
+// the e-invoice, so a reversal (FOR UPDATE) either commits first and the
+// rendering finds the document reversed, or waits and then finds the
+// e-invoice issued (ReverseInvoice, V001). Another company's document is
+// not found.
+func HoldInvoice(ctx context.Context, id uuid.UUID) (string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return "", err
+	}
+	access, err := authz.Companies(ctx)
+	if err != nil {
+		return "", fmt.Errorf("receivables: company access for customer invoice %s: %w", id, err)
+	}
+	var company uuid.UUID
+	var status string
+	err = tx.QueryRow(ctx, `SELECT legal_entity_id, status FROM receivables.customer_invoice WHERE id = $1 FOR SHARE`, id).Scan(&company, &status)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) || (err == nil && !access.Allows(company)):
+		return "", problem.NotFoundOf("customer invoice")
+	case err != nil:
+		return "", fmt.Errorf("receivables: hold customer invoice %s: %w", id, err)
+	}
+	return status, nil
 }
 
 // Invoice is GetInvoice as another context reads it through a port of

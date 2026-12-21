@@ -1191,8 +1191,43 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V001: an AR accountant reverses a wrong customer invoice from the invoice, as a credit or debit memo is reversed: the reversal turns its DR entry on its own posting date or the one asked and clears its item; refused while a posted credit memo names it, a down payment clearing in force takes from it, its item is cleared, its e-invoice was issued or another context entered it, each naming what to undo first; a draft credit memo naming the reversed invoice no longer posts",
+        "r": "V001 · ADR-0063 As built V001 · migrations 000615, 000616 (customer_invoice_reversed) · POST /v1/customer-invoices/{id}:reverse (reverseCustomerInvoice; receivables.invoice_has_corrections, receivables.down_payments_cleared) · receivables.Endpoints.invoiceReversible, receivables.HoldInvoice, receivables.EInvoices, einvoicing.Documents, einvoicing.Sales.Hold · TestReverseInvoice, TestReverseInvoiceStoodOn, TestReverseInvoiceWithAdvanceCleared, TestReverseInvoiceEInvoiced, TestIssuedInvoiceNotReversed, TestHoldInvoice, TestRenderOfADocumentReversedMeanwhile, TestCustomerMemoReversal, TestCustomerInvoiceReversalRevert · walkthrough step_invoice_reversal",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V002: an AR accountant changes a draft customer invoice, credit memo or debit memo a person entered (its dates, currency, payment term, the invoice a memo names and its items, its tax calculated again, its number, company, customer and kind kept, its date in the fiscal year its number was drawn in) or cancels it once with a reason, keeping its number and posting nothing; a posted, reversed or cancelled document, or a draft another context entered, is refused",
+        "r": "V002 · ADR-0063 As built V002 · migrations 000617, 000618 (customer_invoice status cancelled, cancellation_reason, customer_invoice_cancelled, customer_invoice_posted_once widened, customer_invoice_item_of_draft) · PATCH /v1/customer-invoices/{id} (updateCustomerInvoice; receivables.invoice_date_other_year), POST /v1/customer-invoices/{id}:cancel (cancelCustomerInvoice) · receivables.Endpoints.UpdateInvoice, receivables.Endpoints.CancelInvoice · TestChangeDraft, TestChangeDraftRefused, TestCancelDraft, TestCustomerInvoiceDraftChange · walkthrough step_invoice_draft_change",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "Next release after V002: an AR accountant removes items from a draft customer invoice, credit memo or debit memo: a change giving fewer items marks those past its count removed (is_removed, granted to erp_app then), once no running version reads the items without the flag's filter",
+        "r": "V002 follow-up · ADR-0063 As built V002 (two releases) · docs/design/06-engineering-process.md §6.4 · receivables.customer_invoice_item.is_removed · receivables.draft_items_not_removable lifted",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063 · design:06 §6.4",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "The downs of 000615, 000617 and 000619 (V001, V002, V047) in TestDownsRevert: each refuses while reversed or cancelled invoices, removed items or reversed runs exist, which the db package's tests commit to the shared test database, so a row there would pass or fail by test order; run them on a database or tenants of their own and check each up applies again after its down",
+        "r": "db/migrator_test.go TestDownsRevert · db/migrations/000615, 000617, 000619 downs · 06 §6.4",
+        "src": "review:batch141",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "For the tax specialist: a credit memo whose tax credit note (e-invoice) was issued can still be reversed (POST /v1/customer-invoices/{id}:reverse refuses an invoice whose e-invoice was issued, not a credit memo); decide whether the reversal of such a memo is refused or needs a document of its own; behaviour unchanged until decided",
+        "r": "V001 review note · ADR-0063 As built V001 · internal/receivables/reverse.go (invoiceReversible applies to invoices only) · ADR-0061 (e-invoicing)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: customer open item variants: parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -3311,8 +3346,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V047: the revenue accountant reverses the company's latest revenue recognition run in force: each of its entries reversed on the run's posting date, the run kept and marked reversed with who and why, so the period is run again; an earlier run while a later one is in force, a second reversal and a run's entry through the ledger are refused",
+        "r": "V047 · ADR-0068 As built V047 · migrations 000619, 000620 (recognition_run_reversed, recognition_run_reversed_once, recognition_posting_reversal) · POST /v1/revenue-recognition-runs/{id}:reverse (reverseRevenueRecognitionRun; revenue.recognition_run_not_latest, revenue.recognition_run_reversed) · RevenueRecognitionReversed · ledger.PeriodRuns.Reversed · internal/revenue/reversal.go · TestRecognitionRunReversal, TestRecognitionRunReversalAtOnce, TestRevenueRecognitionReversalRules · walkthrough step_recognition_reversal",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0068",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
+        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · no reverse action on the screens (unscreened.go: reverseRevenueRecognitionRun undecided) · ADR-0068 As built V047",
+        "src": "po:2026-12-09 · adr:ADR-0068",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: recognition variants: measures of progress other than time elapsed, recognition at a point other than the delivery confirmation, reversing a run, the run as a close task and as a workflow for large volumes, reclassifying between contract asset and receivable, remaining performance obligations and the other IFRS 15 disclosures, contract balances in the cash forecast and analytics, a parallel ledger under another accounting principle (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "Data check: revenue recognition entries reversed through POST /v1/journal-entries/{id}:reverse before V047 refused them, which leaves the runs' cumulative figures apart from the ledger; find and report them per tenant",
+        "r": "V047 review round 1 (pre-existing) · internal/ledger/journal.go requireOwnEntry · ADR-0068 As built V047",
+        "src": "po:2026-12-20 · adr:ADR-0068",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Contract step after V047 (expand → migrate → contract): a release that stops writing revenue.recognition_run.reads_in_force once no version before V047 runs, then a migration that drops the column and the check in check_recognition_run that refuses a run without it",
+        "r": "V047 review round 3 · migration 000619 · internal/revenue/run.go · ADR-0068 As built V047",
+        "src": "adr:ADR-0068 · design:06 §6.4",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: recognition variants: measures of progress other than time elapsed, recognition at a point other than the delivery confirmation, the run as a close task and as a workflow for large volumes, reclassifying between contract asset and receivable, remaining performance obligations and the other IFRS 15 disclosures, contract balances in the cash forecast and analytics, a parallel ledger under another accounting principle (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T81d, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -4397,8 +4460,29 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "Journal lines on the accounts the configuration names carry a profitability segment (customer and item key) derived at posting from what the line enters, what the posting document gives and the entry's customer; reversals copy it; earlier lines keep none",
+        "r": "V158 · ADR-0075 As built V158 · migrations 000599-000603 · config controlling.profitability_segments (tier 3) · ledger deriveSegments · JournalLine.profitability_segment, JournalLineInput.profitability_segment · TestProfitabilitySegmentsOnManualEntries, TestProfitabilitySegmentRefused, TestProfitabilitySegmentsThroughThePostingPort, TestProfitabilitySegmentsNotConfigured, TestProfitabilitySegmentWrittenOnce, TestProfitabilitySegmentDatabaseFailures, TestProfitabilitySegmentRules, TestJournalLineProfitabilitySegment, TestCustomerInvoiceItemKey, TestCostOfSalesCharacteristics, TestCostOfGoodsSoldSegments, TestRecognitionRunAccrual, TestProfitabilitySegmentsValid · walkthrough step_profitability_segments · 03-data-model",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller reads revenue, cost of sales and contribution margin per profitability segment per period from the general ledger, the lines without a segment one unassigned row, the totals the margin report's (GET /v1/segment-margin-report)",
+        "r": "V157 · ADR-0075 As built V157 · migration 000604 (ledger.profitability_segment_balance) · ledger.AssignmentBalances.SegmentMargin · controlling.Endpoints.GetSegmentMarginReport · TestSegmentMarginReport, TestSegmentMarginReportSelections, TestSegmentMarginReportPages, TestSegmentMarginReportWithoutSegments, TestSegmentMarginReportRefusals, TestSegmentMarginDatabaseFailures, TestSegmentMarginReportBudget, TestProfitabilitySegmentBalance · walkthrough step_profitability_segments · 03-data-model",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A profitability segment also carries the customer's region, the company's sales organization and the item's product group, derived at posting or entered on a manual line, each part of the segment's combination; the journal line, the event and the segment margin report show them",
+        "r": "V159 · ADR-0075 As built V159 · migrations 000605-000608 · ledger Organizations, MaterialGroups ports, Partners.Regions · TestProfitabilityCharacteristicsDerived, TestProfitabilityCharacteristicsEntered, TestProfitabilityCharacteristicsNeedTheirPorts, TestProfitabilityCharacteristicsDatabaseFailures, TestProfitabilityCharacteristicsRules, TestProfitabilityCharacteristicsDownRefused, TestSegmentMarginReportCharacteristics, TestNamingPortsNeedARequest · walkthrough step_profitability_segments · 03-data-model",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: profitability segment variants: cost of sales and contribution margins per segment (needs stock valuation, outside the required scope), segments on journal lines and derived at posting, further characteristics (region, sales organization, product group), allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: profitability segment variants: allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -4419,8 +4503,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller reads a company's margin by levels: the account groups and margin levels the configuration names per chart, in order, each group's amount, each level's margin, what no group holds and the period's result (GET /v1/margin-level-report)",
+        "r": "V163 · ADR-0075 As built V163 · config controlling.margin_report[].account_groups (tier 2) · ledger.AssignmentBalances.GroupBalances · controlling.Endpoints.GetMarginLevelReport · TestMarginLevelsValid, TestMarginLevelsRules, TestMarginLevelsTier, TestMarginLevelReport, TestMarginLevelReportWithoutGroups, TestMarginLevelReportRefusals, TestMarginLevelDatabaseFailures, TestMarginLevelReportIsExactOrFails, TestMarginLevelReportBudget · walkthrough step_profitability_segments",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: margin report variants: several margin levels and their account groups, the report by segment and by hierarchy node, comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: margin report variants: the report by segment and by hierarchy node, comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -5761,6 +5852,13 @@
         "c": []
        },
        {
+        "s": "T",
+        "t": "fix: a rejected rest (T78f) kept its conditions as priced, so with header conditions (V266) or a discount they no longer added up to the net value kept, and header totals, billing items and segment margins read the priced figures; now each condition keeps its share (amount × delivered ÷ ordered, largest remainder to the cent) and the rejecting change keeps them as priced for a withdrawal (T78g) to give back; nothing posted changes",
+        "r": "internal/sales/rejection.go keptConditions · internal/sales/rejection_withdrawal.go withdrawnItem · migration 000612 sales.conditions_shared · TestRejectedRestKeepsConditionShares · TestSalesOrderItemRejectedRestConditions · ADR-0067 As built, the rejected rest's conditions",
+        "src": "review:T78f",
+        "c": []
+       },
+       {
         "s": "D",
         "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
         "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000550 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",
@@ -5831,8 +5929,57 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V265: a configuration administrator adds fixed-amount condition types (kind discount_amount or surcharge_amount) to the pricing procedure; a pricing analyst records a fixed amount for an item key, for every customer, a price group or one customer; an item priced from the price records takes it off its value or adds it once, whatever its quantity, at its step of the procedure, in the document's currency; a fixed amount with a percent, a unit or a price, of nothing, or with a scale refused naming the field",
+        "r": "V265 · ADR-0067 As built V265 · db/migrations/000609 · amount on sales.price (price_or_percent, price_amount_positive, price_amount_unscaled) · SalesPriceCreate.amount, SalesPrice.amount, SalesCondition.fixed_amount, SalesPriceChanged.amount · internal/sales/pricing.go (fixedAmount), prices.go (fixedRate, ratesGiven) · TestFixedAmountRecordedAndReadBack, TestFixedAmountRefusals, TestItemFixedAmounts, TestSalesPriceFixedAmountRules · walkthrough step_fixed_amounts",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V266: a configuration administrator adds header condition types (a percentage or an amount discount) after the item steps of the pricing procedure; a sales clerk enters header conditions on a quotation or a sales order made directly, which an order from a quotation takes; each is applied to the items priced from the price records, a percentage to each item, an amount shared out by their values so the shares add up to it exactly, each item keeping its part as a condition; a change re-applies a percentage and keeps an item's share; wrong header conditions refused naming the field",
+        "r": "V266 · ADR-0067 As built V266 · db/migrations/000610 · header_conditions on sales.quotation and sales.sales_order · SalesHeaderConditionCreate, SalesHeaderCondition, SalesCondition.header · internal/sales/header_conditions.go (headerConditions, applyHeaders, reheaded) · TestHeaderConditions, TestHeaderConditionsOnChange, TestHeaderConditionRefusals, TestSalesHeaderConditionsRules · walkthrough step_header_conditions",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V275: a sales clerk reprices a quotation or a sales order with reprice on its change: every item priced from the price records that the change may price again takes the record valid on the company's date today, which becomes the document's pricing date and the day every later change prices its items on; an entered price stays; a repricing that changes nothing refused; an item without a price on the day refused naming reprice",
+        "r": "V275 · ADR-0067 As built V275 · db/migrations/000611 · pricing_date on sales.quotation and sales.sales_order (pricing_date_kept) · QuotationChangeRequest.reprice, SalesOrderChangeRequest.reprice, Quotation.pricing_date, SalesOrder.pricing_date · internal/sales/reprice.go (repricedOn, pricedOn, orderRepriced, quotationRepriced) · TestOrderRepriced, TestQuotationRepriced, TestRepriceAPI, TestSalesPricingDateRules · walkthrough step_reprice",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V274: a sales clerk quotes or orders in another currency than the company's: an item without a price recorded in the document's currency takes the record in the company's currency converted at the ledger's average rate valid on the document's pricing date, rounded half away from zero to the document currency's minor unit, discounts taken off the converted value; the item keeps the record's price and the rate (price_conversion); no rate refused (422 sales.no_exchange_rate); a repricing converts again",
+        "r": "V274 · ADR-0067 As built V274 · db/migrations/000613 · price_conversion on sales.quotation_item and sales.sales_order_item · SalesItem.price_conversion, SalesPriceConversion, SalesExchangeRate · internal/sales/conversion.go (converted, PriceConversion) · TestListPriceConverted, TestConvertedPriceRepriced, TestConversionRefusals, TestSalesPriceConversionRules · walkthrough step_price_conversion",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: pricing configuration variants: several procedures chosen by customer and document type, access sequences, fixed-amount and quantity-based conditions, header conditions, condition exclusion, statistical conditions, tax as a condition, pricing configuration generated from SAP's condition tables (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "For the specialist: V274's rounding of a converted list price, built provisionally: the unit price is converted and rounded once, then multiplied by the quantity (10 × 4.99 CAD at 1.60 CAD per CHF gives 31.20 CHF), where converting the item's value gives 31.19 CHF; and a fixed amount or a value scale recorded in the company's currency does not apply to a converted item while a percentage does. The answer changes sales' converted and conditioned only; documents already priced keep their figures",
+        "r": "ADR-0067 As built V274, For the specialist (a) and (b) · internal/sales/conversion.go (converted), pricing.go (conditioned) · walkthrough step_price_conversion",
+        "src": "adr:ADR-0067 · po:2026-12-20",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V276: a pricing analyst changes many prices at once: a mass change of a company's prices or fixed amounts valid on a day, by item keys, customer, price group, currency and condition type, by a percentage or an amount, previewed and then recorded as one batch of new records from that day; or a CSV file of price records previewed and loaded as a batch, every wrong row named by its line; each record checked, audited and published as one recorded alone",
+        "r": "V276 · ADR-0067 As built V276 · db/migrations/000614 · sales.price_batch, batch_id on sales.price · previewSalesPriceChange, changeSalesPrices, previewSalesPriceUpload, uploadSalesPrices · listSalesPrices batch_id · SalesPriceChanged.batch_id · internal/sales/price_batch.go, price_upload.go, price_batch_api.go · TestPricesChangedByPercent, TestPricesChangedByAmount, TestPriceChangeRefusals, TestPricesUploaded, TestPriceUploadRefusals, TestPriceBatchDatabaseFailures, TestSalesPriceBatchRules · walkthrough step_price_batches",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Price determination's tie: among records of an item key of one access valid from the same day, the one that applies is the one recorded last (validRecord: valid_from, then created_at, then id), but records written in one transaction (a mass change or an upload, V276) share created_at, so the choice between two of them falls to their ids: name the rule (a batch refusing two records of one key, access and day, or an explicit order) and test it",
+        "r": "internal/sales/pricing.go validRecord (ORDER BY … created_at DESC, id DESC) · V276's price batches · ADR-0067 §10, §13",
+        "src": "review:batch141",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: pricing configuration variants: several procedures chosen by customer and document type, access sequences, quantity-based conditions (an amount per unit of quantity), changing a document's header conditions after it is made, condition exclusion, statistical conditions, tax as a condition, pricing configuration generated from SAP's condition tables (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80b, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -5888,7 +6035,7 @@
        },
        {
         "s": "T",
-        "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, currency conversion of a price, repricing a document, mass changes and price uploads, prices taken over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, repricing a document, prices taken over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

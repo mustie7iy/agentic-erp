@@ -102,6 +102,12 @@ type Settings interface {
 type Postings interface {
 	Post(ctx context.Context, in ledger.Posting) (ledger.Entry, error)
 	Postable(ctx context.Context, legalEntity uuid.UUID, date time.Time) error
+	// Reverse posts the reversal of an entry the context posted, on the
+	// date given (a recognition run's reversal, V047).
+	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
+	// LockEntries takes the entries' locks at once, in the ledger's order,
+	// before a run's entries are reversed one by one (ADR-0008).
+	LockEntries(ctx context.Context, ids []uuid.UUID) error
 }
 
 // Accounts gives the account automatic postings use for a key in a

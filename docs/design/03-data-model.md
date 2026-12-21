@@ -970,7 +970,14 @@ erDiagram
     uuid profit_center_id
     uuid segment_id
     uuid trading_partner_id "T68b"
-    uuid internal_order_id "T60b; controlling context" }
+    uuid internal_order_id "T60b; controlling context"
+    uuid profitability_segment_id "V158" }
+  profitability_segment { uuid id PK "V158; insert-only"
+    uuid customer_id
+    text item_key
+    text region "V159"
+    uuid sales_organization_id "V159; tenancy context"
+    text product_group "V159" }
   clearing { uuid id PK
     uuid legal_entity_id
     date clearing_date
@@ -1001,6 +1008,15 @@ erDiagram
     uuid legal_entity_id PK
     uuid account_id PK
     uuid trading_partner_id PK
+    smallint fiscal_year PK
+    smallint fiscal_period PK
+    char currency_tc PK
+    bigint debit_lc
+    bigint credit_lc }
+  profitability_segment_balance { uuid ledger_id PK "V157"
+    uuid legal_entity_id PK
+    uuid account_id PK
+    uuid profitability_segment_id PK
     smallint fiscal_year PK
     smallint fiscal_period PK
     char currency_tc PK
@@ -1623,7 +1639,32 @@ one of the line's legal entity (`journal_line_cost_center_fkey` to
 assigned to it (`journal_line_profit_center_fkey` to
 `profit_center_company`), the segment a segment
 (`journal_line_segment_fkey`); added `NOT VALID` per partition and
-validated per partition before the parent took them over. Partial indexes
+validated per partition before the parent took them over. A line on an
+account flagged `gl_account.profitability_segment` (configuration
+`controlling.profitability_segments`, V158, migrations 000599-000603)
+names its profitability segment, `profitability_segment_id`, a row of
+`profitability_segment`: one per combination of customer, item key,
+region, sales organization and product group in the tenant
+(`profitability_segment_combination`, V159, migrations 000605-000608,
+replacing 000599's `profitability_segment_values`; NULL a value too), at
+least one given (`profitability_segment_characteristics`), the item key as
+a sales item's (`profitability_segment_item_key_check`), the region an ISO
+3166 code (`profitability_segment_region_check`), the product group a
+material group (`profitability_segment_product_group_check`), never
+changed; the key
+added and validated per partition as above. NULL on lines posted before
+(ADR-0075 As built V158). `receivables.customer_invoice_item.item_key` is
+the billed order item's key the segment is derived from;
+`shipping.outbound_delivery_item.item_key` the delivered order item's and
+`inventory.movement.customer_id`, `item_key` what a goods issue's or
+return's cost of goods sold line was posted with, which its reversal posts
+again (000602; its item key checks, and 000601's, validated by 000603). `profitability_segment_balance`
+(000604, V157) holds the local currency totals of the lines that carry a
+segment, per ledger, company, account, segment, year, period and
+transaction currency, kept by a trigger on `balance_projection` as
+`trading_partner_balance` is; its segment a `profitability_segment`
+(`profitability_segment_balance_segment_fkey`); only the projector writes
+it. The segment margin report reads it (ADR-0075 As built V157). Partial indexes
 `journal_line_cost_center` and `journal_line_profit_center` (company,
 center, year, period). The ledger derives and validates every line's
 centers before writing it; the database check of ADR-0050 §5's table at
@@ -5107,7 +5148,7 @@ erDiagram
     bigint net_amount
     bigint tax_amount
     bigint gross_amount "net + tax"
-    text status "draft, posted, reversed"
+    text status "draft, posted, reversed, cancelled"
     text payment_term_code "optional; the term posted with"
     date net_due_date "when posted"
     smallint journal_entry_year "when posted"
@@ -5118,6 +5159,7 @@ erDiagram
     smallint reversal_entry_year "when reversed"
     uuid reversal_entry_id "ledger, when reversed"
     text reversal_reason "when reversed"
+    text cancellation_reason "when cancelled"
     int version }
   customer_invoice_item { int item_no PK
     text description
@@ -5129,7 +5171,8 @@ erDiagram
     text gtin "IBT-157, a reverse-charge supply's"
     bigint tax_amount "0 without a code"
     uuid cost_center_id
-    uuid profit_center_id }
+    uuid profit_center_id
+    boolean is_removed "V002: read from this release, written from the next" }
   incoming_payment ||--|{ incoming_payment_item : "applied to"
   incoming_payment { uuid id PK
     text document_number "incoming_payment range, unique per company"
@@ -5201,16 +5244,22 @@ erDiagram
   number is its id, on a debit memo), and a document is invoiced once
   (`customer_invoice_source_once`); the source is written with the
   invoice and not among the columns the application may update. A
-  reversed credit or debit memo (T75k, migration 000381) names the
+  reversed document (T75k, migration 000381) names the
   reversal of its entry by year and id, the date it posted on and a
   reason of 1 to 200 characters, all together exactly when reversed; only
-  a credit or debit memo without a source document, or a debit memo with
-  one (a dunning notice's, reversed for collections, T76i, migration
-  000401), is reversed, on or after its posting date
+  a document without a source document (an invoice too since V001,
+  migration 000615), or a debit memo with one (a dunning notice's,
+  reversed for collections, T76i, migration 000401), is reversed, on or
+  after its posting date
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what
-  the document posted with, and no change after it.
+  the document posted with, and no change after it. A draft (V002,
+  migration 000617) changes what it was entered with, keeping its
+  number, company, customer, kind and source (one without a source
+  only), posts, or is cancelled, with a reason of 1 to 200 characters
+  exactly when cancelled (`customer_invoice_cancelled`); nothing changes
+  a cancelled document.
 - `receivables.customer_invoice_item`: a net amount above zero
   (`customer_invoice_item_net_positive`) on an account, with the tax its
   output tax code gave at the invoice date, never negative and 0 without a
@@ -5222,8 +5271,12 @@ erDiagram
   type of goods and GTIN (000577, A004), both or neither, only under a
   tax code charging no tax (`customer_invoice_item_reverse_charge`), of
   AE-GoodsType's form (`customer_invoice_item_goods_type`) and of 8, 12,
-  13 or 14 digits (`customer_invoice_item_gtin`); insert-only
-  (`platform.forbid_mutation`). The items' net and tax add up to the
+  13 or 14 digits (`customer_invoice_item_gtin`); written while their
+  document is a draft, a draft's items written again by number (V002),
+  and never deleted (`customer_invoice_item_of_draft`); an item marked
+  `is_removed` is read by nobody (V002: the flag is read from this
+  release and written from the next, ADR-0063 As built V002).
+  The items' net and tax add up to the
   header's, which the context writes in one transaction.
 - `receivables.incoming_payment` (T75c): an incoming payment applied.
   The number is unique per company (`incoming_payment_number_once`); the
@@ -5903,6 +5956,8 @@ erDiagram
     bigint net_amount "sum of the items'"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
+    jsonb header_conditions "list, as entered (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   quotation ||--o{ quotation_revision : "is revised by"
@@ -5929,6 +5984,7 @@ erDiagram
     int price_unit
     text price_source "manual or price_list"
     jsonb conditions "the price and discounts applied, in order"
+    jsonb price_conversion "optional: the record's price and rate it was converted at (V274)"
     bigint net_amount "the value less the discounts"
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
@@ -5951,6 +6007,8 @@ erDiagram
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
+    jsonb header_conditions "list, as entered or the quotation's (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -6110,8 +6168,16 @@ erDiagram
     bigint unit_price "a price's: per price_unit, above zero"
     int price_unit "a price's"
     numeric percent "a discount's: (9,6), above 0 and below 100"
+    bigint amount "a fixed amount's: above zero, minor units of currency"
     date valid_from
     date valid_to "optional, not before valid_from"
+    uuid batch_id "optional: the price_batch that recorded it (V276)"
+  }
+  price_batch { uuid id PK
+    uuid legal_entity_id "tenancy"
+    text origin "change, upload"
+    text reason "1 to 200 characters"
+    int records "1 to 5,000"
   }
 ```
 
@@ -6317,6 +6383,17 @@ erDiagram
   something billed does not stop it. The item then changes as any other,
   while its rejection and withdrawal stay as they were made
   (`sales_order_item_rejection_kept`), for the tables' owner too.
+  Migration 000612 (ADR-0067 As built, the rejected rest's conditions)
+  goes by the rejecting change's entry for the item: with
+  `conditions_before`, which must be the item's conditions, a rejection
+  sets its `conditions` to the same conditions in the same order with
+  only each amount changed, a whole number of minor units less than one
+  from its share (amount × delivered ÷ ordered), their amounts adding up
+  to the new `net_amount` (`sales_order_item_rejected_rest`, through
+  `sales.conditions_shared`), and a withdrawal sets them back to
+  `conditions_before` (`sales_order_item_rejection_withdrawn_figures`);
+  without it, as the previous version keeps an entry, both leave the
+  conditions as they are.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6586,6 +6663,14 @@ erDiagram
   read in, both of the reference data, the one its basis needs and not
   the other, and a value scale a discount's only (`price_scale_stated`);
   a price's quantity scale is in its own unit (`price_scale_unit`).
+  From V265 (migration 000609; ADR-0067 As built V265) a record of a
+  condition type of kind `discount_amount` or `surcharge_amount` is a
+  fixed amount: a condition type, a currency and an `amount` above zero
+  (`price_amount_positive`) and none of a price's or a discount's other
+  columns; `price_or_percent` now holds a record to one of the three
+  shapes, a price and a discount taking no amount. A fixed amount has
+  no scale (`price_amount_unscaled`). The fixed amounts of a key are
+  read by their type (`price_by_amount`).
 - `sales.price_scale` (T80e, migration 000383; ADR-0067 §12): the scale
   levels of a record (foreign key to `sales.price`), numbered 1 to 20
   (`price_scale_level_check`), each starting at a quantity
@@ -6605,6 +6690,15 @@ erDiagram
   (`price_price_group_check`, a short code, no foreign key), never with a
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
+- `sales.price_batch` (V276, migration 000614; ADR-0067 As built V276):
+  a mass change or an upload of a company's price records, recorded once
+  with its origin (`price_batch_origin_check`), its reason
+  (`price_batch_reason_check`, not white space, at most 200 characters)
+  and how many records it recorded, 1 to 5,000
+  (`price_batch_records_check`). Insert-only
+  (`platform.forbid_mutation`). Each record it recorded names it
+  (`batch_id` on `sales.price`, foreign key `price_batch_fk`), which the
+  list reads by (`price_by_batch`); a record recorded alone names none.
 - `sales.customer_sales_data` (T80f, migration 000384; ADR-0067 §13): a
   customer's sales data in a company, one per customer and company
   (`customer_sales_data_once`), with the customer's number when it was set
@@ -6619,7 +6713,9 @@ erDiagram
   conditions the pricing procedure applied when the item was created, in
   its order. Each has `condition_type`, `name`, `kind` and `amount`
   (minor units of the document's currency, a discount's negative); a
-  price its `unit_price` and `price_unit`, a discount its `percent`. The
+  price its `unit_price` and `price_unit`, a discount its `percent`, a
+  fixed amount (V265) its `fixed_amount`, positive, the amount a
+  `discount_amount` takes off and a `surcharge_amount` adds. The
   amounts add up to the item's `net_amount`. An item whose price was
   entered (`price_source` `manual`) has its price alone: an entered
   price is the final net price (T80c, product owner 2026-11-12).
@@ -6627,7 +6723,33 @@ erDiagram
   `basis`, the `level` reached (0 below the first) and where it starts,
   `from_quantity` with its `unit` or `from_amount`. From T80f it says
   which step of the access found its record (`access`, with
-  `price_group` for a group's).
+  `price_group` for a group's). From V266 an item's part of a header
+  condition is one of its conditions marked `header`: a percentage's
+  `percent` and amount, or the item's share of an amount.
+- `header_conditions` on `sales.quotation` and `sales.sales_order`
+  (V266, migration 000610; ADR-0067 As built V266): a JSON array
+  (`quotation_header_conditions_list`, `sales_order_header_conditions_list`),
+  empty by default, of the header conditions entered on the document (an
+  order from a quotation takes the quotation's), in the procedure's
+  order, as entered: `condition_type`, `name`, `kind` and the rate, a
+  `percent` or an `amount` in minor units of the document's currency.
+  What each took off the items is kept on the items (`conditions`).
+- `pricing_date` on `sales.quotation` and `sales.sales_order` (V275,
+  migration 000611; ADR-0067 As built V275): the day a repricing priced
+  the document's items on and every later change prices them on, null
+  for the document's own date; never before it
+  (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
+  changed only with a kept revision or change (`pricing_date_kept`).
+- `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
+  (V274, migration 000613; ADR-0067 As built V274): for an item priced
+  from a record in the company's currency converted into the document's,
+  an object with the record's `currency`, its `exponent`, its
+  `unit_price` in minor units, the `rate_type`, the `rate` and the day it
+  is `valid_from`; null otherwise, and only with `price_source`
+  `price_list` (`quotation_item_price_conversion`,
+  `sales_order_item_price_conversion`). A rejection of an order item's
+  rest and its withdrawal leave it as it is (the item rule of 000612,
+  replaced with this column added).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,
   `BillingDocumentChanged`, `BillingDocumentPosted`, `SalesPriceChanged`,
@@ -6706,6 +6828,7 @@ erDiagram
     bigint allocated_amount "set at activation, again by a follow; the shares are the transaction price"
     timestamptz ended_at "its order cancelled; nothing allocated" }
   recognition_run ||--o{ recognition_posting : "posted"
+  recognition_posting ||--o| recognition_posting_reversal : "reversed by"
   contract ||--o{ recognition_posting : "per run"
   recognition_posting ||--|{ recognition_posting_obligation : "has"
   recognition_run { uuid id PK
@@ -6720,7 +6843,16 @@ erDiagram
     bigint billed_amount
     bigint contract_asset_amount
     bigint contract_liability_amount
-    bigint revenue_amount "what the run's entries moved revenue by" }
+    bigint revenue_amount "what the run's entries moved revenue by"
+    timestamptz reversed_at "V047: null while in force"
+    uuid reversed_by
+    text reversal_reason
+    int version "V047: 1 in force, 2 reversed; the ETag" }
+  recognition_posting_reversal { uuid run_id PK
+    uuid contract_id PK
+    uuid journal_entry_id "ledger: the reversal entry"
+    smallint journal_entry_year
+    text document_number }
   recognition_posting { uuid run_id PK
     uuid contract_id PK
     uuid id "the entry's source document"
@@ -6807,7 +6939,19 @@ erDiagram
   `contract_count` (`recognition_run_posting_count_check`);
   `revenue_amount` is what the run's entries moved revenue by, signed,
   the one amount that is the run's own, and zero for a run that posted
-  nothing (`recognition_run_revenue_check`). Written once: the application neither changes nor deletes a run.
+  nothing (`recognition_run_revenue_check`). Written once: the application neither changes nor deletes a run,
+  except to reverse it (V047): `reversed_at`, `reversed_by` and
+  `reversal_reason` set once, all three or none, with `version` 1 before
+  and 2 after, the reason 1 to 200 characters (`recognition_run_reversed`), nothing else of the run
+  changed and only while no later run of the company is in force
+  (`recognition_run_reversed_once`). A reversed run is not in force:
+  one run in force per company and period (`recognition_run_once` is a
+  unique index over the runs in force), and only the runs in force
+  follow one another.
+- `revenue.recognition_posting_reversal` (V047): the entry reversing a
+  posting's when its run was reversed, once per posting
+  (its primary key) and per entry (`recognition_posting_reversal_entry_once`).
+  Written once.
 - `revenue.recognition_posting`: what a run posted for one contract, at
   most once per run (its primary key): the contract's cumulative
   revenue recognized and billed to the run's posting date, what the

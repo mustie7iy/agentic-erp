@@ -145,7 +145,8 @@ func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoReque
 		Source: &receivables.Source{ID: r.ID, Number: r.DocumentNumber}}
 	for i, it := range r.Items {
 		in.Items[i] = receivables.ItemInput{Description: &it.Description, AccountID: it.AccountID,
-			Net: receivables.Amount{Value: it.Net.Plain(r.Exponent), Currency: r.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction, Tax: &taxes[i]}
+			Net: receivables.Amount{Value: it.Net.Plain(r.Exponent), Currency: r.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction, Tax: &taxes[i],
+			ItemKey: it.ItemKey}
 	}
 	lead := "Credit memo request " + r.DocumentNumber + " cannot be posted as a customer credit memo: "
 	draft, err := e.Invoices.CreateInvoice(ctx, in)

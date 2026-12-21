@@ -475,6 +475,7 @@ func Configuration(cfg Config) configuration.Dependencies {
 // entries' activity to park with the same ports (ADR-0056).
 func Ledger(cfg Config) *ledger.Endpoints {
 	return &ledger.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, CostObjects: controlling.CostObjects{},
+		Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{},
 		Numbers: configuration.Numbers{}, Orders: procurement.Orders{}, Approvals: opener(), Settings: configuration.Settings{}, TaxReturns: taxfiling.Holds{},
 		PartnerNames: LedgerPartners{}, Now: cfg.Now, People: identity.Actors{}, PersonNames: LedgerPeople{}, Releases: payments.PeriodReleases{},
 		Clearings: receivables.Clearings{WriteOffs: collections.WriteOffs{}}}
@@ -514,12 +515,13 @@ func (h *handler) laterContexts(cfg Config) {
 // API reads them (approvals.Locator).
 func approvalHandlers(cfg Config) map[string]approvals.Handler {
 	return map[string]approvals.Handler{
-		approvals.Requisition:         procurement.Approvals{Endpoints: Procurement(cfg)},
-		approvals.PartnerChange:       partner.Approvals{Schemas: configuration.Settings{}},
-		approvals.ConfigChange:        configuration.Approvals{},
-		approvals.InvoiceException:    payables.Approvals{},
-		approvals.PeriodUnlock:        ledger.PeriodUnlocks{},
-		approvals.ManualEntry:         ledger.ManualEntries{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{}},
+		approvals.Requisition:      procurement.Approvals{Endpoints: Procurement(cfg)},
+		approvals.PartnerChange:    partner.Approvals{Schemas: configuration.Settings{}},
+		approvals.ConfigChange:     configuration.Approvals{},
+		approvals.InvoiceException: payables.Approvals{},
+		approvals.PeriodUnlock:     ledger.PeriodUnlocks{},
+		approvals.ManualEntry: ledger.ManualEntries{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{},
+			Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}},
 		approvals.PurchaseOrder:       procurement.OrderReleases{Endpoints: Procurement(cfg)},
 		approvals.OrderChange:         procurement.OrderChanges{Endpoints: Procurement(cfg)},
 		approvals.BankClearing:        payments.BankClearings{Endpoints: Payments(cfg)},
@@ -594,7 +596,8 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 // tenant's, for customers as for suppliers: partner.Suppliers is their one
 // reader. Bad debt relief reads a dispute case's write-off through
 // collections (ADR-0049 As built), which imports receivables, so the port
-// is wired here.
+// is wired here, as is whether a document's e-invoice was issued
+// (einvoicing, a leaf, ADR-0063 As built V001).
 func Receivables(cfg Config) *receivables.Endpoints {
 	return &receivables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
@@ -775,7 +778,7 @@ func rates() ledger.Rates { return ledger.Rates{LegalEntities: tenancy.Directory
 // postings posts journal entries for the contexts that post.
 func postings() ledger.Postings {
 	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{},
-		Settings: configuration.Settings{}}
+		Settings: configuration.Settings{}, Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}
 }
 
 // calendar resolves fiscal periods.
@@ -786,7 +789,7 @@ func calendar() ledger.Calendar { return ledger.Calendar{LegalEntities: tenancy.
 // name internal orders, so it is wired with the cost objects port.
 func controllingPostings() ledger.Postings {
 	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{},
-		CostObjects: controlling.CostObjects{}}
+		CostObjects: controlling.CostObjects{}, Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}
 }
 
 // sapClient is the configured OData client as integration takes it: a

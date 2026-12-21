@@ -137,6 +137,10 @@ type CancelCustomerDownPaymentRes interface {
 	cancelCustomerDownPaymentRes()
 }
 
+type CancelCustomerInvoiceRes interface {
+	cancelCustomerInvoiceRes()
+}
+
 type CancelDownPaymentRequestRes interface {
 	cancelDownPaymentRequestRes()
 }
@@ -211,6 +215,10 @@ type ChangeQuotationRes interface {
 
 type ChangeSalesOrderRes interface {
 	changeSalesOrderRes()
+}
+
+type ChangeSalesPricesRes interface {
+	changeSalesPricesRes()
 }
 
 type CheckCloseTaskRes interface {
@@ -1249,6 +1257,10 @@ type GetLiquidityForecastVarianceRes interface {
 	getLiquidityForecastVarianceRes()
 }
 
+type GetMarginLevelReportRes interface {
+	getMarginLevelReportRes()
+}
+
 type GetMarginReportRes interface {
 	getMarginReportRes()
 }
@@ -1487,6 +1499,10 @@ type GetSalesPriceRes interface {
 
 type GetSchemaRes interface {
 	getSchemaRes()
+}
+
+type GetSegmentMarginReportRes interface {
+	getSegmentMarginReportRes()
 }
 
 type GetSegmentRes interface {
@@ -2537,6 +2553,14 @@ type PreviewRevaluationRes interface {
 	previewRevaluationRes()
 }
 
+type PreviewSalesPriceChangeRes interface {
+	previewSalesPriceChangeRes()
+}
+
+type PreviewSalesPriceUploadRes interface {
+	previewSalesPriceUploadRes()
+}
+
 type ProposeAccrualRes interface {
 	proposeAccrualRes()
 }
@@ -2833,6 +2857,10 @@ type ReverseOutboundDeliveryPartialGoodsIssueRes interface {
 	reverseOutboundDeliveryPartialGoodsIssueRes()
 }
 
+type ReverseRevenueRecognitionRunRes interface {
+	reverseRevenueRecognitionRunRes()
+}
+
 type ReverseSupplierInvoiceRes interface {
 	reverseSupplierInvoiceRes()
 }
@@ -3009,6 +3037,10 @@ type UpdateCreditLimitRes interface {
 	updateCreditLimitRes()
 }
 
+type UpdateCustomerInvoiceRes interface {
+	updateCustomerInvoiceRes()
+}
+
 type UpdateCustomerSalesDataRes interface {
 	updateCustomerSalesDataRes()
 }
@@ -3135,6 +3167,10 @@ type UploadMemoRecordsRes interface {
 
 type UploadPlanLinesRes interface {
 	uploadPlanLinesRes()
+}
+
+type UploadSalesPricesRes interface {
+	uploadSalesPricesRes()
 }
 
 type VerifyAuditChainRes interface {

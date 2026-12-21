@@ -24,7 +24,7 @@ An operation without a screen is in one of four categories:
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
-| controlling | 50 | 50 | 0 | 0 | 0 | 0 |
+| controlling | 52 | 50 | 0 | 0 | 0 | 2 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
@@ -41,15 +41,15 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 65 | 43 | 0 | 0 | 10 | 12 |
-| receivables | 25 | 13 | 0 | 0 | 3 | 9 |
+| receivables | 27 | 13 | 0 | 0 | 3 | 11 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
-| revenue | 9 | 9 | 0 | 0 | 0 | 0 |
-| sales | 50 | 27 | 2 | 0 | 0 | 21 |
+| revenue | 10 | 9 | 0 | 0 | 0 | 1 |
+| sales | 54 | 27 | 2 | 0 | 0 | 25 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 791 | 598 | 22 | 5 | 20 | 146 |
+| **All** | 800 | 598 | 22 | 5 | 20 | 155 |
 
 ## agents
 
@@ -402,6 +402,13 @@ An operation without a screen is in one of four categories:
 | `getStatisticalKeyFigure` | Get a statistical key figure | `GET /key-figures/{id}`, `GET /key-figures/{id}/post`, `POST /key-figures/{id}/post` |
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
+
+### Without a screen (2)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `getMarginLevelReport` | Read a company's margin levels | undecided | No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163). |
+| `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | undecided | No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157). |
 
 ## credit
 
@@ -971,7 +978,7 @@ An operation without a screen is in one of four categories:
 | `createCustomerInvoice` | Enter a customer invoice | `POST /customer-invoices/new` |
 | `getCustomerInvoice` | Get a customer invoice | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, `POST /customer-invoices/{id}/e-invoice/send`, and 2 more |
 | `postCustomerInvoice` | Post a customer invoice | `POST /customer-invoices/{id}/post` |
-| `reverseCustomerInvoice` | Reverse a customer credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
+| `reverseCustomerInvoice` | Reverse a customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
 | `listIncomingPayments` | List incoming payments applied | `GET /receipts` |
 | `createIncomingPayment` | Apply an incoming payment to a customer's open items | `POST /receipts/new` |
 | `getIncomingPayment` | Get an incoming payment applied | `GET /receipts/{id}`, `GET /receipts/{id}/apply`, `POST /receipts/{id}/apply`, and 1 more |
@@ -980,7 +987,7 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
 
-### Without a screen (12)
+### Without a screen (14)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -995,6 +1002,8 @@ An operation without a screen is in one of four categories:
 | `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `cancelCustomerInvoice` | Cancel a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## records
@@ -1040,6 +1049,12 @@ An operation without a screen is in one of four categories:
 | `createRevenueRecognitionRun` | Run revenue recognition for a company and a fiscal period | `POST /revenue-runs/new` |
 | `getRevenueRecognitionRun` | Get a revenue recognition run | `GET /revenue-runs/{id}` |
 
+### Without a screen (1)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `reverseRevenueRecognitionRun` | Reverse a revenue recognition run | undecided | No screen yet, and no tracker leaf plans one: reversing a revenue recognition run (V047; the revenue screens run and read runs). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+
 ## sales
 
 ### With a screen (27)
@@ -1074,7 +1089,7 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (23)
+### Without a screen (27)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1100,6 +1115,10 @@ An operation without a screen is in one of four categories:
 | `getSalesOrderUpload` | Get an upload of a customer's purchase order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
 | `withdrawSalesOrderItemRejection` | Withdraw the rejection of a sales order item's rest | undecided | No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection. |
 | `captureSalesOrder` | Capture a customer's purchase order into a draft sales order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
+| `changeSalesPrices` | Change many sales prices at once | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
+| `previewSalesPriceChange` | Preview a mass change of sales prices | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
+| `uploadSalesPrices` | Load sales prices from a file | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
+| `previewSalesPriceUpload` | Preview a file of sales prices | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
 | `getSalesPrice` | Get a sales price | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 
 ## shipping
