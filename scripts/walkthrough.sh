@@ -24873,7 +24873,7 @@ step_profitability_segments() {
   as alex
   say "Two of the brackets were the M10 model, billed as M8. Alex moves their revenue, CAD 23.50, by journal entry,"
   say "each line entering its segment, Northwind's M8 and Northwind's M10:"
-  api 201 '"journal entry \(.document_number)", '"$segments" postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+  api 201 '"journal entry \(.document_number)", ('"$segments"')' postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
     \"currency\": \"CAD\", \"header_text\": \"M10 brackets billed as M8\", \"lines\": [
     {\"account_id\": \"$sales\", \"amount\": {\"amount\": \"23.50\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M8\"}},
     {\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-23.50\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M10\"}}]}"
@@ -24915,7 +24915,7 @@ profitability_segment_margin() {
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
   cc=$(field '.items[0].id')
   say "Alex posts the cost of the 20 brackets Northwind bought, CAD 96.00, on cost of sales 5000 with their segment:"
-  api 201 '"journal entry \(.document_number)", '"$segments" postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+  api 201 '"journal entry \(.document_number)", ('"$segments"')' postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
     \"currency\": \"CAD\", \"header_text\": \"Cost of the M8 brackets sold to Northwind\", \"lines\": [
     {\"account_id\": \"$(account 5000)\", \"amount\": {\"amount\": \"96.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\",
       \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M8\"}},
