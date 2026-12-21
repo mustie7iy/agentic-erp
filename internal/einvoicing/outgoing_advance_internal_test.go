@@ -235,3 +235,11 @@ func TestAdvancesHeld(t *testing.T) {
 		})
 	}
 }
+
+// TestFinalOutsideARequest: Final reads in the request's transaction and
+// fails without one.
+func TestFinalOutsideARequest(t *testing.T) {
+	if _, err := Final(context.Background(), uuid.New()); err == nil {
+		t.Error("Final outside a request: got no error, want one")
+	}
+}

@@ -302,7 +302,8 @@ func TestAdvanceEInvoices(t *testing.T) {
 	}
 	t.Run("under the rule", func(t *testing.T) {
 		e := stored(advanceEnv(t, &invoicedAdvanceRule, nil))
-		requested := e.requested(t, e.advance("1050.00", "S5", "AE-DU"))
+		// with a reference, which its line's text carries after its number
+		requested := e.requested(t, strings.Replace(e.advance("1050.00", "S5", "AE-DU"), `"due_date"`, `"reference": "Shelving", "due_date"`, 1))
 		e.Problem(409, "einvoicing.document_not_posted", "POST", "/v1/outgoing-e-invoices", fmt.Sprintf(`{"customer_invoice_id": "%v"}`, requested["id"]), "")
 		dp := e.received(t, requested, e.receipt(t, 105000, "2026-03-20").ID)
 		got, _ := e.Must(201, "POST", "/v1/outgoing-e-invoices", fmt.Sprintf(`{"customer_invoice_id": "%v"}`, dp["id"]), "")
