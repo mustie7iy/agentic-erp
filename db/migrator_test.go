@@ -151,7 +151,8 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000503_validate_supplier_returns", "000502_supplier_returns"}, schema: "inventory", table: "material_document", column: "movement_type",
 			check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''122''%')`},
-		{[]string{"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales", "return_receipt_posting", "receipt_id", ""},
+		{[]string{"000596_return_receipt_names_delivery", "000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales",
+			"return_receipt_posting", "receipt_id", ""},
 		{[]string{"000507_movement_reasons"}, "inventory", "movement", "reason_code", ""},
 		{[]string{"000515_proof_of_delivery"}, "shipping", "outbound_delivery_proof", "received_date", ""},
 		{[]string{"000508_partial_goods_issue"}, "shipping", "outbound_delivery_partial_issue", "issue_no", ""},

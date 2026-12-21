@@ -136,12 +136,14 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 		t.Fatalf("000508_partial_goods_issue's down: %v", err)
 	}
 	// 000504's down refuses to revert while a customer's return into stock
-	// exists (this test's and those other tests committed).
-	if err := all(tx, step("DELETE FROM sales.return_receipt_item_cost"), step("DELETE FROM sales.return_receipt_posting"),
+	// exists (this test's and those other tests committed), 000596's while
+	// a receipt names its delivery (V433), whose table goes first.
+	if err := all(tx, step("DELETE FROM sales.return_receipt_item_delivery"), step("DELETE FROM sales.return_receipt_item_cost"),
+		step("DELETE FROM sales.return_receipt_posting"),
 		step("DELETE FROM inventory.material_document WHERE movement_type = '653'")); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"000505_validate_customer_return_stock", "000504_customer_return_stock"} {
+	for _, name := range []string{"000596_return_receipt_names_delivery", "000505_validate_customer_return_stock", "000504_customer_return_stock"} {
 		if err := exec(tx, migrationNamed(t, name).Down); err != nil {
 			t.Fatalf("%s's down: %v", name, err)
 		}
