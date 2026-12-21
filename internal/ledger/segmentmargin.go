@@ -100,7 +100,7 @@ func (AssignmentBalances) SegmentMargin(ctx context.Context, q SegmentMarginQuer
 			UNION ALL
 			(SELECT 2, s.segment_id, s.revenue, s.cost FROM segments s
 				WHERE (s.revenue <> 0 OR s.cost <> 0) AND ($7::uuid IS NULL OR s.segment_id > $7) ORDER BY s.segment_id LIMIT $8))
-		SELECT m.kind, m.id, ps.customer_id, ps.item_key, m.revenue, m.cost, m.revenue - m.cost
+		SELECT m.kind, m.id, ps.customer_id, ps.item_key, ps.region, ps.sales_organization_id, ps.product_group, m.revenue, m.cost, m.revenue - m.cost
 		FROM amounts m LEFT JOIN ledger.profitability_segment ps ON ps.id = m.id
 		ORDER BY m.kind, m.id`, pagination.PlanPerCall,
 		q.LegalEntityID, leading, q.FiscalYear, q.PeriodFrom, q.PeriodTo, q.CostOfSales, q.After, q.Limit, q.CustomerID, q.ItemKey)
@@ -108,7 +108,8 @@ func (AssignmentBalances) SegmentMargin(ctx context.Context, q SegmentMarginQuer
 	var kind int
 	var id *uuid.UUID
 	var r SegmentRow
-	_, err = pgx.ForEachRow(rows, []any{&kind, &id, &r.CustomerID, &r.ItemKey, &r.Revenue, &r.CostOfSales, &r.Margin}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&kind, &id, &r.CustomerID, &r.ItemKey, &r.Region, &r.SalesOrganizationID, &r.ProductGroup, &r.Revenue,
+		&r.CostOfSales, &r.Margin}, func() error {
 		switch kind {
 		case 0:
 			out.Company = r.MarginAmounts
@@ -119,7 +120,7 @@ func (AssignmentBalances) SegmentMargin(ctx context.Context, q SegmentMarginQuer
 			out.Rows = append(out.Rows, r)
 			// The next row scans into fresh values: the row appended
 			// keeps the ones it points at.
-			r.CustomerID, r.ItemKey = nil, nil
+			r.Characteristics = Characteristics{}
 		}
 		return nil
 	})

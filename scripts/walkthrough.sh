@@ -24806,7 +24806,8 @@ ask_agent_served() {
 step_profitability_segments() {
   heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157)"
   local base cr request sales bank order doc entry tag je number
-  local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-")" else "" end)"'
+  local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-"), region \(.profitability_segment.region // "-"), sales organization \(.profitability_segment.sales_organization_code // "-"), product group \(.profitability_segment.product_group // "-")" else "" end)"'
+  local further='[.lines[] | select(.profitability_segment) | "\(.profitability_segment.region // "-") \(.profitability_segment.sales_organization_code // "-") \(.profitability_segment.product_group // "-")"] | join(", ")'
   local carried='[.lines[] | select(.profitability_segment) | "\(.account_id) \(.profitability_segment.customer_id // "-") \(.profitability_segment.item_key // "-")"] | join(", ")'
   as ada
   say "Margin analysis reports by profitability segment, a customer and an item key (ADR-0075 §6). Until now the"
@@ -24840,6 +24841,7 @@ step_profitability_segments() {
   accounts
   sales=$(account 4000)
   bank=$(account 100000)
+  profitability_sales_org
   as sally
   say "Sally sells Northwind 20 brackets at 11.75 each:"
   QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"BRACKET-M8\",
@@ -24869,6 +24871,10 @@ step_profitability_segments() {
   number=$(field '.lines[] | select(.profitability_segment) | .profitability_segment.customer_number')
   QUIET=1 api 200 '' getBusinessPartner -p "id=$CUSTOMER"
   expect "the customer named by its number" "$number" "$(field .number)"
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  say "The segment's further characteristics (ADR-0075 As built V159): Northwind's region, CA, its country, since its"
+  say "address names no province; Maple's one sales organization, S100; no product group, since BRACKET-M8 is no material:"
+  expect "the revenue line's region, sales organization and product group" "$(field "$further")" "CA S100 -"
   profitability_goods_issue
   as alex
   say "Two of the brackets were the M10 model, billed as M8. Alex moves their revenue, CAD 23.50, by journal entry,"
@@ -24888,6 +24894,12 @@ step_profitability_segments() {
     \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-1.00\", \"currency\": \"CAD\"}},
     {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"item_key\": \"BRACKET-M8\"}}]}"
   expect "the field refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[1].profitability_segment not_on_account"
+  say "A line entering a sales organization that is no active one of Maple's, here the Toronto plant, is refused:"
+  refused 422 ledger.profitability_segment_invalid postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-1.00\", \"currency\": \"CAD\"},
+    \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"sales_organization_id\": \"$PLANT\"}},
+    {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}}]}"
+  expect "the field refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[0].profitability_segment.sales_organization_id sales_organization"
   as carla
   say "The lines posted before the change keep no segment: the derivation applies from the activation on, and"
   say "nothing is rewritten. Step 98's billing document's revenue line still has none:"
@@ -24907,7 +24919,7 @@ step_profitability_segments() {
 # segment carries is the unassigned row; the totals are the margin
 # report's, and the rows add up to them.
 profitability_segment_margin() {
-  local cc margin row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-")" end): revenue \(.revenue.amount), cost of sales \(.cost_of_sales.amount), margin \(.margin.amount) \(.margin.currency)"'
+  local cc margin row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-") \(.region // "-") \(.sales_organization_code // "-") \(.product_group // "-")" end): revenue \(.revenue.amount), cost of sales \(.cost_of_sales.amount), margin \(.margin.amount) \(.margin.currency)"'
   local sums='def cents: sub("\\."; "") | tonumber; "\([.items[].revenue.amount | cents] | add // 0) \([.items[].cost_of_sales.amount | cents] | add // 0) \([.items[].margin.amount | cents] | add // 0)"'
   local totals='"\(.totals.revenue.amount) \(.totals.cost_of_sales.amount) \(.totals.margin.amount)"'
   local cents_totals='def cents: sub("\\."; "") | tonumber; "\(.totals.revenue.amount | cents) \(.totals.cost_of_sales.amount | cents) \(.totals.margin.amount | cents)"'
@@ -24931,9 +24943,21 @@ profitability_segment_margin() {
     getSegmentMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
   expect "Northwind's BRACKET-M8" "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8")] | map("\(.revenue.amount) \(.cost_of_sales.amount) \(.margin.amount)") | join(", ")')" "235.00 96.00 139.00"
   expect "the rows of BRACKET-M10" "$(field '[.items[] | select(.item_key == "BRACKET-M10")] | length')" 0
+  expect "Northwind's BRACKET-M8's region and sales organization (V159)" "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8")] | map("\(.region) \(.sales_organization_code)") | join(", ")')" "CA S100"
   expect "the last row" "$(field '.items[-1].unassigned')" true
   expect "the totals, the margin report's" "$(field "$totals")" "$margin"
   expect "the rows add up to the totals" "$(field "$sums")" "$(field "$cents_totals")"
+}
+
+# profitability_sales_org is V159 (ADR-0075 As built V159): Ada creates
+# Maple's sales organization S100, its only one, which every segment
+# derived from then on carries.
+profitability_sales_org() {
+  as ada
+  say "Margin analysis also reports by region, sales organization and product group (ADR-0075 As built V159). Maple"
+  say "sells through one sales organization, which Ada creates; a segment derived from then on carries it:"
+  api 201 '"\(.kind) \(.code) \(.name): \(.status)"' createOrgUnit -body "{\"legal_entity_id\": \"$LE\", \"kind\": \"sales_org\", \"code\": \"S100\", \"name\": \"Maple sales\"}"
+  api 200 '"\(.kind) \(.code): \(.status)"' activateOrgUnit -p "id=$(field .id)" -if-match "$ETAG"
 }
 
 # profitability_goods_issue is step_profitability_segments' cost side:
@@ -24968,6 +24992,8 @@ profitability_goods_issue() {
   say "The goods issue's cost of goods sold line on 5016 carries Northwind and the order item's key, $key:"
   api 200 "$segments" getJournalEntry -p "id=$(field .journal_entry_id)"
   expect "the lines carrying a segment" "$(field "$carried")" "$(account 5016) $CUSTOMER $key"
+  say "Its product group is the material's group, BRACKETS (V159):"
+  expect "the cost of goods sold line's region, sales organization and product group" "$(field "$further")" "CA S100 BRACKETS"
   as wade
   say "Wade reverses the goods issue (602): it takes back the same segment's cost of goods sold:"
   QUIET=1 api 200 '' reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"

@@ -43,7 +43,8 @@ func entryToAPI(e Entry) gen.JournalEntry {
 		}
 		line.SpecialGl = apitypes.OptString(l.SpecialGL)
 		if ps := l.ProfitabilitySegment; ps != nil {
-			line.ProfitabilitySegment.SetTo(gen.ProfitabilitySegment{ID: ps.ID, CustomerID: apitypes.OptUUID(ps.CustomerID), ItemKey: apitypes.OptString(ps.ItemKey)})
+			line.ProfitabilitySegment.SetTo(gen.ProfitabilitySegment{ID: ps.ID, CustomerID: apitypes.OptUUID(ps.CustomerID), ItemKey: apitypes.OptString(ps.ItemKey),
+				Region: apitypes.OptString(ps.Region), SalesOrganizationID: apitypes.OptUUID(ps.SalesOrganizationID), ProductGroup: apitypes.OptString(ps.ProductGroup)})
 		}
 		if l.TaxBase != nil {
 			line.TaxBase.SetTo(apitypes.Money(*l.TaxBase, e.CurrencyTC, e.ExpTC))
@@ -244,7 +245,9 @@ func newEntry(req *gen.JournalEntryCreate) NewEntry {
 			line.TaxBase, line.TaxBaseCurrency = &b.Amount, b.Currency
 		}
 		if ps, ok := l.ProfitabilitySegment.Get(); ok {
-			line.Profitability = &Characteristics{CustomerID: apitypes.Ptr[uuid.UUID](ps.CustomerID), ItemKey: apitypes.Ptr[string](ps.ItemKey)}
+			line.Profitability = &Characteristics{CustomerID: apitypes.Ptr[uuid.UUID](ps.CustomerID), ItemKey: apitypes.Ptr[string](ps.ItemKey),
+				Region: apitypes.Ptr[string](ps.Region), SalesOrganizationID: apitypes.Ptr[uuid.UUID](ps.SalesOrganizationID),
+				ProductGroup: apitypes.Ptr[string](ps.ProductGroup)}
 		}
 		in.Lines[i] = line
 	}

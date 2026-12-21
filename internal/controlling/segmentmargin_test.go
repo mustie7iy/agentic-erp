@@ -25,12 +25,13 @@ import (
 // segmentedMargin is the margined tenant (setupMargined, whose lines carry
 // no segment) whose company 2000 lines on revenue 400000, cost of sales
 // 510000 and 530000 and office 520000 carry a profitability segment, with
-// two customers. Its May has a segment of Northwind and BRACKET-M8, the
+// two customers and its one sales organization, S100, which every segment
+// derives (V159). Its May has a segment of Northwind and BRACKET-M8, the
 // projector has reached it; its June, which it has not, segments of
 // Contoso alone and of BRACKET-M10 alone.
 type segmentedMargin struct {
 	margined
-	northwind, contoso uuid.UUID
+	northwind, contoso, salesOrg uuid.UUID
 }
 
 func setupSegmentedMargin(t *testing.T) segmentedMargin {
@@ -43,6 +44,9 @@ func setupSegmentedMargin(t *testing.T) segmentedMargin {
 	}, "controlling.profitability.read")
 	m := segmentedMargin{margined: marginedFrom(t, p)}
 	m.northwind, m.contoso = customerOf(t, m.Env, "BP70000001", "Northwind Traders"), customerOf(t, m.Env, "BP70000002", "Contoso Ltd")
+	m.salesOrg = uuid.Must(uuid.NewV7())
+	pgtest.Exec(t, `INSERT INTO tenancy.org_unit (tenant_id, id, legal_entity_id, kind, code, name, status, created_by, updated_by)
+		VALUES ($1, $2, $3, 'sales_org', 'S100', 'Sales', 'active', $4, $4)`, m.Tenant.ID, m.salesOrg, m.DE, m.Tenant.Human.ID)
 	m.post(t, "2026-05-20", m.segment(on(m.revenue, -3000, &m.c.Sales), &m.northwind, "BRACKET-M8"),
 		m.segment(on(m.materials, 1200, &m.c.Sales), &m.northwind, "BRACKET-M8"),
 		m.segment(on(m.office, 300, &m.c.Admin), &m.northwind, "BRACKET-M8"), on(m.bank, 1500, nil))
@@ -293,5 +297,29 @@ func TestSegmentMarginDatabaseFailures(t *testing.T) {
 			}
 			apitest.EveryFailure(t, m.Tenant, m.Tenant.Human, name, call)
 		})
+	}
+}
+
+// TestSegmentMarginReportCharacteristics (V159): a row carries its
+// segment's region, sales organization, named by its code, and product
+// group, as the line entered them.
+func TestSegmentMarginReportCharacteristics(t *testing.T) {
+	m := setupSegmentedMargin(t)
+	org := m.salesOrg
+	region, group, key := "CA-QC", "BRACKETS", "BRACKET-M8"
+	line := on(m.revenue, -700, &m.c.Sales)
+	line.Profitability = &ledger.Characteristics{CustomerID: &m.northwind, ItemKey: &key, Region: &region, SalesOrganizationID: &org, ProductGroup: &group}
+	m.post(t, "2026-07-20", line, on(m.bank, 700, nil))
+	r, _ := m.Must(200, "GET", "/v1/segment-margin-report?legal_entity_id="+m.DE.String()+"&fiscal_year=2026&fiscal_period_from=7&fiscal_period_to=7", "", "")
+	items := r["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("rows: got %d, want 1", len(items))
+	}
+	row := items[0].(map[string]any)
+	for field, want := range map[string]any{"customer_number": "BP70000001", "item_key": key, "region": region, "sales_organization_id": org.String(),
+		"sales_organization_code": "S100", "product_group": group} {
+		if row[field] != want {
+			t.Errorf("%s: got %v, want %v", field, row[field], want)
+		}
 	}
 }

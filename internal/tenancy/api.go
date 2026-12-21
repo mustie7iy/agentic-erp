@@ -505,6 +505,23 @@ func (Directory) OrgUnits(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]U
 	return out, nil
 }
 
+// SalesOrganizations are the active sales organizations of the legal
+// entity, by code: a profitability segment takes a company's only one
+// (ADR-0075 As built V159).
+func (Directory) SalesOrganizations(ctx context.Context, legalEntity uuid.UUID) ([]uuid.UUID, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT id FROM tenancy.org_unit WHERE legal_entity_id = $1 AND kind = 'sales_org' AND status = 'active' ORDER BY code`,
+		legalEntity)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("tenancy: sales organizations of %s: %w", legalEntity, err)
+	}
+	return ids, nil
+}
+
 // OnlyPlant is the legal entity's one active plant, ok = false when it has
 // none or more than one: the plant a sales order delivers from when it
 // names none (product owner 2026-11-21; ADR-0082 As built S2j). Company

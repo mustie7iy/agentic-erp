@@ -41,11 +41,16 @@ type Postings struct {
 	// context, the one context whose postings name orders (T60e). nil: a
 	// line naming an order is an error, never posted unchecked.
 	CostObjects CostObjects
+	// Organizations and MaterialGroups give a profitability segment's
+	// sales organization and product group (ADR-0075 As built V159): nil
+	// fails a posting that derives a segment, never leaves them out.
+	Organizations  Organizations
+	MaterialGroups MaterialGroups
 }
 
 func (p Postings) endpoints() *Endpoints {
 	return &Endpoints{LegalEntities: p.LegalEntities, Partners: p.Partners, Numbers: p.Numbers, TaxReturns: p.TaxReturns, Settings: p.Settings,
-		CostObjects: p.CostObjects}
+		CostObjects: p.CostObjects, Organizations: p.Organizations, MaterialGroups: p.MaterialGroups}
 }
 
 // PostingLine is a line to post, in minor units of the entry's currency,

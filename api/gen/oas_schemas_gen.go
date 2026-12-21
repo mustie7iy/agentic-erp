@@ -116514,8 +116514,9 @@ func (s *ProfitabilityRow) SetMargin(val Money) {
 	s.Margin = val
 }
 
-// A journal line's profitability segment (ADR-0075 As built V158): the customer and the item key
-// margin analysis reports the line by, at least one of the two. The configuration names the accounts
+// A journal line's profitability segment (ADR-0075 As built V158, V159): the customer and the item key
+// margin analysis reports the line by, at least one of the two, refined by the customer's region, the
+// company's sales organization and the item's product group. The configuration names the accounts
 // whose lines carry one (`controlling.profitability_segments`); on such a line the segment is derived
 // at posting, each characteristic as the line enters it, else as its source document gives it (a
 // billing document's item, by its sales order item's key), else, for the customer, the business
@@ -116537,6 +116538,18 @@ type ProfitabilitySegment struct {
 	// The item key, the key of the sales order item the line's document billed or delivered (ADR-0075
 	// §6); absent when the segment has none.
 	ItemKey OptString `json:"item_key"`
+	// The region (ADR-0075 As built V159), an ISO 3166 code: the customer's country and, when its legal
+	// address on the posting date names a subdivision code, that subdivision. A customer who is a person
+	// gives none. Absent when the segment has none.
+	Region OptString `json:"region"`
+	// The sales organization (an org unit of kind `sales_org`): the company's only active one at posting,
+	// or the one the line entered. Absent when the segment has none.
+	SalesOrganizationID OptUUID `json:"sales_organization_id"`
+	// The sales organization's code as it is now, set with `sales_organization_id`.
+	SalesOrganizationCode OptString `json:"sales_organization_code"`
+	// The product group: the material group of the material whose number is the item key, at posting, or
+	// the one the line entered. Absent when the segment has none.
+	ProductGroup OptString `json:"product_group"`
 }
 
 // GetID returns the value of ID.
@@ -116564,6 +116577,26 @@ func (s *ProfitabilitySegment) GetItemKey() OptString {
 	return s.ItemKey
 }
 
+// GetRegion returns the value of Region.
+func (s *ProfitabilitySegment) GetRegion() OptString {
+	return s.Region
+}
+
+// GetSalesOrganizationID returns the value of SalesOrganizationID.
+func (s *ProfitabilitySegment) GetSalesOrganizationID() OptUUID {
+	return s.SalesOrganizationID
+}
+
+// GetSalesOrganizationCode returns the value of SalesOrganizationCode.
+func (s *ProfitabilitySegment) GetSalesOrganizationCode() OptString {
+	return s.SalesOrganizationCode
+}
+
+// GetProductGroup returns the value of ProductGroup.
+func (s *ProfitabilitySegment) GetProductGroup() OptString {
+	return s.ProductGroup
+}
+
 // SetID sets the value of ID.
 func (s *ProfitabilitySegment) SetID(val uuid.UUID) {
 	s.ID = val
@@ -116589,8 +116622,28 @@ func (s *ProfitabilitySegment) SetItemKey(val OptString) {
 	s.ItemKey = val
 }
 
-// The profitability segment a manual line enters (ADR-0075 As built V158): a customer, an item key, or
-// both; a characteristic left out is derived as on any line (ProfitabilitySegment).
+// SetRegion sets the value of Region.
+func (s *ProfitabilitySegment) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetSalesOrganizationID sets the value of SalesOrganizationID.
+func (s *ProfitabilitySegment) SetSalesOrganizationID(val OptUUID) {
+	s.SalesOrganizationID = val
+}
+
+// SetSalesOrganizationCode sets the value of SalesOrganizationCode.
+func (s *ProfitabilitySegment) SetSalesOrganizationCode(val OptString) {
+	s.SalesOrganizationCode = val
+}
+
+// SetProductGroup sets the value of ProductGroup.
+func (s *ProfitabilitySegment) SetProductGroup(val OptString) {
+	s.ProductGroup = val
+}
+
+// The profitability segment a manual line enters (ADR-0075 As built V158, V159): at least one
+// characteristic; a characteristic left out is derived as on any line (ProfitabilitySegment).
 // Ref: #/components/schemas/ProfitabilitySegmentInput
 type ProfitabilitySegmentInput struct {
 	// A business partner with the customer role that may be posted to in the entry's legal entity, as a
@@ -116598,6 +116651,14 @@ type ProfitabilitySegmentInput struct {
 	CustomerID OptUUID `json:"customer_id"`
 	// The item key, as a sales order item's.
 	ItemKey OptString `json:"item_key"`
+	// An ISO 3166 country or subdivision code (422 `ledger.profitability_segment_invalid`, code
+	// `invalid`).
+	Region OptString `json:"region"`
+	// An active sales organization of the entry's legal entity (422
+	// `ledger.profitability_segment_invalid`, code `sales_organization`).
+	SalesOrganizationID OptUUID `json:"sales_organization_id"`
+	// A material group (422 `ledger.profitability_segment_invalid`, code `invalid`).
+	ProductGroup OptString `json:"product_group"`
 }
 
 // GetCustomerID returns the value of CustomerID.
@@ -116610,6 +116671,21 @@ func (s *ProfitabilitySegmentInput) GetItemKey() OptString {
 	return s.ItemKey
 }
 
+// GetRegion returns the value of Region.
+func (s *ProfitabilitySegmentInput) GetRegion() OptString {
+	return s.Region
+}
+
+// GetSalesOrganizationID returns the value of SalesOrganizationID.
+func (s *ProfitabilitySegmentInput) GetSalesOrganizationID() OptUUID {
+	return s.SalesOrganizationID
+}
+
+// GetProductGroup returns the value of ProductGroup.
+func (s *ProfitabilitySegmentInput) GetProductGroup() OptString {
+	return s.ProductGroup
+}
+
 // SetCustomerID sets the value of CustomerID.
 func (s *ProfitabilitySegmentInput) SetCustomerID(val OptUUID) {
 	s.CustomerID = val
@@ -116618,6 +116694,21 @@ func (s *ProfitabilitySegmentInput) SetCustomerID(val OptUUID) {
 // SetItemKey sets the value of ItemKey.
 func (s *ProfitabilitySegmentInput) SetItemKey(val OptString) {
 	s.ItemKey = val
+}
+
+// SetRegion sets the value of Region.
+func (s *ProfitabilitySegmentInput) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetSalesOrganizationID sets the value of SalesOrganizationID.
+func (s *ProfitabilitySegmentInput) SetSalesOrganizationID(val OptUUID) {
+	s.SalesOrganizationID = val
+}
+
+// SetProductGroup sets the value of ProductGroup.
+func (s *ProfitabilitySegmentInput) SetProductGroup(val OptString) {
+	s.ProductGroup = val
 }
 
 // The whole selection's gross value, discounts, credit memos, net revenue, cost of sales and margin,
@@ -137866,6 +137957,17 @@ type SegmentMarginRow struct {
 	// The segment's item key (ADR-0075 §6); absent on the `unassigned` row and on a segment of a customer
 	// alone.
 	ItemKey OptString `json:"item_key"`
+	// The segment's region (ADR-0075 As built V159); absent on the `unassigned` row and on a segment
+	// without one.
+	Region OptString `json:"region"`
+	// The segment's sales organization (ADR-0075 As built V159); absent on the `unassigned` row and on a
+	// segment without one.
+	SalesOrganizationID OptUUID `json:"sales_organization_id"`
+	// The sales organization's code as it is now, set with `sales_organization_id`.
+	SalesOrganizationCode OptString `json:"sales_organization_code"`
+	// The segment's product group (ADR-0075 As built V159); absent on the `unassigned` row and on a
+	// segment without one.
+	ProductGroup OptString `json:"product_group"`
 	// True on the one row of the lines that carry no segment.
 	Unassigned bool `json:"unassigned"`
 	// Credits less debits on the accounts of type `revenue`.
@@ -137899,6 +138001,26 @@ func (s *SegmentMarginRow) GetCustomerName() OptString {
 // GetItemKey returns the value of ItemKey.
 func (s *SegmentMarginRow) GetItemKey() OptString {
 	return s.ItemKey
+}
+
+// GetRegion returns the value of Region.
+func (s *SegmentMarginRow) GetRegion() OptString {
+	return s.Region
+}
+
+// GetSalesOrganizationID returns the value of SalesOrganizationID.
+func (s *SegmentMarginRow) GetSalesOrganizationID() OptUUID {
+	return s.SalesOrganizationID
+}
+
+// GetSalesOrganizationCode returns the value of SalesOrganizationCode.
+func (s *SegmentMarginRow) GetSalesOrganizationCode() OptString {
+	return s.SalesOrganizationCode
+}
+
+// GetProductGroup returns the value of ProductGroup.
+func (s *SegmentMarginRow) GetProductGroup() OptString {
+	return s.ProductGroup
 }
 
 // GetUnassigned returns the value of Unassigned.
@@ -137944,6 +138066,26 @@ func (s *SegmentMarginRow) SetCustomerName(val OptString) {
 // SetItemKey sets the value of ItemKey.
 func (s *SegmentMarginRow) SetItemKey(val OptString) {
 	s.ItemKey = val
+}
+
+// SetRegion sets the value of Region.
+func (s *SegmentMarginRow) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetSalesOrganizationID sets the value of SalesOrganizationID.
+func (s *SegmentMarginRow) SetSalesOrganizationID(val OptUUID) {
+	s.SalesOrganizationID = val
+}
+
+// SetSalesOrganizationCode sets the value of SalesOrganizationCode.
+func (s *SegmentMarginRow) SetSalesOrganizationCode(val OptString) {
+	s.SalesOrganizationCode = val
+}
+
+// SetProductGroup sets the value of ProductGroup.
+func (s *SegmentMarginRow) SetProductGroup(val OptString) {
+	s.ProductGroup = val
 }
 
 // SetUnassigned sets the value of Unassigned.

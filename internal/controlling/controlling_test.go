@@ -15,6 +15,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
@@ -183,7 +184,8 @@ func (p plan) post(t *testing.T, day string, lines ...ledger.PostingLine) {
 		t.Fatal(err)
 	}
 	if err := apitest.Committed(t, p.Tenant, p.Tenant.Human, func(ctx context.Context) error {
-		_, err := ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}}.Post(ctx,
+		_, err := ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{},
+			Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}.Post(ctx,
 			ledger.Posting{LegalEntityID: p.DE, DocumentType: "SA", DocumentDate: d, PostingDate: d, Currency: "EUR", SourceContext: "payables",
 				SourceDocumentID: uuid.New(), Lines: lines})
 		return err
@@ -225,7 +227,8 @@ func endpoints(t *testing.T) *controlling.Endpoints {
 // postings is the ledger's posting port as the controlling context posts
 // through it, its lines naming orders.
 func postings() ledger.Postings {
-	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, CostObjects: controlling.CostObjects{}}
+	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, CostObjects: controlling.CostObjects{},
+		Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}
 }
 
 func want[T comparable](t *testing.T, what string, got, want T) {

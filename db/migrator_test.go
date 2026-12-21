@@ -112,7 +112,10 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000590 (profitability segments on journal lines), 000592 (a customer
 // invoice item's key) and 000593 (cost of sales characteristics), each
 // with 000594 (their checks validated), and of 000595 (balances by
-// profitability segment), revert what their ups added, so
+// profitability segment), and margin's of 000597 and 000596 (a segment's
+// further characteristics; 000598's and 000599's indexes are built and
+// dropped concurrently, outside a transaction, and go with the columns
+// they name), revert what their ups added, so
 // that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -213,6 +216,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000594_validate_item_key_checks", "000593_cost_of_sales_segments"}, "inventory", "movement", "customer_id", ""},
 		{[]string{"000594_validate_item_key_checks", "000593_cost_of_sales_segments"}, "shipping", "outbound_delivery_item", "item_key", ""},
 		{[]string{"000595_profitability_segment_balance"}, "ledger", "profitability_segment_balance", "debit_lc", ""},
+		{[]string{"000597_validate_profitability_characteristics", "000596_profitability_characteristics"}, "ledger", "profitability_segment", "region", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

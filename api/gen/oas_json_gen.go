@@ -281371,14 +281371,42 @@ func (s *ProfitabilitySegment) encodeFields(e *jx.Encoder) {
 			s.ItemKey.Encode(e)
 		}
 	}
+	{
+		if s.Region.Set {
+			e.FieldStart("region")
+			s.Region.Encode(e)
+		}
+	}
+	{
+		if s.SalesOrganizationID.Set {
+			e.FieldStart("sales_organization_id")
+			s.SalesOrganizationID.Encode(e)
+		}
+	}
+	{
+		if s.SalesOrganizationCode.Set {
+			e.FieldStart("sales_organization_code")
+			s.SalesOrganizationCode.Encode(e)
+		}
+	}
+	{
+		if s.ProductGroup.Set {
+			e.FieldStart("product_group")
+			s.ProductGroup.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfProfitabilitySegment = [5]string{
+var jsonFieldsNameOfProfitabilitySegment = [9]string{
 	0: "id",
 	1: "customer_id",
 	2: "customer_number",
 	3: "customer_name",
 	4: "item_key",
+	5: "region",
+	6: "sales_organization_id",
+	7: "sales_organization_code",
+	8: "product_group",
 }
 
 // Decode decodes ProfitabilitySegment from json.
@@ -281386,7 +281414,7 @@ func (s *ProfitabilitySegment) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ProfitabilitySegment to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -281442,6 +281470,46 @@ func (s *ProfitabilitySegment) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"item_key\"")
 			}
+		case "region":
+			if err := func() error {
+				s.Region.Reset()
+				if err := s.Region.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"region\"")
+			}
+		case "sales_organization_id":
+			if err := func() error {
+				s.SalesOrganizationID.Reset()
+				if err := s.SalesOrganizationID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_organization_id\"")
+			}
+		case "sales_organization_code":
+			if err := func() error {
+				s.SalesOrganizationCode.Reset()
+				if err := s.SalesOrganizationCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_organization_code\"")
+			}
+		case "product_group":
+			if err := func() error {
+				s.ProductGroup.Reset()
+				if err := s.ProductGroup.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"product_group\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -281451,8 +281519,9 @@ func (s *ProfitabilitySegment) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00000001,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -281519,11 +281588,32 @@ func (s *ProfitabilitySegmentInput) encodeFields(e *jx.Encoder) {
 			s.ItemKey.Encode(e)
 		}
 	}
+	{
+		if s.Region.Set {
+			e.FieldStart("region")
+			s.Region.Encode(e)
+		}
+	}
+	{
+		if s.SalesOrganizationID.Set {
+			e.FieldStart("sales_organization_id")
+			s.SalesOrganizationID.Encode(e)
+		}
+	}
+	{
+		if s.ProductGroup.Set {
+			e.FieldStart("product_group")
+			s.ProductGroup.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfProfitabilitySegmentInput = [2]string{
+var jsonFieldsNameOfProfitabilitySegmentInput = [5]string{
 	0: "customer_id",
 	1: "item_key",
+	2: "region",
+	3: "sales_organization_id",
+	4: "product_group",
 }
 
 // Decode decodes ProfitabilitySegmentInput from json.
@@ -281553,6 +281643,36 @@ func (s *ProfitabilitySegmentInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"item_key\"")
+			}
+		case "region":
+			if err := func() error {
+				s.Region.Reset()
+				if err := s.Region.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"region\"")
+			}
+		case "sales_organization_id":
+			if err := func() error {
+				s.SalesOrganizationID.Reset()
+				if err := s.SalesOrganizationID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_organization_id\"")
+			}
+		case "product_group":
+			if err := func() error {
+				s.ProductGroup.Reset()
+				if err := s.ProductGroup.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"product_group\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -335189,6 +335309,30 @@ func (s *SegmentMarginRow) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Region.Set {
+			e.FieldStart("region")
+			s.Region.Encode(e)
+		}
+	}
+	{
+		if s.SalesOrganizationID.Set {
+			e.FieldStart("sales_organization_id")
+			s.SalesOrganizationID.Encode(e)
+		}
+	}
+	{
+		if s.SalesOrganizationCode.Set {
+			e.FieldStart("sales_organization_code")
+			s.SalesOrganizationCode.Encode(e)
+		}
+	}
+	{
+		if s.ProductGroup.Set {
+			e.FieldStart("product_group")
+			s.ProductGroup.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("unassigned")
 		e.Bool(s.Unassigned)
 	}
@@ -335206,16 +335350,20 @@ func (s *SegmentMarginRow) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSegmentMarginRow = [9]string{
-	0: "profitability_segment_id",
-	1: "customer_id",
-	2: "customer_number",
-	3: "customer_name",
-	4: "item_key",
-	5: "unassigned",
-	6: "revenue",
-	7: "cost_of_sales",
-	8: "margin",
+var jsonFieldsNameOfSegmentMarginRow = [13]string{
+	0:  "profitability_segment_id",
+	1:  "customer_id",
+	2:  "customer_number",
+	3:  "customer_name",
+	4:  "item_key",
+	5:  "region",
+	6:  "sales_organization_id",
+	7:  "sales_organization_code",
+	8:  "product_group",
+	9:  "unassigned",
+	10: "revenue",
+	11: "cost_of_sales",
+	12: "margin",
 }
 
 // Decode decodes SegmentMarginRow from json.
@@ -335277,8 +335425,48 @@ func (s *SegmentMarginRow) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"item_key\"")
 			}
+		case "region":
+			if err := func() error {
+				s.Region.Reset()
+				if err := s.Region.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"region\"")
+			}
+		case "sales_organization_id":
+			if err := func() error {
+				s.SalesOrganizationID.Reset()
+				if err := s.SalesOrganizationID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_organization_id\"")
+			}
+		case "sales_organization_code":
+			if err := func() error {
+				s.SalesOrganizationCode.Reset()
+				if err := s.SalesOrganizationCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_organization_code\"")
+			}
+		case "product_group":
+			if err := func() error {
+				s.ProductGroup.Reset()
+				if err := s.ProductGroup.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"product_group\"")
+			}
 		case "unassigned":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Bool()
 				s.Unassigned = bool(v)
@@ -335290,7 +335478,7 @@ func (s *SegmentMarginRow) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"unassigned\"")
 			}
 		case "revenue":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.Revenue.Decode(d); err != nil {
 					return err
@@ -335300,7 +335488,7 @@ func (s *SegmentMarginRow) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"revenue\"")
 			}
 		case "cost_of_sales":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				if err := s.CostOfSales.Decode(d); err != nil {
 					return err
@@ -335310,7 +335498,7 @@ func (s *SegmentMarginRow) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cost_of_sales\"")
 			}
 		case "margin":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				if err := s.Margin.Decode(d); err != nil {
 					return err
@@ -335329,8 +335517,8 @@ func (s *SegmentMarginRow) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11100000,
-		0b00000001,
+		0b00000000,
+		0b00011110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

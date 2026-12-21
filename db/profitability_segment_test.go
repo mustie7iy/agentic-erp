@@ -17,7 +17,9 @@ import (
 // as a sales item's, once per combination and kept; a line names one of
 // its tenant's, held on the table and every partition; the item key of a
 // customer invoice item (000592_customer_invoice_item_key); balances by
-// segment (000595_profitability_segment_balance, V157).
+// segment (000595_profitability_segment_balance, V157); the further
+// characteristics (000596_profitability_characteristics to
+// 000599_profitability_segment_values_drop, V159).
 
 const profitabilitySegmentSQL = `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key) VALUES ($1, $2, $3, $4)`
 
@@ -36,12 +38,12 @@ func TestProfitabilitySegmentRules(t *testing.T) {
 		key      *string
 		want     string
 	}{
-		"no characteristic":           {nobody, none, "profitability_segment_characteristic"},
+		"no characteristic":           {nobody, none, "profitability_segment_characteristics"},
 		"a blank item key":            {&customer, ptr("  "), "profitability_segment_item_key_check"},
 		"an item key of 41":           {&customer, ptr(strings.Repeat("k", 41)), "profitability_segment_item_key_check"},
-		"a combination again":         {&customer, &key, "profitability_segment_values"},
-		"a customer alone again":      {&customer, none, "profitability_segment_values"},
-		"an item key alone again":     {nobody, &key, "profitability_segment_values"},
+		"a combination again":         {&customer, &key, "profitability_segment_combination"},
+		"a customer alone again":      {&customer, none, "profitability_segment_combination"},
+		"an item key alone again":     {nobody, &key, "profitability_segment_combination"},
 		"another customer's same key": {ptr(id()), &key, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -166,6 +168,65 @@ func TestProfitabilitySegmentDownRefused(t *testing.T) {
 		[]stmt{step(profitabilitySegmentSQL, tenant, id(), id(), "K")}, "profitability segments exist")
 	downRefused(t, migrationNamed(t, "000592_customer_invoice_item_key").Down, tenant,
 		[]stmt{step(invoiceHeaderSQL, tenant, doc, id()), step(invoiceItemKeySQL, tenant, doc, 1, "K")}, "customer invoice items with an item key exist")
+}
+
+const furtherSegmentSQL = `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key, region, sales_organization_id, product_group)
+	VALUES ($1, $2, $3, $4, $5, $6, $7)`
+
+// TestProfitabilityCharacteristicsRules (V159): a region is an ISO 3166
+// code, a product group a material group, any one characteristic makes a
+// segment, and one combination of the five is one row.
+func TestProfitabilityCharacteristicsRules(t *testing.T) {
+	need(t)
+	f := newFixture(t)
+	customer, org, key := id(), id(), "M-100"
+	var none *string
+	var nobody *uuid.UUID
+	mustApp(t, f.tenant, func(tx pgx.Tx) error {
+		return all(tx, step(furtherSegmentSQL, f.tenant, id(), customer, key, "DE-BY", org, "BRACKETS"),
+			step(furtherSegmentSQL, f.tenant, id(), customer, key, "DE", org, "BRACKETS"))
+	})
+	for name, c := range map[string]struct {
+		region, group *string
+		org           *uuid.UUID
+		want          string
+	}{
+		"a region alone":                {ptr("CA-QC"), none, nobody, ""},
+		"a sales organization alone":    {none, none, ptr(id()), ""},
+		"a product group alone":         {none, ptr("SEALS"), nobody, ""},
+		"a region in lower case":        {ptr("de-by"), none, nobody, "profitability_segment_region_check"},
+		"a subdivision of four":         {ptr("DE-BAVA"), none, nobody, "profitability_segment_region_check"},
+		"a product group of ten":        {none, ptr("ABCDEFGHIJ"), nobody, "profitability_segment_product_group_check"},
+		"a product group in lower case": {none, ptr("seals"), nobody, "profitability_segment_product_group_check"},
+		"the five again":                {ptr("DE-BY"), ptr("BRACKETS"), &org, "profitability_segment_combination"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var c1 *uuid.UUID
+			var k *string
+			if c.want == "profitability_segment_combination" {
+				c1, k = &customer, &key
+			}
+			err := asApp(t, f.tenant, func(tx pgx.Tx) error {
+				return exec(tx, furtherSegmentSQL, f.tenant, id(), c1, k, c.region, c.org, c.group)
+			})
+			if c.want == "" {
+				if err != nil {
+					t.Errorf("got %v, want accepted", err)
+				}
+				return
+			}
+			failsWith(t, err, c.want)
+		})
+	}
+}
+
+// TestProfitabilityCharacteristicsDownRefused: 000596's down refuses to
+// drop a segment's further characteristic, whichever tenant holds it.
+func TestProfitabilityCharacteristicsDownRefused(t *testing.T) {
+	need(t)
+	tenant := id()
+	downRefused(t, migrationNamed(t, "000596_profitability_characteristics").Down, tenant,
+		[]stmt{step(furtherSegmentSQL, tenant, id(), nil, nil, "DE", nil, nil)}, "profitability segments with a region")
 }
 
 // segmentMovement is a line of the scene's document of 1 EA naming the

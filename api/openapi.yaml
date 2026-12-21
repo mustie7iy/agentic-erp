@@ -54826,7 +54826,7 @@ components:
           name: Acme Corp US
     ProfitabilitySegment:
       type: object
-      description: "A journal line's profitability segment (ADR-0075 As built V158): the customer and the item key margin analysis reports the line by, at least one of the two. The configuration names the accounts whose lines carry one (`controlling.profitability_segments`); on such a line the segment is derived at posting, each characteristic as the line enters it, else as its source document gives it (a billing document's item, by its sales order item's key), else, for the customer, the business partner of the entry's customer lines when they all name one. A line keeps the segment it was posted with: a later configuration change applies to the postings after it. The customer's number and name are as they are now, to a caller who may read business partners, as a revaluation's partners are; to any other caller the id alone."
+      description: "A journal line's profitability segment (ADR-0075 As built V158, V159): the customer and the item key margin analysis reports the line by, at least one of the two, refined by the customer's region, the company's sales organization and the item's product group. The configuration names the accounts whose lines carry one (`controlling.profitability_segments`); on such a line the segment is derived at posting, each characteristic as the line enters it, else as its source document gives it (a billing document's item, by its sales order item's key), else, for the customer, the business partner of the entry's customer lines when they all name one. A line keeps the segment it was posted with: a later configuration change applies to the postings after it. The customer's number and name are as they are now, to a caller who may read business partners, as a revaluation's partners are; to any other caller the id alone."
       required:
         - id
       properties:
@@ -54852,15 +54852,36 @@ components:
           type: string
           description: "The item key, the key of the sales order item the line's document billed or delivered (ADR-0075 §6); absent when the segment has none."
           readOnly: true
+        region:
+          type: string
+          description: "The region (ADR-0075 As built V159), an ISO 3166 code: the customer's country and, when its legal address on the posting date names a subdivision code, that subdivision. A customer who is a person gives none. Absent when the segment has none."
+          readOnly: true
+        sales_organization_id:
+          type: string
+          format: uuid
+          description: "The sales organization (an org unit of kind `sales_org`): the company's only active one at posting, or the one the line entered. Absent when the segment has none."
+          readOnly: true
+        sales_organization_code:
+          type: string
+          description: "The sales organization's code as it is now, set with `sales_organization_id`."
+          readOnly: true
+        product_group:
+          type: string
+          description: "The product group: the material group of the material whose number is the item key, at posting, or the one the line entered. Absent when the segment has none."
+          readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
           customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e02"
           customer_number: "C-1001"
           customer_name: Northwind Traders
           item_key: BRACKET-M8
+          region: CA-ON
+          sales_organization_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e03"
+          sales_organization_code: S100
+          product_group: BRACKETS
     ProfitabilitySegmentInput:
       type: object
-      description: "The profitability segment a manual line enters (ADR-0075 As built V158): a customer, an item key, or both; a characteristic left out is derived as on any line (ProfitabilitySegment)."
+      description: "The profitability segment a manual line enters (ADR-0075 As built V158, V159): at least one characteristic; a characteristic left out is derived as on any line (ProfitabilitySegment)."
       properties:
         customer_id:
           type: string
@@ -54872,10 +54893,23 @@ components:
           minLength: 1
           maxLength: 40
           pattern: '^\S(.*\S)?$'
+        region:
+          type: string
+          description: "An ISO 3166 country or subdivision code (422 `ledger.profitability_segment_invalid`, code `invalid`)."
+          pattern: '^[A-Z]{2}(-[A-Z0-9]{1,3})?$'
+        sales_organization_id:
+          type: string
+          format: uuid
+          description: "An active sales organization of the entry's legal entity (422 `ledger.profitability_segment_invalid`, code `sales_organization`)."
+        product_group:
+          type: string
+          description: "A material group (422 `ledger.profitability_segment_invalid`, code `invalid`)."
+          pattern: '^[A-Z0-9_-]{1,9}$'
       additionalProperties: false
       examples:
         - customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e02"
           item_key: BRACKET-M8
+          region: CA-QC
     JournalLine:
       type: object
       description: One posted line.
@@ -60902,6 +60936,23 @@ components:
           type: string
           description: "The segment's item key (ADR-0075 §6); absent on the `unassigned` row and on a segment of a customer alone."
           readOnly: true
+        region:
+          type: string
+          description: "The segment's region (ADR-0075 As built V159); absent on the `unassigned` row and on a segment without one."
+          readOnly: true
+        sales_organization_id:
+          type: string
+          format: uuid
+          description: "The segment's sales organization (ADR-0075 As built V159); absent on the `unassigned` row and on a segment without one."
+          readOnly: true
+        sales_organization_code:
+          type: string
+          description: "The sales organization's code as it is now, set with `sales_organization_id`."
+          readOnly: true
+        product_group:
+          type: string
+          description: "The segment's product group (ADR-0075 As built V159); absent on the `unassigned` row and on a segment without one."
+          readOnly: true
         unassigned:
           type: boolean
           description: "True on the one row of the lines that carry no segment."
@@ -60924,6 +60975,9 @@ components:
           customer_number: BP00000015
           customer_name: Northwind Traders
           item_key: BRACKET-M8
+          region: CA
+          sales_organization_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e03"
+          sales_organization_code: S100
           unassigned: false
           revenue:
             amount: "235.00"

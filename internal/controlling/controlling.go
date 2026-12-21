@@ -187,9 +187,12 @@ type Calendar interface {
 	FiscalYear(ctx context.Context, legalEntity uuid.UUID, date time.Time) (int16, error)
 }
 
-// LegalEntities reads legal entities (tenancy context).
+// LegalEntities reads legal entities and their org units (tenancy
+// context): the segment margin report names its rows' sales organizations
+// by code.
 type LegalEntities interface {
 	Entity(ctx context.Context, id uuid.UUID) (tenancy.Entity, bool, error)
+	OrgUnits(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]tenancy.Unit, error)
 }
 
 // Settings reads the active configuration (configuration context): the

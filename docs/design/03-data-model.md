@@ -974,7 +974,10 @@ erDiagram
     uuid profitability_segment_id "V158" }
   profitability_segment { uuid id PK "V158; insert-only"
     uuid customer_id
-    text item_key }
+    text item_key
+    text region "V159"
+    uuid sales_organization_id "V159; tenancy context"
+    text product_group "V159" }
   clearing { uuid id PK
     uuid legal_entity_id
     date clearing_date
@@ -1640,10 +1643,15 @@ validated per partition before the parent took them over. A line on an
 account flagged `gl_account.profitability_segment` (configuration
 `controlling.profitability_segments`, V158, migrations 000590-000594)
 names its profitability segment, `profitability_segment_id`, a row of
-`profitability_segment`: one per combination of customer and item key in
-the tenant (`profitability_segment_values`, NULL a value too), at least one
-given (`profitability_segment_characteristic`), the item key as a sales
-item's (`profitability_segment_item_key_check`), never changed; the key
+`profitability_segment`: one per combination of customer, item key,
+region, sales organization and product group in the tenant
+(`profitability_segment_combination`, V159, migrations 000596-000599,
+replacing 000590's `profitability_segment_values`; NULL a value too), at
+least one given (`profitability_segment_characteristics`), the item key as
+a sales item's (`profitability_segment_item_key_check`), the region an ISO
+3166 code (`profitability_segment_region_check`), the product group a
+material group (`profitability_segment_product_group_check`), never
+changed; the key
 added and validated per partition as above. NULL on lines posted before
 (ADR-0075 As built V158). `receivables.customer_invoice_item.item_key` is
 the billed order item's key the segment is derived from;

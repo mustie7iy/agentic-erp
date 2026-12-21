@@ -16,11 +16,13 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // Profitability segments on journal lines (ADR-0075 As built V158). A
 // segment is a customer and an item key, the characteristics margin
-// analysis reports by (ADR-0075 §6). The configuration names the accounts
+// analysis reports by (ADR-0075 §6), refined by a region, a sales
+// organization and a product group (V159, characteristics.go). The configuration names the accounts
 // whose lines carry one (controlling.profitability_segments, applied to
 // gl_account.profitability_segment); on such a line the ledger derives
 // the segment in postAll, the one place every posting but a reversal
@@ -30,42 +32,46 @@ import (
 //     billing document's item key and customer, PostingLine.Profitability);
 //  2. for the customer, else the entry's customer: the business partner
 //     of its customer reconciliation lines, when they all name one;
-//  3. else none. A line left with neither characteristic carries no
-//     segment.
+//  3. else none. A line left with neither characteristic, and entering
+//     none, carries no segment; one that carries a segment then gets its
+//     further characteristics (furtherSources).
 // A context's characteristics on an account that carries none are not
 // kept: the configuration decides which lines carry a segment. A reversal
 // copies its original's segments (reversalLines); a line once posted is
 // never derived again, so a configuration change applies to the postings
 // after it and history keeps what it was posted with.
 
-// Characteristics are what a profitability segment is: a customer and an
-// item key, either missing but not both.
+// Characteristics are what a profitability segment is: a customer, an
+// item key, a region, a sales organization and a product group, at least
+// one of them.
 type Characteristics struct {
-	CustomerID *uuid.UUID
-	ItemKey    *string
+	CustomerID          *uuid.UUID `json:"customer_id"`
+	ItemKey             *string    `json:"item_key"`
+	Region              *string    `json:"region"`
+	SalesOrganizationID *uuid.UUID `json:"sales_organization_id"`
+	ProductGroup        *string    `json:"product_group"`
 }
 
 // ProfitabilitySegment is a line's segment as read: its id and its
 // characteristics.
 type ProfitabilitySegment struct {
-	ID         uuid.UUID  `json:"id"`
-	CustomerID *uuid.UUID `json:"customer_id"`
-	ItemKey    *string    `json:"item_key"`
+	ID uuid.UUID `json:"id"`
+	Characteristics
 }
 
-// deriveSegments gives the lines on accounts that carry a segment their
-// segment, as the file's comment says, writing a segment the tenant does
-// not have yet (segmentIDs). accounts are the lines' accounts as the
-// entry's checks read them (draft.accounts); what they lack is read.
-func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le uuid.UUID, lines []Line, accounts map[uuid.UUID]account) error {
-	accounts, err := withAccounts(ctx, tx, le, lines, accounts)
+// deriveSegments gives the draft's lines on accounts that carry a segment
+// their segment, as the file's comment says, writing a segment the tenant
+// does not have yet (segmentIDs). The accounts are those the entry's
+// checks read (draft.accounts); what they lack is read.
+func (e *Endpoints) deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d draft) error {
+	accounts, err := withAccounts(ctx, tx, d.entity.ID, d.lines, d.accounts)
 	if err != nil {
 		return err
 	}
-	customer := entryCustomer(lines, accounts)
-	want := make([]*Characteristics, len(lines))
+	customer := entryCustomer(d.lines, accounts)
+	want := make([]*Characteristics, len(d.lines))
 	wanted := false
-	for i, l := range lines {
+	for i, l := range d.lines {
 		if !accounts[l.AccountID].segment {
 			continue
 		}
@@ -74,12 +80,21 @@ func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le uuid.
 			c = *s
 		}
 		c.CustomerID = cmp.Or(c.CustomerID, customer)
-		if c.CustomerID != nil || c.ItemKey != nil {
+		if c.CustomerID != nil || c.ItemKey != nil || l.enteredSegment != nil {
 			want[i], wanted = &c, true
 		}
 	}
 	if !wanted {
 		return nil
+	}
+	sources, err := e.furtherSources(ctx, d.entity.ID, d.postingDate, want)
+	if err != nil {
+		return err
+	}
+	for _, c := range want {
+		if c != nil {
+			sources.fill(c)
+		}
 	}
 	ids, err := segmentIDs(ctx, tx, p.TenantID, want)
 	if err != nil {
@@ -87,7 +102,7 @@ func deriveSegments(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le uuid.
 	}
 	for i, c := range want {
 		if c != nil {
-			lines[i].ProfitabilitySegment = &ProfitabilitySegment{ID: ids[key(*c)], CustomerID: c.CustomerID, ItemKey: c.ItemKey}
+			d.lines[i].ProfitabilitySegment = &ProfitabilitySegment{ID: ids[key(*c)], Characteristics: *c}
 		}
 	}
 	return nil
@@ -127,19 +142,40 @@ func entryCustomer(lines []Line, accounts map[uuid.UUID]account) *uuid.UUID {
 }
 
 // segmentKey is a segment's characteristics as a map key and as the
-// unique index's expressions compare them: the nil uuid for no customer,
-// the empty text for no item key, neither of which a segment can hold.
+// unique index profitability_segment_combination's expressions compare
+// them: the nil uuid for no customer or sales organization, the empty
+// text for no item key, region or product group, none of which a segment
+// can hold.
 type segmentKey struct {
-	customer uuid.UUID
-	itemKey  string
+	customer, salesOrg            uuid.UUID
+	itemKey, region, productGroup string
 }
 
 func key(c Characteristics) segmentKey {
-	k := segmentKey{itemKey: deref(c.ItemKey, "")}
-	if c.CustomerID != nil {
-		k.customer = *c.CustomerID
+	return segmentKey{customer: deref(c.CustomerID, uuid.Nil), salesOrg: deref(c.SalesOrganizationID, uuid.Nil), itemKey: deref(c.ItemKey, ""),
+		region: deref(c.Region, ""), productGroup: deref(c.ProductGroup, "")}
+}
+
+// compareKeys orders segment keys as the inserts take them.
+func compareKeys(a, b segmentKey) int {
+	return cmp.Or(bytes.Compare(a.customer[:], b.customer[:]), strings.Compare(a.itemKey, b.itemKey), strings.Compare(a.region, b.region),
+		bytes.Compare(a.salesOrg[:], b.salesOrg[:]), strings.Compare(a.productGroup, b.productGroup))
+}
+
+// keyColumns are the keys' characteristics as the statements' arrays.
+type keyColumns struct {
+	customers, salesOrgs             []uuid.UUID
+	itemKeys, regions, productGroups []string
+}
+
+func columnsOf(keys []segmentKey) keyColumns {
+	n := len(keys)
+	c := keyColumns{customers: make([]uuid.UUID, n), salesOrgs: make([]uuid.UUID, n), itemKeys: make([]string, n), regions: make([]string, n),
+		productGroups: make([]string, n)}
+	for i, k := range keys {
+		c.customers[i], c.salesOrgs[i], c.itemKeys[i], c.regions[i], c.productGroups[i] = k.customer, k.salesOrg, k.itemKey, k.region, k.productGroup
 	}
-	return k
+	return c
 }
 
 // segmentIDs are the ids of the tenant's segments of the characteristics
@@ -160,22 +196,21 @@ func segmentIDs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, want []*Charac
 			keys = append(keys, key(*c))
 		}
 	}
-	slices.SortFunc(keys, func(a, b segmentKey) int {
-		return cmp.Or(bytes.Compare(a.customer[:], b.customer[:]), strings.Compare(a.itemKey, b.itemKey))
-	})
+	slices.SortFunc(keys, compareKeys)
 	found, err := readSegments(ctx, tx, tenant, keys)
 	if err != nil || len(found) == len(keys) {
 		return found, err
 	}
 	keys = slices.DeleteFunc(keys, func(k segmentKey) bool { _, ok := found[k]; return ok })
-	customers, items, ids := make([]uuid.UUID, len(keys)), make([]string, len(keys)), make([]uuid.UUID, len(keys))
-	for i, k := range keys {
-		customers[i], items[i], ids[i] = k.customer, k.itemKey, uuid.Must(uuid.NewV7())
+	ids := make([]uuid.UUID, len(keys))
+	for i := range keys {
+		ids[i] = uuid.Must(uuid.NewV7())
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key)
-		SELECT $1, i, nullif(c, $5), nullif(k, '')
-		FROM unnest($2::uuid[], $3::uuid[], $4::text[]) WITH ORDINALITY AS w(i, c, k, n) ORDER BY n
-		ON CONFLICT DO NOTHING`, tenant, ids, customers, items, uuid.Nil); err != nil {
+	c := columnsOf(keys)
+	if _, err := tx.Exec(ctx, `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key, region, sales_organization_id, product_group)
+		SELECT $1, i, nullif(c, $8), nullif(k, ''), nullif(r, ''), nullif(o, $8), nullif(g, '')
+		FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::uuid[], $7::text[]) WITH ORDINALITY AS w(i, c, k, r, o, g, n) ORDER BY n
+		ON CONFLICT DO NOTHING`, tenant, ids, c.customers, c.itemKeys, c.regions, c.salesOrgs, c.productGroups, uuid.Nil); err != nil {
 		return nil, fmt.Errorf("ledger: write profitability segments: %w", err)
 	}
 	written, err := readSegments(ctx, tx, tenant, keys)
@@ -184,23 +219,25 @@ func segmentIDs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, want []*Charac
 }
 
 // readSegments reads the tenant's segments of the keys, keyed by them, as
-// the unique index profitability_segment_values compares them; a key the
-// tenant has no segment of is absent.
+// the unique index profitability_segment_combination compares them; a key
+// the tenant has no segment of is absent.
 func readSegments(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, keys []segmentKey) (map[segmentKey]uuid.UUID, error) {
-	customers, items := make([]uuid.UUID, len(keys)), make([]string, len(keys))
-	for i, k := range keys {
-		customers[i], items[i] = k.customer, k.itemKey
-	}
-	// The literal, not a parameter, so that a generic plan still matches
-	// the unique index's expression.
-	rows, _ := tx.Query(ctx, `SELECT w.c, w.k, s.id FROM unnest($2::uuid[], $3::text[]) AS w(c, k)
+	c := columnsOf(keys)
+	// The literals, not parameters, so that a generic plan still matches
+	// the unique index's expressions.
+	rows, _ := tx.Query(ctx, `SELECT w.c, w.k, w.r, w.o, w.g, s.id FROM unnest($2::uuid[], $3::text[], $4::text[], $5::uuid[], $6::text[]) AS w(c, k, r, o, g)
 		JOIN ledger.profitability_segment s ON s.tenant_id = $1
-			AND coalesce(s.customer_id, '00000000-0000-0000-0000-000000000000'::uuid) = w.c AND coalesce(s.item_key, '') = w.k`,
-		tenant, customers, items)
+			AND coalesce(s.customer_id, '00000000-0000-0000-0000-000000000000'::uuid) = w.c AND coalesce(s.item_key, '') = w.k
+			AND coalesce(s.region, '') = w.r AND coalesce(s.sales_organization_id, '00000000-0000-0000-0000-000000000000'::uuid) = w.o
+			AND coalesce(s.product_group, '') = w.g`,
+		tenant, c.customers, c.itemKeys, c.regions, c.salesOrgs, c.productGroups)
 	found := map[segmentKey]uuid.UUID{}
 	var k segmentKey
 	var id uuid.UUID
-	if _, err := pgx.ForEachRow(rows, []any{&k.customer, &k.itemKey, &id}, func() error { found[k] = id; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&k.customer, &k.itemKey, &k.region, &k.salesOrg, &k.productGroup, &id}, func() error {
+		found[k] = id
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("ledger: read profitability segments: %w", err)
 	}
 	return found, nil
@@ -215,7 +252,11 @@ func readSegments(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, keys []segme
 // ledger.profitability_segment_invalid, naming the line's field and why).
 // The contract refuses a blank or long item key first; the check here
 // holds the ledger's other callers of NewLine.Profitability to it.
-func (e *Endpoints) checkEnteredSegments(ctx context.Context, v prepared) error {
+func (e *Endpoints) checkEnteredSegments(ctx context.Context, tx pgx.Tx, v prepared) error {
+	refs, err := e.enteredRefs(ctx, tx, v.lines)
+	if err != nil {
+		return err
+	}
 	blocks := map[uuid.UUID]string{}
 	for i, l := range v.lines {
 		s := l.enteredSegment
@@ -223,14 +264,18 @@ func (e *Endpoints) checkEnteredSegments(ctx context.Context, v prepared) error 
 		switch {
 		case s == nil:
 			continue
-		case s.CustomerID == nil && s.ItemKey == nil:
-			return segmentInvalid(field, "empty", fmt.Sprintf("Line %d enters a profitability segment without a customer or an item key.", i+1))
+		case *s == (Characteristics{}):
+			return segmentInvalid(field, "empty", fmt.Sprintf("Line %d enters a profitability segment without a characteristic.", i+1))
 		case !v.accounts[l.AccountID].segment:
 			return segmentInvalid(field, "not_on_account", fmt.Sprintf("Line %d enters a profitability segment on an account whose lines carry none "+
 				"(controlling.profitability_segments).", i+1))
 		case s.ItemKey != nil && (strings.TrimSpace(*s.ItemKey) == "" || utf8.RuneCountInString(*s.ItemKey) > 40):
 			return segmentInvalid(field+".item_key", "invalid", fmt.Sprintf("Line %d's item key is blank or longer than 40 characters.", i+1))
-		case s.CustomerID == nil:
+		}
+		if err := checkEnteredFurther(i, v.le.ID, s, refs); err != nil {
+			return err
+		}
+		if s.CustomerID == nil {
 			continue
 		}
 		block, ok := blocks[*s.CustomerID]
@@ -251,7 +296,7 @@ func (e *Endpoints) checkEnteredSegments(ctx context.Context, v prepared) error 
 // segmentInvalid refuses an entered profitability segment.
 func segmentInvalid(field, code, detail string) *problem.Problem {
 	return problem.Unprocessable("ledger.profitability_segment_invalid", detail,
-		problem.FieldError{Field: field, Code: code, Message: "a customer and an item key, either or both, on an account whose lines carry a segment"})
+		problem.FieldError{Field: field, Code: code, Message: "a customer, an item key, a region, a sales organization or a product group, on an account whose lines carry a segment"})
 }
 
 // refuseParkedSegments refuses a parked entry or an entry template whose
@@ -278,43 +323,83 @@ func addSegment(line map[string]any, l Line) {
 		if s.CustomerID != nil {
 			segment["customer_id"] = *s.CustomerID
 		}
-		if s.ItemKey != nil {
-			segment["item_key"] = *s.ItemKey
+		for name, v := range map[string]*string{"item_key": s.ItemKey, "region": s.Region, "product_group": s.ProductGroup} {
+			if v != nil {
+				segment[name] = *v
+			}
+		}
+		if s.SalesOrganizationID != nil {
+			segment["sales_organization_id"] = *s.SalesOrganizationID
 		}
 		line["profitability_segment"] = segment
 	}
 }
 
-// nameSegmentCustomers names the customers of the entries' lines'
-// profitability segments by number and name as they are now, read once
-// for all the lines, for a caller who may read business partners
-// (partnerNames); for any other the id alone.
-func (e *Endpoints) nameSegmentCustomers(ctx context.Context, reps []*gen.JournalEntry) error {
-	var ids []uuid.UUID
-	for _, rep := range reps {
-		for _, l := range rep.Lines {
-			if s, ok := l.ProfitabilitySegment.Get(); ok && s.CustomerID.Set {
-				ids = append(ids, s.CustomerID.Value)
-			}
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	names, err := e.partnerNames(ctx, ids)
+// nameSegments names the entries' lines' profitability segments as they
+// are now, read once for all the lines: their customers by number and
+// name for a caller who may read business partners (partnerNames), for
+// any other by id alone; their sales organizations by code.
+func (e *Endpoints) nameSegments(ctx context.Context, reps []*gen.JournalEntry) error {
+	segments, customers, orgs := segmentsOfEntries(reps)
+	names, err := e.segmentCustomerNames(ctx, customers)
 	if err != nil {
 		return err
 	}
-	for _, rep := range reps {
-		for i := range rep.Lines {
-			s := &rep.Lines[i].ProfitabilitySegment.Value
-			if !rep.Lines[i].ProfitabilitySegment.Set || !s.CustomerID.Set {
-				continue
-			}
-			if n, ok := names[s.CustomerID.Value]; ok {
-				s.CustomerNumber, s.CustomerName = gen.NewOptString(n.Number), gen.NewOptString(n.Name)
-			}
+	units, err := e.segmentUnits(ctx, orgs)
+	if err != nil {
+		return err
+	}
+	for _, s := range segments {
+		if n, ok := names[s.CustomerID.Value]; ok && s.CustomerID.Set {
+			s.CustomerNumber, s.CustomerName = gen.NewOptString(n.Number), gen.NewOptString(n.Name)
+		}
+		if u, ok := units[s.SalesOrganizationID.Value]; ok && s.SalesOrganizationID.Set {
+			s.SalesOrganizationCode = gen.NewOptString(u.Code)
 		}
 	}
 	return nil
+}
+
+// segmentsOfEntries are the entries' lines' segments, with the customers
+// and sales organizations they name.
+func segmentsOfEntries(reps []*gen.JournalEntry) (segments []*gen.ProfitabilitySegment, customers, orgs []uuid.UUID) {
+	for _, rep := range reps {
+		for i := range rep.Lines {
+			ps := &rep.Lines[i].ProfitabilitySegment
+			if !ps.Set {
+				continue
+			}
+			segments = append(segments, &ps.Value)
+			if id, ok := ps.Value.CustomerID.Get(); ok {
+				customers = append(customers, id)
+			}
+			if id, ok := ps.Value.SalesOrganizationID.Get(); ok {
+				orgs = append(orgs, id)
+			}
+		}
+	}
+	return segments, customers, orgs
+}
+
+// segmentCustomerNames are partnerNames of the customers, none for none.
+func (e *Endpoints) segmentCustomerNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PartnerName, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return e.partnerNames(ctx, ids)
+}
+
+// segmentUnits reads the sales organizations, none for none.
+func (e *Endpoints) segmentUnits(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]tenancy.Unit, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if e.Organizations == nil {
+		return nil, ErrNoSources
+	}
+	units, err := e.Organizations.OrgUnits(ctx, distinct(ids))
+	if err != nil {
+		return nil, fmt.Errorf("ledger: sales organizations of profitability segments: %w", err)
+	}
+	return units, nil
 }

@@ -4397,8 +4397,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A profitability segment also carries the customer's region, the company's sales organization and the item's product group, derived at posting or entered on a manual line, each part of the segment's combination; the journal line, the event and the segment margin report show them",
+        "r": "V159 · ADR-0075 As built V159 · migrations 000596-000599 · ledger Organizations, MaterialGroups ports, Partners.Regions · TestProfitabilityCharacteristicsDerived, TestProfitabilityCharacteristicsEntered, TestProfitabilityCharacteristicsNeedTheirPorts, TestProfitabilityCharacteristicsDatabaseFailures, TestProfitabilityCharacteristicsRules, TestProfitabilityCharacteristicsDownRefused, TestSegmentMarginReportCharacteristics, TestNamingPortsNeedARequest · walkthrough step_profitability_segments · 03-data-model",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: profitability segment variants: further characteristics (region, sales organization, product group), allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: profitability segment variants: allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

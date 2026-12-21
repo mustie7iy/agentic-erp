@@ -3,12 +3,15 @@ package controlling
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
+	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // Contribution margin by profitability segment (ADR-0075 As built V157):
@@ -52,6 +55,10 @@ func (e *Endpoints) GetSegmentMarginReport(ctx context.Context, params gen.GetSe
 	if err != nil {
 		return nil, err
 	}
+	orgs, err := e.segmentOrgs(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := &gen.SegmentMarginReport{LegalEntityID: q.le.ID, FiscalYear: params.FiscalYear, FiscalPeriodFrom: int32(q.from), FiscalPeriodTo: int32(q.to),
 		Currency: q.le.LocalCurrency, CostOfSalesNamed: q.named, CostOfSalesAccounts: q.numbers, Totals: q.totals(m.Company)}
 	if after != nil || toTail {
@@ -66,8 +73,12 @@ func (e *Endpoints) GetSegmentMarginReport(ctx context.Context, params gen.GetSe
 	for _, r := range rows {
 		item := q.segmentRow(r.MarginAmounts)
 		item.ProfitabilitySegmentID.SetTo(r.ID)
-		if r.ItemKey != nil {
-			item.ItemKey.SetTo(*r.ItemKey)
+		item.ItemKey, item.Region, item.ProductGroup = apitypes.OptString(r.ItemKey), apitypes.OptString(r.Region), apitypes.OptString(r.ProductGroup)
+		if r.SalesOrganizationID != nil {
+			item.SalesOrganizationID.SetTo(*r.SalesOrganizationID)
+			if u, ok := orgs[*r.SalesOrganizationID]; ok {
+				item.SalesOrganizationCode.SetTo(u.Code)
+			}
 		}
 		if r.CustomerID != nil {
 			n := names[*r.CustomerID]
@@ -108,6 +119,25 @@ func (e *Endpoints) segmentCustomers(ctx context.Context, rows []ledger.SegmentR
 		return nil, fmt.Errorf("controlling: customers of the segment margin: %w", err)
 	}
 	return names, nil
+}
+
+// segmentOrgs reads the page's sales organizations, once each, to name
+// them by code.
+func (e *Endpoints) segmentOrgs(ctx context.Context, rows []ledger.SegmentRow) (map[uuid.UUID]tenancy.Unit, error) {
+	var ids []uuid.UUID
+	for _, r := range rows {
+		if r.SalesOrganizationID != nil && !slices.Contains(ids, *r.SalesOrganizationID) {
+			ids = append(ids, *r.SalesOrganizationID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	units, err := e.LegalEntities.OrgUnits(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("controlling: sales organizations of the segment margin: %w", err)
+	}
+	return units, nil
 }
 
 // segmentMarginQuery resolves the request: the selection, the page's

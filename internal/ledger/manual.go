@@ -111,10 +111,15 @@ type ManualEntries struct {
 	Partners      Partners
 	Numbers       Numbers
 	TaxReturns    TaxReturns // holds the entry's tax date to open returns (P6)
+	// Organizations and MaterialGroups give its profitability segments'
+	// sales organization and product group (Postings').
+	Organizations  Organizations
+	MaterialGroups MaterialGroups
 }
 
 func (m ManualEntries) endpoints() *Endpoints {
-	return &Endpoints{LegalEntities: m.LegalEntities, Partners: m.Partners, Numbers: m.Numbers, TaxReturns: m.TaxReturns}
+	return &Endpoints{LegalEntities: m.LegalEntities, Partners: m.Partners, Numbers: m.Numbers, TaxReturns: m.TaxReturns,
+		Organizations: m.Organizations, MaterialGroups: m.MaterialGroups}
 }
 
 // Approved posts the entry as approved, checked again: a period closed or

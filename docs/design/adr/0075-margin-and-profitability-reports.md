@@ -448,7 +448,7 @@ digest:
   `JournalEntryPosted` carries the id, the customer id and the item key,
   never the name (product owner 2026-11-05).
 - **Not built here:** the read model per segment (V157); further
-  characteristics (V159); a delivery created before this release, whose
+  characteristics (V159, below); a delivery created before this release, whose
   item has no key, gives its goods issue the customer alone.
 
 What V157, V159 and V164 can rely on: every line on a flagged account
@@ -514,7 +514,70 @@ Decided by default, for the product owner's digest:
   rows instead. Ordering by number is a layout's (V164).
 
 What V163 and V164 can rely on: `AssignmentBalances.SegmentMargin` reads
-per segment and account class in one statement from
+per segment and account class, each row with its five characteristics, in one statement from
 `profitability_segment_balance` plus the queued lines, with the company's
 totals from `period_balance`; a further level or layout reads the same
 balance table by account.
+
+### V159 Further characteristics of a profitability segment (migrations 000596-000599)
+
+Lane margin, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
+approved variant V159). Decided by default, for the product owner's
+digest:
+
+- **Three more characteristics, part of the combination.**
+  `ledger.profitability_segment` gains `region`, `sales_organization_id`
+  and `product_group`; the unique key is the five
+  (`profitability_segment_combination`, built concurrently, then 000590's
+  two-column key dropped), so a customer's sales in two regions are two
+  segments. A row still never changes: a later change of a customer's
+  address, a company's sales organizations or a material's group changes
+  no posted line's segment, as V158 keeps history.
+- **Derived at posting, after the customer and the item key**, each
+  unless the line enters it:
+  - *region*: the customer's country and, when its legal address valid on
+    the posting date is in that country and names a subdivision code (one
+    to three letters or digits), that subdivision: an ISO 3166 code, `CA`
+    or `CA-ON`; an address abroad gives the country alone. SAP's
+    margin analysis takes the region from the customer master (KNA1-REGIO
+    with LAND1; from memory, for the specialist). A customer who is a
+    **person gives none**: a segment is kept for good and its region would
+    be a copy of a person's address that blocking and erasure
+    (ADR-0079 §11) do not reach (question for the product owner below);
+  - *sales organization*: the company's only active org unit of kind
+    `sales_org`. Sales documents name no sales organization in this
+    product, so a company with several derives none (a gap: a sales order's
+    sales organization would be the sales context's change);
+  - *product group*: the material group of the material whose number is
+    the item key (a material item's key is its number, ADR-0082), as SAP
+    derives the material group (MARA-MATKL; from memory).
+  The ledger reads them through ports, `Partners.Regions` (partner
+  context), `Organizations` (tenancy) and `MaterialGroups` (materials),
+  once per posting; a posting that derives a segment without the two new
+  ports wired fails (`ledger.ErrNoSources`) rather than leaving them out.
+- **They refine a segment, never make one**: a line deriving neither a
+  customer nor an item key and entering nothing still carries none, so
+  V158's unassigned lines stay unassigned. A manual line may enter any of
+  the five; at least one makes a segment.
+- **Entered characteristics are checked**: the region an ISO 3166 code
+  of a country of `ref.country`, the product group a material group's form, the sales organization an
+  active `sales_org` of the entry's company (422
+  `ledger.profitability_segment_invalid`, fields `region`,
+  `product_group`, `sales_organization_id`). The contract's patterns
+  refuse the first two before the ledger does.
+- **Shown and published.** `ProfitabilitySegment` on a journal line adds
+  the three and the sales organization's code as it is now;
+  `JournalEntryPosted` the three by value and id; the segment margin
+  report's rows the three and the sales organization's code (V157's read
+  selects them with the segment; controlling names the code through
+  `LegalEntities.OrgUnits`, once per page).
+- **History**: segments written before keep no further characteristic,
+  and the lines posted with them keep those segments (V158's rule).
+
+Question for the product owner (privacy posture): should a customer who
+is a person give a region (country and province), knowing the segment row
+keeps it after the person's data are blocked or erased? Built: no
+derivation for a person. A manual line may still enter a region beside a
+person's id: it is what the person posting chooses, as a line's text is,
+and refusing it would need the customer's kind read on every manual line;
+the same question decides whether to refuse it.

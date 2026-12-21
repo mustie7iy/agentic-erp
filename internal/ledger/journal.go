@@ -206,7 +206,8 @@ const entryColumns = `SELECT e.id, e.legal_entity_id, e.ledger_id,
 			'cost_center_id', l.cost_center_id, 'profit_center_id', l.profit_center_id, 'segment_id', l.segment_id,
 			'cost_center_code', cc.code, 'profit_center_code', pc.code, 'segment_code', sg.code, 'trading_partner_id', l.trading_partner_id,
 			'internal_order_id', l.internal_order_id, 'profitability_segment', CASE WHEN ps.id IS NOT NULL THEN json_build_object('id', ps.id,
-			'customer_id', ps.customer_id, 'item_key', ps.item_key) END)
+			'customer_id', ps.customer_id, 'item_key', ps.item_key, 'region', ps.region, 'sales_organization_id', ps.sales_organization_id,
+			'product_group', ps.product_group) END)
 			ORDER BY l.line_no)
 		 FROM ledger.journal_line l` + centerJoins + `
 		LEFT JOIN ledger.profitability_segment ps ON ps.tenant_id = l.tenant_id AND ps.id = l.profitability_segment_id
@@ -447,7 +448,7 @@ func (e *Endpoints) postAll(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 		if err := e.deriveTradingPartners(ctx, d.entity.ID, d.lines, !d.collective); err != nil {
 			return nil, err
 		}
-		if err := deriveSegments(ctx, tx, p, d.entity.ID, d.lines, d.accounts); err != nil {
+		if err := e.deriveSegments(ctx, tx, p, d); err != nil {
 			return nil, err
 		}
 	} else if err := e.holdOrders(ctx, d.lines); err != nil {
