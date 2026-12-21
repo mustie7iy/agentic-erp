@@ -5944,6 +5944,8 @@ erDiagram
     bigint net_amount "sum of the items'"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
+    jsonb header_conditions "list, as entered (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   quotation ||--o{ quotation_revision : "is revised by"
@@ -5970,6 +5972,7 @@ erDiagram
     int price_unit
     text price_source "manual or price_list"
     jsonb conditions "the price and discounts applied, in order"
+    jsonb price_conversion "optional: the record's price and rate it was converted at (V274)"
     bigint net_amount "the value less the discounts"
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
@@ -5992,6 +5995,8 @@ erDiagram
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
+    jsonb header_conditions "list, as entered or the quotation's (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -6151,8 +6156,16 @@ erDiagram
     bigint unit_price "a price's: per price_unit, above zero"
     int price_unit "a price's"
     numeric percent "a discount's: (9,6), above 0 and below 100"
+    bigint amount "a fixed amount's: above zero, minor units of currency"
     date valid_from
     date valid_to "optional, not before valid_from"
+    uuid batch_id "optional: the price_batch that recorded it (V276)"
+  }
+  price_batch { uuid id PK
+    uuid legal_entity_id "tenancy"
+    text origin "change, upload"
+    text reason "1 to 200 characters"
+    int records "1 to 5,000"
   }
 ```
 
@@ -6358,6 +6371,17 @@ erDiagram
   something billed does not stop it. The item then changes as any other,
   while its rejection and withdrawal stay as they were made
   (`sales_order_item_rejection_kept`), for the tables' owner too.
+  Migration 000612 (ADR-0067 As built, the rejected rest's conditions)
+  goes by the rejecting change's entry for the item: with
+  `conditions_before`, which must be the item's conditions, a rejection
+  sets its `conditions` to the same conditions in the same order with
+  only each amount changed, a whole number of minor units less than one
+  from its share (amount × delivered ÷ ordered), their amounts adding up
+  to the new `net_amount` (`sales_order_item_rejected_rest`, through
+  `sales.conditions_shared`), and a withdrawal sets them back to
+  `conditions_before` (`sales_order_item_rejection_withdrawn_figures`);
+  without it, as the previous version keeps an entry, both leave the
+  conditions as they are.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6627,6 +6651,14 @@ erDiagram
   read in, both of the reference data, the one its basis needs and not
   the other, and a value scale a discount's only (`price_scale_stated`);
   a price's quantity scale is in its own unit (`price_scale_unit`).
+  From V265 (migration 000609; ADR-0067 As built V265) a record of a
+  condition type of kind `discount_amount` or `surcharge_amount` is a
+  fixed amount: a condition type, a currency and an `amount` above zero
+  (`price_amount_positive`) and none of a price's or a discount's other
+  columns; `price_or_percent` now holds a record to one of the three
+  shapes, a price and a discount taking no amount. A fixed amount has
+  no scale (`price_amount_unscaled`). The fixed amounts of a key are
+  read by their type (`price_by_amount`).
 - `sales.price_scale` (T80e, migration 000383; ADR-0067 §12): the scale
   levels of a record (foreign key to `sales.price`), numbered 1 to 20
   (`price_scale_level_check`), each starting at a quantity
@@ -6646,6 +6678,15 @@ erDiagram
   (`price_price_group_check`, a short code, no foreign key), never with a
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
+- `sales.price_batch` (V276, migration 000614; ADR-0067 As built V276):
+  a mass change or an upload of a company's price records, recorded once
+  with its origin (`price_batch_origin_check`), its reason
+  (`price_batch_reason_check`, not white space, at most 200 characters)
+  and how many records it recorded, 1 to 5,000
+  (`price_batch_records_check`). Insert-only
+  (`platform.forbid_mutation`). Each record it recorded names it
+  (`batch_id` on `sales.price`, foreign key `price_batch_fk`), which the
+  list reads by (`price_by_batch`); a record recorded alone names none.
 - `sales.customer_sales_data` (T80f, migration 000384; ADR-0067 §13): a
   customer's sales data in a company, one per customer and company
   (`customer_sales_data_once`), with the customer's number when it was set
@@ -6660,7 +6701,9 @@ erDiagram
   conditions the pricing procedure applied when the item was created, in
   its order. Each has `condition_type`, `name`, `kind` and `amount`
   (minor units of the document's currency, a discount's negative); a
-  price its `unit_price` and `price_unit`, a discount its `percent`. The
+  price its `unit_price` and `price_unit`, a discount its `percent`, a
+  fixed amount (V265) its `fixed_amount`, positive, the amount a
+  `discount_amount` takes off and a `surcharge_amount` adds. The
   amounts add up to the item's `net_amount`. An item whose price was
   entered (`price_source` `manual`) has its price alone: an entered
   price is the final net price (T80c, product owner 2026-11-12).
@@ -6668,7 +6711,33 @@ erDiagram
   `basis`, the `level` reached (0 below the first) and where it starts,
   `from_quantity` with its `unit` or `from_amount`. From T80f it says
   which step of the access found its record (`access`, with
-  `price_group` for a group's).
+  `price_group` for a group's). From V266 an item's part of a header
+  condition is one of its conditions marked `header`: a percentage's
+  `percent` and amount, or the item's share of an amount.
+- `header_conditions` on `sales.quotation` and `sales.sales_order`
+  (V266, migration 000610; ADR-0067 As built V266): a JSON array
+  (`quotation_header_conditions_list`, `sales_order_header_conditions_list`),
+  empty by default, of the header conditions entered on the document (an
+  order from a quotation takes the quotation's), in the procedure's
+  order, as entered: `condition_type`, `name`, `kind` and the rate, a
+  `percent` or an `amount` in minor units of the document's currency.
+  What each took off the items is kept on the items (`conditions`).
+- `pricing_date` on `sales.quotation` and `sales.sales_order` (V275,
+  migration 000611; ADR-0067 As built V275): the day a repricing priced
+  the document's items on and every later change prices them on, null
+  for the document's own date; never before it
+  (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
+  changed only with a kept revision or change (`pricing_date_kept`).
+- `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
+  (V274, migration 000613; ADR-0067 As built V274): for an item priced
+  from a record in the company's currency converted into the document's,
+  an object with the record's `currency`, its `exponent`, its
+  `unit_price` in minor units, the `rate_type`, the `rate` and the day it
+  is `valid_from`; null otherwise, and only with `price_source`
+  `price_list` (`quotation_item_price_conversion`,
+  `sales_order_item_price_conversion`). A rejection of an order item's
+  rest and its withdrawal leave it as it is (the item rule of 000612,
+  replaced with this column added).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,
   `BillingDocumentChanged`, `BillingDocumentPosted`, `SalesPriceChanged`,

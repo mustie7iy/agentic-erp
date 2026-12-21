@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -31,13 +32,16 @@ const standingQuotationItems = ` AND t.removed_in_revision IS NULL`
 
 // QuotationChangeInput is a revision of a quotation as a client sends it:
 // a reason, the validity (nil: it stays), the items whose quantity
-// changes, the items added and the items removed by number.
+// changes, the items added and the items removed by number, and whether
+// its items priced from the price records are priced again on the
+// company's date today (Reprice, V275).
 type QuotationChangeInput struct {
 	Reason     *string
 	ValidUntil *time.Time
 	Items      []ItemChangeInput
 	NewItems   []ItemInput
 	Removed    []int32
+	Reprice    bool
 }
 
 // QuotationRevision is a row of sales.quotation_revision: a revision of a
@@ -77,13 +81,15 @@ func revisedItem(ch ItemChange, it Item) RevisedItem {
 // revised is what a revision makes of a quotation: the items that stand
 // after it, the changes of those it changed, added or removed (by item
 // number), the items it priced again and those it added, as they are
-// after it, its net value and its validity.
+// after it, its net value, its validity and its pricing date (V275; nil:
+// the quotation's date).
 type revised struct {
 	items         []Item
 	changes       []RevisedItem
 	priced, added []Item
 	net           money.Minor
 	validUntil    time.Time
+	pricing       *time.Time
 }
 
 // ReviseQuotation revises an open quotation in place (ADR-0067, As built
@@ -128,21 +134,26 @@ func (e *Endpoints) ReviseQuotation(ctx context.Context, id uuid.UUID, ifMatch f
 
 // revisionDetail is the audit detail a revision adds: its number and
 // reason, how many items it changed, the net value and validity before,
-// and the default jurisdictions of the items it added.
+// the default jurisdictions of the items it added and the day a
+// repricing moved its pricing date to.
 func revisionDetail(q Quotation, r revised, reason *string) map[string]any {
 	detail := map[string]any{"revision": q.Revision + 1, "reason": reason, "items_changed": len(r.changes),
 		"net_amount_before": money.EventAmount(q.Net, q.Currency, q.Exponent), "valid_until_before": q.ValidUntil.Format(time.DateOnly)}
 	if defaults := jurisdictionDefaults(r.added); defaults != nil {
 		detail["tax_jurisdiction_defaults"] = defaults
 	}
+	if !clock.SameDay(r.pricing, q.PricingDate) {
+		detail["repriced_on"] = r.pricing.Format(time.DateOnly) // only a repricing moves it, to a day
+	}
 	return detail
 }
 
 // revise works out what the request makes of the open quotation q, still
 // valid on the company's date today: its validity, not before that date
-// (422 sales.invalid_validity), and its items (reviseItems) priced on the
-// quotation's own date, the date its prices were determined on; a request
-// that changes nothing is refused (422 sales.nothing_changed).
+// (422 sales.invalid_validity), its pricing date (repricedOn) and its
+// items (reviseItems) priced on it, else on the quotation's own date, the
+// day its prices were determined on; a request that changes nothing is
+// refused (422 sales.nothing_changed).
 func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenancy.Entity, in QuotationChangeInput) (revised, error) {
 	doc, err := e.document(ctx, tx, le, q.CustomerID, q.Currency)
 	if err != nil {
@@ -151,7 +162,10 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 	if err := validOn(q, doc.today, doc.zone); err != nil {
 		return revised{}, err
 	}
-	r := revised{validUntil: q.ValidUntil}
+	r := revised{validUntil: q.ValidUntil, pricing: q.PricingDate}
+	if in.Reprice {
+		r.pricing = repricedOn(doc.today, q.QuotationDate, q.PricingDate)
+	}
 	if in.ValidUntil != nil {
 		if in.ValidUntil.Before(doc.today) {
 			return revised{}, problem.Invalid("sales.invalid_validity", "valid_until",
@@ -159,11 +173,11 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 		}
 		r.validUntil = *in.ValidUntil
 	}
-	doc.date = q.QuotationDate
+	doc.date, doc.headers = pricedOn(r.pricing, q.QuotationDate), q.Headers
 	if r, err = e.reviseItems(ctx, tx, q, doc, in, r); err != nil {
 		return revised{}, err
 	}
-	if len(r.changes) == 0 && r.validUntil.Equal(q.ValidUntil) {
+	if len(r.changes) == 0 && r.validUntil.Equal(q.ValidUntil) && clock.SameDay(r.pricing, q.PricingDate) {
 		return revised{}, problem.Unprocessable("sales.nothing_changed", "The request changes nothing of quotation "+q.DocumentNumber+".")
 	}
 	nets := make([]money.Minor, len(r.items))
@@ -173,7 +187,7 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 	if r.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return revised{}, errTooLarge()
 	}
-	return r, nil
+	return r, headersInRange(q.Headers, r.items)
 }
 
 // reviseItems checks the request's item changes, removals and additions
@@ -186,8 +200,13 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 // removed ones included (422 sales.too_many_items naming new_items past
 // MaxOrderItems; refusals name new_items[i]). An item that comes out as it
 // was is no change. The quotation keeps at least one item (422
-// sales.items_required naming removed_items).
+// sales.items_required naming removed_items). A repricing (V275) adds the
+// items it prices again (quotationRepriced), whose refusals name reprice.
 func (e *Endpoints) reviseItems(ctx context.Context, tx pgx.Tx, q Quotation, doc document, in QuotationChangeInput, r revised) (revised, error) {
+	named := len(in.Items)
+	if in.Reprice {
+		in.Items = append(slices.Clone(in.Items), quotationRepriced(q, in)...)
+	}
 	if len(in.Items) == 0 && len(in.NewItems) == 0 && len(in.Removed) == 0 {
 		r.items = q.Items
 		return r, nil
@@ -205,7 +224,7 @@ func (e *Endpoints) reviseItems(ctx context.Context, tx pgx.Tx, q Quotation, doc
 		case removed[it.ItemNo]:
 			r.changes = append(r.changes, revisedItem(removedRecord(it), it))
 		case ok:
-			after, err := check.item(ctx, plan.i, plan.input)
+			after, err := pricedAgain(ctx, check, doc.headers, it, plan, plan.i >= named)
 			if err != nil {
 				return revised{}, err
 			}
@@ -307,7 +326,7 @@ func addQuotationItems(ctx context.Context, tx pgx.Tx, check itemCheck, q Quotat
 
 // writeRevision keeps the revision as the quotation's next and writes the
 // items it changed, removed and added and the quotation's validity, net
-// value, revision and version. The revision is written first: the
+// value, pricing date (nil: it stays), revision and version. The revision is written first: the
 // quotation's and its items' rules find it (quotation_answered_once,
 // quotation_item_revised, quotation_item_added_kept).
 func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string, q Quotation, r revised, reason *string) error {
@@ -342,8 +361,9 @@ func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name stri
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE sales.quotation SET valid_until = $2, net_amount = $3, revision = $4, version = version + 1, updated_by = $5
-		WHERE id = $1`, q.ID, r.validUntil, r.net, no, p.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE sales.quotation SET valid_until = $2, net_amount = $3, revision = $4, pricing_date = coalesce($6, pricing_date),
+			version = version + 1, updated_by = $5
+		WHERE id = $1`, q.ID, r.validUntil, r.net, no, p.ID, r.pricing); err != nil {
 		return fmt.Errorf("sales: write revision %d of quotation %s: %w", no, q.ID, err)
 	}
 	return nil

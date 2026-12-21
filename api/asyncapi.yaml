@@ -4960,7 +4960,9 @@ components:
         customer_number null) or for one, valid from a day. `kind` says
         which: a `price` carries unit, unit_price and price_unit, and a
         null percent; a `discount_percent` carries percent, and the three
-        null. A record with a scale (T80e) carries its scale_basis and
+        null; a `discount_amount` or `surcharge_amount` (V265) carries
+        amount, a fixed amount an item takes off or adds once, and the
+        others null. A record with a scale (T80e) carries its scale_basis and
         its levels, each with its rate of the record's kind. A record is never changed: a new price is a new record
         with a later valid_from, and this event again. It names the
         customer by id and number, never by name.
@@ -6886,12 +6888,14 @@ components:
         customer_id: {type: [string, 'null'], format: uuid, description: 'The customer the price is for (`partner.business_partner.id`); null for a general price.'}
         customer_number: {type: [string, 'null'], description: "The customer's business partner number; null for a general price."}
         price_group: {type: [string, 'null'], description: "The customer price group the record is for (`pricing.price_groups`, T80f); null for a general record and a customer's. Always sent from T80f; optional, as a field added to a published event is (ADR-0041)."}
-        kind: {type: string, description: 'What the record is. Open enum: price, discount_percent.'}
+        kind: {type: string, description: 'What the record is. Open enum: price, discount_percent, discount_amount, surcharge_amount.'}
         condition_type: {type: [string, 'null'], description: "The record's condition type of the configuration (`pricing.condition_types`); null for a price recorded without one."}
         unit: {type: [string, 'null'], description: "A price's unit of measure; null for a discount."}
         unit_price: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A price: the net price per `price_unit`; null for a discount."}
         price_unit: {type: [integer, 'null'], description: "The quantity a price's unit price refers to; null for a discount."}
-        percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price."}
+        percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price and a fixed amount."}
+        amount: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A fixed amount (V265): the amount an item takes off or adds once, whatever its quantity; null for a price and a discount. Always sent from V265; optional, as a field added to a published event is (ADR-0041)."}
+        batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded the record (V276, `SalesPriceBatch`); absent for a record recorded alone. Optional, as a field added to a published event is (ADR-0041)."}
         valid_from: {$ref: '#/components/schemas/Date', description: 'The first day the price is valid.'}
         valid_to: {type: [string, 'null'], format: date, description: 'The last day the price is valid; null: no last day.'}
         scale_basis: {type: [string, 'null'], description: "What the record's scale is read by (ADR-0067 §12, T80e); null: no scale. Open enum: quantity, value. Always sent from T80e, with scale; optional, as a field added to a published event is (ADR-0041)."}

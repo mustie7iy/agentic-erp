@@ -246,7 +246,9 @@ records that qualify:
    are read in.
 
 A record in another unit or another currency is not converted and does
-not count: the unit and the currency must be the item's. An item with
+not count: the unit and the currency must be the item's (V274 converts
+one in the company's currency when the document's has none; As built
+V274). An item with
 neither a price nor such a record, or without an item key to look one
 up by, is refused naming the price it lacks (422 `sales.no_price`,
 `items[i].unit_price`). An item that sends a `price_unit` without a
@@ -431,7 +433,9 @@ Plan defaults 1-7 above. Taken in T78a beside them:
 Taken in T80a beside plan default 8:
 
 9. A price record names its unit and currency, and only an item in that
-   unit on a document in that currency takes it; nothing is converted.
+   unit on a document in that currency takes it; nothing is converted
+   (amended by V274: a record in the company's currency is converted when
+   the document's currency has none).
 10. Of two records with the same `valid_from` the one recorded last
     wins; there is no uniqueness rule on a record's key and dates.
 11. A record's customer is checked as a quotation's is (active, the
@@ -2659,3 +2663,371 @@ once answered.
   principal's name, so it stays with the revision, which never changes.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
+
+### V265 Fixed-amount conditions (migration 000609)
+The product owner's approved list of 2026-12-02 (V265, "fixed-amount
+conditions (e.g. a flat fee)"), started on 2026-12-20. A condition type
+may now be of kind `discount_amount` or `surcharge_amount`: a fixed
+amount an item of the item key takes off its value or adds to it once,
+whatever its quantity (SAP's calculation type B, "fixed amount", of a
+condition type with the plus/minus sign negative or positive; from
+memory, for the specialist list).
+- `internal/config/pricing.go`: the two kinds (`ConditionDiscountAmount`,
+  `ConditionSurchargeAmount`, `FixedAmount`); the procedure's rules are
+  unchanged (a price first, no second price, each type once), so a fixed
+  amount may stand at any step after the price, before or after the
+  percentage discounts. A type keeps its kind once activated
+  (`PricingTransitions`), as before.
+- `internal/sales/prices.go`: a record of a fixed-amount type gives
+  `amount` (a Money, more than zero, in a known currency) and nothing of
+  a price or a discount (`ratesGiven`, `fixedRate`); `Price.Kind` reads a
+  fixed amount's kind from its type in the configuration, which never
+  removes a type or changes its kind. `scales.go` refuses a scale on a
+  fixed amount. `pricing.go`: `conditioned` applies a fixed-amount step
+  through `fixedAmount` (the record found by the access of §13 in the
+  document's currency, `validRecord`), its amount negative for a
+  discount; the net value is summed with `money.Sum` and refused at the
+  first step that leaves it at nothing or less (422
+  `sales.amount_not_positive`, the field as before), so no percentage is
+  ever taken of a value of nothing or less. `Condition` keeps the
+  record's amount as `fixed_amount`.
+- Migration 000609: `amount` on `sales.price` (`price_amount_positive`);
+  `price_or_percent` rewritten for the three shapes (a price, a
+  discount, a fixed amount: a type, a currency and an amount);
+  `price_amount_unscaled`; `price_by_amount`. Down is refused while a
+  fixed amount is recorded (`price_fixed_amounts_kept`): records are
+  never deleted, and the previous version would read one as a price
+  without a price (review round 2). Schema tests in
+  `db/sales_price_fixed_amount_test.go`.
+- Contract: `SalesPriceCreate.amount`, `SalesPrice.amount`,
+  `SalesCondition.fixed_amount`, the kinds `discount_amount` and
+  `surcharge_amount` in the open enumerations; `SalesPriceChanged`
+  gains `amount` (optional, ADR-0041), as does the audit record
+  `sales.price.create`. No new operation, permission or problem code.
+- Refusals, each naming the request's field: a fixed amount without an
+  amount or with a unit, a price, a price unit or a percent, and a price
+  or a discount with an amount, 422 `sales.price_or_percent`; an amount
+  of nothing or less `sales.amount_not_positive` (`amount.amount`); an
+  unknown currency `sales.unknown_currency` (`amount.currency`); a scale
+  `sales.invalid_scale` (`scale_basis`).
+- Walkthrough `step_fixed_amounts` (step 181): Ada adds KF00 (fixed
+  discount) and ZHND (handling fee) after K007 through a tier-2 change;
+  Paula records the flange at 40.00 CAD, Northwind's 25.00 off and a
+  general fee of 7.50; a fixed amount with a percent and one of 0.00 are
+  refused; Sally's 10 flanges for Northwind are 400.00 - 25.00 + 7.50 =
+  382.50, 40 flanges 1600.00 - 25.00 + 7.50, and Contoso's 10 take the
+  fee alone, 407.50.
+- **Decided by default:** (1) a fixed amount applies once per item,
+  whatever its quantity (calculation type B); an amount per unit of
+  quantity (type C) stays later; (2) a fixed amount has no scale (the
+  scales of §12 give a price or a percent per level); (3) a record in
+  another currency than the document's does not count and nothing is
+  converted (§10); (4) as a percentage discount, a fixed amount is
+  applied only to an item priced from the price records: an entered
+  price is the final net price (T80c); (5) a fixed amount is part of the
+  item's net value, so billing bills it with the item, in proportion to
+  the quantity billed (§9, `money.Share`), on the item's revenue account
+  and with its tax code, as a discount is: a surcharge's own revenue
+  account (SAP's account key) stays later; (6) an item whose value a
+  step leaves at nothing or less is refused at that step, not at the
+  end, though a later surcharge would bring it back above zero.
+
+### V266 Header conditions (migration 000610)
+The product owner's approved list of 2026-12-02 (V266, header
+conditions: an order-level discount distributed to the items), started
+on 2026-12-20. A condition type may be a header type (`header: true`,
+kind `discount_percent` or `discount_amount`): it has no price records;
+its rate is entered on a quotation or a sales order made directly
+(`header_conditions`) and applied to the document's items (SAP's header
+conditions with group condition off: a percentage passed to each item,
+an absolute amount distributed by item net value; from memory, for the
+specialist list).
+- `internal/config/pricing.go`: `ConditionType.Header`; a header type is
+  a discount; the header steps follow every item step of the procedure;
+  whether a type is a header type never changes once activated
+  (`PricingTransitions`).
+- `internal/sales/header_conditions.go`: `headerConditions` checks the
+  entered conditions against the procedure and orders them by it;
+  `applyHeaders` applies them once the items are priced, in the
+  procedure's order: a percentage to each item's value before it, rounded
+  half away from zero (`money.Scale`), an amount shared out by the items'
+  values before it, largest remainder first (`money.ShareOut`), so the
+  shares add up to it exactly. Each item keeps its part as a condition
+  marked `header`, so its net value, and the tax and revenue billing
+  takes from it in proportion to the quantity billed (§9), stay exact in
+  minor units. `reheaded` applies them again to an item a change prices
+  again (order change, quotation revision): the percentage to its new
+  value, and the share of the amount it took before; an added item takes
+  the percentage alone. `conditioned` skips the header steps. A price
+  record of a header type is refused.
+- Migration 000610: `header_conditions` on `sales.quotation` and
+  `sales.sales_order` (a list, as entered). Down is refused while a
+  document holds header conditions (`header_conditions_kept`, review
+  round 4). Schema tests in `db/sales_header_conditions_test.go`.
+- Contract: `header_conditions` on `QuotationCreate`, `SalesOrderCreate`,
+  `Quotation` and `SalesOrder` (`SalesHeaderConditionCreate`,
+  `SalesHeaderCondition` with its `total` over the standing items),
+  `SalesCondition.header`. New problem codes
+  `sales.header_condition_unapplied` (createQuotation, createSalesOrder)
+  and `sales.header_condition_type` (createSalesPrice). No new operation,
+  permission or event field (the documents' events carry no items).
+- Refusals, each naming the request's field: an unknown or non-header
+  type `sales.unknown_condition_type`; a type twice
+  `request.validation_failed`; the other kind's rate or none
+  `sales.price_or_percent`; a percent out of range `sales.invalid_percent`;
+  an amount in another currency `sales.currency_mismatch` or of nothing
+  `sales.amount_not_positive`; a condition with no item priced from the
+  price records `sales.header_condition_unapplied`; one that leaves an
+  item at nothing or less `sales.amount_not_positive` naming
+  `header_conditions[i]` (on a change, the item); header conditions with
+  `quotation_id` `sales.quotation_or_items`.
+- **Decided by default:** (1) header conditions apply only to items
+  priced from the price records: an entered price is the final net price
+  (T80c), as for item conditions and V265's fixed amounts; a header
+  condition no item takes is refused rather than ignored; (2) an amount
+  is shared by the items' net values before its step, largest remainder
+  first, ties to the earlier item in item-number order, the rule
+  `money.ShareOut` already applies to tax (ADR-0005); (3)
+  the shares are fixed when the document is made: a changed item keeps
+  its share, an added item takes none, a removed item's share goes
+  with it and an item a change gives an entered price drops its header
+  parts (T80c), so a change never moves an amount between items already
+  billed or confirmed; the document shows each condition's `total`, the
+  sum of its standing items' parts as priced (an item whose rest is
+  rejected keeps its conditions as priced, as item conditions do, so the
+  total moves with a rejection as the item's parts do, and back with its
+  withdrawal: As built, the rejected rest's conditions), and a change
+  that would take a total out of range is refused (`sales.amount_too_large`); (4) header conditions are entered when the document is made and
+  are not changed afterwards (changing them on a document stays later);
+  (5) header conditions are discounts only in this slice; header
+  surcharges and freight are V272's.
+
+### V275 Repricing a sales document (migration 000611)
+The product owner's approved list of 2026-12-02 (V275, reprice a sales
+document), started on 2026-12-20. A change of a quotation
+(`changeQuotation`) or of a sales order (`changeSalesOrder`) with
+`reprice` determines the document's prices again on the company's date
+today, which becomes its pricing date (SAP's "update prices", pricing
+type B on a new pricing date; from memory, for the specialist list).
+- `internal/sales/reprice.go`: `repricedOn` is the pricing date a change
+  leaves (today, never before the document's date, for a repricing; else
+  the one kept); `pricedOn` the day items are priced on (the pricing
+  date, else the document's date); `orderRepriced` and
+  `quotationRepriced` add to the request an unchanged item change for
+  each item priced from the price records that the change may price
+  again and the request does not name, so it is priced exactly as a
+  changed item is (`changedInput`, `itemCheck.item`, `reheaded`).
+  `changeCheck` and `revise` price every change's items on `pricedOn`,
+  which before V275 was the document's own date.
+- Migration 000611: `pricing_date` on `sales.quotation` and
+  `sales.sales_order`, null for the document's date, never before it
+  (`quotation_pricing_date_check`, `sales_order_pricing_date_check`), and
+  changed only with a kept revision or change, also in an update the
+  documents' own rules allow otherwise, as an acceptance or a
+  confirmation (triggers `quotation_pricing_date_kept` and
+  `sales_order_pricing_date_kept`). Schema tests in
+  `db/sales_pricing_date_test.go`.
+- Contract: `reprice` on `QuotationChangeRequest` and
+  `SalesOrderChangeRequest`; `pricing_date` on `Quotation` and
+  `SalesOrder` (the document's date until a repricing). No new
+  operation, problem code, permission or event field. The audit detail
+  of a change or revision that moves the pricing date carries
+  `repriced_on`; the change's items before and after are kept in the
+  change or revision as for any change.
+- **Decided by default:** (1) a repricing re-determines only items priced
+  from the price records: an entered price is the final net price
+  (T80c) and stays; (2) on an order it skips items removed, whose rest is
+  rejected or of which something is billed, which a change refuses to
+  price again, rather than refusing the whole repricing; (3) the new
+  pricing date is the company's date today and every later change prices
+  its items on it, so a later quantity change does not take back what a
+  repricing gave (SAP keeps the pricing date on the document alike); the
+  account, tax code and jurisdiction of an item priced again are checked
+  on that day too, as on the document's date before; (4) an item a
+  repricing prices that is refused (no price on the day, a material
+  blocked) refuses the change naming `reprice`, since the request has no
+  such item; (5) a repricing that moves neither a price nor the pricing
+  date is refused as changing nothing (`sales.nothing_changed`); (6) an
+  item priced again keeps its share of a header amount (V266 decision
+  3); (7) an order made from a quotation keeps a null pricing date: its
+  items as copied stand until a change prices them on the order's date,
+  as before V275; (8) the change or revision a repricing keeps shows its
+  items' prices before and after, and the pricing date it moved to is on
+  the document and in the audit detail (`repriced_on`); the pricing date
+  before and after on the change and revision records themselves stays
+  later.
+
+### The rejected rest's conditions (review:batch-pricing; migration 000612)
+Found by lane pricing (20 Dec 2026) and fixed by lane prices2: an order
+item whose undelivered rest a change rejects (T78f) kept what is
+delivered as its quantity and the value of that as its net value, but
+its conditions as priced, so they no longer added up to its net value,
+as the contract says they do; a header condition's total and the
+profitability report's discount (`segmentsSQL`, the price condition less
+the net value) read those conditions.
+
+- `internal/sales/rejection.go`: `OrderItem.rejected` gives the item
+  `keptConditions(delivered)`: each condition's amount × delivered ÷
+  ordered, the shares rounded together by largest remainder, ties to the
+  earlier condition (`money.Allocate`), so they add up to `valueOf`, the
+  net value kept, to the minor unit; rates (a unit price, a percent, a
+  fixed amount, a scale level) stay as priced. The rejection's change
+  entry keeps the conditions as priced (`ItemChange.ConditionsBefore`,
+  `conditions_before` in `sales.sales_order_change.items`; not in the
+  API), and a withdrawal (`withdrawnItem`) gives them back; an entry
+  without it, a rejection made before this fix, leaves the conditions as
+  they are, which then are the ones priced.
+- Migration 000612: `sales.conditions_shared` and the item rule
+  replaced, as 03-data-model §3.29 says: the rule goes by the change's
+  entry, so an entry with `conditions_before` (which must be the item's
+  conditions) takes the shares and a withdrawal gives them back, and one
+  without, as the previous version keeps it, leaves the conditions as
+  they are (review round 1); down refused while a rejection with shared
+  conditions stands. Schema tests in
+  `db/sales_rejected_rest_conditions_test.go`.
+- **Decided by default:** (1) the conditions are shared in proportion to
+  the quantity kept, the rule the net value already follows (`valueOf`,
+  T78f), so a fixed amount is shared too rather than kept whole, as the
+  net value it entered already is; (2) a header condition's total
+  follows its items' parts and so drops with a rejection (V266 decision
+  3 amended); (3) rejections made before the fix keep their conditions
+  as priced: no migration rewrites them, and nothing posted changes,
+  since billing posts net values, not conditions.
+
+### V274 A list price converted into the document's currency (migration 000613)
+The product owner's approved list of 2026-12-02 (V274, convert a list
+price into the order's currency), started on 2026-12-20. An item of a
+quotation or a sales order without a price entered, whose item key has
+no record valid in the document's currency, takes the record valid in
+the company's currency converted into the document's.
+- **Rate type and day, settled by existing decisions:** the ledger's
+  `average` rate (ADR-0005: a rate carries its type and validity date;
+  ADR-0069 As built T82k: a foreign quotation is converted at the
+  average rate valid on the document's day, as a posting finds it, in
+  either direction, the reciprocal when only the reverse pair is
+  recorded), valid on the day the item is priced: the document's pricing
+  date (V275), else its date. No product owner or specialist decision
+  was needed for either.
+- `internal/sales/conversion.go`: `determined` tries the document's
+  currency, then the company's (`recorded`), and `converted` converts the
+  record's unit price once with `ledger.Conversion.Convert` (half away
+  from zero to the document currency's minor unit); the item is then
+  priced as if the converted price were the record's: quantity × price ÷
+  price unit, then its discounts and fixed amounts. Without a rate the
+  item is refused (422 `sales.no_exchange_rate`, `items[i].unit_price`);
+  a converted price out of range is `sales.amount_too_large`. A repricing
+  (V275) converts again on the new pricing date and keeps the new rate,
+  also when the price comes out the same.
+- Migration 000613: `price_conversion` on both item tables, as 03-data-model
+  §3.29 says; down refused while an item keeps one
+  (`price_conversions_kept`). Schema tests in
+  `db/sales_price_conversion_test.go`.
+- Contract: `price_conversion` on `SalesItem` (and so `SalesOrderItem`),
+  schemas `SalesPriceConversion` and `SalesExchangeRate`; problem code
+  `sales.no_exchange_rate` on `createQuotation`, `changeQuotation`,
+  `createSalesOrder`, `captureSalesOrder` and `changeSalesOrder`. No new
+  operation, permission or event field.
+- **Decided by default:** (1) the record in the document's currency wins
+  over a conversion, and only the company's currency is converted from:
+  a record in a third currency is not, as no rule says which of several
+  to take; (2) an order made from a quotation keeps the quotation's
+  converted price and rate until a change prices the item again; (3)
+  billing takes the order's prices as they are: the conversion is not
+  repeated at the billing date.
+- **For the specialist (a money rule, built provisionally, not decided):**
+  (a) the unit price is converted and rounded once, and the item's value
+  is then quantity × converted price ÷ price unit; converting the value
+  instead (SAP keeps a condition's rate in the record's currency and
+  converts its value, from memory, unverified) can differ by up to
+  quantity × half a minor unit: the walkthrough's 10 × 4.99 CAD at 1.60
+  CAD per CHF gives 31.20 CHF as built and 31.19 CHF by value. (b) A
+  fixed amount or a discount scale by value recorded in the company's
+  currency does not apply to a converted item (as for any record in
+  another currency since V265), while a percentage discount does. Either
+  answer changes `converted` and `conditioned` only; documents already
+  priced keep their figures.
+
+### V276 Mass price changes and price uploads (migration 000614)
+The product owner's approved list of 2026-12-02 (V276, mass price
+changes and price uploads: "yearly price updates touch thousands of
+prices"), started on 2026-12-21. A pricing analyst records many price
+records of a company at once, either changed from the records valid on a
+day or loaded from a CSV file, previewed first and recorded in one
+transaction as a **price batch**.
+- **Settled by existing decisions:** records stay insert-only (§10): a
+  mass change is new records valid from its day, which determination
+  prefers by their later `valid_from`; items priced before keep their
+  prices. Each record is checked exactly as `createSalesPrice` checks one
+  (`checkPrice`, split out of `RecordPrice`), audited as
+  `sales.price.create` and published as `SalesPriceChanged`, as the brief
+  asks ("the outbox event the price records already publish"). The file
+  follows every upload of the product (`csvupload.DefaultLimits`: UTF-8,
+  1 MB, 5,000 rows, header in any order, `rows[N].column` field errors,
+  at most 100, one wrong row writes nothing; ADR-0050 §8 As built V175,
+  ADR-0051 §7). The preview is an operation of its own that writes
+  nothing (`/preview`, as `previewRevaluation`, `previewDepreciationRun`),
+  under the read permission with `x-autonomy: read`; the recording ones
+  are human-only under `sales.price.write`, as every write of the context
+  (§7).
+- `internal/sales/price_batch.go` (`PriceChange`, `planChange`,
+  `checkChange`, `changedRecords`, `change.changed`, `recordBatch`),
+  `price_upload.go` (`planUpload`, `uploadRow`), `price_batch_api.go`;
+  `prices.go`'s `RecordPrice` is now `checkPrice` then `insertPrice`, the
+  latter naming the batch. A customer in a file is found by its number
+  through the existing `CustomerFinder` port (order capture's). No new
+  port or wiring. `internal/platform/fixture`'s `UploadPlan` now posts
+  through a shared `PostForm`, which the sales tests use too.
+- **Mass change.** Selects the company's records valid on `valid_from` of
+  `condition_type` (none: the prices recorded without a type), a price's
+  or a fixed amount's type (a percentage discount's or a header type's
+  refused, 422 `sales.price_change_kind`), narrowed by `item_keys`,
+  `customer_id`, `price_group` and `currency`, and of each key (item key,
+  customer, price group, type, unit, currency) the one record a
+  determination takes (latest `valid_from`, then the one recorded last),
+  so a superseded record is never raised. Each becomes a record of the
+  same key valid from the day until the request's `valid_to` or the
+  record's own last day, its price (and a scaled price's levels' prices)
+  or fixed amount changed by `percent` (times (100 + percent) / 100, half
+  away from zero at the currency's minor unit, `money.Scale`) or by a
+  signed `amount` in the records' currency. One change selects one
+  condition type, so each source is the only candidate of its key and
+  no two new records compete; they are recorded (with their audit
+  records and events) in item order. Refusals: rate
+  missing, doubled or zero `sales.price_change_rate`; percent at or below
+  -100, above 1000 or of more than six decimals `sales.invalid_percent`;
+  an amount's currency other than the filter's `sales.currency_mismatch`;
+  nothing selected `sales.price_change_empty`; more than 5,000
+  `sales.price_batch_too_large`; a new record that `checkPrice` refuses
+  (a price at zero or less, a customer no longer sold to)
+  `sales.price_change_invalid`, naming `prices[<id>].<field>`.
+- **Upload.** Columns `item_key`, `valid_from` required; `valid_to`,
+  `customer_number`, `price_group`, `condition_type`, `unit`,
+  `unit_price`, `price_unit`, `percent`, `amount`, `currency` (of
+  `unit_price` or `amount`). Records in the file's order. Refusal
+  `sales.price_upload_invalid` (and `request.validation_failed` for the
+  reason).
+- Migration 000614: `sales.price_batch` and `batch_id` on `sales.price`,
+  as 03-data-model §3.29 says; down refused while a batch is recorded
+  (`price_batches_kept`). Schema tests in
+  `db/sales_price_batch_test.go`. Migration 000611's down is now guarded
+  too (`pricing_dates_kept`, review:batch-pricing), with
+  `TestSalesPricingDateDown`.
+- Contract: four operations, `previewSalesPriceChange`,
+  `changeSalesPrices`, `previewSalesPriceUpload`, `uploadSalesPrices`;
+  schemas `SalesPriceChangeCreate`, `SalesPriceUpload`,
+  `SalesPriceBatchPreview`, `SalesPriceProposal`,
+  `SalesPriceChangeSource`, `SalesPriceBatch`; `batch_id` on
+  `SalesPrice`, the `listSalesPrices` filter `batch_id`, and the optional
+  `batch_id` of `SalesPriceChanged`. No new permission.
+- Walkthrough `step_price_batches` (step 185).
+- **Decided by default:** (1) a batch answers 200 with its id, origin,
+  reason and count, and its records are read by `listSalesPrices`
+  `batch_id` (no read of a batch by id: the plan upload's precedent);
+  (2) a retry is the platform's `Idempotency-Key` replay, no batch key,
+  since records are added, never replaced; (3) an upload carries no
+  scale (a scaled record is recorded alone); (4) a mass change does not
+  change percentage discounts (a percent of a percent is not what a
+  yearly increase means); (5) the bound of 5,000 records holds for a
+  change as for a file; (6) a record whose customer can no longer be
+  sold to refuses the change rather than being passed over silently.
+  None is a money, tax or legal rule: the rounding is §11's.

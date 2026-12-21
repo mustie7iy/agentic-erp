@@ -50,7 +50,31 @@ func TestPricingValid(t *testing.T) {
 		{"a code twice", func(p *Pricing) { p.ConditionTypes[2].Code = "K007" }, "pricing.condition_types[K007]", "duplicate condition type code"},
 		{"no name", func(p *Pricing) { p.ConditionTypes[0].Name = "  " }, "pricing.condition_types[PR00].name", "is required"},
 		{"a name of 61 characters", func(p *Pricing) { p.ConditionTypes[0].Name = strings.Repeat("n", 61) }, "pricing.condition_types[PR00].name", "at most 60"},
-		{"an unknown kind", func(p *Pricing) { p.ConditionTypes[1].Kind = "surcharge" }, "pricing.condition_types[K007].kind", "must be price or discount_percent"},
+		{"an unknown kind", func(p *Pricing) { p.ConditionTypes[1].Kind = "surcharge" }, "pricing.condition_types[K007].kind",
+			"must be one of price, discount_percent, discount_amount, surcharge_amount"},
+		{"a fixed discount and a flat fee (V265)", func(p *Pricing) {
+			p.ConditionTypes = append(p.ConditionTypes, ConditionType{Code: "KF00", Name: "Fixed discount", Kind: ConditionDiscountAmount},
+				ConditionType{Code: "ZFEE", Name: "Handling fee", Kind: ConditionSurchargeAmount})
+			p.Procedure = append(p.Procedure, ProcedureStep{ConditionType: "KF00"}, ProcedureStep{ConditionType: "ZFEE"})
+		}, "", ""},
+		{"a fixed amount first", func(p *Pricing) {
+			p.ConditionTypes = append(p.ConditionTypes, ConditionType{Code: "ZFEE", Name: "Handling fee", Kind: ConditionSurchargeAmount})
+			p.Procedure = []ProcedureStep{{ConditionType: "ZFEE"}}
+		}, "pricing.procedure[0].condition_type", "starts with a condition type of kind price"},
+		{"header discounts after the item steps (V266)", func(p *Pricing) {
+			p.ConditionTypes = append(p.ConditionTypes, ConditionType{Code: "HA00", Name: "Order discount", Kind: ConditionDiscountPercent, Header: true},
+				ConditionType{Code: "HB00", Name: "Order allowance", Kind: ConditionDiscountAmount, Header: true})
+			p.Procedure = append(p.Procedure, ProcedureStep{ConditionType: "HA00"}, ProcedureStep{ConditionType: "HB00"})
+		}, "", ""},
+		{"a header price", func(p *Pricing) { p.ConditionTypes[0].Header = true }, "pricing.condition_types[PR00].kind",
+			"a header condition type is one of discount_percent, discount_amount"},
+		{"a header surcharge", func(p *Pricing) {
+			p.ConditionTypes = append(p.ConditionTypes, ConditionType{Code: "HZ00", Name: "Freight", Kind: ConditionSurchargeAmount, Header: true})
+		}, "pricing.condition_types[HZ00].kind", "a header condition type is one of"},
+		{"an item step after a header step", func(p *Pricing) {
+			p.ConditionTypes = append(p.ConditionTypes, ConditionType{Code: "HA00", Name: "Order discount", Kind: ConditionDiscountPercent, Header: true})
+			p.Procedure = []ProcedureStep{{ConditionType: "PR00"}, {ConditionType: "HA00"}, {ConditionType: "K007"}}
+		}, "pricing.procedure[2].condition_type", "follow every item condition type"},
 		{"too many types", func(p *Pricing) { p.ConditionTypes = many; p.Procedure = nil }, "pricing.condition_types", "at most 50 condition types"},
 		{"a step of no type", func(p *Pricing) { p.Procedure[2].ConditionType = "ZZ" }, "pricing.procedure[2].condition_type", `"ZZ" is not a condition type`},
 		{"a type named twice", func(p *Pricing) { p.Procedure[2].ConditionType = "K007" }, "pricing.procedure[2].condition_type", "each condition type once"},
@@ -100,6 +124,11 @@ func TestPricingSteps(t *testing.T) {
 	if _, ok := p.ConditionType("ZZ"); ok {
 		t.Error("condition type ZZ: got one, want none")
 	}
+	for kind, want := range map[string]bool{ConditionPrice: false, ConditionDiscountPercent: false, ConditionDiscountAmount: true, ConditionSurchargeAmount: true} {
+		if got := FixedAmount(kind); got != want {
+			t.Errorf("FixedAmount(%s): got %v, want %v", kind, got, want)
+		}
+	}
 	// A step of no configured type is left out: validation refuses the
 	// document, and a reader of one that slipped through prices without it.
 	p.Procedure = append(p.Procedure, ProcedureStep{ConditionType: "ZZ"})
@@ -129,6 +158,7 @@ func TestPricingTransitions(t *testing.T) {
 		}, "pricing.condition_types[KA00]"},
 		"the section removed": {true, func(p *Pricing) { *p = Pricing{} }, "pricing.condition_types[PR00]"},
 		"another kind":        {true, func(p *Pricing) { p.ConditionTypes[2].Kind = ConditionPrice }, "pricing.condition_types[KA00].kind"},
+		"made a header type":  {true, func(p *Pricing) { p.ConditionTypes[2].Header = true }, "pricing.condition_types[KA00].header"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var base *Config

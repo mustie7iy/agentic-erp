@@ -978,27 +978,31 @@ func (UnimplementedHandler) ChangeMaterialPrice(ctx context.Context, req *Materi
 // `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it),
 // once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422
 // `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item
-// given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an
-// item priced from the price records takes the record valid on that date again, with the pricing
-// procedure's discounts and the scale its new quantity reaches; its account, tax code and tax
-// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
-// `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`,
-// `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added
-// (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and
-// numbered in their order after the quotation's highest item, removed ones included; refusals name
-// `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422
-// `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the
-// quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items`
-// (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the
-// revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming
-// `removed_items`: decline it instead). `valid_until` is not before the company's date today (422
-// `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`).
-// The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2
-// (the quotation as made is revision 1), with its reason, who made it and when, and its values before
-// and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An
-// order created from the quotation once it is accepted copies its items as they stand
-// (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with
-// the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`).
+// given directly is (`createQuotation`), on the quotation's `pricing_date` (its date until a
+// repricing): an entered price stays entered, an item priced from the price records takes the record
+// valid on that date again, with the pricing procedure's discounts and the scale its new quantity
+// reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422
+// `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`,
+// `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as
+// it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items
+// are, on that day, and numbered in their order after the quotation's highest item, removed ones
+// included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included
+// (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one
+// the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in
+// `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value,
+// and the revision keeps what it was. The quotation keeps at least one item (422
+// `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the
+// company's date today (422 `sales.invalid_validity`). From V275 `reprice` prices the quotation's
+// items from the price records again on the company's date today, its new `pricing_date`, as the
+// request's own items are priced, a refusal of an item the request does not name naming `reprice`. A
+// request that changes nothing, a repricing that leaves every price and the pricing date as they were
+// included, is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its
+// items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its
+// reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the
+// quotation's `revision` is the latest's number. An order created from the quotation once it is
+// accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
+// published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
+// quotation. Human-only (`x-agent: false`).
 //
 // POST /v1/quotations/{id}:change
 func (UnimplementedHandler) ChangeQuotation(ctx context.Context, req *QuotationChangeRequest, params ChangeQuotationParams) (r ChangeQuotationRes, _ error) {
@@ -1014,42 +1018,46 @@ func (UnimplementedHandler) ChangeQuotation(ctx context.Context, req *QuotationC
 // `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and
 // the unit price given, in the order's currency, with its price unit; what is not given stays. A
 // changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the
-// order's date: an entered price stays entered, an item priced from the price records takes the record
-// valid on that date again, with the pricing procedure's discounts; its account, tax code and tax
-// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
-// `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`,
-// `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422
-// `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something
-// is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the
-// billing document first (`cancelBillingDocument`). A confirmed order's revenue contract
-// (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e).
-// `requested_delivery_date` is on or after the order's date (422
-// `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items
-// (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term
-// while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422
-// `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which
-// something is delivered (`rejected_items`), each with a reason of the configuration
-// (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is
-// delivered as its quantity and the value of it as a billing document values a delivered quantity (its
-// net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves
-// the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is
-// delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity
-// forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed
-// part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is
-// rejected once, with something delivered, something open and nothing in an outbound delivery (422
-// `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason`
-// naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by
-// `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not
-// rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is
-// refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand
-// again. A change that raises a confirmed order's net value checks the customer's credit for the
-// increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the
-// limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an
-// earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no
-// item of a material kept in stock that the change adds or whose quantity it changes (422
-// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+// order's `pricing_date` (its date until a repricing): an entered price stays entered, an item priced
+// from the price records takes the record valid on that date again, with the pricing procedure's
+// discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date
+// (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`,
+// `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never
+// below what is delivered of it (422 `sales.quantity_below_delivered` naming
+// `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price
+// (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first
+// (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the
+// change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or
+// after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a
+// change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and
+// changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item
+// is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the
+// undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of
+// the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item
+// keeps what is delivered as its quantity and the value of it as a billing document values a delivered
+// quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so
+// the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed
+// quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit
+// exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not;
+// the delivered and billed part stays as it is, and the item changes no more (422
+// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
+// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
+// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). From V275 `reprice`
+// prices the order's items from the price records again on the company's date today, its new
+// `pricing_date`: every item that stands, of which nothing is billed, as the request's own items are
+// priced, a refusal of an item the request does not name naming `reprice`; an entered price stays. A
+// request that changes nothing, a repricing that leaves every price and the pricing date as they were
+// included, is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items'
+// that stand again. A change that raises a confirmed order's net value checks the customer's credit
+// for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
+// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
+// whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a
+// plant takes no item of a material kept in stock that the change adds or whose quantity it changes
+// (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not
+// be checked. A confirmed order with a plant has the items the change adds, and those whose quantity
+// it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
 // keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
 // confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
 // later line (its part on the lead time) first; only the rest, the quantity added with what its last
@@ -1076,6 +1084,40 @@ func (UnimplementedHandler) ChangeQuotation(ctx context.Context, req *QuotationC
 //
 // POST /v1/sales-orders/{id}:change
 func (UnimplementedHandler) ChangeSalesOrder(ctx context.Context, req *SalesOrderChangeRequest, params ChangeSalesOrderParams) (r ChangeSalesOrderRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ChangeSalesPrices implements changeSalesPrices operation.
+//
+// Records a mass change of a company's prices (ADR-0067 As built V276), such as a yearly price
+// increase: for each price record valid on `valid_from` that the change selects, a new record of the
+// same key (item key, customer or price group, condition type, unit, currency and price unit) valid
+// from `valid_from` until `valid_to` or, without one, the record's own last day, its price changed by
+// `percent` (the price times (100 + percent) / 100, rounded half away from zero to the currency's
+// minor unit) or by `amount` (added; negative to lower it), and a scaled price's levels' prices alike.
+// Records are never changed (ADR-0067 §10): the new records are preferred from `valid_from` on by
+// their later `valid_from`, and the items priced before keep their prices. The change selects the
+// records of the company valid on `valid_from` of `condition_type` (absent: the prices recorded
+// without a type), a price's or a fixed amount's type (a percentage discount's or a header type's is
+// refused, 422 `sales.price_change_kind`; one the configuration does not have 422
+// `sales.unknown_condition_type`), narrowed by `item_keys`, `customer_id`, `price_group` and
+// `currency`, and of each key the one record a determination takes (the latest `valid_from`, then the
+// one recorded last). A change by `amount` selects the records in the amount's currency, which
+// `currency`, when given, is (422 `sales.currency_mismatch`). Exactly one of `percent` and `amount`,
+// not zero (422 `sales.price_change_rate`); `percent` a signed decimal of at most six decimals, more
+// than -100 and at most 1000 (422 `sales.invalid_percent`). A change that selects no record is refused
+// (422 `sales.price_change_empty`), one that selects more than 5,000 too (422
+// `sales.price_batch_too_large`), both naming `valid_from`. Each new record is checked as
+// `createSalesPrice` checks one; if any is wrong (a price changed to zero or less, a customer that can
+// no longer be sold to) nothing is recorded and the 422 `sales.price_change_invalid` names each wrong
+// field as `prices[<id>].<field>`, the id the record changed (at most 100). All records are recorded
+// in one transaction, each audited and published as SalesPriceChanged with the batch's id
+// (`batch_id`), and the batch itself is audited with its reason; the records are listed by
+// `listSalesPrices` with `batch_id`. Preview it first with `previewSalesPriceChange`. A retry with the
+// same `Idempotency-Key` answers the batch recorded. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-price-changes
+func (UnimplementedHandler) ChangeSalesPrices(ctx context.Context, req *SalesPriceChangeCreate, params ChangeSalesPricesParams) (r ChangeSalesPricesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -3886,9 +3928,11 @@ func (UnimplementedHandler) CreatePurchaseOrderChange(ctx context.Context, req *
 // quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`);
 // `conditions` lists the price and the discounts applied, and `net_amount` is the value less the
 // discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final
-// net price: no discount is taken off it, and its price is its only condition. Amounts are net: the
-// tax is calculated when the order is billed, at the invoice date. A retry with the same
-// `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
+// net price: no discount is taken off it, and its price is its only condition. Header conditions
+// (`header_conditions`, V266) are discounts entered on the whole quotation, applied to its items
+// priced from the price records once they are priced, each item keeping its part as a condition marked
+// `header`. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A
+// retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
 //
 // POST /v1/quotations
 func (UnimplementedHandler) CreateQuotation(ctx context.Context, req *QuotationCreate, params CreateQuotationParams) (r CreateQuotationRes, _ error) {
@@ -4204,9 +4248,11 @@ func (UnimplementedHandler) CreateRoleAssignment(ctx context.Context, req *RoleA
 // establishment's for a stock item even when the order has a plant (a quotation has none). It is
 // created `draft`, dated the company's date today in its time zone, with a document number from the
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
-// delivered or billed. Amounts are net; nothing is posted. Audited, and published as
-// SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-// (`x-agent: false`).
+// delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`,
+// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
+// to its items priced from the price records, each item keeping its part as a condition marked
+// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
+// answers the order created. Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders
 func (UnimplementedHandler) CreateSalesOrder(ctx context.Context, req *SalesOrderCreate, params CreateSalesOrderParams) (r CreateSalesOrderRes, _ error) {
@@ -4244,21 +4290,28 @@ func (UnimplementedHandler) CreateSalesOrderUpload(ctx context.Context, req *Sal
 // `unit_price.currency`) and the price more than zero (422 `sales.amount_not_positive` naming
 // `unit_price.amount`). `valid_to` is not before `valid_from` (422 `sales.invalid_validity`). With
 // `condition_type` the record is of that type of the active configuration (422
-// `sales.unknown_condition_type` for one it does not have): one of kind `price` is a price as above,
-// one of kind `discount_percent` a discount, which gives `percent`, more than 0 and less than 100 (422
-// `sales.invalid_percent`), and no unit, price or price unit; a price gives no percent (422
+// `sales.unknown_condition_type` for one it does not have), not a header condition type, whose rate is
+// entered on a document (V266; 422 `sales.header_condition_type`): one of kind `price` is a price as
+// above, one of kind `discount_percent` a discount, which gives `percent`, more than 0 and less than
+// 100 (422 `sales.invalid_percent`), and no unit, price or price unit; a price gives no percent (422
 // `sales.price_or_percent` naming the field given or missing). A discount is taken off an item of the
 // item key that is priced from the price records when the pricing procedure names its type, the
 // customer's before the general one as a price is found (ADR-0067 §11); an item whose `unit_price`
-// was entered has none. With `price_group` the record is for the customers in that price group of the
-// active configuration (ADR-0067 §13, T80f; 422 `sales.unknown_price_group`), by their sales data in
-// the company (`createCustomerSalesData`), not with `customer_id` (422 `sales.customer_or_group`
-// naming `price_group`): an item takes the customer's own record first, then its group's, then the
-// general one. With `scale_basis` and `scale` the record has scale levels (ADR-0067 §12, T80e): an
-// item takes the rate of the highest level whose `from` its quantity (`quantity`) or its value before
-// the condition (`value`) reaches, and the record's own rate below the first level. A price's scale is
-// by quantity in its own unit; a discount's by quantity in the one unit its levels state, which an
-// item in another unit does not take, or by value in the one currency they state, which a document in
+// was entered has none. One of kind `discount_amount` or `surcharge_amount` is a fixed amount (V265),
+// which gives `amount`, more than zero (422 `sales.amount_not_positive` naming `amount.amount`) in a
+// known currency (422 `sales.unknown_currency` naming `amount.currency`), and nothing of a price or a
+// discount (422 `sales.price_or_percent`), and has no scale (422 `sales.invalid_scale` naming
+// `scale_basis`): an item of the item key priced from the price records, in a document of the amount's
+// currency, takes it off its value or adds it once, whatever its quantity, at the procedure's step of
+// its type. With `price_group` the record is for the customers in that price group of the active
+// configuration (ADR-0067 §13, T80f; 422 `sales.unknown_price_group`), by their sales data in the
+// company (`createCustomerSalesData`), not with `customer_id` (422 `sales.customer_or_group` naming
+// `price_group`): an item takes the customer's own record first, then its group's, then the general
+// one. With `scale_basis` and `scale` the record has scale levels (ADR-0067 §12, T80e): an item takes
+// the rate of the highest level whose `from` its quantity (`quantity`) or its value before the
+// condition (`value`) reaches, and the record's own rate below the first level. A price's scale is by
+// quantity in its own unit; a discount's by quantity in the one unit its levels state, which an item
+// in another unit does not take, or by value in the one currency they state, which a document in
 // another currency does not take. Each level gives its `from` of the basis, more than zero and above
 // the one before, and the rate of the record's kind, a price's `unit_price` in the record's currency
 // or a discount's `percent`; anything else is refused naming the level's field (422
@@ -10638,12 +10691,13 @@ func (UnimplementedHandler) ListSalesOrders(ctx context.Context, params ListSale
 
 // ListSalesPrices implements listSalesPrices operation.
 //
-// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b), prices
-// and discounts, each as `getSalesPrice` gives it: with its company's code and name and, for a
-// customer's record, the customer's number and name. Filtered by company, item key, customer (the
-// records for that customer; general ones have none), price group (T80f), condition type and
-// `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
-// with a later `valid_from`. Sortable by: `item_key`, `valid_from`.
+// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265),
+// prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and
+// name and, for a customer's record, the customer's number and name. Filtered by company, item key,
+// customer (the records for that customer; general ones have none), price group (T80f), condition
+// type, `valid_on`, a day the record is valid on, and `batch_id`, the mass change or upload that
+// recorded them (V276). Records are never changed: a new price is a new record with a later
+// `valid_from`. Sortable by: `item_key`, `valid_from`.
 //
 // GET /v1/sales-prices
 func (UnimplementedHandler) ListSalesPrices(ctx context.Context, params ListSalesPricesParams) (r ListSalesPricesRes, _ error) {
@@ -12100,6 +12154,28 @@ func (UnimplementedHandler) PreviewInternalOrderSettlementRun(ctx context.Contex
 //
 // POST /v1/revaluation-runs/preview
 func (UnimplementedHandler) PreviewRevaluation(ctx context.Context, req *RevaluationPreviewRequest, params PreviewRevaluationParams) (r PreviewRevaluationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewSalesPriceChange implements previewSalesPriceChange operation.
+//
+// Checks a mass change as `changeSalesPrices` makes it and answers the records it would record,
+// writing nothing (ADR-0067 As built V276): each with the record it is changed from (`based_on`).
+// Every refusal of `changeSalesPrices` applies alike.
+//
+// POST /v1/sales-price-changes/preview
+func (UnimplementedHandler) PreviewSalesPriceChange(ctx context.Context, req *SalesPriceChangeCreate, params PreviewSalesPriceChangeParams) (r PreviewSalesPriceChangeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PreviewSalesPriceUpload implements previewSalesPriceUpload operation.
+//
+// Checks a CSV file of price records as `uploadSalesPrices` loads it and answers the records it would
+// record, each with its file line (`line`), writing nothing (ADR-0067 As built V276). Every refusal of
+// `uploadSalesPrices` applies alike.
+//
+// POST /v1/sales-price-uploads/preview
+func (UnimplementedHandler) PreviewSalesPriceUpload(ctx context.Context, req *SalesPriceUploadMultipart, params PreviewSalesPriceUploadParams) (r PreviewSalesPriceUploadRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -15203,6 +15279,32 @@ func (UnimplementedHandler) UploadMemoRecords(ctx context.Context, req *MemoReco
 //
 // POST /v1/plan-uploads
 func (UnimplementedHandler) UploadPlanLines(ctx context.Context, req *PlanUploadMultipart, params UploadPlanLinesParams) (r UploadPlanLinesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UploadSalesPrices implements uploadSalesPrices operation.
+//
+// Records a company's price records from a CSV file a spreadsheet or another system wrote (ADR-0067 As
+// built V276), a record per row. The file is UTF-8 (a byte order mark is dropped), at most 1 MB and
+// 5,000 rows, with a header row naming its columns in any order: `item_key` and `valid_from`
+// (YYYY-MM-DD), required; and as the record needs them `valid_to`, `customer_number` (a business
+// partner's number) or `price_group`, `condition_type`, `unit`, `unit_price` and `price_unit` for a
+// price, `percent` for a discount, `amount` for a fixed amount, and `currency`, the currency of
+// `unit_price` or `amount` (amounts are plain decimals, a point before at most the currency's
+// minor-unit digits); another column is refused. A scaled record is recorded alone
+// (`createSalesPrice`). Each row is checked as `createSalesPrice` checks a record, in two passes:
+// first what a row says (its dates, price unit, customer number and amounts), then, when every row
+// reads, each record as a whole; the findings of a pass are reported at once: if any row is wrong
+// nothing is recorded and the 422 `sales.price_upload_invalid` names every wrong field as
+// `rows[N].column`, N the file's line (at most 100); a file the reader cannot read, or without a row,
+// is refused naming `file`. All records are recorded in one transaction in the file's order, each
+// audited and published as SalesPriceChanged with the batch's id (`batch_id`), and the batch itself is
+// audited with its reason; the records are listed by `listSalesPrices` with `batch_id`. Preview it
+// first with `previewSalesPriceUpload`. A retry with the same `Idempotency-Key` answers the batch
+// recorded. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-price-uploads
+func (UnimplementedHandler) UploadSalesPrices(ctx context.Context, req *SalesPriceUploadMultipart, params UploadSalesPricesParams) (r UploadSalesPricesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

@@ -26,7 +26,9 @@ import (
 // (DeliveryDate nil clears it) and the items that change; from T78e the
 // items added (NewItems, as a new order's), the items removed by number
 // and the payment term (nil: it stays); from T78f the items whose
-// undelivered rest is rejected.
+// undelivered rest is rejected; from V275 whether its items priced from
+// the price records are priced again on the company's date today
+// (Reprice).
 type OrderChangeInput struct {
 	Reason          *string
 	DeliveryDateSet bool
@@ -36,6 +38,7 @@ type OrderChangeInput struct {
 	Removed         []int32
 	PaymentTerm     *string
 	Rejected        []ItemRejectionInput
+	Reprice         bool
 }
 
 // ItemChangeInput is a change of one item of a sales order: its new
@@ -70,6 +73,11 @@ type ItemChange struct {
 	NetAfter        money.Minor `json:"net_amount_after"`
 	ReasonCode      string      `json:"rejection_reason_code,omitempty"`
 	ReasonText      string      `json:"rejection_reason,omitempty"`
+	// ConditionsBefore are an ItemRejected item's conditions as priced,
+	// which a withdrawal of the rejection gives back (T78g); none for any
+	// other kind and for a rejection kept before the rejected rest kept
+	// its conditions' shares, whose item kept its conditions as priced.
+	ConditionsBefore []Condition `json:"conditions_before,omitempty"`
 }
 
 // OrderChange is a row of sales.sales_order_change: a change of an order,
@@ -147,14 +155,15 @@ func changeableOrder(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(
 // changed is what a change makes of an order: its items after it (a
 // removed one marked, an added one numbered after the highest), the
 // changes of those that changed, its net value, requested delivery date
-// and payment term after it, and the credit check of an increase (nil
-// when none was made).
+// and payment term after it, its pricing date (V275; nil: the order's
+// date) and the credit check of an increase (nil when none was made).
 type changed struct {
 	items    []OrderItem
 	changes  []ItemChange
 	net      money.Minor
 	delivery *time.Time
 	term     string
+	pricing  *time.Time
 	check    *checked
 }
 
@@ -248,6 +257,9 @@ func changeDetail(o Order, c changed, no int32, reason *string, promises []promi
 	if withdrawn := withdrawnDetail(c); withdrawn != nil {
 		extra["rejections_withdrawn"] = withdrawn
 	}
+	if !clock.SameDay(c.pricing, o.PricingDate) {
+		extra["repriced_on"] = c.pricing.Format(time.DateOnly) // only a repricing moves it, to a day
+	}
 	added := make([]Item, len(c.items))
 	for i, it := range c.items {
 		added[i] = it.Item // only an added item has a default jurisdiction
@@ -301,12 +313,20 @@ func quantityChanged(changes []ItemChange) func(OrderItem) bool {
 	}
 }
 
-// change works out what the request makes of the order: its items
-// (changeItems), its net value, the items that stand added up, its
-// requested delivery date, its payment term (changedTerm) and, for a
-// confirmed order whose value rises, the credit check of the increase.
+// change works out what the request makes of the order: its pricing
+// date (repricedOn), its items (changeItems) priced on it, its net value,
+// the items that stand added up, its requested delivery date, its payment
+// term (changedTerm) and, for a confirmed order whose value rises, the
+// credit check of the increase.
 func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, in OrderChangeInput) (changed, error) {
-	c := changed{delivery: o.DeliveryDate}
+	c := changed{delivery: o.DeliveryDate, pricing: o.PricingDate}
+	if in.Reprice {
+		day, err := e.today(ctx, le.Code)
+		if err != nil {
+			return changed{}, err
+		}
+		c.pricing = repricedOn(day.Date, o.OrderDate, o.PricingDate)
+	}
 	if in.DeliveryDateSet {
 		if err := deliveryDateFrom(in.DeliveryDate, o.OrderDate); err != nil {
 			return changed{}, err
@@ -317,13 +337,13 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if c.term, err = e.changedTerm(ctx, tx, o, in.PaymentTerm); err != nil {
 		return changed{}, err
 	}
-	if c.items, c.changes, err = e.changeItems(ctx, tx, o, le, in); err != nil {
+	if c.items, c.changes, err = e.changeItems(ctx, tx, o, le, pricedOn(c.pricing, o.OrderDate), in); err != nil {
 		return changed{}, err
 	}
 	if c.items, c.changes, err = e.rejectItems(ctx, o, c.items, c.changes, in); err != nil {
 		return changed{}, err
 	}
-	if len(c.changes) == 0 && clock.SameDay(c.delivery, o.DeliveryDate) && c.term == o.PaymentTermCode {
+	if len(c.changes) == 0 && clock.SameDay(c.delivery, o.DeliveryDate) && c.term == o.PaymentTermCode && clock.SameDay(c.pricing, o.PricingDate) {
 		return changed{}, problem.Unprocessable("sales.nothing_changed", "The request changes nothing of sales order "+o.DocumentNumber+".")
 	}
 	if err := e.valued(ctx, tx, o, le, &c); err != nil {
@@ -336,7 +356,7 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 // stand added up, and, for a confirmed order not blocked whose value the
 // change raises, the credit check of the increase (increaseCheck).
 func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *changed) error {
-	kept := standing(c.items)
+	kept := itemsOf(standing(c.items))
 	nets := make([]money.Minor, len(kept))
 	for i, it := range kept {
 		nets[i] = it.Net
@@ -344,6 +364,9 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	var err error
 	if c.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return errTooLarge()
+	}
+	if err := headersInRange(o.Headers, kept); err != nil {
+		return err
 	}
 	if o.Status == Confirmed && o.CreditBlock != Blocked && c.net > o.Net {
 		check, err := e.increaseCheck(ctx, tx, o, c.items, le)
@@ -375,12 +398,18 @@ type itemPlan struct {
 // one whose rest is rejected (sales.order_item_rejected, T78f); a new
 // quantity is never below what is delivered (422
 // sales.quantity_below_delivered). The item is checked and priced as an
-// item given directly is (itemCheck.item, ADR-0067 §3), on the order's
-// date: a new price is entered; without one, an entered price stays
-// entered and a price-list price is determined again. An item that comes
-// out as it was is no change. Removals and additions are removed and
-// added (T78e).
-func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, in OrderChangeInput) ([]OrderItem, []ItemChange, error) {
+// item given directly is (itemCheck.item, ADR-0067 §3), on the day given
+// (the order's pricing date, else its date): a new price is entered;
+// without one, an entered price stays entered and a price-list price is
+// determined again. A repricing (V275) adds the items it prices again
+// (orderRepriced), whose refusals name reprice. An item that comes out as
+// it was is no change. Removals and additions are removed and added
+// (T78e).
+func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, on time.Time, in OrderChangeInput) ([]OrderItem, []ItemChange, error) {
+	named := len(in.Items)
+	if in.Reprice {
+		in.Items = append(slices.Clone(in.Items), orderRepriced(o, in)...)
+	}
 	if len(in.Items) == 0 && len(in.NewItems) == 0 && len(in.Removed) == 0 {
 		return o.Items, nil, nil
 	}
@@ -388,14 +417,14 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 	if err != nil {
 		return nil, nil, err
 	}
-	check, err := e.changeCheck(ctx, tx, o, le, in.NewItems)
+	check, err := e.changeCheck(ctx, tx, o, le, on, in.NewItems)
 	if err != nil {
 		return nil, nil, err
 	}
 	items := append([]OrderItem(nil), o.Items...)
 	var changes []ItemChange
 	for _, plan := range plans {
-		after, err := check.item(ctx, plan.i, plan.input)
+		after, err := pricedAgain(ctx, check, check.doc.headers, plan.item.Item, plan, plan.i >= named)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -475,11 +504,12 @@ func changedInput(it Item, ch ItemChangeInput, currency string, exp int) ItemInp
 	return in
 }
 
-// samePricing says whether an item priced again comes out as it was.
+// samePricing says whether an item priced again comes out as it was, its
+// price converted at the same rate too (V274).
 func samePricing(before, after Item) bool {
 	return money.ParseRat(before.Quantity).Cmp(money.ParseRat(after.Quantity)) == 0 && before.UnitPrice == after.UnitPrice &&
 		before.PriceUnit == after.PriceUnit && before.Net == after.Net && before.PriceSource == after.PriceSource &&
-		reflect.DeepEqual(conditionsOf(before), conditionsOf(after))
+		reflect.DeepEqual(conditionsOf(before), conditionsOf(after)) && sameConversion(before.Conversion, after.Conversion)
 }
 
 // conditionsOf is an item's conditions with none as an empty list.
@@ -492,7 +522,8 @@ func conditionsOf(it Item) []Condition {
 
 // writeChange keeps the change as the order's next and writes the
 // changed, removed and added items and the order's net value, requested
-// delivery date, payment term, change count, credit block, the record of
+// delivery date, payment term, pricing date (nil: it stays), change
+// count, credit block, the record of
 // a block the change gives (rec; left as it is when it gives none) and
 // version. The change is written first: the order's change rule finds it
 // (sales_order_confirmed_once). It returns the change's number.
@@ -531,8 +562,8 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 			credit_released_at = CASE WHEN $5 = 'released' THEN credit_released_at END,
 			credit_blocked_at = coalesce($9, credit_blocked_at), credit_block_gross = coalesce($10, credit_block_gross),
 			credit_block_gross_local = coalesce($11, credit_block_gross_local),
-			payment_term_code = $8, version = version + 1, updated_by = $6
-		WHERE id = $1 AND changes = $7`, o.ID, c.net, c.delivery, no, block, p.ID, o.Changes, c.term, rec.at, rec.gross, rec.local); err != nil {
+			payment_term_code = $8, pricing_date = coalesce($12, pricing_date), version = version + 1, updated_by = $6
+		WHERE id = $1 AND changes = $7`, o.ID, c.net, c.delivery, no, block, p.ID, o.Changes, c.term, rec.at, rec.gross, rec.local, c.pricing); err != nil {
 		return 0, fmt.Errorf("sales: write change %d of sales order %s: %w", no, o.ID, err)
 	}
 	return no, nil
