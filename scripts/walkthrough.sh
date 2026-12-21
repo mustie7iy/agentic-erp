@@ -5892,9 +5892,9 @@ step_uae() {
   say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist. 2026.12 adds"
   say "the period UAE law keeps journal entries for (step 90), which waits for a legal specialist; the pilot company stays"
   say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
-  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md). 2026.14 adds the tax invoice of an advance (step 175),"
+  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md). 2026.14 adds the tax invoice of an advance (step 178),"
   say "unsigned too (A005, packs/ae/TAX-PENDING-A005.md), and 2026.15 how the audit file lists a purchase line without a"
-  say "tax code (step 176), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
+  say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
   expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \

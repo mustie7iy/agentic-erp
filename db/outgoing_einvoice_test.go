@@ -281,9 +281,9 @@ func TestOutgoingEInvoiceExportDownRefused(t *testing.T) {
 	}
 }
 
-// of writes an invalid e-invoice of the scene naming the customer
+// einvoiceOf writes an invalid e-invoice of the scene naming the customer
 // document (A005).
-func (s outgoingScene) of(document string) stmt {
+func (s outgoingScene) einvoiceOf(document string) stmt {
 	return step(`INSERT INTO einvoicing.outgoing_einvoice (tenant_id, id, legal_entity_id, customer_invoice_id, customer_invoice_number,
 		customer_id, kind, type_code, issue_date, currency, net_amount, tax_amount, gross_amount, specification, status, problems, created_by,
 		updated_by, customer_document)
@@ -303,8 +303,8 @@ func TestOutgoingEInvoiceCustomerDocument(t *testing.T) {
 		want string
 	}{
 		"a customer invoice's by default": {func(s outgoingScene) []stmt { return []stmt{s.invalid()} }, ""},
-		"a customer down payment's":       {func(s outgoingScene) []stmt { return []stmt{s.of("customer_down_payment")} }, ""},
-		"anything else":                   {func(s outgoingScene) []stmt { return []stmt{s.of("billing_document")} }, "outgoing_einvoice_customer_document"},
+		"a customer down payment's":       {func(s outgoingScene) []stmt { return []stmt{s.einvoiceOf("customer_down_payment")} }, ""},
+		"anything else":                   {func(s outgoingScene) []stmt { return []stmt{s.einvoiceOf("billing_document")} }, "outgoing_einvoice_customer_document"},
 		"another document rendered again": {func(s outgoingScene) []stmt {
 			return []stmt{s.invalid(), step(`UPDATE einvoicing.outgoing_einvoice SET customer_document = 'customer_down_payment', version = version + 1
 				WHERE id = $1`, s.doc)}
@@ -328,6 +328,6 @@ func TestOutgoingEInvoiceCustomerDocument(t *testing.T) {
 		})
 	}
 	s := outgoingScene{tenant: id(), actor: id(), doc: id(), invoice: id()}
-	downRefused(t, migrationNamed(t, "000597_outgoing_einvoice_customer_document").Down, s.tenant, []stmt{s.of("customer_down_payment")},
+	downRefused(t, migrationNamed(t, "000597_outgoing_einvoice_customer_document").Down, s.tenant, []stmt{s.einvoiceOf("customer_down_payment")},
 		"outgoing e-invoices of customer down payments exist")
 }

@@ -25,12 +25,14 @@ func TestBatch140Erasure(t *testing.T) {
 	order, catalog := id(), id()
 	einvoice := outgoingScene{tenant: f.tenant, actor: f.actor, doc: id(), invoice: id()}
 	mustApp(t, f.tenant, func(tx pgx.Tx) error {
+		// received()[:5]: the valuation, the 561, both batches and the stock
+		// row, before any movement, as TestCountStockTypeRules takes them.
 		return all(tx, append(count.received()[:5], count.document(count.count, "PI1", nil), count.typedItem(count.count, 1, &count.l1, "blocked"),
 			step(transferDocument, scrap.tenant, scrap.doc, scrap.company, "MD1", "553", nil),
 			step(`UPDATE procurement.schedule_line SET is_deleted = true, version = version + 1 WHERE id = $1`, f.second),
 			step(callOffOrderSQL, f.tenant, order, "PO9", f.entity, f.supplier, nil, f.actor),
 			step(catalogOrderItem, f.tenant, catalog, f.entity), step(orderItemOf, f.tenant, order, catalog),
-			einvoice.of("customer_down_payment"))...)
+			einvoice.einvoiceOf("customer_down_payment"))...)
 	})
 	var erased map[string]any
 	if err := testDB.QueryRow(context.Background(), `SELECT platform.erase_tenant($1)`, f.tenant).Scan(&erased); err != nil {
