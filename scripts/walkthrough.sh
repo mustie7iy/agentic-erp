@@ -24844,6 +24844,55 @@ step_invoice_reversal() {
   passed
 }
 
+# step_invoice_draft_change is V002 (ADR-0063 As built V002): Ruth enters
+# a draft invoice to Northwind for CAD 120.00 that should have been CAD
+# 180.00 for two visits, and dated a day early. She changes the draft:
+# the date and the items, its tax calculated again, its number kept. A
+# date in the next fiscal year is refused, the number being this year's.
+# A second draft, entered twice by mistake, is cancelled with a reason; it
+# keeps its number and posts nothing, and it is neither changed nor posted
+# after. The changed draft posts with what it was changed to.
+step_invoice_draft_change() {
+  heading "Step 176 — A draft customer invoice changed and another cancelled: the date and items changed with the tax calculated again and the number kept, a date in another fiscal year refused, the cancelled draft keeping its number and posting nothing"
+  local customer=$CUSTOMER sales item draft number twice entered next
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  # Next fiscal year set up (as step 107 or a December story did already),
+  # so a date in it is refused as another year's, not as a year not set up.
+  planning_year "$((YEAR + 1))"
+  as ruth
+  sales=$(account 4000)
+  item="{\"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"@NET@\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
+  # The day before, unless that is in the previous year: the change keeps
+  # the date in the fiscal year the number was drawn in.
+  entered=$(date_add "$TODAY" -1)
+  [ "${entered:0:4}" = "${TODAY:0:4}" ] || entered=$TODAY
+  next="$((${TODAY:0:4} + 1))-01-15"
+  say "Ruth enters a draft invoice to Northwind for one calibration visit, CAD 120.00 and 5% GST:"
+  api 201 '"customer invoice \(.document_number): \(.status), \(.invoice_date), gross \(.gross_amount.amount) \(.currency)"' \
+    createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$entered\", \"currency\": \"CAD\", \"items\": [${item/@NET@/120.00}]}"
+  draft=$(field .id)
+  number=$(field .document_number)
+  say "It was two visits, CAD 180.00, done today. Ruth changes the draft (V002): the date and the items, the tax"
+  say "calculated again, the number kept:"
+  api 200 '"\(.document_number): \(.status), \(.invoice_date), net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' \
+    updateCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"invoice_date\": \"$TODAY\", \"items\": [${item/@NET@/90.00}, ${item/@NET@/90.00}]}"
+  expect "the changed draft" "$(field '"\(.document_number) \(.status) \(.invoice_date) \(.gross_amount.amount) \(.items | length)"')" "$number draft $TODAY 189.00 2"
+  say "A date in the next fiscal year is refused: the number is of this year's range, and a number is never drawn again:"
+  refused 422 receivables.invoice_date_other_year updateCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"invoice_date\": \"$next\"}"
+  expect "the field refused" "$(field '.errors[0].field')" invoice_date
+  say "Ruth had entered the visit twice; she cancels the second draft with a reason. It keeps its number and posts nothing:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/120.00}]}"
+  twice=$(field .id)
+  api 200 '"\(.document_number): \(.status), \(.cancellation_reason)"' cancelCustomerInvoice -p "id=$twice" -if-match "$ETAG" -body '{"reason": "Entered twice."}'
+  expect "the cancelled draft" "$(field '"\(.status) \(.journal_entry_id // "no entry")"')" "cancelled no entry"
+  refused 409 receivables.invalid_status postCustomerInvoice -p "id=$twice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "The changed draft posts with what it was changed to:"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$draft"
+  api 200 '"customer invoice \(.document_number): \(.status), gross \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the posted invoice" "$(field '"\(.document_number) \(.status) \(.gross_amount.amount)"')" "$number posted 189.00"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -27020,7 +27069,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_invoice_reversal step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_invoice_reversal step_invoice_draft_change step_close'
 
 main() {
   stop_unseen

@@ -86,6 +86,9 @@ func TestDatabaseFailures(t *testing.T) {
 		fmt.Sprintf(`{"posting_date": "2026-03-22", "items": [%s]}`, e.invoiced(t, e.customer, "30.00", "2026-03-10")), "")
 	// A posted debit memo to reverse (T75k).
 	debit := uuid.MustParse(e.post(t, e.entered(t, e.debitMemo(e.customer, "2026-03-10", e.item("10.00", "A1"))), "2026-03-12")["id"].(string))
+	// A draft to change and one to cancel (V002).
+	changeMe := uuid.MustParse(e.entered(t, e.invoice(e.customer, "2026-03-10", e.item("100.00", "A1"))))
+	cancelMe := uuid.MustParse(e.entered(t, e.invoice(e.customer, "2026-03-10", e.item("100.00", "A1"))))
 	// A posted invoice to reverse and to hold (V001).
 	wrong := uuid.MustParse(e.post(t, e.entered(t, e.invoice(e.customer, "2026-03-10", e.item("10.00", "A1"))), "2026-03-12")["id"].(string))
 	calls := map[string]func(ctx context.Context) error{
@@ -95,6 +98,15 @@ func TestDatabaseFailures(t *testing.T) {
 		},
 		"hold an invoice": func(ctx context.Context) error {
 			_, err := receivables.HoldInvoice(ctx, wrong)
+			return err
+		},
+		"change a draft": func(ctx context.Context) error {
+			_, err := h.UpdateCustomerInvoice(ctx, &gen.CustomerInvoiceUpdate{InvoiceDate: gen.NewOptDate(date(t, "2026-03-11")), Items: create.Items},
+				gen.UpdateCustomerInvoiceParams{ID: changeMe, IfMatch: `"1"`})
+			return err
+		},
+		"cancel a draft": func(ctx context.Context) error {
+			_, err := h.CancelCustomerInvoice(ctx, &gen.CustomerInvoiceCancel{Reason: "Entered twice"}, gen.CancelCustomerInvoiceParams{ID: cancelMe, IfMatch: `"1"`})
 			return err
 		},
 		"reverse a debit memo": func(ctx context.Context) error {

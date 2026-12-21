@@ -367,6 +367,20 @@ func encodeCancelCustomerDownPaymentRequest(
 	return nil
 }
 
+func encodeCancelCustomerInvoiceRequest(
+	req *CustomerInvoiceCancel,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCancelDownPaymentRequestRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -4177,6 +4191,20 @@ func encodeUpdateCostCenterRequest(
 
 func encodeUpdateCreditLimitRequest(
 	req *CustomerCreditLimitUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateCustomerInvoiceRequest(
+	req *CustomerInvoiceUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"

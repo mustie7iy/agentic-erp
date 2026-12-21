@@ -560,6 +560,21 @@ type Handler interface {
 	//
 	// POST /v1/customer-down-payments/{id}:cancel
 	CancelCustomerDownPayment(ctx context.Context, req *ReasonInput, params CancelCustomerDownPaymentParams) (CancelCustomerDownPaymentRes, error)
+	// CancelCustomerInvoice implements cancelCustomerInvoice operation.
+	//
+	// Cancels a customer document in status `draft`, once (ADR-0063 As built V002), as
+	// `cancelSupplierInvoice` cancels a parked supplier invoice: it becomes `cancelled`, keeps its number,
+	// which stays used, so the number range shows why it posted nothing, and keeps the `reason` given
+	// (`cancellation_reason`). Nothing is posted, and nothing changes a cancelled document again. Only a
+	// draft is cancelled (409 `receivables.invalid_status`: a posted document is reversed,
+	// `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source`).
+	// The draft is read under its row lock at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`); an audit record and CustomerInvoiceChanged (`status` `cancelled`,
+	// `status_before` `draft`), without the reason, are written with it. A retry with the same
+	// `Idempotency-Key` answers the cancelled document. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-invoices/{id}:cancel
+	CancelCustomerInvoice(ctx context.Context, req *CustomerInvoiceCancel, params CancelCustomerInvoiceParams) (CancelCustomerInvoiceRes, error)
 	// CancelDownPaymentRequest implements cancelDownPaymentRequest operation.
 	//
 	// Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -12250,6 +12265,30 @@ type Handler interface {
 	//
 	// PATCH /v1/credit-limits/{id}
 	UpdateCreditLimit(ctx context.Context, req *CustomerCreditLimitUpdate, params UpdateCreditLimitParams) (UpdateCreditLimitRes, error)
+	// UpdateCustomerInvoice implements updateCustomerInvoice operation.
+	//
+	// Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice`
+	// changes a parked supplier invoice. JSON Merge Patch (RFC 7396): absent fields are unchanged, `null`
+	// clears an optional field (`posting_date`, `payment_term_code`, `reference_invoice_id`), `items`
+	// replace the draft's as a whole, numbered in their order from 1: changed in place or added to, never
+	// fewer than the draft has (422 `receivables.draft_items_not_removable` naming `items`: removing a
+	// draft's items comes in the next release, ADR-0063 As built V002; meanwhile the draft is cancelled
+	// and entered again). The document is validated again as `createCustomerInvoice` validates an entry,
+	// with the same refusals, and its tax calculated again at its invoice date's rates, its items' as
+	// entered too. Its number, company, customer and kind stay: a document for another customer or
+	// company, or of another kind, is entered anew and this draft cancelled (`cancelCustomerInvoice`). The
+	// invoice date stays in the fiscal year the document was numbered in (its number is of that year's
+	// `customer_invoice` range): 422 `receivables.invoice_date_other_year` naming `invoice_date`
+	// otherwise. Only a draft is changed (409 `receivables.invalid_status`: a posted document is reversed,
+	// `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source` for
+	// one another context entered from its own document). The draft is read under its row lock at the
+	// version the client read (`If-Match`, 412 `request.version_mismatch`), and its version goes up by
+	// one; an audit record and CustomerInvoiceChanged (`status` and `status_before` `draft`) are written
+	// with it. A retry with the same `Idempotency-Key` answers the changed document. Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/customer-invoices/{id}
+	UpdateCustomerInvoice(ctx context.Context, req *CustomerInvoiceUpdate, params UpdateCustomerInvoiceParams) (UpdateCustomerInvoiceRes, error)
 	// UpdateCustomerSalesData implements updateCustomerSalesData operation.
 	//
 	// Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412

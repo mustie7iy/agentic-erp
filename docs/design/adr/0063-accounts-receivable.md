@@ -2453,3 +2453,99 @@ credit memo") no longer hold for an invoice nothing stands on.
   `TestRenderOfADocumentReversedMeanwhile`, `TestDatabaseFailures` (reverse
   and hold an invoice), `TestOutgoingDatabaseFailures` (issued).
   Walkthrough `step_invoice_reversal`.
+
+### As built V002: a draft customer invoice changed or cancelled (po:2026-12-02 · po:2026-12-20; migrations 000592, 000593)
+
+An AR accountant changes a draft customer invoice, credit memo or debit
+memo, or cancels it, as payables changes and cancels a parked supplier
+invoice (`updateSupplierInvoice`, `cancelSupplierInvoice`). Decided by
+default, for the product owner to overrule in the batch digest:
+
+- **What changes:** `PATCH /v1/customer-invoices/{id}`
+  (`updateCustomerInvoice`, JSON Merge Patch) changes the invoice date,
+  the posting date, the currency, the payment term, the invoice a credit
+  memo names and the items, which replace the draft's as a whole: changed
+  in place or added to, never fewer than the draft has (below, two
+  releases). The
+  draft is validated again as `createCustomerInvoice` validates an entry,
+  with the same refusals, and its tax calculated again at its date's
+  rates, the items kept as entered too (a rate changed since, or a date
+  moved across a rate change, gives the new tax). A currency changed
+  without the items is refused as an entry whose items are in another
+  currency is (`receivables.currency_mismatch`): the items are entered
+  again in the new currency.
+- **What stays:** the number, the company, the customer and the kind. A
+  document for another customer or company, or of another kind, is
+  entered anew and the draft cancelled: the number range, the event's
+  subject and the audit trail keep one document per number, as payables
+  keeps a supplier invoice's company and supplier.
+- **The fiscal year stays** (coordinator 2026-12-20, accepted default): a
+  draft's number is drawn from its invoice date's fiscal year's
+  `customer_invoice` range, and a number is never drawn again, so a date
+  in another fiscal year is refused (422
+  `receivables.invoice_date_other_year` naming `invoice_date`); such a
+  draft is cancelled and entered again.
+- **Cancelling:** `POST /v1/customer-invoices/{id}:cancel`
+  (`cancelCustomerInvoice`) cancels a draft once, with a reason of 1 to
+  200 characters (`cancellation_reason`, the body's limit and the
+  database's alike); it becomes `cancelled`, keeps
+  its number, which stays used, so the number range shows why the number
+  posted nothing, and nothing changes or posts it after. Nothing is
+  posted, so nothing is reversed.
+- **Only a draft a person entered:** a posted, reversed or cancelled
+  document is refused (409 `receivables.invalid_status`: a posted one is
+  reversed, V001); a draft another context entered (409
+  `receivables.entered_from_source`) is that context's, which posts it
+  in the transaction it enters it in. The database holds the same rule:
+  such a draft only posts (`customer_invoice_posted_once`).
+- **Locks:** the draft's row is read `FOR UPDATE` at the version the
+  client read (`If-Match`, 412 `request.version_mismatch`; ADR-0008), as
+  posting reads it, so a change, a cancellation and a posting of one
+  draft follow one another and the second meets another version or
+  status. A credit memo's reference is checked again when it posts, under
+  the invoice's lock (`creditedInvoice`).
+- **Events and audit:** each change and cancellation writes its audit
+  record (`receivables.customer_invoice.update`, `.cancel`) and
+  CustomerInvoiceChanged in the same transaction (ADR-0007, ADR-0011):
+  `status` `draft` or `cancelled`, `status_before` `draft`, without the
+  reason, as the entry's event names the customer by id and number only.
+  A change is not compared with the draft: a patch that changes nothing
+  still raises the version and publishes the event, as payables' does.
+- **Permission:** `receivables.invoice.write`, as entering; human-only
+  (`x-agent: false`), as every write of a customer document.
+- **Migration 000592** (expand): `cancellation_reason`, the status
+  `cancelled` and `customer_invoice_cancelled` (a reason exactly when
+  cancelled), added `NOT VALID` and validated by 000593;
+  `check_customer_invoice_change` lets a draft change to a draft keeping
+  its number, company, customer, kind and source (one a person entered
+  only), post, or be cancelled; the column grant a change and a
+  cancellation need. Items are no longer immutable but written or
+  changed only while their document is a draft, and never deleted
+  (`customer_invoice_item_of_draft`): a draft's items are written again
+  by number, as payables' are, so the application deletes nothing
+  (TestDesignRules). Its down is refused while a document was cancelled
+  or an item marked removed. Schema test `TestCustomerInvoiceDraftChange`.
+- **Removing a draft's items takes two releases** (coordinator
+  2026-12-20, review:V002 round 3; 06 §6.4 settles it). An item taken off
+  a draft would be marked `is_removed`, as payables marks its own; but
+  the previous version, which may run beside this one in a rolling
+  release, does not filter on the flag and would read a removed item as
+  one of the draft's (posting it would fail unbalanced, rendering it
+  could put the line on an e-invoice). So this release adds the column,
+  `false` for every item, and the filter in the one select every reader
+  of a document's items goes through (`invoiceSelect`: the document as
+  answered and listed, its posting, the reversal, the e-invoice rendered
+  from it; no other context, read model, export or SAP path reads the
+  table); erp_app is not granted the flag. A change giving fewer items
+  than the draft has is refused (422
+  `receivables.draft_items_not_removable` naming `items`, its detail
+  saying the draft is cancelled and entered again). The next release
+  grants the flag and marks the items past a change's count removed
+  (tracker leaf "remove items from a draft customer invoice").
+- **Readers unchanged:** the e-invoice, the VAT Audit File, the aging and
+  the account statement read posted documents or the ledger; a draft and
+  a cancelled document post nothing.
+- Tests: `TestChangeDraft`, `TestChangeMemoDraft`, `TestRemovedItemNotRead`,
+  `TestChangeDraftRefused`, `TestCancelDraft`,
+  `TestDatabaseFailures` (change and cancel a draft). Walkthrough
+  `step_invoice_draft_change`.

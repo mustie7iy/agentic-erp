@@ -21465,6 +21465,30 @@ type CancelCustomerDownPaymentPreconditionRequired Problem
 
 func (*CancelCustomerDownPaymentPreconditionRequired) cancelCustomerDownPaymentRes() {}
 
+type CancelCustomerInvoiceBadRequest Problem
+
+func (*CancelCustomerInvoiceBadRequest) cancelCustomerInvoiceRes() {}
+
+type CancelCustomerInvoiceForbidden Problem
+
+func (*CancelCustomerInvoiceForbidden) cancelCustomerInvoiceRes() {}
+
+type CancelCustomerInvoiceNotFound Problem
+
+func (*CancelCustomerInvoiceNotFound) cancelCustomerInvoiceRes() {}
+
+type CancelCustomerInvoicePreconditionFailed Problem
+
+func (*CancelCustomerInvoicePreconditionFailed) cancelCustomerInvoiceRes() {}
+
+type CancelCustomerInvoicePreconditionRequired Problem
+
+func (*CancelCustomerInvoicePreconditionRequired) cancelCustomerInvoiceRes() {}
+
+type CancelCustomerInvoiceUnprocessableEntity Problem
+
+func (*CancelCustomerInvoiceUnprocessableEntity) cancelCustomerInvoiceRes() {}
+
 type CancelDownPaymentRequestBadRequest Problem
 
 func (*CancelDownPaymentRequestBadRequest) cancelDownPaymentRequestRes() {}
@@ -31588,6 +31612,7 @@ func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
+func (*ConflictHeaders) cancelCustomerInvoiceRes()                       {}
 func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
@@ -31999,6 +32024,7 @@ func (*ConflictHeaders) updateContractRes()                              {}
 func (*ConflictHeaders) updateControlRes()                               {}
 func (*ConflictHeaders) updateCostCenterRes()                            {}
 func (*ConflictHeaders) updateCreditLimitRes()                           {}
+func (*ConflictHeaders) updateCustomerInvoiceRes()                       {}
 func (*ConflictHeaders) updateCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) updateCycleCountIndicatorRes()                   {}
 func (*ConflictHeaders) updateCycleCountMaterialRes()                    {}
@@ -46223,12 +46249,14 @@ type CustomerInvoice struct {
 	// `net_amount` and `tax_amount`: what the customer owes for an invoice or a debit memo, what the
 	// customer is credited by a credit memo.
 	GrossAmount Money `json:"gross_amount"`
-	// `draft`: entered, not posted. `posted`: posted to the ledger (`postCustomerInvoice`); its line on
-	// the customer's reconciliation account is the customer's open item, a debit for an invoice or a debit
-	// memo and a credit for a credit memo. `reversed`: an invoice, credit memo or debit memo whose entry
-	// was reversed (`reverseCustomerInvoice`, T75k, V001); its item is cleared against the reversal's, and
-	// neither is open. Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// `draft`: entered, not posted; changed (`updateCustomerInvoice`) until it posts. `posted`: posted to
+	// the ledger (`postCustomerInvoice`); its line on the customer's reconciliation account is the
+	// customer's open item, a debit for an invoice or a debit memo and a credit for a credit memo.
+	// `reversed`: an invoice, credit memo or debit memo whose entry was reversed
+	// (`reverseCustomerInvoice`, T75k, V001); its item is cleared against the reversal's, and neither is
+	// open. `cancelled`: a draft cancelled (`cancelCustomerInvoice`, V002); it posted nothing and keeps
+	// its number. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
 	Status string `json:"status"`
 	// The payment term entered; once posted, the term the invoice posted with (the customer's in the
 	// company when none was entered). Absent on a draft entered without one.
@@ -46267,6 +46295,8 @@ type CustomerInvoice struct {
 	ReversalPostingDate OptDate `json:"reversal_posting_date"`
 	// Why the document was reversed, as given. Absent unless `reversed`.
 	ReversalReason OptString `json:"reversal_reason"`
+	// Why the draft was cancelled, as given (`cancelCustomerInvoice`). Absent unless `cancelled`.
+	CancellationReason OptString `json:"cancellation_reason"`
 	// The items, by item number.
 	Items []CustomerInvoiceItem `json:"items"`
 }
@@ -46444,6 +46474,11 @@ func (s *CustomerInvoice) GetReversalPostingDate() OptDate {
 // GetReversalReason returns the value of ReversalReason.
 func (s *CustomerInvoice) GetReversalReason() OptString {
 	return s.ReversalReason
+}
+
+// GetCancellationReason returns the value of CancellationReason.
+func (s *CustomerInvoice) GetCancellationReason() OptString {
+	return s.CancellationReason
 }
 
 // GetItems returns the value of Items.
@@ -46626,9 +46661,32 @@ func (s *CustomerInvoice) SetReversalReason(val OptString) {
 	s.ReversalReason = val
 }
 
+// SetCancellationReason sets the value of CancellationReason.
+func (s *CustomerInvoice) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
+}
+
 // SetItems sets the value of Items.
 func (s *CustomerInvoice) SetItems(val []CustomerInvoiceItem) {
 	s.Items = val
+}
+
+// Cancel a draft customer invoice, credit memo or debit memo.
+// Ref: #/components/schemas/CustomerInvoiceCancel
+type CustomerInvoiceCancel struct {
+	// Why the draft is cancelled: a text, not white space alone (422 `request.validation_failed` naming
+	// `reason`). Kept with the document (`cancellation_reason`); not in the event or the audit record.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *CustomerInvoiceCancel) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *CustomerInvoiceCancel) SetReason(val string) {
+	s.Reason = val
 }
 
 // Enter a customer invoice. It is created `draft`; its tax and totals are calculated.
@@ -47210,6 +47268,86 @@ func (s *CustomerInvoiceReverse) SetReason(val string) {
 // SetPostingDate sets the value of PostingDate.
 func (s *CustomerInvoiceReverse) SetPostingDate(val OptDate) {
 	s.PostingDate = val
+}
+
+// Merge patch of a draft customer invoice, credit memo or debit memo: its number, company, customer
+// and kind stay.
+// Ref: #/components/schemas/CustomerInvoiceUpdate
+type CustomerInvoiceUpdate struct {
+	// The document's date, its tax date: in the fiscal year the document was numbered in.
+	InvoiceDate OptDate `json:"invoice_date"`
+	// The posting date the document is to post on; null: decided when it posts.
+	PostingDate OptNilDate `json:"posting_date"`
+	// The document's currency (ISO 4217): every item's, the items as entered too.
+	Currency OptString `json:"currency"`
+	// The payment term the document posts with: a configured term; null: the customer's in the company
+	// when it posts, or, for a credit memo naming an invoice, that invoice's.
+	PaymentTermCode OptNilString `json:"payment_term_code"`
+	// The invoice a credit memo credits, as on entry; null: the memo names none. Never on an invoice or a
+	// debit memo.
+	ReferenceInvoiceID OptNilUUID `json:"reference_invoice_id"`
+	// The items, replacing the draft's, numbered in this order from 1.
+	Items []CustomerInvoiceItemCreate `json:"items"`
+}
+
+// GetInvoiceDate returns the value of InvoiceDate.
+func (s *CustomerInvoiceUpdate) GetInvoiceDate() OptDate {
+	return s.InvoiceDate
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerInvoiceUpdate) GetPostingDate() OptNilDate {
+	return s.PostingDate
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CustomerInvoiceUpdate) GetCurrency() OptString {
+	return s.Currency
+}
+
+// GetPaymentTermCode returns the value of PaymentTermCode.
+func (s *CustomerInvoiceUpdate) GetPaymentTermCode() OptNilString {
+	return s.PaymentTermCode
+}
+
+// GetReferenceInvoiceID returns the value of ReferenceInvoiceID.
+func (s *CustomerInvoiceUpdate) GetReferenceInvoiceID() OptNilUUID {
+	return s.ReferenceInvoiceID
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerInvoiceUpdate) GetItems() []CustomerInvoiceItemCreate {
+	return s.Items
+}
+
+// SetInvoiceDate sets the value of InvoiceDate.
+func (s *CustomerInvoiceUpdate) SetInvoiceDate(val OptDate) {
+	s.InvoiceDate = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerInvoiceUpdate) SetPostingDate(val OptNilDate) {
+	s.PostingDate = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CustomerInvoiceUpdate) SetCurrency(val OptString) {
+	s.Currency = val
+}
+
+// SetPaymentTermCode sets the value of PaymentTermCode.
+func (s *CustomerInvoiceUpdate) SetPaymentTermCode(val OptNilString) {
+	s.PaymentTermCode = val
+}
+
+// SetReferenceInvoiceID sets the value of ReferenceInvoiceID.
+func (s *CustomerInvoiceUpdate) SetReferenceInvoiceID(val OptNilUUID) {
+	s.ReferenceInvoiceID = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerInvoiceUpdate) SetItems(val []CustomerInvoiceItemCreate) {
+	s.Items = val
 }
 
 // Merged schema.
@@ -113128,46 +113266,6 @@ type PostCustomerInvoiceNotFound Problem
 
 func (*PostCustomerInvoiceNotFound) postCustomerInvoiceRes() {}
 
-// PostCustomerInvoiceOKHeaders wraps CustomerInvoice with response headers.
-type PostCustomerInvoiceOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           CustomerInvoice
-}
-
-// GetETag returns the value of ETag.
-func (s *PostCustomerInvoiceOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *PostCustomerInvoiceOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *PostCustomerInvoiceOKHeaders) GetResponse() CustomerInvoice {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *PostCustomerInvoiceOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *PostCustomerInvoiceOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *PostCustomerInvoiceOKHeaders) SetResponse(val CustomerInvoice) {
-	s.Response = val
-}
-
-func (*PostCustomerInvoiceOKHeaders) postCustomerInvoiceRes()    {}
-func (*PostCustomerInvoiceOKHeaders) reverseCustomerInvoiceRes() {}
-
 type PostCustomerInvoicePreconditionFailed Problem
 
 func (*PostCustomerInvoicePreconditionFailed) postCustomerInvoiceRes() {}
@@ -138104,6 +138202,7 @@ func (*ServiceUnavailableHeaders) cancelApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) cancelAssetRes()                           {}
 func (*ServiceUnavailableHeaders) cancelContractRes()                        {}
 func (*ServiceUnavailableHeaders) cancelCustomerDownPaymentRes()             {}
+func (*ServiceUnavailableHeaders) cancelCustomerInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) cancelDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) cancelMemoRecordRes()                      {}
 func (*ServiceUnavailableHeaders) cancelOperationRes()                       {}
@@ -138331,6 +138430,7 @@ func (*ServiceUnavailableHeaders) updateCloseTaskRes()                       {}
 func (*ServiceUnavailableHeaders) updateConnectorRes()                       {}
 func (*ServiceUnavailableHeaders) updateContractRes()                        {}
 func (*ServiceUnavailableHeaders) updateCostCenterRes()                      {}
+func (*ServiceUnavailableHeaders) updateCustomerInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateEntryTemplateRes()                   {}
 func (*ServiceUnavailableHeaders) updateInternalOrderBudgetRes()             {}
 func (*ServiceUnavailableHeaders) updateInternalOrderSettlementRuleRes()     {}
@@ -146691,6 +146791,7 @@ func (*TooManyRequestsHeaders) cancelAssetRes()                                 
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
+func (*TooManyRequestsHeaders) cancelCustomerInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
@@ -147408,6 +147509,7 @@ func (*TooManyRequestsHeaders) updateContractRes()                              
 func (*TooManyRequestsHeaders) updateControlRes()                               {}
 func (*TooManyRequestsHeaders) updateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) updateCreditLimitRes()                           {}
+func (*TooManyRequestsHeaders) updateCustomerInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) updateCustomerSalesDataRes()                     {}
 func (*TooManyRequestsHeaders) updateCycleCountIndicatorRes()                   {}
 func (*TooManyRequestsHeaders) updateCycleCountMaterialRes()                    {}
@@ -147784,6 +147886,7 @@ func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
+func (*UnauthorizedHeaders) cancelCustomerInvoiceRes()                       {}
 func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
@@ -148501,6 +148604,7 @@ func (*UnauthorizedHeaders) updateContractRes()                              {}
 func (*UnauthorizedHeaders) updateControlRes()                               {}
 func (*UnauthorizedHeaders) updateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) updateCreditLimitRes()                           {}
+func (*UnauthorizedHeaders) updateCustomerInvoiceRes()                       {}
 func (*UnauthorizedHeaders) updateCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) updateCycleCountIndicatorRes()                   {}
 func (*UnauthorizedHeaders) updateCycleCountMaterialRes()                    {}
@@ -149577,6 +149681,72 @@ func (*UpdateCreditLimitPreconditionRequired) updateCreditLimitRes() {}
 type UpdateCreditLimitUnprocessableEntity Problem
 
 func (*UpdateCreditLimitUnprocessableEntity) updateCreditLimitRes() {}
+
+type UpdateCustomerInvoiceBadRequest Problem
+
+func (*UpdateCustomerInvoiceBadRequest) updateCustomerInvoiceRes() {}
+
+type UpdateCustomerInvoiceForbidden Problem
+
+func (*UpdateCustomerInvoiceForbidden) updateCustomerInvoiceRes() {}
+
+type UpdateCustomerInvoiceNotFound Problem
+
+func (*UpdateCustomerInvoiceNotFound) updateCustomerInvoiceRes() {}
+
+// UpdateCustomerInvoiceOKHeaders wraps CustomerInvoice with response headers.
+type UpdateCustomerInvoiceOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CustomerInvoice
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateCustomerInvoiceOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateCustomerInvoiceOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateCustomerInvoiceOKHeaders) GetResponse() CustomerInvoice {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateCustomerInvoiceOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateCustomerInvoiceOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateCustomerInvoiceOKHeaders) SetResponse(val CustomerInvoice) {
+	s.Response = val
+}
+
+func (*UpdateCustomerInvoiceOKHeaders) cancelCustomerInvoiceRes()  {}
+func (*UpdateCustomerInvoiceOKHeaders) postCustomerInvoiceRes()    {}
+func (*UpdateCustomerInvoiceOKHeaders) reverseCustomerInvoiceRes() {}
+func (*UpdateCustomerInvoiceOKHeaders) updateCustomerInvoiceRes()  {}
+
+type UpdateCustomerInvoicePreconditionFailed Problem
+
+func (*UpdateCustomerInvoicePreconditionFailed) updateCustomerInvoiceRes() {}
+
+type UpdateCustomerInvoicePreconditionRequired Problem
+
+func (*UpdateCustomerInvoicePreconditionRequired) updateCustomerInvoiceRes() {}
+
+type UpdateCustomerInvoiceUnprocessableEntity Problem
+
+func (*UpdateCustomerInvoiceUnprocessableEntity) updateCustomerInvoiceRes() {}
 
 type UpdateCustomerSalesDataBadRequest Problem
 

@@ -4563,10 +4563,12 @@ components:
       name: CustomerInvoiceChanged
       x-webhook: true
       title: Customer invoice changed
-      summary: A customer invoice was entered.
+      summary: A customer invoice was entered, or its draft changed or cancelled.
       description: |
         Emitted when a customer invoice, credit memo or debit memo is entered
-        (ADR-0063 §9, T75a, T75d, T75j): `draft`, status_before null. Its posting is
+        (ADR-0063 §9, T75a, T75d, T75j): `draft`, status_before null; when its
+        draft is changed (`draft`, status_before `draft`, V002) or cancelled
+        (`cancelled`, status_before `draft`, without the reason). Its posting is
         CustomerInvoicePosted, which is emitted alone. It carries the
         document's totals, not its items, and names the customer by id and
         number, never by name. A credit memo's amounts are negative.
@@ -4583,6 +4585,9 @@ components:
         - name: entered
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f01, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_invoice_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-11T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {customer_invoice_id: 0192a000-0000-7000-8000-000000000f11, document_number: CI100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, kind: invoice, invoice_date: '2026-11-11', net_amount: {amount: '1000.00', currency: CAD}, tax_amount: {amount: '50.00', currency: CAD}, gross_amount: {amount: '1050.00', currency: CAD}, status: draft, status_before: null, version: 1}
+        - name: cancelled
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f02, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_invoice_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-11T11:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {customer_invoice_id: 0192a000-0000-7000-8000-000000000f11, document_number: CI100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, kind: invoice, invoice_date: '2026-11-11', net_amount: {amount: '1000.00', currency: CAD}, tax_amount: {amount: '50.00', currency: CAD}, gross_amount: {amount: '1050.00', currency: CAD}, status: cancelled, status_before: draft, version: 2}
     CustomerInvoicePosted:
       name: CustomerInvoicePosted
       x-webhook: true
@@ -6510,8 +6515,8 @@ components:
         net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' net amounts; negative for a credit memo."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' tax; negative for a credit memo."}
         gross_amount: {$ref: '#/components/schemas/Money', description: 'What the customer owes: net and tax; negative for a credit memo, which the customer is credited.'}
-        status: {type: string, description: "The document's status after the change. Open enum: draft."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered.'}
+        status: {type: string, description: "The document's status after the change. Open enum: draft, cancelled."}
+        status_before: {type: [string, 'null'], description: 'Its status before: null when it was entered, `draft` when its draft was changed or cancelled.'}
         version: {type: integer, description: "The document's version after the change."}
     CustomerInvoicePostedV1:
       type: object

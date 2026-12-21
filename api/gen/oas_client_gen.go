@@ -581,6 +581,21 @@ type Invoker interface {
 	//
 	// POST /v1/customer-down-payments/{id}:cancel
 	CancelCustomerDownPayment(ctx context.Context, request *ReasonInput, params CancelCustomerDownPaymentParams) (CancelCustomerDownPaymentRes, error)
+	// CancelCustomerInvoice invokes cancelCustomerInvoice operation.
+	//
+	// Cancels a customer document in status `draft`, once (ADR-0063 As built V002), as
+	// `cancelSupplierInvoice` cancels a parked supplier invoice: it becomes `cancelled`, keeps its number,
+	// which stays used, so the number range shows why it posted nothing, and keeps the `reason` given
+	// (`cancellation_reason`). Nothing is posted, and nothing changes a cancelled document again. Only a
+	// draft is cancelled (409 `receivables.invalid_status`: a posted document is reversed,
+	// `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source`).
+	// The draft is read under its row lock at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`); an audit record and CustomerInvoiceChanged (`status` `cancelled`,
+	// `status_before` `draft`), without the reason, are written with it. A retry with the same
+	// `Idempotency-Key` answers the cancelled document. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-invoices/{id}:cancel
+	CancelCustomerInvoice(ctx context.Context, request *CustomerInvoiceCancel, params CancelCustomerInvoiceParams) (CancelCustomerInvoiceRes, error)
 	// CancelDownPaymentRequest invokes cancelDownPaymentRequest operation.
 	//
 	// Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -12271,6 +12286,30 @@ type Invoker interface {
 	//
 	// PATCH /v1/credit-limits/{id}
 	UpdateCreditLimit(ctx context.Context, request *CustomerCreditLimitUpdate, params UpdateCreditLimitParams) (UpdateCreditLimitRes, error)
+	// UpdateCustomerInvoice invokes updateCustomerInvoice operation.
+	//
+	// Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice`
+	// changes a parked supplier invoice. JSON Merge Patch (RFC 7396): absent fields are unchanged, `null`
+	// clears an optional field (`posting_date`, `payment_term_code`, `reference_invoice_id`), `items`
+	// replace the draft's as a whole, numbered in their order from 1: changed in place or added to, never
+	// fewer than the draft has (422 `receivables.draft_items_not_removable` naming `items`: removing a
+	// draft's items comes in the next release, ADR-0063 As built V002; meanwhile the draft is cancelled
+	// and entered again). The document is validated again as `createCustomerInvoice` validates an entry,
+	// with the same refusals, and its tax calculated again at its invoice date's rates, its items' as
+	// entered too. Its number, company, customer and kind stay: a document for another customer or
+	// company, or of another kind, is entered anew and this draft cancelled (`cancelCustomerInvoice`). The
+	// invoice date stays in the fiscal year the document was numbered in (its number is of that year's
+	// `customer_invoice` range): 422 `receivables.invoice_date_other_year` naming `invoice_date`
+	// otherwise. Only a draft is changed (409 `receivables.invalid_status`: a posted document is reversed,
+	// `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source` for
+	// one another context entered from its own document). The draft is read under its row lock at the
+	// version the client read (`If-Match`, 412 `request.version_mismatch`), and its version goes up by
+	// one; an audit record and CustomerInvoiceChanged (`status` and `status_before` `draft`) are written
+	// with it. A retry with the same `Idempotency-Key` answers the changed document. Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/customer-invoices/{id}
+	UpdateCustomerInvoice(ctx context.Context, request *CustomerInvoiceUpdate, params UpdateCustomerInvoiceParams) (UpdateCustomerInvoiceRes, error)
 	// UpdateCustomerSalesData invokes updateCustomerSalesData operation.
 	//
 	// Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412
@@ -18648,6 +18687,175 @@ func (c *Client) sendCancelCustomerDownPayment(ctx context.Context, request *Rea
 
 	stage = "DecodeResponse"
 	result, err := decodeCancelCustomerDownPaymentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelCustomerInvoice invokes cancelCustomerInvoice operation.
+//
+// Cancels a customer document in status `draft`, once (ADR-0063 As built V002), as
+// `cancelSupplierInvoice` cancels a parked supplier invoice: it becomes `cancelled`, keeps its number,
+// which stays used, so the number range shows why it posted nothing, and keeps the `reason` given
+// (`cancellation_reason`). Nothing is posted, and nothing changes a cancelled document again. Only a
+// draft is cancelled (409 `receivables.invalid_status`: a posted document is reversed,
+// `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source`).
+// The draft is read under its row lock at the version the client read (`If-Match`, 412
+// `request.version_mismatch`); an audit record and CustomerInvoiceChanged (`status` `cancelled`,
+// `status_before` `draft`), without the reason, are written with it. A retry with the same
+// `Idempotency-Key` answers the cancelled document. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-invoices/{id}:cancel
+func (c *Client) CancelCustomerInvoice(ctx context.Context, request *CustomerInvoiceCancel, params CancelCustomerInvoiceParams) (CancelCustomerInvoiceRes, error) {
+	res, err := c.sendCancelCustomerInvoice(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCancelCustomerInvoice(ctx context.Context, request *CustomerInvoiceCancel, params CancelCustomerInvoiceParams) (res CancelCustomerInvoiceRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelCustomerInvoice"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-invoices/{id}:cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelCustomerInvoiceOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/customer-invoices/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCancelCustomerInvoiceRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CancelCustomerInvoiceOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelCustomerInvoiceResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -148274,6 +148482,183 @@ func (c *Client) sendUpdateCreditLimit(ctx context.Context, request *CustomerCre
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateCreditLimitResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateCustomerInvoice invokes updateCustomerInvoice operation.
+//
+// Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice`
+// changes a parked supplier invoice. JSON Merge Patch (RFC 7396): absent fields are unchanged, `null`
+// clears an optional field (`posting_date`, `payment_term_code`, `reference_invoice_id`), `items`
+// replace the draft's as a whole, numbered in their order from 1: changed in place or added to, never
+// fewer than the draft has (422 `receivables.draft_items_not_removable` naming `items`: removing a
+// draft's items comes in the next release, ADR-0063 As built V002; meanwhile the draft is cancelled
+// and entered again). The document is validated again as `createCustomerInvoice` validates an entry,
+// with the same refusals, and its tax calculated again at its invoice date's rates, its items' as
+// entered too. Its number, company, customer and kind stay: a document for another customer or
+// company, or of another kind, is entered anew and this draft cancelled (`cancelCustomerInvoice`). The
+// invoice date stays in the fiscal year the document was numbered in (its number is of that year's
+// `customer_invoice` range): 422 `receivables.invoice_date_other_year` naming `invoice_date`
+// otherwise. Only a draft is changed (409 `receivables.invalid_status`: a posted document is reversed,
+// `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source` for
+// one another context entered from its own document). The draft is read under its row lock at the
+// version the client read (`If-Match`, 412 `request.version_mismatch`), and its version goes up by
+// one; an audit record and CustomerInvoiceChanged (`status` and `status_before` `draft`) are written
+// with it. A retry with the same `Idempotency-Key` answers the changed document. Human-only
+// (`x-agent: false`).
+//
+// PATCH /v1/customer-invoices/{id}
+func (c *Client) UpdateCustomerInvoice(ctx context.Context, request *CustomerInvoiceUpdate, params UpdateCustomerInvoiceParams) (UpdateCustomerInvoiceRes, error) {
+	res, err := c.sendUpdateCustomerInvoice(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateCustomerInvoice(ctx context.Context, request *CustomerInvoiceUpdate, params UpdateCustomerInvoiceParams) (res UpdateCustomerInvoiceRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateCustomerInvoice"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/customer-invoices/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateCustomerInvoiceOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/customer-invoices/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateCustomerInvoiceRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateCustomerInvoiceOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateCustomerInvoiceResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

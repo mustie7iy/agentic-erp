@@ -143,7 +143,8 @@ func (e *Endpoints) CreateInvoice(ctx context.Context, in Input) (Invoice, error
 	return v, recordEntry(ctx, v, c)
 }
 
-// insertItems writes a new invoice's items.
+// insertItems writes an invoice's items, by number: a new invoice's, or
+// a draft's again (V002), each written over the item of its number.
 func insertItems(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, items []Item) error {
 	n := len(items)
 	nos, descriptions, accounts, nets := make([]int32, n), make([]*string, n), make([]uuid.UUID, n), make([]money.Minor, n)
@@ -158,7 +159,11 @@ func insertItems(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, item
 			net_amount, tax_code, tax_amount, cost_center_id, profit_center_id, tax_jurisdiction, goods_type, gtin)
 		SELECT $1, $2, n, d, ac, na, tc, ta, cc, pc, tj, gt, gi
 		FROM unnest($3::int[], $4::text[], $5::uuid[], $6::bigint[], $7::text[], $8::bigint[], $9::uuid[], $10::uuid[], $11::text[], $12::text[],
-			$13::text[]) AS x(n, d, ac, na, tc, ta, cc, pc, tj, gt, gi)`,
+			$13::text[]) AS x(n, d, ac, na, tc, ta, cc, pc, tj, gt, gi)
+		ON CONFLICT (tenant_id, customer_invoice_id, item_no) DO UPDATE SET description = EXCLUDED.description, account_id = EXCLUDED.account_id,
+			net_amount = EXCLUDED.net_amount, tax_code = EXCLUDED.tax_code, tax_amount = EXCLUDED.tax_amount, cost_center_id = EXCLUDED.cost_center_id,
+			profit_center_id = EXCLUDED.profit_center_id, tax_jurisdiction = EXCLUDED.tax_jurisdiction, goods_type = EXCLUDED.goods_type,
+			gtin = EXCLUDED.gtin`,
 		tenant, invoice, nos, descriptions, accounts, nets, codes, taxes, costCenters, profitCenters, jurisdictions, goods, gtins); err != nil {
 		return fmt.Errorf("receivables: write items of customer invoice %s: %w", invoice, err)
 	}

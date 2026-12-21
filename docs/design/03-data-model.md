@@ -5088,7 +5088,7 @@ erDiagram
     bigint net_amount
     bigint tax_amount
     bigint gross_amount "net + tax"
-    text status "draft, posted, reversed"
+    text status "draft, posted, reversed, cancelled"
     text payment_term_code "optional; the term posted with"
     date net_due_date "when posted"
     smallint journal_entry_year "when posted"
@@ -5099,6 +5099,7 @@ erDiagram
     smallint reversal_entry_year "when reversed"
     uuid reversal_entry_id "ledger, when reversed"
     text reversal_reason "when reversed"
+    text cancellation_reason "when cancelled"
     int version }
   customer_invoice_item { int item_no PK
     text description
@@ -5110,7 +5111,8 @@ erDiagram
     text gtin "IBT-157, a reverse-charge supply's"
     bigint tax_amount "0 without a code"
     uuid cost_center_id
-    uuid profit_center_id }
+    uuid profit_center_id
+    boolean is_removed "V002: read from this release, written from the next" }
   incoming_payment ||--|{ incoming_payment_item : "applied to"
   incoming_payment { uuid id PK
     text document_number "incoming_payment range, unique per company"
@@ -5192,7 +5194,12 @@ erDiagram
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what
-  the document posted with, and no change after it.
+  the document posted with, and no change after it. A draft (V002,
+  migration 000592) changes what it was entered with, keeping its
+  number, company, customer, kind and source (one without a source
+  only), posts, or is cancelled, with a reason of 1 to 200 characters
+  exactly when cancelled (`customer_invoice_cancelled`); nothing changes
+  a cancelled document.
 - `receivables.customer_invoice_item`: a net amount above zero
   (`customer_invoice_item_net_positive`) on an account, with the tax its
   output tax code gave at the invoice date, never negative and 0 without a
@@ -5204,8 +5211,12 @@ erDiagram
   type of goods and GTIN (000577, A004), both or neither, only under a
   tax code charging no tax (`customer_invoice_item_reverse_charge`), of
   AE-GoodsType's form (`customer_invoice_item_goods_type`) and of 8, 12,
-  13 or 14 digits (`customer_invoice_item_gtin`); insert-only
-  (`platform.forbid_mutation`). The items' net and tax add up to the
+  13 or 14 digits (`customer_invoice_item_gtin`); written while their
+  document is a draft, a draft's items written again by number (V002),
+  and never deleted (`customer_invoice_item_of_draft`); an item marked
+  `is_removed` is read by nobody (V002: the flag is read from this
+  release and written from the next, ADR-0063 As built V002).
+  The items' net and tax add up to the
   header's, which the context writes in one transaction.
 - `receivables.incoming_payment` (T75c): an incoming payment applied.
   The number is unique per company (`incoming_payment_number_once`); the

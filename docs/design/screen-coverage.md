@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 63 | 43 | 0 | 0 | 8 | 12 |
-| receivables | 25 | 13 | 0 | 0 | 3 | 9 |
+| receivables | 27 | 13 | 0 | 0 | 3 | 11 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 9 | 9 | 0 | 0 | 0 | 0 |
 | sales | 50 | 27 | 2 | 0 | 0 | 21 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 789 | 598 | 22 | 5 | 18 | 146 |
+| **All** | 791 | 598 | 22 | 5 | 18 | 148 |
 
 ## agents
 
@@ -969,7 +969,7 @@ An operation without a screen is in one of four categories:
 | `createCustomerInvoice` | Enter a customer invoice | `POST /customer-invoices/new` |
 | `getCustomerInvoice` | Get a customer invoice | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, `POST /customer-invoices/{id}/e-invoice/send`, and 2 more |
 | `postCustomerInvoice` | Post a customer invoice | `POST /customer-invoices/{id}/post` |
-| `reverseCustomerInvoice` | Reverse a customer credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
+| `reverseCustomerInvoice` | Reverse a customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
 | `listIncomingPayments` | List incoming payments applied | `GET /receipts` |
 | `createIncomingPayment` | Apply an incoming payment to a customer's open items | `POST /receipts/new` |
 | `getIncomingPayment` | Get an incoming payment applied | `GET /receipts/{id}`, `GET /receipts/{id}/apply`, `POST /receipts/{id}/apply`, and 1 more |
@@ -978,7 +978,7 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
 
-### Without a screen (12)
+### Without a screen (14)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -993,6 +993,8 @@ An operation without a screen is in one of four categories:
 | `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `cancelCustomerInvoice` | Cancel a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## records

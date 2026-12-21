@@ -1198,8 +1198,29 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V002: an AR accountant changes a draft customer invoice, credit memo or debit memo a person entered (its dates, currency, payment term, the invoice a memo names and its items, its tax calculated again, its number, company, customer and kind kept, its date in the fiscal year its number was drawn in) or cancels it once with a reason, keeping its number and posting nothing; a posted, reversed or cancelled document, or a draft another context entered, is refused",
+        "r": "V002 · ADR-0063 As built V002 · migrations 000592, 000593 (customer_invoice status cancelled, cancellation_reason, customer_invoice_cancelled, customer_invoice_posted_once widened, customer_invoice_item_of_draft) · PATCH /v1/customer-invoices/{id} (updateCustomerInvoice; receivables.invoice_date_other_year), POST /v1/customer-invoices/{id}:cancel (cancelCustomerInvoice) · receivables.Endpoints.UpdateInvoice, receivables.Endpoints.CancelInvoice · TestChangeDraft, TestChangeDraftRefused, TestCancelDraft, TestCustomerInvoiceDraftChange · walkthrough step_invoice_draft_change",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "Next release after V002: an AR accountant removes items from a draft customer invoice, credit memo or debit memo: a change giving fewer items marks those past its count removed (is_removed, granted to erp_app then), once no running version reads the items without the flag's filter",
+        "r": "V002 follow-up · ADR-0063 As built V002 (two releases) · docs/design/06-engineering-process.md §6.4 · receivables.customer_invoice_item.is_removed · receivables.draft_items_not_removable lifted",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063 · design:06 §6.4",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "For the tax specialist: a credit memo whose tax credit note (e-invoice) was issued can still be reversed (POST /v1/customer-invoices/{id}:reverse refuses an invoice whose e-invoice was issued, not a credit memo); decide whether the reversal of such a memo is refused or needs a document of its own; behaviour unchanged until decided",
+        "r": "V001 review note · ADR-0063 As built V001 · internal/receivables/reverse.go (invoiceReversible applies to invoices only) · ADR-0061 (e-invoicing)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: customer open item variants: parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

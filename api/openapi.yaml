@@ -19542,6 +19542,7 @@ paths:
               - draft
               - posted
               - reversed
+              - cancelled
         - name: kind
           in: query
           required: false
@@ -19729,6 +19730,155 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateCustomerInvoice
+      tags:
+        - receivables
+      summary: Change a draft customer invoice, credit memo or debit memo
+      description: "Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice` changes a parked supplier invoice. JSON Merge Patch (RFC 7396): absent fields are unchanged, `null` clears an optional field (`posting_date`, `payment_term_code`, `reference_invoice_id`), `items` replace the draft's as a whole, numbered in their order from 1: changed in place or added to, never fewer than the draft has (422 `receivables.draft_items_not_removable` naming `items`: removing a draft's items comes in the next release, ADR-0063 As built V002; meanwhile the draft is cancelled and entered again). The document is validated again as `createCustomerInvoice` validates an entry, with the same refusals, and its tax calculated again at its invoice date's rates, its items' as entered too. Its number, company, customer and kind stay: a document for another customer or company, or of another kind, is entered anew and this draft cancelled (`cancelCustomerInvoice`). The invoice date stays in the fiscal year the document was numbered in (its number is of that year's `customer_invoice` range): 422 `receivables.invoice_date_other_year` naming `invoice_date` otherwise. Only a draft is changed (409 `receivables.invalid_status`: a posted document is reversed, `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source` for one another context entered from its own document). The draft is read under its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`), and its version goes up by one; an audit record and CustomerInvoiceChanged (`status` and `status_before` `draft`) are written with it. A retry with the same `Idempotency-Key` answers the changed document. Human-only (`x-agent: false`)."
+      x-permission: receivables.invoice.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.internal_order_invalid
+        - ledger.no_fiscal_period
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.segment_mismatch
+        - receivables.account_not_postable
+        - receivables.amount_not_positive
+        - receivables.amount_too_large
+        - receivables.currency_mismatch
+        - receivables.customer_not_usable
+        - receivables.draft_items_not_removable
+        - receivables.entered_from_source
+        - receivables.invalid_reference_invoice
+        - receivables.invalid_status
+        - receivables.invoice_date_other_year
+        - receivables.items_required
+        - receivables.not_reverse_charge
+        - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.tax_jurisdiction_not_levied
+        - receivables.tax_jurisdiction_required
+        - receivables.unknown_currency
+        - receivables.unknown_kind
+        - receivables.unknown_payment_term
+        - receivables.unknown_tax_code
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the draft customer document.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/CustomerInvoiceUpdate"
+            examples:
+              items_and_date:
+                summary: Another date and the items entered again
+                value:
+                  invoice_date: "2026-03-12"
+                  items:
+                    - account_id: 01928f2e-7a1b-7c3d-8e4f-5a6b7c8d9e0f
+                      net_amount: {amount: "250.00", currency: CAD}
+                      tax_code: GO5
+      responses:
+        "200":
+          description: The draft after the change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerInvoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-invoices/{id}:cancel":
+    post:
+      operationId: cancelCustomerInvoice
+      tags:
+        - receivables
+      summary: Cancel a draft customer invoice, credit memo or debit memo
+      description: "Cancels a customer document in status `draft`, once (ADR-0063 As built V002), as `cancelSupplierInvoice` cancels a parked supplier invoice: it becomes `cancelled`, keeps its number, which stays used, so the number range shows why it posted nothing, and keeps the `reason` given (`cancellation_reason`). Nothing is posted, and nothing changes a cancelled document again. Only a draft is cancelled (409 `receivables.invalid_status`: a posted document is reversed, `reverseCustomerInvoice`), and only one a person entered (409 `receivables.entered_from_source`). The draft is read under its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`); an audit record and CustomerInvoiceChanged (`status` `cancelled`, `status_before` `draft`), without the reason, are written with it. A retry with the same `Idempotency-Key` answers the cancelled document. Human-only (`x-agent: false`)."
+      x-permission: receivables.invoice.write
+      x-agent: false
+      x-problem-codes:
+        - receivables.entered_from_source
+        - receivables.invalid_status
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the draft is cancelled.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerInvoiceCancel"
+      responses:
+        "200":
+          description: The draft, cancelled.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerInvoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/customer-invoices/{id}:post":
     post:
       operationId: postCustomerInvoice
@@ -72455,6 +72605,31 @@ components:
           maxItems: 999
           items: {$ref: "#/components/schemas/CustomerInvoiceItemCreate"}
           description: "The items, numbered in this order from 1."
+    CustomerInvoiceUpdate:
+      type: object
+      description: "Merge patch of a draft customer invoice, credit memo or debit memo: its number, company, customer and kind stay."
+      additionalProperties: false
+      properties:
+        invoice_date: {type: string, format: date, description: "The document's date, its tax date: in the fiscal year the document was numbered in."}
+        posting_date: {type: [string, "null"], format: date, description: "The posting date the document is to post on; null: decided when it posts."}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The document's currency (ISO 4217): every item's, the items as entered too."}
+        payment_term_code: {type: [string, "null"], minLength: 1, maxLength: 20, description: "The payment term the document posts with: a configured term; null: the customer's in the company when it posts, or, for a credit memo naming an invoice, that invoice's."}
+        reference_invoice_id: {type: [string, "null"], format: uuid, description: "The invoice a credit memo credits, as on entry; null: the memo names none. Never on an invoice or a debit memo."}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/CustomerInvoiceItemCreate"}
+          description: "The items, replacing the draft's, numbered in this order from 1."
+    CustomerInvoiceCancel:
+      type: object
+      description: Cancel a draft customer invoice, credit memo or debit memo.
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why the draft is cancelled: a text, not white space alone (422 `request.validation_failed` naming `reason`). Kept with the document (`cancellation_reason`); not in the event or the audit record."}
+      examples:
+        - reason: Entered twice; CI100042 stands.
     CustomerInvoiceReverse:
       type: object
       description: Reverse a posted customer invoice, credit memo or debit memo.
@@ -72583,8 +72758,8 @@ components:
             gross_amount: {$ref: "#/components/schemas/Money", description: "`net_amount` and `tax_amount`: what the customer owes for an invoice or a debit memo, what the customer is credited by a credit memo."}
             status:
               type: string
-              x-extensible-enum: [draft, posted, reversed]
-              description: "`draft`: entered, not posted. `posted`: posted to the ledger (`postCustomerInvoice`); its line on the customer's reconciliation account is the customer's open item, a debit for an invoice or a debit memo and a credit for a credit memo. `reversed`: an invoice, credit memo or debit memo whose entry was reversed (`reverseCustomerInvoice`, T75k, V001); its item is cleared against the reversal's, and neither is open. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [draft, posted, reversed, cancelled]
+              description: "`draft`: entered, not posted; changed (`updateCustomerInvoice`) until it posts. `posted`: posted to the ledger (`postCustomerInvoice`); its line on the customer's reconciliation account is the customer's open item, a debit for an invoice or a debit memo and a credit for a credit memo. `reversed`: an invoice, credit memo or debit memo whose entry was reversed (`reverseCustomerInvoice`, T75k, V001); its item is cleared against the reversal's, and neither is open. `cancelled`: a draft cancelled (`cancelCustomerInvoice`, V002); it posted nothing and keeps its number. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             payment_term_code: {type: string, description: "The payment term entered; once posted, the term the invoice posted with (the customer's in the company when none was entered). Absent on a draft entered without one.", readOnly: true}
             net_due_date: {type: string, format: date, description: "When the document's open item is due, as the ledger keeps it with the item: the invoice date plus its payment term's net days; for a credit memo that names an invoice and no term of its own, when that invoice is due. Absent until posted.", readOnly: true}
@@ -72598,6 +72773,7 @@ components:
             reversal_entry_number: {type: string, description: "The reversal entry's document number. Absent unless `reversed`.", readOnly: true}
             reversal_posting_date: {type: string, format: date, description: "The date the reversal posted on. Absent unless `reversed`.", readOnly: true}
             reversal_reason: {type: string, description: "Why the document was reversed, as given. Absent unless `reversed`.", readOnly: true}
+            cancellation_reason: {type: string, description: "Why the draft was cancelled, as given (`cancelCustomerInvoice`). Absent unless `cancelled`.", readOnly: true}
             items:
               type: array
               items: {$ref: "#/components/schemas/CustomerInvoiceItem"}
