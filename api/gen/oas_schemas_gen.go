@@ -91571,6 +91571,23 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of
 	// their credit limits; A008).
 	T014 int `json:"t014"`
+	// Rows of SAP table A004 (condition records by material in the scope's sales organizations, taken over
+	// as price records; V277).
+	A004 int `json:"a004"`
+	// Rows of SAP table A005 (condition records by customer and material in the scope's sales
+	// organizations; V277).
+	A005 int `json:"a005"`
+	// Rows of SAP table A305 (condition records by customer and material with a release status, S/4HANA's;
+	// V277).
+	A305 int `json:"a305"`
+	// Rows of SAP table KONP (the items of those condition records, with their rates; V277).
+	Konp int `json:"konp"`
+	// Rows of SAP table KONM (the quantity scales of those condition records, read to hold a scaled record
+	// back; V277).
+	Konm int `json:"konm"`
+	// Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record
+	// back; V277).
+	Konw int `json:"konw"`
 }
 
 // GetT001 returns the value of T001.
@@ -91858,6 +91875,36 @@ func (s *MigrationExtractCounts) GetT014() int {
 	return s.T014
 }
 
+// GetA004 returns the value of A004.
+func (s *MigrationExtractCounts) GetA004() int {
+	return s.A004
+}
+
+// GetA005 returns the value of A005.
+func (s *MigrationExtractCounts) GetA005() int {
+	return s.A005
+}
+
+// GetA305 returns the value of A305.
+func (s *MigrationExtractCounts) GetA305() int {
+	return s.A305
+}
+
+// GetKonp returns the value of Konp.
+func (s *MigrationExtractCounts) GetKonp() int {
+	return s.Konp
+}
+
+// GetKonm returns the value of Konm.
+func (s *MigrationExtractCounts) GetKonm() int {
+	return s.Konm
+}
+
+// GetKonw returns the value of Konw.
+func (s *MigrationExtractCounts) GetKonw() int {
+	return s.Konw
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -92143,6 +92190,36 @@ func (s *MigrationExtractCounts) SetT014(val int) {
 	s.T014 = val
 }
 
+// SetA004 sets the value of A004.
+func (s *MigrationExtractCounts) SetA004(val int) {
+	s.A004 = val
+}
+
+// SetA005 sets the value of A005.
+func (s *MigrationExtractCounts) SetA005(val int) {
+	s.A005 = val
+}
+
+// SetA305 sets the value of A305.
+func (s *MigrationExtractCounts) SetA305(val int) {
+	s.A305 = val
+}
+
+// SetKonp sets the value of Konp.
+func (s *MigrationExtractCounts) SetKonp(val int) {
+	s.Konp = val
+}
+
+// SetKonm sets the value of Konm.
+func (s *MigrationExtractCounts) SetKonm(val int) {
+	s.Konm = val
+}
+
+// SetKonw sets the value of Konw.
+func (s *MigrationExtractCounts) SetKonw(val int) {
+	s.Konw = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -92315,6 +92392,16 @@ type MigrationLoadedCounts struct {
 	// a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back,
 	// a quality warning saying why.
 	SerialNumbers OptInt `json:"serial_numbers"`
+	// Price records taken over from SAP's condition records of sales (A004, A005, A305 with KONP; V277),
+	// each kept as an external reference by its condition record number, of the company its sales
+	// organization belongs to (TVKO) and the condition type of the same code in the configuration, for the
+	// item key of the material's migrated number and for the customer's migrated partner, valid from DATAB
+	// until DATBI (open for 9999-12-31): a price per pricing unit of a unit (KONP-KRECH C), a discount as
+	// a percentage (A, SAP's rate in tenths of a percent, negative), or a fixed amount taken off (B,
+	// negative) or added (B, positive). Recorded in price batches of origin `sap`, which `price_batches`
+	// names. A record valid until a day before the run's or flagged for deletion is left out; one the
+	// platform cannot hold is held back, a quality warning saying why.
+	Prices OptInt `json:"prices"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -92482,6 +92569,11 @@ func (s *MigrationLoadedCounts) GetSerialNumbers() OptInt {
 	return s.SerialNumbers
 }
 
+// GetPrices returns the value of Prices.
+func (s *MigrationLoadedCounts) GetPrices() OptInt {
+	return s.Prices
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -92645,6 +92737,66 @@ func (s *MigrationLoadedCounts) SetBatchStocks(val OptInt) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *MigrationLoadedCounts) SetSerialNumbers(val OptInt) {
 	s.SerialNumbers = val
+}
+
+// SetPrices sets the value of Prices.
+func (s *MigrationLoadedCounts) SetPrices(val OptInt) {
+	s.Prices = val
+}
+
+// A price batch a migration run's load recorded of SAP's condition records (V277): its records are
+// listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in
+// further batches.
+// Ref: #/components/schemas/MigrationPriceBatch
+type MigrationPriceBatch struct {
+	// The SAP company code, the company's code.
+	CompanyCode string `json:"company_code"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The price batch, of origin `sap`.
+	BatchID uuid.UUID `json:"batch_id"`
+	// The records it holds.
+	Records int `json:"records"`
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MigrationPriceBatch) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MigrationPriceBatch) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetBatchID returns the value of BatchID.
+func (s *MigrationPriceBatch) GetBatchID() uuid.UUID {
+	return s.BatchID
+}
+
+// GetRecords returns the value of Records.
+func (s *MigrationPriceBatch) GetRecords() int {
+	return s.Records
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MigrationPriceBatch) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MigrationPriceBatch) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetBatchID sets the value of BatchID.
+func (s *MigrationPriceBatch) SetBatchID(val uuid.UUID) {
+	s.BatchID = val
+}
+
+// SetRecords sets the value of Records.
+func (s *MigrationPriceBatch) SetRecords(val int) {
+	s.Records = val
 }
 
 // Merged schema.
@@ -93011,6 +93163,10 @@ type MigrationRunReport struct {
 	// What the load created, by kind; for a rehearsal, or a load with an `error` refusal, what it created
 	// before it was rolled back.
 	Loaded OptMigrationLoadedCounts `json:"loaded"`
+	// The price batches the load recorded of SAP's condition records, one per company of the scope that
+	// took records over (more for one of over 5,000 records), in company code order (V277); absent when it
+	// recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it.
+	PriceBatches []MigrationPriceBatch `json:"price_batches"`
 	// The reconciliation controls, each figure computed from the raw SAP extract and from the platform
 	// (docs/migration.md, Reconciliation controls).
 	Checks []MigrationCheck `json:"checks"`
@@ -93045,6 +93201,11 @@ func (s *MigrationRunReport) GetLoad() []MigrationIssue {
 // GetLoaded returns the value of Loaded.
 func (s *MigrationRunReport) GetLoaded() OptMigrationLoadedCounts {
 	return s.Loaded
+}
+
+// GetPriceBatches returns the value of PriceBatches.
+func (s *MigrationRunReport) GetPriceBatches() []MigrationPriceBatch {
+	return s.PriceBatches
 }
 
 // GetChecks returns the value of Checks.
@@ -93090,6 +93251,11 @@ func (s *MigrationRunReport) SetLoad(val []MigrationIssue) {
 // SetLoaded sets the value of Loaded.
 func (s *MigrationRunReport) SetLoaded(val OptMigrationLoadedCounts) {
 	s.Loaded = val
+}
+
+// SetPriceBatches sets the value of PriceBatches.
+func (s *MigrationRunReport) SetPriceBatches(val []MigrationPriceBatch) {
+	s.PriceBatches = val
 }
 
 // SetChecks sets the value of Checks.
@@ -136805,7 +136971,8 @@ type SalesPrice struct {
 	// The scale levels by `from`, the lowest first; empty for a record without a scale, whose own rate
 	// applies to every item.
 	Scale []SalesPriceScaleLevel `json:"scale"`
-	// The mass change or upload that recorded it (V276, `SalesPriceBatch`); absent for a record recorded
+	// The mass change or upload that recorded it (V276, `SalesPriceBatch`), or the migration run's
+	// take-over of SAP's condition records (V277, `MigrationPriceBatch`); absent for a record recorded
 	// alone.
 	BatchID OptUUID `json:"batch_id"`
 }
@@ -137101,9 +137268,10 @@ type SalesPriceBatch struct {
 	CompanyCode string `json:"company_code"`
 	// The company's name, as it is now.
 	CompanyName string `json:"company_name"`
-	// How it was recorded: a mass `change` (`changeSalesPrices`) or an `upload` (`uploadSalesPrices`).
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// How it was recorded: a mass `change` (`changeSalesPrices`), an `upload` (`uploadSalesPrices`) or
+	// `sap`, SAP's condition records a migration run took over (V277, the run's report names it). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	Origin string `json:"origin"`
 	// Why it was recorded.
 	Reason string `json:"reason"`

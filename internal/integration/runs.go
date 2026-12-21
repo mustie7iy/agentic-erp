@@ -280,7 +280,7 @@ func extractScope(entities map[string]tenancy.Entity, year int32) sap.Scope {
 
 // configure gives the target what the active configuration says of the
 // run's scope: its payment terms, number ranges, cost center categories,
-// material types and groups, customer price groups, each company's tax codes, payment methods, valuation classes and dunning block reasons, and each company's day at
+// material types and groups, customer price groups and condition types, each company's tax codes, payment methods, valuation classes and dunning block reasons, and each company's day at
 // instant now in its time zone (companyDays).
 func (t *target) configure(doc *config.Config, now time.Time) error {
 	for _, term := range doc.PaymentTerms {
@@ -292,7 +292,7 @@ func (t *target) configure(doc *config.Config, now time.Time) error {
 	for _, c := range doc.Controlling.CostCenterCategories {
 		t.categories[c.Code] = true
 	}
-	t.materials = doc.Materials
+	t.materials, t.pricing = doc.Materials, doc.Pricing
 	t.priceGroups = map[string]bool{}
 	for _, g := range doc.Pricing.PriceGroups {
 		t.priceGroups[g.Code] = true
@@ -592,7 +592,7 @@ func (e *Endpoints) load(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r R
 	if err := l.load(ctx); err != nil {
 		return operations.Operation{}, err
 	}
-	report.LoadResult = &LoadResult{Refusals: asList(l.issues), Loaded: l.counts}
+	report.LoadResult = &LoadResult{Refusals: asList(l.issues), Loaded: l.counts, PriceBatches: l.priceBatches}
 	status := Loaded
 	if !hasErrors(l.issues) && r.IsRehearsal {
 		rec, err := e.reconcile(ctx, ext, t, l.refs)

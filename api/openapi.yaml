@@ -26202,7 +26202,7 @@ paths:
         - name: batch_id
           in: query
           required: false
-          description: "Only the records of this mass change or upload (V276, `SalesPriceBatch`)."
+          description: "Only the records of this mass change or upload (V276, `SalesPriceBatch`), or of this take-over of SAP's condition records by a migration run (V277, its report's `price_batches`)."
           schema:
             type: string
             format: uuid
@@ -46392,6 +46392,9 @@ paths:
         # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
         # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
         # credit.invalid_status or credit.invalid_validity.
+        # The sales. codes are the checks of a price record SAP's condition records are taken over as (V277), which
+        # TestProblemCodes lists as the load records them through checkPrice; the plan holds back a record that would reach
+        # them, so a run is not expected to, and sales.price_takeover_invalid reaches the run's report as a load refusal.
         - collections.invalid_block_end
         - collections.item_not_open
         - config.no_number_range
@@ -46693,9 +46696,21 @@ paths:
         - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
+        - sales.amount_not_positive
+        - sales.currency_mismatch
         - sales.customer_not_usable
+        - sales.customer_or_group
         - sales.customer_sales_data_exists
+        - sales.header_condition_type
+        - sales.invalid_percent
+        - sales.invalid_scale
+        - sales.invalid_validity
+        - sales.price_or_percent
+        - sales.price_takeover_invalid
+        - sales.unknown_condition_type
+        - sales.unknown_currency
         - sales.unknown_price_group
+        - sales.unknown_unit
         - tenancy.invalid_parent
         - tenancy.invalid_region
         - tenancy.invalid_status
@@ -75299,7 +75314,7 @@ components:
               type: array
               items: {$ref: "#/components/schemas/SalesPriceScaleLevel"}
               description: "The scale levels by `from`, the lowest first; empty for a record without a scale, whose own rate applies to every item."
-            batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded it (V276, `SalesPriceBatch`); absent for a record recorded alone.", readOnly: true}
+            batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded it (V276, `SalesPriceBatch`), or the migration run's take-over of SAP's condition records (V277, `MigrationPriceBatch`); absent for a record recorded alone.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -75502,8 +75517,8 @@ components:
             company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
             origin:
               type: string
-              x-extensible-enum: [change, upload]
-              description: "How it was recorded: a mass `change` (`changeSalesPrices`) or an `upload` (`uploadSalesPrices`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [change, upload, sap]
+              description: "How it was recorded: a mass `change` (`changeSalesPrices`), an `upload` (`uploadSalesPrices`) or `sap`, SAP's condition records a migration run took over (V277, the run's report names it). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             reason: {type: string, description: "Why it was recorded.", readOnly: true}
             records: {type: integer, format: int32, description: "How many price records it recorded.", readOnly: true}
@@ -88263,6 +88278,12 @@ components:
         loaded:
           $ref: "#/components/schemas/MigrationLoadedCounts"
           description: "What the load created, by kind; for a rehearsal, or a load with an `error` refusal, what it created before it was rolled back."
+        price_batches:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/MigrationPriceBatch"
+          description: "The price batches the load recorded of SAP's condition records, one per company of the scope that took records over (more for one of over 5,000 records), in company code order (V277); absent when it recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it."
         checks:
           type: array
           items:
@@ -88362,6 +88383,12 @@ components:
         - eqbs
         - knkk
         - t014
+        - a004
+        - a005
+        - a305
+        - konp
+        - konm
+        - konw
       properties:
         t001:
           type: integer
@@ -88591,6 +88618,30 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of their credit limits; A008)."
+        a004:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table A004 (condition records by material in the scope's sales organizations, taken over as price records; V277)."
+        a005:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table A005 (condition records by customer and material in the scope's sales organizations; V277)."
+        a305:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table A305 (condition records by customer and material with a release status, S/4HANA's; V277)."
+        konp:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONP (the items of those condition records, with their rates; V277)."
+        konm:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONM (the quantity scales of those condition records, read to hold a scaled record back; V277)."
+        konw:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record back; V277)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -88727,6 +88778,19 @@ components:
           type: integer
           minimum: 1
           description: "Units of those initial entries' items taken over by serial number (EQUI SERNR, EQBS: in stock at the item's storage location, and of its batch for a material managed in batches), each written by the initial entry and in stock there, its history starting with it (S2g4). A material with a serial number profile (MARC SERNP) loads serial-managed; one whose units in stock do not count its stock at a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back, a quality warning saying why."
+        prices:
+          type: integer
+          minimum: 1
+          description: "Price records taken over from SAP's condition records of sales (A004, A005, A305 with KONP; V277), each kept as an external reference by its condition record number, of the company its sales organization belongs to (TVKO) and the condition type of the same code in the configuration, for the item key of the material's migrated number and for the customer's migrated partner, valid from DATAB until DATBI (open for 9999-12-31): a price per pricing unit of a unit (KONP-KRECH C), a discount as a percentage (A, SAP's rate in tenths of a percent, negative), or a fixed amount taken off (B, negative) or added (B, positive). Recorded in price batches of origin `sap`, which `price_batches` names. A record valid until a day before the run's or flagged for deletion is left out; one the platform cannot hold is held back, a quality warning saying why."
+    MigrationPriceBatch:
+      type: object
+      description: "A price batch a migration run's load recorded of SAP's condition records (V277): its records are listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in further batches."
+      required: [company_code, legal_entity_id, batch_id, records]
+      properties:
+        company_code: {type: string, description: "The SAP company code, the company's code."}
+        legal_entity_id: {type: string, format: uuid, description: "The company."}
+        batch_id: {type: string, format: uuid, description: "The price batch, of origin `sap`."}
+        records: {type: integer, minimum: 1, maximum: 5000, description: "The records it holds."}
     MigrationIssue:
       type: object
       description: A finding of the quality gate, the load or the reconciliation on a row of the extract.

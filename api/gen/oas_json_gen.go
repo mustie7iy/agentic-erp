@@ -236245,9 +236245,33 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("t014")
 		e.Int(s.T014)
 	}
+	{
+		e.FieldStart("a004")
+		e.Int(s.A004)
+	}
+	{
+		e.FieldStart("a005")
+		e.Int(s.A005)
+	}
+	{
+		e.FieldStart("a305")
+		e.Int(s.A305)
+	}
+	{
+		e.FieldStart("konp")
+		e.Int(s.Konp)
+	}
+	{
+		e.FieldStart("konm")
+		e.Int(s.Konm)
+	}
+	{
+		e.FieldStart("konw")
+		e.Int(s.Konw)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [57]string{
+var jsonFieldsNameOfMigrationExtractCounts = [63]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -236305,6 +236329,12 @@ var jsonFieldsNameOfMigrationExtractCounts = [57]string{
 	54: "eqbs",
 	55: "knkk",
 	56: "t014",
+	57: "a004",
+	58: "a005",
+	59: "a305",
+	60: "konp",
+	61: "konm",
+	62: "konw",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -237000,6 +237030,78 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"t014\"")
 			}
+		case "a004":
+			requiredBitSet[7] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int()
+				s.A004 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"a004\"")
+			}
+		case "a005":
+			requiredBitSet[7] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.A005 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"a005\"")
+			}
+		case "a305":
+			requiredBitSet[7] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.A305 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"a305\"")
+			}
+		case "konp":
+			requiredBitSet[7] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Konp = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"konp\"")
+			}
+		case "konm":
+			requiredBitSet[7] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int()
+				s.Konm = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"konm\"")
+			}
+		case "konw":
+			requiredBitSet[7] |= 1 << 6
+			if err := func() error {
+				v, err := d.Int()
+				s.Konw = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"konw\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -237017,7 +237119,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b00000001,
+		0b01111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -237417,9 +237519,15 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 			s.SerialNumbers.Encode(e)
 		}
 	}
+	{
+		if s.Prices.Set {
+			e.FieldStart("prices")
+			s.Prices.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [33]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [34]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
@@ -237453,6 +237561,7 @@ var jsonFieldsNameOfMigrationLoadedCounts = [33]string{
 	30: "initial_entries",
 	31: "batch_stocks",
 	32: "serial_numbers",
+	33: "prices",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -237793,6 +237902,16 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
+		case "prices":
+			if err := func() error {
+				s.Prices.Reset()
+				if err := s.Prices.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"prices\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -237813,6 +237932,153 @@ func (s *MigrationLoadedCounts) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *MigrationLoadedCounts) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *MigrationPriceBatch) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *MigrationPriceBatch) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("company_code")
+		e.Str(s.CompanyCode)
+	}
+	{
+		e.FieldStart("legal_entity_id")
+		json.EncodeUUID(e, s.LegalEntityID)
+	}
+	{
+		e.FieldStart("batch_id")
+		json.EncodeUUID(e, s.BatchID)
+	}
+	{
+		e.FieldStart("records")
+		e.Int(s.Records)
+	}
+}
+
+var jsonFieldsNameOfMigrationPriceBatch = [4]string{
+	0: "company_code",
+	1: "legal_entity_id",
+	2: "batch_id",
+	3: "records",
+}
+
+// Decode decodes MigrationPriceBatch from json.
+func (s *MigrationPriceBatch) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode MigrationPriceBatch to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "company_code":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.CompanyCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"company_code\"")
+			}
+		case "legal_entity_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.LegalEntityID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"legal_entity_id\"")
+			}
+		case "batch_id":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.BatchID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"batch_id\"")
+			}
+		case "records":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.Records = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"records\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode MigrationPriceBatch")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfMigrationPriceBatch) {
+					name = jsonFieldsNameOfMigrationPriceBatch[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *MigrationPriceBatch) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *MigrationPriceBatch) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -238490,6 +238756,16 @@ func (s *MigrationRunReport) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PriceBatches != nil {
+			e.FieldStart("price_batches")
+			e.ArrStart()
+			for _, elem := range s.PriceBatches {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		if s.Checks != nil {
 			e.FieldStart("checks")
 			e.ArrStart()
@@ -238537,16 +238813,17 @@ func (s *MigrationRunReport) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMigrationRunReport = [9]string{
+var jsonFieldsNameOfMigrationRunReport = [10]string{
 	0: "extract",
 	1: "quality",
 	2: "load",
 	3: "loaded",
-	4: "checks",
-	5: "diffs",
-	6: "missing_documents",
-	7: "issues",
-	8: "passed",
+	4: "price_batches",
+	5: "checks",
+	6: "diffs",
+	7: "missing_documents",
+	8: "issues",
+	9: "passed",
 }
 
 // Decode decodes MigrationRunReport from json.
@@ -238612,6 +238889,23 @@ func (s *MigrationRunReport) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"loaded\"")
+			}
+		case "price_batches":
+			if err := func() error {
+				s.PriceBatches = make([]MigrationPriceBatch, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem MigrationPriceBatch
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.PriceBatches = append(s.PriceBatches, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"price_batches\"")
 			}
 		case "checks":
 			if err := func() error {

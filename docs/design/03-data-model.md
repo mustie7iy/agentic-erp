@@ -6619,8 +6619,12 @@ erDiagram
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
 - `sales.price_batch` (V276, migration 000595; ADR-0067 As built V276):
-  a mass change or an upload of a company's price records, recorded once
-  with its origin (`price_batch_origin_check`), its reason
+  a mass change or an upload of a company's price records, or SAP's
+  condition records a migration run took over (origin `sap`, V277,
+  migration 000596, whose down is refused while one is recorded:
+  `sap_price_batches_kept`), recorded once
+  with its origin (`price_batch_origin_check`: `change`, `upload`,
+  `sap`), its reason
   (`price_batch_reason_check`, not white space, at most 200 characters)
   and how many records it recorded, 1 to 5,000
   (`price_batch_records_check`). Insert-only

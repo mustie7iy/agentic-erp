@@ -2372,6 +2372,8 @@ golive_migration() {
   say "the orders compare nothing, and its trial balance leaves the take-over out, which the stock checks reconcile:"
   jq -r '"     MARA \(.MARA | length) materials, MBEW \(.MBEW | length) valuations, MCHB \(.MCHB | length) batch stocks, EQBS \(.EQBS | length) units in stock"' \
     "$WORK/data/cutover.json"
+  migration_condition_types
+  cutover_prices
   cp "$WORK/data/cutover.json" "$WORK/data/extract.json"
   show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
   "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive.out" 2>&1 ||
@@ -2382,7 +2384,7 @@ golive_migration() {
   for check in 'Trial balance: accounts with differences' 'Total debits posted' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
     'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences' \
-    'Serial numbers' 'Serial numbers: serial numbers with differences'; do
+    'Serial numbers' 'Serial numbers: serial numbers with differences' 'Prices' 'Prices: records with differences'; do
     grep "$check" "$WORK/golive.out" | grep -q 'PASS$' || fail "the go-live run's check '$check' did not pass"
   done
   expect "the go-live run's journal, none of SAP's but the take-over it leaves out" \
@@ -2391,7 +2393,8 @@ golive_migration() {
   expect "what the go-live run took over" \
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
     "6 valuations, 6 initial entries, 3 batch stocks, 3 serial numbers"
-  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock over again,"
+  migrated_prices
+  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock and no price over again,"
   say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
   say "them (S2g4), and the stock checks still agree with SAP's:"
   show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
@@ -2402,11 +2405,97 @@ golive_migration() {
   if grep -qE '"(material_valuations|initial_entries)"' "$WORK/golive2.out"; then fail "the second run of $YEAR took stock over again"; fi
   if grep -q '"batch_stocks"' "$WORK/golive2.out"; then fail "the second run of $YEAR took batch stock over again"; fi
   if grep -q '"serial_numbers"' "$WORK/golive2.out"; then fail "the second run of $YEAR took serial numbers over again"; fi
+  if grep -q '"prices"' "$WORK/golive2.out"; then fail "the second run of $YEAR took prices over again"; fi
   for check in 'Stock: valuations with differences' 'Stock value total' 'Stock accounts: accounts with differences' \
-    'Batch stock: batches with differences' 'Serial numbers: serial numbers with differences'; do
+    'Batch stock: batches with differences' 'Serial numbers: serial numbers with differences' 'Prices: records with differences'; do
     grep "$check" "$WORK/golive2.out" | grep -q 'PASS$' || fail "the second run of $YEAR's check '$check' did not pass"
   done
   cp "$WORK/data/delta.json" "$WORK/data/extract.json"
+}
+
+# migration_condition_types gives Maple the condition types SAP's prices
+# name before the go-live run takes them over (V277): PR00, a price, and
+# K007, a customer discount as a percentage, the codes Maple's SAP uses.
+# They post nothing (tier 2), and no procedure yet: step 65 orders them.
+migration_condition_types() {
+  local base cr
+  as ada
+  say "SAP's prices come over at go-live too (V277), each of the condition type of its own code in the configuration,"
+  say "which never maps one code to another. Ada first proposes SAP's two types Maple keeps, PR00 a price and K007 a"
+  say "customer discount; the order they apply in comes later (step 65). They post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Condition types from SAP\", rationale: \"The condition types of the prices SAP hands over at go-live (V277)\", base_version: $base,
+    proposed: (.items[0].document | .pricing.condition_types = [{code: \"PR00\", name: \"Price\", kind: \"price\"},
+      {code: \"K007\", name: \"Customer discount\", kind: \"discount_percent\"}])}" "$WORK/last.json" >"$WORK/conditions.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @conditions.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "SAP's condition types for the go-live"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+}
+
+# cutover_prices adds SAP's sales prices to the extract at the cutover
+# (V277): condition records of sales organization 3000 (A004 by material,
+# A005 by customer and material, A305 with a release status) with their
+# items (KONP) and a scale (KONM). Three come over: the shelving unit's
+# price for everyone, Fundy Retail's own price of it per 10 and Fundy's
+# 3 percent discount on hex bolts (SAP keeps it as -30.0, tenths of a
+# percent). Four are held back, each with its reason: a condition type
+# Maple has not configured (KF00), a price not released (KFRST A), a
+# scaled price and the price of the gasket flagged for deletion, never
+# migrated. One SAP no longer applies (valid until the end of $PREV) is
+# left out.
+cutover_prices() {
+  local shelf=000000000000200001 bolt=000000000000300001 gasket=000000000000900001 fundy=0000400001 laurentian=0000400002
+  jq --arg from "${YEAR}0101" --arg past "${PREV}0101" --arg until "${PREV}1231" --arg shelf "$shelf" --arg bolt "$bolt" --arg gasket "$gasket" \
+    --arg fundy "$fundy" --arg laurentian "$laurentian" '
+    def access($n; $k; $m; $c; $to): {KAPPL: "V", KSCHL: $k, VKORG: "3000", VTWEG: "10", MATNR: $m, DATAB: $from, DATBI: $to, KNUMH: $n}
+      + (if $c == "" then {} else {KUNNR: $c} end);
+    def item($n; $k; $krech; $kbetr; $kpein; $kmein):
+      {KNUMH: $n, KOPOS: "01", KAPPL: "V", KSCHL: $k, KRECH: $krech, KBETR: $kbetr, KONWA: "CAD", KPEIN: $kpein, KMEIN: $kmein};
+    .A004 = [access("0000100001"; "PR00"; $shelf; ""; "99991231"), access("0000100004"; "KF00"; $bolt; ""; "99991231"),
+        access("0000100006"; "PR00"; $bolt; ""; "99991231"), access("0000100007"; "PR00"; $gasket; ""; "99991231"),
+        access("0000100008"; "PR00"; $bolt; ""; $until) + {DATAB: $past}]
+    | .A005 = [access("0000100002"; "PR00"; $shelf; $fundy; "99991231"), access("0000100003"; "K007"; $bolt; $fundy; "99991231")]
+    | .A305 = [access("0000100005"; "PR00"; $shelf; $laurentian; "99991231") + {KFRST: "A"}]
+    | .KONP = [item("0000100001"; "PR00"; "C"; "149.00"; "1"; "EA"), item("0000100002"; "PR00"; "C"; "1350.00"; "10"; "EA"),
+        item("0000100003"; "K007"; "A"; "-30.00"; ""; ""), item("0000100004"; "KF00"; "B"; "-5.00"; ""; ""),
+        item("0000100005"; "PR00"; "C"; "140.00"; "1"; "EA"), item("0000100006"; "PR00"; "C"; "0.45"; "1"; "PC"),
+        item("0000100007"; "PR00"; "C"; "3.00"; "1"; "EA"), item("0000100008"; "PR00"; "C"; "0.40"; "1"; "PC")]
+    | .KONM = [{KNUMH: "0000100006", KOPOS: "01", KLFN1: "0001", KSTBM: "1000", KBETR: "0.40"}]' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.prices.json" && mv "$WORK/data/cutover.prices.json" "$WORK/data/cutover.json" ||
+    fail "SAP's prices could not be added to the extract at the cutover"
+  say "SAP's extract at the cutover holds sales organization 3000's prices:"
+  jq -r '(.A004 + .A005 + .A305)[] as $a | (.KONP[] | select(.KNUMH == $a.KNUMH)) as $p
+    | "     \($a.KNUMH) \($a.KSCHL) material \($a.MATNR | ltrimstr("000000000000")) \(if $a.KUNNR then "customer \($a.KUNNR)" else "every customer" end)\(if $a.KFRST then " KFRST \($a.KFRST)" else "" end): KRECH \($p.KRECH) \($p.KBETR) \($p.KONWA)\(if $p.KMEIN != "" then " per \($p.KPEIN) \($p.KMEIN)" else "" end), valid \($a.DATAB) to \($a.DATBI)"' \
+    "$WORK/data/cutover.json"
+}
+
+# migrated_prices shows the prices the go-live run took over (V277): one
+# price batch of origin sap, whose records listSalesPrices lists by batch,
+# and the records held back as warnings.
+migrated_prices() {
+  local run batch
+  run=$(sed -n 's/^Migration run \([0-9a-f-]*\): .*/\1/p' "$WORK/golive.out")
+  say "The prices came over in one price batch of company $CC, its records audited and published one by one (V276):"
+  api 200 '.report.price_batches[] | "price batch \(.batch_id | .[0:8])... of company \(.company_code): \(.records) records"' getMigrationRun -p "id=$run"
+  expect "the run's price batches" "$(field '[.report.price_batches[] | "\(.company_code) \(.records)"] | join(", ")')" "$CC 3"
+  expect "the prices loaded" "$(field '.report.loaded.prices')" 3
+  batch=$(field '.report.price_batches[0].batch_id')
+  say "Held back, each with its reasons, for Maple to record by hand or fix in SAP before the cutover:"
+  jq -r '.report.quality[] | select(.table | test("^A(004|005|305)$")) | "     [\(.severity)] \(.table) \(.key): \(.message)"' "$WORK/last.json"
+  expect "the prices held back" "$(field '[.report.quality[] | select(.table | test("^A(004|005|305)$")) | .key] | sort | join(" ")')" \
+    "0000100004 0000100005 0000100006 0000100007"
+  say "The batch's records, by the number each material was migrated as:"
+  api 200 '.items[] | "  \(.item_key) \(.customer_name // "every customer"): \(.condition_type) \(.kind) \(if .unit_price then "\(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit)" else "\(.percent) percent" end), valid from \(.valid_from)"' \
+    listSalesPrices -p "legal_entity_id=$LE" -p "batch_id=$batch"
+  expect "the records taken over" "$(field '[.items[] | "\(.condition_type) \(.unit_price.amount // .percent) \(.price_unit // "-")"] | sort | join(", ")')" \
+    "K007 3 -, PR00 1350.00 10, PR00 149.00 1"
 }
 
 # migrated_grir shows the GR/IR position SAP held open for an order item it
@@ -9833,9 +9922,10 @@ step_price_list() {
     getQuotation -p "id=$quotation"
   expect "the item priced before" "$(field '.items[0] | "\(.unit_price.amount) \(.net_amount.amount)"')" "12.50 3125.00"
   say "Maple now gives Northwind a discount. Discounts need a pricing procedure (ADR-0067 §11): the condition types"
-  say "and the order they apply in are the tenant's configuration, and none is shipped. Ada proposes a price, PR00,"
-  say "and a customer discount, K007, a percentage of the value before it. They post nothing, so the change is"
-  say "tier 2, approved by the process owner:"
+  say "and the order they apply in are the tenant's configuration, and none is shipped. Maple's types came over with"
+  say "SAP's prices at go-live (step 3): PR00, a price, and K007, a customer discount, a percentage of the value"
+  say "before it. Ada proposes the order they apply in. It posts nothing, so the change is tier 2, approved by the"
+  say "process owner:"
   as ada
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
@@ -9847,7 +9937,7 @@ step_price_list() {
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 2
-  expect "the pricing settings among the changes" "$(field '[.items[] | select(.path | startswith("pricing."))] | length')" 4
+  expect "the pricing settings among the changes, the procedure's two steps" "$(field '[.items[] | select(.path | startswith("pricing."))] | length')" 2
   request=$(field .workflow_request_id)
   approve priya "$request" "The pricing procedure, as agreed with sales"
   as ada

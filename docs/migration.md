@@ -664,6 +664,64 @@ file extract carries them; the OData source has no mapping for them yet.
   customers with differences` compare the blocks until released by reason
   (A008).
 
+## Sales prices
+
+Last in the load, once the customers and materials they name are there,
+a run takes over SAP's sales condition records of its company codes (V277;
+ADR-0067 As built V277): the access tables A004 (by material), A005 (by
+customer and material) and A305 (by customer and material with a release
+status) of application V whose sales organization TVKO assigns to a
+company code of the scope, each record's item (KONP), and, read to hold a
+scaled record back, its quantity and value scales (KONM, KONW). The file
+extract carries them; the OData source has no mapping for them yet.
+
+- **The record.** One price record of the company per condition record,
+  of the condition type of the same code in the configuration
+  (`pricing.condition_types`; configure PR00, K007 and the others the
+  pilot uses before the run), for the item key of the number the material
+  was migrated as and, for A005 and A305, for the customer's partner,
+  valid from DATAB until DATBI (open for 9999-12-31). By the type's kind:
+  a price is KONP-KRECH C, KBETR in KONWA per KPEIN (blank: 1) of KMEIN; a
+  percentage discount KRECH A, KBETR negative in tenths of a percent of
+  at most two decimals (−50.00 is 5 percent); a fixed discount KRECH B negative, a surcharge
+  KRECH B positive. Kept as `KONP/<KNUMH>`: a later run skips it.
+- **The batch.** A company's records are recorded in one price batch of
+  origin `sap` (more beyond 5,000 records), each audited and published as
+  SalesPriceChanged; the run's report names each batch under
+  `price_batches`, and `listSalesPrices` with `batch_id` lists its
+  records.
+- **Left out:** an item flagged for deletion (LOEVM_KO) and a record valid
+  until a day before the run's.
+- **Held back, a warning naming the record and every reason:** another
+  application than V; a release status other than released (KFRST); more
+  than one item; a scale; a condition type the configuration lacks, or a
+  header type; a calculation type, sign, currency, pricing unit or unit
+  that does not fit the type's kind; a material or customer not taken
+  over; a customer without sales data in the company or blocked for
+  posting there; records of the same company, material, customer, type,
+  unit and currency from more than one sales area or valid from the same
+  day (a platform price is the company's, not a sales area's).
+- **Refused:** a record without an item, named by two access table rows,
+  of a sales organization TVKO does not assign, or with a validity that
+  is no date or ends before it starts; an item listed twice. A record the sales prices refuse at
+  the load refuses the load (`sales.price_takeover_invalid`, naming
+  `KONP/<KNUMH>.<field>`).
+- **Not taken over:** records of other access tables (A304, those by
+  price group); record them by `uploadSalesPrices`.
+
+Reconciliation: `Prices` counts the records taken over against the
+records of the company runs took over, and `Prices: records with
+differences` compares each by condition record number: material,
+customer (or every customer), condition type, rate and validity. A record
+SAP no longer applies on the day of a later reconciliation is left out of
+SAP's side, so a record taken over that has since expired shows as a
+difference: reconcile on the run's day, or read it as expected.
+
+A percentage discount is read from the extract's internal form, tenths of
+a percent (`amount_format` internal, the default of a file connector); an
+extract in external form has its percentage discounts held back, each a
+warning, until the form SAP displays them in is confirmed.
+
 ## Customers' open items
 
 A run takes the customers' open invoices, credit memos and payments over

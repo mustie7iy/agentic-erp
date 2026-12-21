@@ -111,7 +111,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // askrun3's of 000589 (agent runs' leases) and pricing's of 000590 (fixed
 // amounts), 000591 (header conditions) and 000592 (pricing dates), and
 // prices2's of 000593 (a rejected rest's conditions) and 000594 (converted
-// prices), and prices3's of 000595 (price batches) revert what their ups
+// prices), prices3's of 000595 (price batches) and prices4's of 000596
+// (batches taken over from SAP) revert what their ups
 // added, so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -216,6 +217,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000594_sales_price_conversion"}, "sales", "quotation_item", "price_conversion", ""},
 		{[]string{"000594_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
 		{[]string{"000595_sales_price_batch"}, "sales", "price", "batch_id", ""},
+		{names: []string{"000596_sales_price_batch_sap"}, schema: "sales", table: "price_batch", column: "origin",
+			check: `SELECT pg_get_constraintdef(oid) LIKE '%sap%' FROM pg_constraint WHERE conrelid = 'sales.price_batch'::regclass
+				AND conname = 'price_batch_origin_check'`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

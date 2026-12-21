@@ -3031,3 +3031,111 @@ transaction as a **price batch**.
   change as for a file; (6) a record whose customer can no longer be
   sold to refuses the change rather than being passed over silently.
   None is a money, tax or legal rule: the rounding is §11's.
+
+### V277 Prices taken over from SAP at cutover (migration 000596)
+The product owner's approved list of 2026-12-02 (V277, take prices over
+from SAP at cutover), started on 2026-12-21 (po:2026-12-20). A migration
+run takes SAP's sales condition records over as the company's price
+records, in the extract-and-convert pattern of the customers (V235), the
+material master (S2o) and the credit data (A008): the same run records,
+quality gate, rehearsal first, load, external references and
+reconciliation (docs/migration.md, Sales prices).
+- **Settled by existing decisions:** records are recorded through V276's
+  batches (`recordBatch`), each checked as `createSalesPrice` checks one
+  (`checkPrice`), audited as `sales.price.create`, published as
+  `SalesPriceChanged` with the batch's id, and the batch audited with its
+  reason ("Migration run <id>: SAP's condition records"), so a take-over
+  is listed by `listSalesPrices` `batch_id`. Records stay insert-only
+  (§10); the item key of a material is its platform number (S1f1). A
+  record the platform cannot hold is a quality warning naming the record
+  and every reason, never guessed, as every migrated master's; a record
+  the extract does not describe whole refuses the run.
+- `internal/sap/prices.go` (A004, A005, A305, KONP, KONM, KONW,
+  `ConditionKeys`, `filterPrices`); `internal/integration/prices.go`
+  (`pricesOf`: the plan and its issues), `pricesload.go` (`l.prices`,
+  last in the load order), `pricesreconcile.go`; the integration port
+  `Prices` with integration's own types, adapted in
+  `internal/app/prices.go` to `sales.PriceMigration` (integration does
+  not import sales, as `creditMigration`); `sales.PriceMigration`
+  (`TakeOver`, `Prices`) in `internal/sales/price_migration.go`.
+- **What is taken over.** Access tables A004 (material), A005 (customer
+  and material) and A305 (customer and material with release status) of
+  application V, with each record's item (KONP); KONH is not read, since
+  the access row carries the validity and the record number. The company
+  is the one TVKO assigns the sales organization to; the condition type
+  is the configuration's of the same code (`pricing.condition_types`,
+  never mapped to another code); the kind of that type says what KONP must
+  be: a price KRECH C, a rate above zero in KONWA per KPEIN (blank 1) of
+  KMEIN, read in the extract's amount form; a percentage discount KRECH A,
+  a negative rate in tenths of a percent of at most two decimals (KBETR
+  −50.00 is 5 percent), less than 100 percent, read from an extract in
+  internal form only: one in external form holds its percentages back
+  (decided by default (7), until the specialist confirms the external
+  form); a fixed
+  discount KRECH B below zero, a surcharge KRECH B above zero, kept
+  without its sign. Valid from DATAB until DATBI, open for 9999-12-31.
+  The material is the one the run or an earlier one migrated
+  (`MARA/<MATNR>`), the customer the partner of `KNA1/<KUNNR>`. Each
+  record is kept as `KONP/<KNUMH>`; a later run skips it.
+- **Left out silently:** an item flagged for deletion (KONP-LOEVM_KO) and
+  a record valid until a day before the run's day in the company, which
+  SAP no longer applies.
+- **Held back (warning per record):** application other than V; a
+  release status other than released (A305-KFRST); more than one item; a
+  scale (KONM, KONW: the platform's scale is recorded by hand,
+  §12); a condition type the configuration lacks or a header type; a
+  calculation type, sign, currency, pricing unit or unit that does not
+  fit the kind; a material not taken over; a customer this run's plan
+  does not take over into the company (one an earlier run took over is
+  planned again while the extract carries it), without sales data there,
+  or blocked for posting there (KNB1-SPERR, KNA1-SPERR), which
+  `checkPrice` would refuse; and records the platform would hold as one: the same company,
+  material, customer, condition type, unit and currency from more than
+  one sales area (a platform price is the company's) or valid from the
+  same day.
+- **Refused (error):** a record of no item, named by two access rows, of
+  a sales organization TVKO does not assign, whose DATAB or DATBI is no
+  date or DATBI before DATAB; an item listed twice. A record `checkPrice` refuses at the load
+  (an earlier run's customer blocked on the platform since) refuses the
+  load (422 `sales.price_takeover_invalid`, its fields named
+  `KONP/<KNUMH>.<field>`, as an issue of the step `KONP <company code>`),
+  and the run's load is rolled back as any refused record's is.
+- **Reconciliation:** per company, "Prices" (count) and "Prices: records
+  with differences", by condition record: material, customer, condition
+  type, rate and validity, SAP's planned records against the records runs
+  took over in the company. A record that expired after the load shows
+  as a difference in a later reconciliation, SAP's side leaving it out.
+- Migration 000596 widens `sales.price_batch.origin` to `sap`; its down is
+  refused while a batch of origin sap is recorded
+  (`sap_price_batches_kept`), with `TestSalesPriceBatchSAPDown` and the
+  `TestDownsRevert` entry.
+- Contract: no new operation. `MigrationRunReport.price_batches`
+  (`MigrationPriceBatch`), `MigrationLoadedCounts.prices`, the extract
+  counts `a004`, `a005`, `a305`, `konp`, `konm`, `konw`, `sap` added to
+  `SalesPriceBatch.origin` (an open enumeration) and the `batch_id`
+  descriptions; one new problem code, `sales.price_takeover_invalid`,
+  listed with the price checks the load reaches on `startMigrationRun`.
+  Event contract: `prices` in `MigrationLoadedCounts` of
+  MigrationRunCompletedV1's summary (added within v1).
+- Walkthrough: step 3 (`step_migrate`) extended: the go-live run takes
+  the pilot's prices over; see `scripts/walkthrough.sh`.
+- **Decided by default:** (1) one batch per company of the run (a batch
+  belongs to one legal entity), and a company's records beyond 5,000 in
+  further batches of the same run: the brief's "one batch per run" is
+  kept per company, the bound of a batch being the database's; (2)
+  records from more than one distribution channel of a key are held
+  back, never one chosen; (3) a scaled record is held back rather than
+  taken over without its scale; (4) a customer without sales data in the
+  company is held back; (5) A304 and access tables by price group (KONDA)
+  or other keys are not read: their records are not taken over and the
+  extract does not carry them (listed for the SAP specialist); (6) the
+  file extract alone carries the tables, as the customers'; (7)
+  percentages of an extract in external form are held back.
+- **For the SAP specialist** (stated from memory or a single source):
+  KONP-KBETR keeps a percentage in tenths (SAP knowledge base article
+  2131049, read 2026-12-21), and how an export in external form shows
+  it; discounts are kept with a negative sign; KONW
+  is the value scale as KONM the quantity scale; A305-KFRST blank is
+  released and A, B, C are blocked or simulation only (leanx.eu's table
+  pages, read 2026-12-21); which other access tables (A304, A007 by
+  price group) a pilot uses.

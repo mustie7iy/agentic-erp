@@ -5894,8 +5894,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V277: at cutover a migration run takes SAP's sales condition records over as the company's price records (A004, A005, A305 with KONP): rehearsed first, recorded in a price batch of origin sap per company with their audit records, each kept by its condition record number and reconciled; condition types, calculation types, scales, units, currencies, materials and customers the platform cannot map held back per record with their reasons, never guessed",
+        "r": "V277 · ADR-0067 As built V277 · docs/migration.md Sales prices · db/migrations/000596 (origin sap) · internal/sap/prices.go · internal/integration/prices.go, pricesload.go, pricesreconcile.go · internal/sales/price_migration.go · internal/app/prices.go · MigrationRunReport.price_batches, MigrationLoadedCounts.prices, MigrationExtractCounts a004 a005 a305 konp konm konw · sales.price_takeover_invalid · TestMigratedPrices, TestPriceQualityGate, TestPriceTakeOverRefused, TestPriceDatabaseFailures, TestMigratedPricesInTwoCompanies, TestPercentagesOfAnExternalExtract, TestPricesTakenOver, TestPriceTakeOverDatabaseFailures (sales), TestFilterScopeKeepsTheScopesPrices, TestSalesPriceBatchSAPDown · walkthrough step_migrate",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, repricing a document, prices taken over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, repricing a document (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

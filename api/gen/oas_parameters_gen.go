@@ -132319,7 +132319,8 @@ type ListSalesPricesParams struct {
 	// Only the records valid on this day: `valid_from` is not after it and `valid_to`, when there is one,
 	// not before it.
 	ValidOn OptDate `json:",omitempty,omitzero"`
-	// Only the records of this mass change or upload (V276, `SalesPriceBatch`).
+	// Only the records of this mass change or upload (V276, `SalesPriceBatch`), or of this take-over of
+	// SAP's condition records by a migration run (V277, its report's `price_batches`).
 	BatchID OptUUID `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
