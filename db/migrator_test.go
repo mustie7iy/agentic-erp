@@ -108,9 +108,11 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // units of measure; its foreign keys' exact return is
 // TestTenantUnitDownRestoresForeignKeys's), askrun's of 000587 (agent
 // runs), askrun2's of 000588 (agent runs claimed and settled),
-// askrun3's of 000589 (agent runs' leases) and qstock's of 000591 and
-// 000590 (scrapping out of quality inspection or blocked stock) and of 000593 and 000592 (counts by
-// stock type) revert what their ups added,
+// askrun3's of 000589 (agent runs' leases), qstock's of 000591 and
+// 000590 (scrapping out of quality inspection or blocked stock) and of
+// 000593 and 000592 (counts by stock type), and procure's of 000594 (a
+// schedule line changed or deleted) and of 000596 and 000595 (an order
+// item's catalog item) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -212,6 +214,9 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000593_validate_count_stock_types", "000592_count_stock_types"}, schema: "inventory", table: "count_item",
 			column: "stock_type", check: `SELECT EXISTS (SELECT FROM pg_indexes WHERE schemaname = 'inventory' AND indexname = 'count_item_one_open'
 				AND indexdef LIKE '%stock_type%')`},
+		{[]string{"000594_schedule_line_change"}, "procurement", "schedule_line", "is_deleted", ""},
+		{[]string{"000596_purchase_order_item_catalog_item_valid", "000595_purchase_order_item_catalog_item"}, "procurement", "purchase_order_item",
+			"catalog_item_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

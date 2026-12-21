@@ -85,6 +85,8 @@ type spendRow struct {
 	AmountMinor   int64     `parquet:"amount_minor"`
 	Currency      string    `parquet:"currency"`
 	Exponent      int32     `parquet:"exponent"`
+	MaterialGroup *string   `parquet:"material_group,optional"`
+	CatalogItem   *string   `parquet:"catalog_item,optional"`
 }
 
 // String is the row as the tests compare it: its invoice by name, its
@@ -96,9 +98,9 @@ func (r spendRow) String(names map[uuid.UUID]string, orders map[string]string) s
 		}
 		return *v
 	}
-	return fmt.Sprintf("%s/%d %s %s %s %s cc=%s order=%s contract=%s %v %d %s e%d", names[r.InvoiceID], r.ItemNo, r.Company,
+	return fmt.Sprintf("%s/%d %s %s %s %s cc=%s order=%s contract=%s %v %d %s e%d group=%s catalog=%s", names[r.InvoiceID], r.ItemNo, r.Company,
 		time.Unix(int64(r.PostingDate)*86400, 0).UTC().Format(time.DateOnly), r.Vendor, opt(r.Account), opt(r.CostCenter), cmp.Or(orders[opt(r.PurchaseOrder)], "-"), opt(r.Contract),
-		r.OnContract, r.AmountMinor, r.Currency, r.Exponent)
+		r.OnContract, r.AmountMinor, r.Currency, r.Exponent, opt(r.MaterialGroup), opt(r.CatalogItem))
 }
 
 // TestSpendLines: the items of posted supplier invoices, credit memos and
@@ -109,7 +111,9 @@ func (r spendRow) String(names map[uuid.UUID]string, orders map[string]string) s
 // contract; an item removed from the document has no row, and one on an
 // item its order no longer has keeps the order's contract and names no
 // account; a parked or reversed document has no row, and a posted one
-// loses its rows when it is reversed (T91b).
+// loses its rows when it is reversed (T91b). An item on an order item
+// ordered from the catalog names its material's group and the catalog
+// item's key (V219).
 func TestSpendLines(t *testing.T) {
 	e := setup(t)
 	center := e.CostCenter(t, e.DE, "1000")
@@ -117,16 +121,18 @@ func TestSpendLines(t *testing.T) {
 	office, paper := e.Account(t, "2000", "520000"), e.Account(t, "2000", "610000")
 	onContract := e.ContractOrder(t, e.DE, e.Supplier, &contract, "EUR", "2026-03-01", paper, &center)
 	free := e.ContractOrder(t, e.DE, e.Supplier, nil, "EUR", "2026-03-01", paper, nil)
+	catalog := e.CatalogOrder(t, e.DE, e.Supplier, "EUR", "2026-03-01", paper, "PAPER", "A4-BOX")
 	inv := e.SupplierDocument(t, e.DE, e.Supplier, "invoice", "posted", "EUR", "2026-03-06",
 		fixture.InvoiceItem{Net: 10000, Order: &onContract}, fixture.InvoiceItem{Net: 4000, Account: &office, CostCenter: &center},
 		fixture.InvoiceItem{Net: 77700, Account: &office, Removed: true}, fixture.InvoiceItem{Net: 800, Order: &onContract, OrderItem: 20})
 	credit := e.SupplierDocument(t, e.DE, e.Supplier, "credit_memo", "posted", "EUR", "2026-03-07", fixture.InvoiceItem{Net: 1500, Account: &office})
-	later := e.SupplierDocument(t, e.DE, e.Supplier, "subsequent_credit", "posted", "EUR", "2026-04-01", fixture.InvoiceItem{Net: 500, Order: &free})
+	later := e.SupplierDocument(t, e.DE, e.Supplier, "subsequent_credit", "posted", "EUR", "2026-04-01", fixture.InvoiceItem{Net: 500, Order: &free},
+		fixture.InvoiceItem{Net: 2500, Order: &catalog})
 	parked := e.SupplierDocument(t, e.DE, e.Supplier, "invoice", "parked", "EUR", "2026-03-08", fixture.InvoiceItem{Net: 99900, Account: &office})
 	reversed := e.SupplierDocument(t, e.DE, e.Supplier, "invoice", "reversed", "EUR", "2026-03-09", fixture.InvoiceItem{Net: 88800, Account: &office})
 	names := map[uuid.UUID]string{inv: "invoice", credit: "credit", later: "later", parked: "parked", reversed: "reversed"}
 	orders := map[string]string{}
-	for id, name := range map[uuid.UUID]string{onContract: "on contract", free: "free"} {
+	for id, name := range map[uuid.UUID]string{onContract: "on contract", free: "free", catalog: "catalog"} {
 		var number string
 		pgtest.Scan(t, `SELECT document_number FROM procurement.purchase_order WHERE tenant_id = $1 AND id = $2`, []any{e.Tenant.ID, id}, &number)
 		orders[number] = name
@@ -143,11 +149,12 @@ func TestSpendLines(t *testing.T) {
 	}
 	rows, months := spend(e.manifest(t, e.run(t).ManifestKey))
 	want := []string{
-		"invoice/1 2000 2026-03-06 BP90000001 610000 cc=1000 order=on contract contract=CT-0001 true 10000 EUR e2",
-		"invoice/2 2000 2026-03-06 BP90000001 520000 cc=1000 order=- contract=- false 4000 EUR e2",
-		"invoice/4 2000 2026-03-06 BP90000001 - cc=- order=on contract contract=CT-0001 true 800 EUR e2",
-		"credit/1 2000 2026-03-07 BP90000001 520000 cc=- order=- contract=- false -1500 EUR e2",
-		"later/1 2000 2026-04-01 BP90000001 610000 cc=- order=free contract=- false -500 EUR e2",
+		"invoice/1 2000 2026-03-06 BP90000001 610000 cc=1000 order=on contract contract=CT-0001 true 10000 EUR e2 group=- catalog=-",
+		"invoice/2 2000 2026-03-06 BP90000001 520000 cc=1000 order=- contract=- false 4000 EUR e2 group=- catalog=-",
+		"invoice/4 2000 2026-03-06 BP90000001 - cc=- order=on contract contract=CT-0001 true 800 EUR e2 group=- catalog=-",
+		"credit/1 2000 2026-03-07 BP90000001 520000 cc=- order=- contract=- false -1500 EUR e2 group=- catalog=-",
+		"later/1 2000 2026-04-01 BP90000001 610000 cc=- order=free contract=- false -500 EUR e2 group=- catalog=-",
+		"later/2 2000 2026-04-01 BP90000001 610000 cc=- order=catalog contract=- false -2500 EUR e2 group=PAPER catalog=A4-BOX",
 	}
 	if !slices.Equal(rows, want) {
 		t.Errorf("spend lines:\n got %q\nwant %q", rows, want)

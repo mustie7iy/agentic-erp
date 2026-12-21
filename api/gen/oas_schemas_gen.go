@@ -21149,45 +21149,6 @@ type CallOffScheduleLineNotFound Problem
 
 func (*CallOffScheduleLineNotFound) callOffScheduleLineRes() {}
 
-// CallOffScheduleLineOKHeaders wraps ScheduleLine with response headers.
-type CallOffScheduleLineOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           ScheduleLine
-}
-
-// GetETag returns the value of ETag.
-func (s *CallOffScheduleLineOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *CallOffScheduleLineOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *CallOffScheduleLineOKHeaders) GetResponse() ScheduleLine {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *CallOffScheduleLineOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *CallOffScheduleLineOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *CallOffScheduleLineOKHeaders) SetResponse(val ScheduleLine) {
-	s.Response = val
-}
-
-func (*CallOffScheduleLineOKHeaders) callOffScheduleLineRes() {}
-
 type CallOffScheduleLinePreconditionFailed Problem
 
 func (*CallOffScheduleLinePreconditionFailed) callOffScheduleLineRes() {}
@@ -31735,6 +31696,7 @@ func (*ConflictHeaders) createYearCloseRes()                             {}
 func (*ConflictHeaders) decideRecommendationRes()                        {}
 func (*ConflictHeaders) declineCreditMemoRequestRes()                    {}
 func (*ConflictHeaders) declineQuotationRes()                            {}
+func (*ConflictHeaders) deleteScheduleLineRes()                          {}
 func (*ConflictHeaders) deleteWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) disableConnectorRes()                            {}
 func (*ConflictHeaders) discardConsolidationRunRes()                     {}
@@ -32021,6 +31983,7 @@ func (*ConflictHeaders) updateRequisitionRes()                           {}
 func (*ConflictHeaders) updateRevenueContractRes()                       {}
 func (*ConflictHeaders) updateRiskRes()                                  {}
 func (*ConflictHeaders) updateRoleRes()                                  {}
+func (*ConflictHeaders) updateScheduleLineRes()                          {}
 func (*ConflictHeaders) updateSegmentRes()                               {}
 func (*ConflictHeaders) updateSopPlanRes()                               {}
 func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
@@ -50225,6 +50188,30 @@ func (*DeclineQuotationPreconditionFailed) declineQuotationRes() {}
 type DeclineQuotationPreconditionRequired Problem
 
 func (*DeclineQuotationPreconditionRequired) declineQuotationRes() {}
+
+type DeleteScheduleLineBadRequest Problem
+
+func (*DeleteScheduleLineBadRequest) deleteScheduleLineRes() {}
+
+type DeleteScheduleLineForbidden Problem
+
+func (*DeleteScheduleLineForbidden) deleteScheduleLineRes() {}
+
+type DeleteScheduleLineNotFound Problem
+
+func (*DeleteScheduleLineNotFound) deleteScheduleLineRes() {}
+
+type DeleteScheduleLinePreconditionFailed Problem
+
+func (*DeleteScheduleLinePreconditionFailed) deleteScheduleLineRes() {}
+
+type DeleteScheduleLinePreconditionRequired Problem
+
+func (*DeleteScheduleLinePreconditionRequired) deleteScheduleLineRes() {}
+
+type DeleteScheduleLineUnprocessableEntity Problem
+
+func (*DeleteScheduleLineUnprocessableEntity) deleteScheduleLineRes() {}
 
 type DeleteWebhookSubscriptionBadRequest Problem
 
@@ -118410,6 +118397,13 @@ type PurchaseOrderItem struct {
 	// The storage location (an org unit of kind `storage_location` under `plant_id`) a stock item is
 	// received into; see `plant_id`.
 	StorageLocationID OptUUID `json:"storage_location_id"`
+	// The catalog item the item was ordered from: set when a requisition of catalog items under its
+	// contract is ordered at its approval (V216, ADR-0071 §7); absent on an item the buyer entered. An
+	// order change keeps it while the item's material and contract item stay the same, and drops it when
+	// they change (V219).
+	CatalogItemID OptUUID `json:"catalog_item_id"`
+	// Derived: `catalog_item_id`'s item key; with it.
+	CatalogItemKey OptString `json:"catalog_item_key"`
 	// Derived: `plant_id`'s code (`GET /v1/org-units/{id}`); with it.
 	PlantCode OptString `json:"plant_code"`
 	// Derived: `plant_id`'s name; with it.
@@ -118524,6 +118518,16 @@ func (s *PurchaseOrderItem) GetPlantID() OptUUID {
 // GetStorageLocationID returns the value of StorageLocationID.
 func (s *PurchaseOrderItem) GetStorageLocationID() OptUUID {
 	return s.StorageLocationID
+}
+
+// GetCatalogItemID returns the value of CatalogItemID.
+func (s *PurchaseOrderItem) GetCatalogItemID() OptUUID {
+	return s.CatalogItemID
+}
+
+// GetCatalogItemKey returns the value of CatalogItemKey.
+func (s *PurchaseOrderItem) GetCatalogItemKey() OptString {
+	return s.CatalogItemKey
 }
 
 // GetPlantCode returns the value of PlantCode.
@@ -118654,6 +118658,16 @@ func (s *PurchaseOrderItem) SetPlantID(val OptUUID) {
 // SetStorageLocationID sets the value of StorageLocationID.
 func (s *PurchaseOrderItem) SetStorageLocationID(val OptUUID) {
 	s.StorageLocationID = val
+}
+
+// SetCatalogItemID sets the value of CatalogItemID.
+func (s *PurchaseOrderItem) SetCatalogItemID(val OptUUID) {
+	s.CatalogItemID = val
+}
+
+// SetCatalogItemKey sets the value of CatalogItemKey.
+func (s *PurchaseOrderItem) SetCatalogItemKey(val OptString) {
+	s.CatalogItemKey = val
 }
 
 // SetPlantCode sets the value of PlantCode.
@@ -136960,8 +136974,9 @@ type ScheduleLine struct {
 	// currency's minor unit.
 	Amount Money `json:"amount"`
 	// `scheduled` until the line is called off, then `called_off` (`schedule-lines/{line_no}:callOff`); a
-	// line is called off once. Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// line is called off once. A scheduled line deleted is `deleted` (`schedule-lines/{line_no}:delete`,
+	// ADR-0070 §6), and is kept with its number. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// The purchase order the line was called off as; absent while the line is `scheduled`. What became of
 	// it (released, received, cancelled) is the order's own status.
@@ -137304,6 +137319,36 @@ func (s *ScheduleLinePage) SetTotalEstimate(val OptInt64) {
 }
 
 func (*ScheduleLinePage) listScheduleLinesRes() {}
+
+// Merge patch of a schedule line (ADR-0070 §6): its delivery date, its quantity, or both. The item
+// asked for is not changed.
+// Ref: #/components/schemas/ScheduleLineUpdate
+type ScheduleLineUpdate struct {
+	// The date the quantity is due, within the agreement's validity.
+	DeliveryDate OptDate `json:"delivery_date"`
+	// The quantity due, in the agreement item's unit; positive.
+	Quantity OptQuantity `json:"quantity"`
+}
+
+// GetDeliveryDate returns the value of DeliveryDate.
+func (s *ScheduleLineUpdate) GetDeliveryDate() OptDate {
+	return s.DeliveryDate
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *ScheduleLineUpdate) GetQuantity() OptQuantity {
+	return s.Quantity
+}
+
+// SetDeliveryDate sets the value of DeliveryDate.
+func (s *ScheduleLineUpdate) SetDeliveryDate(val OptDate) {
+	s.DeliveryDate = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *ScheduleLineUpdate) SetQuantity(val OptQuantity) {
+	s.Quantity = val
+}
 
 type ScheduleReportBadRequest Problem
 
@@ -138244,6 +138289,7 @@ func (*ServiceUnavailableHeaders) createVarianceCommentRes()                 {}
 func (*ServiceUnavailableHeaders) createWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) createYearCloseRes()                       {}
 func (*ServiceUnavailableHeaders) decideRecommendationRes()                  {}
+func (*ServiceUnavailableHeaders) deleteScheduleLineRes()                    {}
 func (*ServiceUnavailableHeaders) deleteWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) disableConnectorRes()                      {}
 func (*ServiceUnavailableHeaders) drillAnalyticsQueryRes()                   {}
@@ -138401,6 +138447,7 @@ func (*ServiceUnavailableHeaders) updatePurchaseOrderChangeRes()             {}
 func (*ServiceUnavailableHeaders) updatePurchaseOrderRes()                   {}
 func (*ServiceUnavailableHeaders) updateRequisitionRes()                     {}
 func (*ServiceUnavailableHeaders) updateRoleRes()                            {}
+func (*ServiceUnavailableHeaders) updateScheduleLineRes()                    {}
 func (*ServiceUnavailableHeaders) updateSegmentRes()                         {}
 func (*ServiceUnavailableHeaders) updateSupplierInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateWebhookSubscriptionRes()             {}
@@ -146897,6 +146944,7 @@ func (*TooManyRequestsHeaders) createYearCloseRes()                             
 func (*TooManyRequestsHeaders) decideRecommendationRes()                        {}
 func (*TooManyRequestsHeaders) declineCreditMemoRequestRes()                    {}
 func (*TooManyRequestsHeaders) declineQuotationRes()                            {}
+func (*TooManyRequestsHeaders) deleteScheduleLineRes()                          {}
 func (*TooManyRequestsHeaders) deleteWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) disableConnectorRes()                            {}
 func (*TooManyRequestsHeaders) discardConsolidationRunRes()                     {}
@@ -147488,6 +147536,7 @@ func (*TooManyRequestsHeaders) updateRequisitionRes()                           
 func (*TooManyRequestsHeaders) updateRevenueContractRes()                       {}
 func (*TooManyRequestsHeaders) updateRiskRes()                                  {}
 func (*TooManyRequestsHeaders) updateRoleRes()                                  {}
+func (*TooManyRequestsHeaders) updateScheduleLineRes()                          {}
 func (*TooManyRequestsHeaders) updateSegmentRes()                               {}
 func (*TooManyRequestsHeaders) updateSopPlanRes()                               {}
 func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       {}
@@ -147990,6 +148039,7 @@ func (*UnauthorizedHeaders) createYearCloseRes()                             {}
 func (*UnauthorizedHeaders) decideRecommendationRes()                        {}
 func (*UnauthorizedHeaders) declineCreditMemoRequestRes()                    {}
 func (*UnauthorizedHeaders) declineQuotationRes()                            {}
+func (*UnauthorizedHeaders) deleteScheduleLineRes()                          {}
 func (*UnauthorizedHeaders) deleteWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) disableConnectorRes()                            {}
 func (*UnauthorizedHeaders) discardConsolidationRunRes()                     {}
@@ -148581,6 +148631,7 @@ func (*UnauthorizedHeaders) updateRequisitionRes()                           {}
 func (*UnauthorizedHeaders) updateRevenueContractRes()                       {}
 func (*UnauthorizedHeaders) updateRiskRes()                                  {}
 func (*UnauthorizedHeaders) updateRoleRes()                                  {}
+func (*UnauthorizedHeaders) updateScheduleLineRes()                          {}
 func (*UnauthorizedHeaders) updateSegmentRes()                               {}
 func (*UnauthorizedHeaders) updateSopPlanRes()                               {}
 func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
@@ -150957,6 +151008,71 @@ func (*UpdateRolePreconditionRequired) updateRoleRes() {}
 type UpdateRoleUnprocessableEntity Problem
 
 func (*UpdateRoleUnprocessableEntity) updateRoleRes() {}
+
+type UpdateScheduleLineBadRequest Problem
+
+func (*UpdateScheduleLineBadRequest) updateScheduleLineRes() {}
+
+type UpdateScheduleLineForbidden Problem
+
+func (*UpdateScheduleLineForbidden) updateScheduleLineRes() {}
+
+type UpdateScheduleLineNotFound Problem
+
+func (*UpdateScheduleLineNotFound) updateScheduleLineRes() {}
+
+// UpdateScheduleLineOKHeaders wraps ScheduleLine with response headers.
+type UpdateScheduleLineOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ScheduleLine
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateScheduleLineOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateScheduleLineOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateScheduleLineOKHeaders) GetResponse() ScheduleLine {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateScheduleLineOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateScheduleLineOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateScheduleLineOKHeaders) SetResponse(val ScheduleLine) {
+	s.Response = val
+}
+
+func (*UpdateScheduleLineOKHeaders) callOffScheduleLineRes() {}
+func (*UpdateScheduleLineOKHeaders) deleteScheduleLineRes()  {}
+func (*UpdateScheduleLineOKHeaders) updateScheduleLineRes()  {}
+
+type UpdateScheduleLinePreconditionFailed Problem
+
+func (*UpdateScheduleLinePreconditionFailed) updateScheduleLineRes() {}
+
+type UpdateScheduleLinePreconditionRequired Problem
+
+func (*UpdateScheduleLinePreconditionRequired) updateScheduleLineRes() {}
+
+type UpdateScheduleLineUnprocessableEntity Problem
+
+func (*UpdateScheduleLineUnprocessableEntity) updateScheduleLineRes() {}
 
 type UpdateSegmentBadRequest Problem
 

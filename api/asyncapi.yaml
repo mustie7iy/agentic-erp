@@ -3151,7 +3151,7 @@ components:
       x-webhook: true
       title: Requisition ordered
       summary: "A purchase order was created from an approved requisition."
-      description: "Emitted when an approved requisition moves to `ordered` because a purchase order referencing it was created (at most one live order per requisition). Subject is the requisition id."
+      description: "Emitted when an approved requisition moves to `ordered` because a purchase order referencing it was created (at most one live order per requisition): by a buyer, by an award, or at once on its approval when the tenant orders requisitions of catalog items under their contract (`purchasing.order_catalog_requisitions`, V216). Subject is the requisition id."
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -3357,14 +3357,17 @@ components:
     ScheduleLineChanged:
       name: ScheduleLineChanged
       title: Schedule line changed
-      summary: "A line of a scheduling agreement's delivery schedule was entered or called off."
+      summary: "A line of a scheduling agreement's delivery schedule was entered, changed, deleted or called off."
       description: |
-        Emitted by `contracts/{id}/schedule-lines` (POST) and
-        `contracts/{id}/schedule-lines/{line_no}:callOff`, ADR-0070 §3-§5,
+        Emitted by `contracts/{id}/schedule-lines` (POST),
+        `contracts/{id}/schedule-lines/{line_no}` (PATCH),
+        `contracts/{id}/schedule-lines/{line_no}:delete` and
+        `contracts/{id}/schedule-lines/{line_no}:callOff`, ADR-0070 §3-§6,
         with the line as the change left it: the agreement, the item asked
         for, the quantity in that item's unit, the date it is due, the
         line's value in the agreement's currency and its status. `change`
-        says what happened: `created` or `called_off`; a line called off
+        says what happened: `created`, `changed` (with the date and
+        quantity before it), `deleted` or `called_off`; a line called off
         names its purchase order. The supplier is named by id and number,
         never by name (a partner may be a person; product owner,
         2026-11-05). Subject is the schedule line id.
@@ -9728,8 +9731,10 @@ components:
         delivery_date: {"$ref": "#/components/schemas/Date", "description": "The date the quantity is due."}
         quantity: {"$ref": "#/components/schemas/Quantity", "description": "The quantity due, in the agreement item's unit."}
         amount: {"$ref": "#/components/schemas/Money", "description": "The line's value at the agreement item's price, in the agreement's currency."}
-        status: {"type": "string", "description": "The line's status after the change. Open enum: scheduled, called_off."}
-        change: {"type": "string", "description": "What happened to the line. Open enum: created, called_off."}
+        status: {"type": "string", "description": "The line's status after the change. Open enum: scheduled, called_off, deleted."}
+        change: {"type": "string", "description": "What happened to the line. Open enum: created, changed, deleted, called_off."}
+        previous_delivery_date: {"$ref": "#/components/schemas/Date", "description": "The date the quantity was due before the change; present when `change` is `changed`."}
+        previous_quantity: {"$ref": "#/components/schemas/Quantity", "description": "The quantity due before the change, in the agreement item's unit; present when `change` is `changed`."}
         purchase_order_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.purchase_order.id`: the order the line was called off as; absent while it is scheduled."}
         purchase_order_document_number: {"type": "string", "description": "That purchase order's document number; absent when `purchase_order_id` is."}
     ScheduleLineCalledOffV1:

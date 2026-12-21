@@ -75,7 +75,8 @@ const orderSelect = `SELECT o.id, o.document_number, o.legal_entity_id, o.purcha
 			'under_delivery_pct', trim_scale(i.under_delivery_pct)::text, 'tax_code', i.tax_code,
 			'contract_item_no', i.contract_item_no, 'valuation_price', i.valuation_price, 'valuation_price_unit', i.valuation_price_unit,
 			'account_assignment', i.account_assignment, 'cost_center_id', i.cost_center_id, 'delivery_date', ` + deliveryDate + `,
-			'plant_id', i.plant_id, 'storage_location_id', i.storage_location_id,
+			'plant_id', i.plant_id, 'storage_location_id', i.storage_location_id, 'catalog_item_id', i.catalog_item_id,
+			'catalog_item_key', (SELECT ci.item_key FROM procurement.catalog_item ci WHERE ci.tenant_id = i.tenant_id AND ci.id = i.catalog_item_id),
 			'received', trim_scale(coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id
 				AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0))::text) ORDER BY i.item_no)
 		 FROM procurement.purchase_order_item i WHERE i.tenant_id = o.tenant_id AND i.purchase_order_id = o.id AND NOT i.is_removed), '[]')
@@ -226,7 +227,8 @@ func (e *Endpoints) orderItem(ctx context.Context, h orderHeader, i int, it Item
 	}
 	item := Item{No: int32(i + 1), MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit,
 		UnitPrice: price, PriceUnit: max(it.PriceUnit, 1), AccountID: it.AccountID, TaxCode: it.TaxCode,
-		ContractItemNo: it.ContractItemNo, DeliveryDate: cmp.Or(it.DeliveryDate, h.neededBy), PlantID: it.PlantID, StorageLocationID: it.StorageLocationID}
+		ContractItemNo: it.ContractItemNo, DeliveryDate: cmp.Or(it.DeliveryDate, h.neededBy), PlantID: it.PlantID, StorageLocationID: it.StorageLocationID,
+		CatalogItemID: it.CatalogItemID}
 	if item.OverDelivery, err = tolerance(it.OverDelivery, h.tolerance, field+".over_delivery_pct"); err != nil {
 		return Item{}, err
 	}
@@ -284,36 +286,45 @@ func applyContractPrice(item *Item, contract *Contract, it ItemInput, field stri
 // adds them to a released order; a draft's are valued as it is released.
 // An item without an under-delivery tolerance (an order change's item
 // proposed before S1e3) keeps the one it has; one it adds, or adds back
-// under a removed item's number, takes none.
+// under a removed item's number, takes none. An item keeps the catalog
+// item it was ordered from (V219) when a change rewrites it, which names
+// none, while its material and contract item stay the same: other goods
+// are not the catalog item's, so their spend is never reported under it.
+// One added back under a removed item's number names its own.
 func writeOrderItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, items []Item, valued bool) error {
 	n := len(items)
 	nos, materials, descriptions, quantities, units := make([]int32, n), make([]*uuid.UUID, n), make([]string, n), make([]string, n), make([]string, n)
 	prices, priceUnits, accounts, tolerances := make([]money.Minor, n), make([]int32, n), make([]uuid.UUID, n), make([]string, n)
 	taxes, contractItems, assigned, centers := make([]*string, n), make([]*int32, n), make([]string, n), make([]*uuid.UUID, n)
 	delivery, plants, locations, unders := make([]*time.Time, n), make([]*uuid.UUID, n), make([]*uuid.UUID, n), make([]string, n)
+	catalog := make([]*uuid.UUID, n)
 	for i, it := range items {
-		plants[i], locations[i], unders[i] = it.PlantID, it.StorageLocationID, it.UnderDelivery
+		plants[i], locations[i], unders[i], catalog[i] = it.PlantID, it.StorageLocationID, it.UnderDelivery, it.CatalogItemID
 		nos[i], materials[i], descriptions[i], quantities[i], units[i] = it.No, it.MaterialID, it.Description, it.Quantity, it.Unit
 		prices[i], priceUnits[i], accounts[i], tolerances[i] = it.UnitPrice, it.PriceUnit, it.AccountID, it.OverDelivery
 		taxes[i], contractItems[i], assigned[i], centers[i], delivery[i] = it.TaxCode, it.ContractItemNo, it.assignment(), it.CostCenterID, it.DeliveryDate
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO procurement.purchase_order_item AS i (tenant_id, purchase_order_id, item_no, material_id, description, quantity,
 			uom_code, unit_price, price_unit, account_id, over_delivery_pct, tax_code, contract_item_no, valuation_price, valuation_price_unit,
-			account_assignment, cost_center_id, delivery_date, plant_id, storage_location_id, under_delivery_pct)
+			account_assignment, cost_center_id, delivery_date, plant_id, storage_location_id, under_delivery_pct, catalog_item_id)
 		SELECT $1, $2, n, m, d, q::numeric, u, p, pu, a, t::numeric, tx, ci, CASE WHEN $14 THEN p END, CASE WHEN $14 THEN pu END, aa, cc, dd, pl, sl,
 			coalesce(nullif(ud, '')::numeric, (SELECT c.under_delivery_pct FROM procurement.purchase_order_item c
-				WHERE c.tenant_id = $1 AND c.purchase_order_id = $2 AND c.item_no = x.n AND NOT c.is_removed), 0)
+				WHERE c.tenant_id = $1 AND c.purchase_order_id = $2 AND c.item_no = x.n AND NOT c.is_removed), 0), cat
 		FROM unnest($3::int[], $4::uuid[], $5::text[], $6::text[], $7::text[], $8::bigint[], $9::int[], $10::uuid[], $11::text[], $12::text[], $13::int[],
-			$15::text[], $16::uuid[], $17::date[], $18::uuid[], $19::uuid[], $20::text[]) AS x(n, m, d, q, u, p, pu, a, t, tx, ci, aa, cc, dd, pl, sl, ud)
+			$15::text[], $16::uuid[], $17::date[], $18::uuid[], $19::uuid[], $20::text[], $21::uuid[])
+			AS x(n, m, d, q, u, p, pu, a, t, tx, ci, aa, cc, dd, pl, sl, ud, cat)
 		ON CONFLICT (tenant_id, purchase_order_id, item_no) DO UPDATE SET material_id = EXCLUDED.material_id, description = EXCLUDED.description,
 			quantity = EXCLUDED.quantity, uom_code = EXCLUDED.uom_code, unit_price = EXCLUDED.unit_price, price_unit = EXCLUDED.price_unit,
 			account_id = EXCLUDED.account_id, over_delivery_pct = EXCLUDED.over_delivery_pct, tax_code = EXCLUDED.tax_code,
 			contract_item_no = EXCLUDED.contract_item_no, account_assignment = EXCLUDED.account_assignment, cost_center_id = EXCLUDED.cost_center_id,
 			delivery_date = EXCLUDED.delivery_date, plant_id = EXCLUDED.plant_id, storage_location_id = EXCLUDED.storage_location_id,
 			under_delivery_pct = EXCLUDED.under_delivery_pct, is_removed = false, valuation_price = coalesce(i.valuation_price, EXCLUDED.valuation_price),
-			valuation_price_unit = coalesce(i.valuation_price_unit, EXCLUDED.valuation_price_unit)`,
+			valuation_price_unit = coalesce(i.valuation_price_unit, EXCLUDED.valuation_price_unit),
+			catalog_item_id = CASE WHEN NOT i.is_removed AND i.material_id IS NOT DISTINCT FROM EXCLUDED.material_id
+				AND i.contract_item_no IS NOT DISTINCT FROM EXCLUDED.contract_item_no THEN coalesce(EXCLUDED.catalog_item_id, i.catalog_item_id)
+				ELSE EXCLUDED.catalog_item_id END`,
 		tenant, id, nos, materials, descriptions, quantities, units, prices, priceUnits, accounts, tolerances, taxes, contractItems, valued,
-		assigned, centers, delivery, plants, locations, unders); err != nil {
+		assigned, centers, delivery, plants, locations, unders, catalog); err != nil {
 		return fmt.Errorf("procurement: write items of purchase order %s: %w", id, err)
 	}
 	return removeItems(ctx, tx, "purchase_order_item", "purchase_order_id", id, n)

@@ -2292,3 +2292,12 @@ now; see the pin paragraph above). The real build (both platforms, the double bu
 real scan of the image and its base on both platforms are `make
 ci-local`'s images and image-scan gates; this step ran the script tests
 with fake tools.
+
+### V219 Spend by material group and catalog item
+
+`spend_lines` v1 gains two nullable columns, `material_group` and
+`catalog_item` (additive, within v1), and the spend metrics the two
+dimensions; the database path reads the materials only for a query
+naming `material_group`, which alone then needs `materials.material.read`
+(`NamesMaterialGroups`, as `NamesCenters`). ADR-0071 As built V219 has
+the rest.

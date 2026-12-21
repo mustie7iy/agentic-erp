@@ -733,6 +733,10 @@ type DeclineQuotationRes interface {
 	declineQuotationRes()
 }
 
+type DeleteScheduleLineRes interface {
+	deleteScheduleLineRes()
+}
+
 type DeleteWebhookSubscriptionRes interface {
 	deleteWebhookSubscriptionRes()
 }
@@ -3095,6 +3099,10 @@ type UpdateRiskRes interface {
 
 type UpdateRoleRes interface {
 	updateRoleRes()
+}
+
+type UpdateScheduleLineRes interface {
+	updateScheduleLineRes()
 }
 
 type UpdateSegmentRes interface {

@@ -25,12 +25,18 @@ import (
 const (
 	LineScheduled = "scheduled"
 	LineCalledOff = "called_off"
+	LineDeleted   = "deleted"
 )
 
-// Status is LineCalledOff once the line names its purchase order.
+// Status is LineCalledOff once the line names its purchase order and
+// LineDeleted once it was deleted; a line is never both
+// (schedule_line_deleted_fixed, schedule_line_called_off_once).
 func (l ScheduleLine) Status() string {
-	if l.OrderID != nil {
+	switch {
+	case l.OrderID != nil:
 		return LineCalledOff
+	case l.Deleted:
+		return LineDeleted
 	}
 	return LineScheduled
 }
@@ -49,25 +55,40 @@ func (c Contract) callOffOrder(l ScheduleLine, day time.Time) NewOrder {
 			DeliveryDate: &l.DeliveryDate}}}
 }
 
-// callable reads line no of agreement c under its row lock: a line not
-// yet called off, at the version the caller read, of an agreement valid
-// on its legal entity's date today, which it returns.
-func (e *Endpoints) callable(ctx context.Context, tx pgx.Tx, c Contract, no int32, ifMatch func(int32) error) (ScheduleLine, time.Time, error) {
+// scheduledLine reads line no of agreement c under its row lock for a
+// change of it: a line still scheduled, neither called off nor deleted,
+// at the version the caller read.
+func scheduledLine(ctx context.Context, tx pgx.Tx, c Contract, no int32, ifMatch func(int32) error) (ScheduleLine, error) {
 	l, err := scanScheduleLine(tx.QueryRow(ctx, scheduleLineSelect+` WHERE l.contract_id = $1 AND l.line_no = $2 FOR UPDATE OF l`, c.ID, no))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ScheduleLine{}, time.Time{}, problem.NotFoundOf("schedule line")
+		return ScheduleLine{}, problem.NotFoundOf("schedule line")
 	}
 	if err != nil {
-		return ScheduleLine{}, time.Time{}, fmt.Errorf("procurement: read schedule line %d of contract %s: %w", no, c.ID, err)
+		return ScheduleLine{}, fmt.Errorf("procurement: read schedule line %d of contract %s: %w", no, c.ID, err)
 	}
-	// Before the version: a line changes only by its call-off, so the
-	// loser of two call-offs at the version both read is told what
-	// happened and which order, not to read again and retry.
+	// Before the version: a called-off or deleted line is fixed, so the
+	// loser of two writes at the version both read is told what happened
+	// (and which order), not to read again and retry.
 	if l.OrderID != nil {
-		return ScheduleLine{}, time.Time{}, problem.Conflict("procurement.schedule_line_called_off",
+		return ScheduleLine{}, problem.Conflict("procurement.schedule_line_called_off",
 			fmt.Sprintf("Schedule line %d of scheduling agreement %s was called off as purchase order %s.", l.No, c.DocumentNumber, *l.OrderNumber))
 	}
+	if l.Deleted {
+		return ScheduleLine{}, problem.Conflict("procurement.schedule_line_deleted",
+			fmt.Sprintf("Schedule line %d of scheduling agreement %s was deleted.", l.No, c.DocumentNumber))
+	}
 	if err := ifMatch(l.Version); err != nil {
+		return ScheduleLine{}, err
+	}
+	return l, nil
+}
+
+// callable reads line no of agreement c under its row lock: a line still
+// scheduled, at the version the caller read, of an agreement valid on its
+// legal entity's date today, which it returns.
+func (e *Endpoints) callable(ctx context.Context, tx pgx.Tx, c Contract, no int32, ifMatch func(int32) error) (ScheduleLine, time.Time, error) {
+	l, err := scheduledLine(ctx, tx, c, no, ifMatch)
+	if err != nil {
 		return ScheduleLine{}, time.Time{}, err
 	}
 	today, zone, err := e.todayOf(ctx, c.LegalEntityID)
@@ -110,14 +131,14 @@ func (e *Endpoints) callOff(ctx context.Context, contract uuid.UUID, no int32, i
 		return Contract{}, ScheduleLine{}, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE procurement.schedule_line SET purchase_order_id = $2, version = version + 1, updated_by = $3
-		WHERE id = $1 AND purchase_order_id IS NULL`, l.ID, o.ID, p.ID); err != nil {
+		WHERE id = $1 AND purchase_order_id IS NULL AND NOT is_deleted`, l.ID, o.ID, p.ID); err != nil {
 		return Contract{}, ScheduleLine{}, fmt.Errorf("procurement: call off schedule line %s: %w", l.ID, err)
 	}
-	called, err := scanScheduleLine(tx.QueryRow(ctx, scheduleLineSelect+` WHERE l.id = $1`, l.ID))
+	called, err := readLine(ctx, tx, l.ID)
 	if err != nil {
-		return Contract{}, ScheduleLine{}, fmt.Errorf("procurement: read schedule line %s: %w", l.ID, err)
+		return Contract{}, ScheduleLine{}, err
 	}
-	return c, called, e.scheduleChanged(ctx, c, called, "call_off", "called_off", func(payload map[string]any) outbox.Event {
+	return c, called, e.scheduleChanged(ctx, c, called, "call_off", "called_off", nil, func(payload map[string]any) outbox.Event {
 		payload["order_date"] = o.OrderDate.Format(time.DateOnly)
 		return event("schedule_line_called_off", "schedule_line", called.ID, payload)
 	})

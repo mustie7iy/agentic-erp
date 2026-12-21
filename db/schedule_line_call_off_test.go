@@ -10,7 +10,8 @@ import (
 // A schedule line called off (T83b, migration 000302): what the database
 // keeps of a call-off (ADR-0070 §4). A line is entered not called off and
 // is called off once, to a purchase order against its own scheduling
-// agreement; nothing else of it changes.
+// agreement, as it stands (migration 000594: a change of a line not called
+// off is TestScheduleLineChangeRules').
 
 const (
 	callOffOrderSQL = `INSERT INTO procurement.purchase_order (tenant_id, id, document_number, legal_entity_id, supplier_id, currency, order_date,
@@ -73,9 +74,8 @@ func TestScheduleLineCallOffRules(t *testing.T) {
 		"an order against another contract":      {callOffSQL, []any{f.second, f.elsewhere}, "against its own scheduling agreement"},
 		"an order against no contract":           {callOffSQL, []any{f.second, f.free}, "against its own scheduling agreement"},
 		"an order there is not":                  {callOffSQL, []any{f.second, id()}, "against its own scheduling agreement"},
-		"a change that calls nothing off":        {`UPDATE procurement.schedule_line SET version = version + 1 WHERE id = $1`, []any{f.second}, "against its own scheduling agreement"},
-		"the quantity changed with the call-off": {set("quantity", "1"), []any{f.second, f.spare}, "permission denied"},
-		"the date changed with the call-off":     {set("delivery_date", "'2026-09-01'"), []any{f.second, f.spare}, "permission denied"},
+		"the quantity changed with the call-off": {set("quantity", "1"), []any{f.second, f.spare}, "is called off as it stands"},
+		"the date changed with the call-off":     {set("delivery_date", "'2026-09-01'"), []any{f.second, f.spare}, "is called off as it stands"},
 		"a called-off line deleted":              {`DELETE FROM procurement.schedule_line WHERE id = $1`, []any{f.line}, "permission denied"},
 	} {
 		t.Run(name, func(t *testing.T) {

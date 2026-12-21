@@ -29,3 +29,8 @@ columns:
   - {name: amount_minor, type: int64, role: amount}
   - {name: currency, type: string, role: currency}
   - {name: exponent, type: int32, role: exponent}
+  # V219 (ADR-0071 As built V219): the order item's material group and the
+  # key of the catalog item it was ordered from; none for an item on no
+  # order, or whose order item names no material or catalog item.
+  - {name: material_group, type: string, role: dimension, nullable: true}
+  - {name: catalog_item, type: string, role: dimension, nullable: true}

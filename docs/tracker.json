@@ -4845,8 +4845,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V186: the buyer changes a scheduled line's delivery date or quantity at the version read, or deletes it; a deleted line is kept with its number and status and is neither called off nor changed; a called-off line stays fixed (PATCH /v1/contracts/{id}/schedule-lines/{line_no}, POST /v1/contracts/{id}/schedule-lines/{line_no}:delete)",
+        "r": "V186 · migration 000594 · internal/procurement/schedule_change.go, schedule_calloff.go, schedule.go, schedule_api.go · ScheduleLineChanged (changed, deleted) · ADR-0070 §6 and As built V186 · scripts/walkthrough.sh step_schedule_line_change",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0070",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: scheduling agreement variants: goods received against the schedule line itself without an order, forecast and just-in-time delivery schedules sent to the supplier, releases created by MRP, firm and trade-off zones, cumulative quantities and their reconciliation, changing or deleting a schedule line, target quantities per item, calling off several lines into one order (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: scheduling agreement variants: goods received against the schedule line itself without an order, forecast and just-in-time delivery schedules sent to the supplier, releases created by MRP, firm and trade-off zones, cumulative quantities and their reconciliation, target quantities per item, calling off several lines into one order (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T83b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -5463,6 +5470,13 @@
        },
        {
         "s": "D",
+        "t": "V216: a tenant may have a requisition of catalog items under its contract ordered when it is approved: a draft purchase order against the contract at its price, by the approver under their permission to create orders; a refusal leaves the requisition approved and is audited (purchasing.order_catalog_requisitions)",
+        "r": "V216 · internal/procurement/catalog_order.go, requisitions.go · internal/config Purchasing.OrderCatalogRequisitions · RequisitionOrdered · ADR-0071 §7 and As built V216 · scripts/walkthrough.sh step_catalog_order",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0071",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "Fix: a requisition item from the catalog may send the catalog item's own price (and price unit and description), so a requisition read back is sent again as read; another price is refused naming the catalog item (422 procurement.catalog_item_override), on creation and on a change",
         "r": "T84d · internal/procurement/catalog_requisition.go noOverride · POST /v1/requisitions · PATCH /v1/requisitions/{id} · TestRequisitionCatalogSentBack · walkthrough step_catalog · ADR-0071 §6 and As built T84d",
         "src": "po:2026-11-12",
@@ -5470,7 +5484,7 @@
        },
        {
         "s": "T",
-        "t": "later: catalog requisition variants: a shopping cart across suppliers split into one requisition per supplier, the account proposed from the catalog category, preferred suppliers and guided buying rules, a requisition approved straight to a purchase order for catalog items under a contract, favourites and order templates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: catalog requisition variants: a shopping cart across suppliers split into one requisition per supplier, the account proposed from the catalog category, preferred suppliers and guided buying rules, favourites and order templates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T84b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -5524,8 +5538,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V219: spend by material group and catalog: the spend metrics break down and filter by the order item's material group and the key of the catalog item it was ordered from (purchase_order_item.catalog_item_id, set by the catalog requisition's order); materials.material.read needed only for a query naming the material group",
+        "r": "V219 · migrations 000595, 000596 · internal/analytics/spend.go, source.go, extract/spend.go · internal/procurement/purchase_orders.go · semantic.yaml material_group, catalog_item · analytics/datasets/v1/spend_lines.yaml · ADR-0071 As built V219 · scripts/walkthrough.sh step_spend_by_catalog",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0071 · adr:ADR-0044",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: spend cube variants: spend categories and their taxonomy, spend by material group and catalog, price variance against contract and catalog prices, payment terms and discount capture, maverick buying rules, spend in the group's currency across companies, supplier consolidation views (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: spend cube variants: spend categories and their taxonomy, price variance against contract and catalog prices, payment terms and discount capture, maverick buying rules, spend in the group's currency across companies, supplier consolidation views (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T91b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

@@ -30,6 +30,12 @@ func scheduleLineToAPI(c Contract, l ScheduleLine) gen.ScheduleLine {
 		PurchaseOrderDocumentNumber: apitypes.OptString(l.OrderNumber)}
 }
 
+// scheduleLineOK answers line l of agreement c after a write of it, with
+// its ETag (callOff, update and delete share the generated answer).
+func scheduleLineOK(c Contract, l ScheduleLine) *gen.UpdateScheduleLineOKHeaders {
+	return &gen.UpdateScheduleLineOKHeaders{ETag: gen.NewOptString(etag.Format(l.Version)), Response: scheduleLineToAPI(c, l)}
+}
+
 // schedulePath is where the schedule of contract id is listed.
 func schedulePath(id uuid.UUID) string { return "/v1/contracts/" + id.String() + "/schedule-lines" }
 
@@ -68,10 +74,11 @@ func (e *Endpoints) ListScheduleLines(ctx context.Context, params gen.ListSchedu
 	if err != nil {
 		return nil, err
 	}
-	// A line's status is derived: called off once it names its order.
+	// A line's status is derived as ScheduleLine.Status derives it: called
+	// off once it names its order, deleted once deleted.
 	q, args := ks.SQL(scheduleLineSelect+` WHERE l.contract_id = $1 AND ($2::int IS NULL OR l.contract_item_no = $2) AND ($3::int IS NULL OR l.line_no = $3)
-		AND ($4 = '' OR $4 = CASE WHEN l.purchase_order_id IS NULL THEN $5::text ELSE $6::text END)`,
-		[]any{c.ID, item, no, params.Status.Value, LineScheduled, LineCalledOff})
+		AND ($4 = '' OR $4 = CASE WHEN l.purchase_order_id IS NOT NULL THEN $6::text WHEN l.is_deleted THEN $7::text ELSE $5::text END)`,
+		[]any{c.ID, item, no, params.Status.Value, LineScheduled, LineCalledOff, LineDeleted})
 	rows, _ := tx.Query(ctx, q, args...)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ScheduleLine, error) { return scanScheduleLine(row) })
 	if err != nil {
@@ -89,5 +96,29 @@ func (e *Endpoints) CallOffScheduleLine(ctx context.Context, params gen.CallOffS
 	if err != nil {
 		return nil, err
 	}
-	return &gen.CallOffScheduleLineOKHeaders{ETag: gen.NewOptString(etag.Format(l.Version)), Response: scheduleLineToAPI(c, l)}, nil
+	return scheduleLineOK(c, l), nil
+}
+
+// UpdateScheduleLine implements PATCH
+// /v1/contracts/{id}/schedule-lines/{line_no} (V186).
+func (e *Endpoints) UpdateScheduleLine(ctx context.Context, req *gen.ScheduleLineUpdate, params gen.UpdateScheduleLineParams) (gen.UpdateScheduleLineRes, error) {
+	ch := ScheduleLineChange{DeliveryDate: apitypes.Ptr[time.Time](req.DeliveryDate)}
+	if q, ok := req.Quantity.Get(); ok {
+		ch.Quantity, ch.Unit = &q.Value, &q.Unit
+	}
+	c, l, err := e.changeScheduleLine(ctx, params.ID, params.LineNo, etag.IfMatch(params.IfMatch), ch)
+	if err != nil {
+		return nil, err
+	}
+	return scheduleLineOK(c, l), nil
+}
+
+// DeleteScheduleLine implements POST
+// /v1/contracts/{id}/schedule-lines/{line_no}:delete (V186).
+func (e *Endpoints) DeleteScheduleLine(ctx context.Context, params gen.DeleteScheduleLineParams) (gen.DeleteScheduleLineRes, error) {
+	c, l, err := e.deleteScheduleLine(ctx, params.ID, params.LineNo, etag.IfMatch(params.IfMatch))
+	if err != nil {
+		return nil, err
+	}
+	return scheduleLineOK(c, l), nil
 }

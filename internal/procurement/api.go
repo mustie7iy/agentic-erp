@@ -149,7 +149,8 @@ func orderItemToAPI(it Item, currency string, exp int) gen.PurchaseOrderItem {
 		TaxCode: apitypes.OptString(it.TaxCode), ContractItemNo: apitypes.OptInt32(it.ContractItemNo),
 		AccountAssignment: gen.NewOptString(it.assignment()),
 		CostCenterID:      apitypes.OptUUID(it.CostCenterID), DeliveryDate: apitypes.OptDate(it.DeliveryDate), PlantID: apitypes.OptUUID(it.PlantID),
-		StorageLocationID: apitypes.OptUUID(it.StorageLocationID)}
+		StorageLocationID: apitypes.OptUUID(it.StorageLocationID), CatalogItemID: apitypes.OptUUID(it.CatalogItemID),
+		CatalogItemKey: apitypes.OptText(it.CatalogItemKey)}
 }
 
 func changeToAPI(ch PurchaseOrderChange) gen.PurchaseOrderChange {
@@ -523,9 +524,9 @@ func (e *Endpoints) ListPurchaseOrders(ctx context.Context, params gen.ListPurch
 	}
 	le, supplier, material := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.SupplierID), apitypes.Ptr[uuid.UUID](params.MaterialID)
 	from, to := apitypes.Ptr[time.Time](params.OrderDateFrom), apitypes.Ptr[time.Time](params.OrderDateTo)
-	plant, issued := apitypes.Ptr[uuid.UUID](params.SupplyingPlantID), apitypes.Ptr[bool](params.Issued)
-	scope := fmt.Sprintf("listPurchaseOrders|%s|%s|%s|%s|%v|%v|%s|%v|%s", le, supplier, params.Status.Value, params.DocumentNumber.Value, from, to, plant,
-		params.Issued, material)
+	plant, issued, requisition := apitypes.Ptr[uuid.UUID](params.SupplyingPlantID), apitypes.Ptr[bool](params.Issued), apitypes.Ptr[uuid.UUID](params.RequisitionID)
+	scope := fmt.Sprintf("listPurchaseOrders|%s|%s|%s|%s|%v|%v|%s|%v|%s|%s", le, supplier, params.Status.Value, params.DocumentNumber.Value, from, to, plant,
+		params.Issued, material, requisition)
 	ks, err := e.Pages.Keyset(orderSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, err
@@ -539,8 +540,9 @@ func (e *Endpoints) ListPurchaseOrders(ctx context.Context, params gen.ListPurch
 		AND ($7::date IS NULL OR o.order_date >= $7) AND ($8::date IS NULL OR o.order_date <= $8)
 		AND ($9::uuid IS NULL OR o.supplying_plant_id = $9)
 		AND ($10::boolean IS NULL OR (o.supplying_plant_id IS NOT NULL AND (o.issue_document_id IS NOT NULL) = $10))
-		AND ($11::uuid IS NULL OR EXISTS (SELECT 1 FROM procurement.purchase_order_item mi WHERE mi.tenant_id = o.tenant_id AND mi.purchase_order_id = o.id AND mi.material_id = $11 AND NOT mi.is_removed))`,
-		[]any{access.All, access.IDs, le, supplier, params.Status.Value, params.DocumentNumber.Value, from, to, plant, issued, material})
+		AND ($11::uuid IS NULL OR EXISTS (SELECT 1 FROM procurement.purchase_order_item mi WHERE mi.tenant_id = o.tenant_id AND mi.purchase_order_id = o.id AND mi.material_id = $11 AND NOT mi.is_removed))
+		AND ($12::uuid IS NULL OR o.requisition_id = $12)`,
+		[]any{access.All, access.IDs, le, supplier, params.Status.Value, params.DocumentNumber.Value, from, to, plant, issued, material, requisition})
 	rows, _ := tx.Query(ctx, q, args...)
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (PurchaseOrder, error) { return scanOrder(r) })
 	if err != nil {

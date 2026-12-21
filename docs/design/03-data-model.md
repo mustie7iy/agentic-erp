@@ -1854,6 +1854,7 @@ erDiagram
     date delivery_date
     numeric quantity
     uuid purchase_order_id
+    bool is_deleted
     int version }
   contract_release { uuid contract_id PK
     uuid purchase_order_id PK
@@ -1875,7 +1876,8 @@ erDiagram
     numeric under_delivery_pct "S1e3"
     text account_assignment "none | cost_center (T56e)"
     uuid cost_center_id "T56e"
-    date delivery_date "T53g" }
+    date delivery_date "T53g"
+    uuid catalog_item_id "V219" }
   goods_movement { uuid id PK
     text movement_type "101 | 102 | 122 | 123"
     date posting_date
@@ -2263,8 +2265,8 @@ a quantity above zero of one of the agreement's items (a foreign key to
 `schedule_line_checked` reads the contract `FOR SHARE` and takes a line
 only for a scheduling agreement that is `active`, for a live item, on a
 date within the agreement's validity, numbered after the agreement's last
-(`line_no` 1 to n, unique per contract). A line is not deleted, and what
-it asks for is not changed. Its value, quantity × the item's unit price ÷
+(`line_no` 1 to n, unique per contract). A line is never deleted for
+good, and the item it asks for never changes. Its value, quantity × the item's unit price ÷
 price unit, is computed on read: an active contract's items do not
 change. A line is called off once (migration 000302, T83b, ADR-0070 §4):
 `purchase_order_id` names the draft purchase order the call-off created
@@ -2272,7 +2274,12 @@ against the agreement, one order per line (`schedule_line_order_once`);
 trigger `schedule_line_call_off` lets a line be entered only not called
 off and be called off once, to an order whose contract is the line's
 agreement. The order is any purchase order: receipts, GR/IR and invoices
-do not read schedule lines.
+do not read schedule lines. Until it is called off, a line's `delivery_date` and
+`quantity` may change, or it is deleted (`is_deleted`, migration 000594,
+V186, ADR-0070 §6): trigger `schedule_line_change_checked` takes either
+only while the agreement is `active`, a date within its validity, and
+keeps a deleted line fixed and its number taken; a call-off changes
+nothing else of the line.
 
 An order item carries its expected delivery date (`delivery_date`, optional,
 SAP's EKET-EINDT; migration 000205, T53g, ADR-0051 §5): the one it is
@@ -4828,6 +4835,18 @@ order names (`purchase_order.contract_id`). No migration; querying it is
 `analytics.query.run`, `payables.invoice.read`, `procurement.order.read`,
 `procurement.contract.read`, `ledger.cost_center.read`,
 `ledger.account.read` and `partner.supplier.read`.
+
+V219 (migrations 000595, 000596; ADR-0071 As built V219) adds
+`procurement.purchase_order_item.catalog_item_id`, the
+`procurement.catalog_item` an order item was ordered from (an order a
+catalog requisition became at its approval, V216), nullable, its foreign
+key added NOT VALID and validated in 000596; an order change keeps it
+while the item's material and contract item stay the same, and drops it
+otherwise.
+`spend_lines` gains, as nullable columns within v1, the order item's
+material's `material_group` (`materials.material`) and the key of its
+catalog item (`catalog_item`); a spend query naming `material_group`
+also takes `materials.material.read`.
 
 T56i3 copies the plans into the analytical store (ADR-0044 As built
 T56i3), storing nothing in PostgreSQL: dataset `plan_lines`, one row per

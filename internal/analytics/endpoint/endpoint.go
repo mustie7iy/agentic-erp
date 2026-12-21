@@ -191,9 +191,10 @@ func (e *Endpoints) Init() *Endpoints {
 
 // database is the database path of q under m: the semantic layer's facts
 // read through the API in-process, as the caller, the centers too when q
-// or its metrics name their names or nodes.
+// or its metrics name their names or nodes, and the materials when they
+// name the spend lines' material groups.
 func (e *Endpoints) database(m *analytics.Model, datasets []string, q analytics.Query) analytics.Source {
-	return analytics.Source{API: e.loopback(), Datasets: datasets, Cash: e.Cash, Centers: analytics.NamesCenters(m, q)}
+	return analytics.Source{API: e.loopback(), Datasets: datasets, Cash: e.Cash, Centers: analytics.NamesCenters(m, q), Groups: analytics.NamesMaterialGroups(m, q)}
 }
 
 // loopback reads the API in-process as the caller.

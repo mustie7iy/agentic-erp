@@ -932,6 +932,13 @@ type Purchasing struct {
 	// ContractExpiryNoticeDays is how many days before an active contract
 	// ends, without a renewal, ContractExpiring is published (T47g).
 	ContractExpiryNoticeDays int `yaml:"contract_expiry_notice_days" json:"contract_expiry_notice_days"`
+	// OrderCatalogRequisitions orders a requisition at once, as a draft
+	// purchase order against its contract, when it is approved and every
+	// item of it is a catalog item priced by that contract (V216,
+	// ADR-0071 §7): the buyer's step of creating the order is saved on
+	// routine purchases. Off: every approved requisition waits for a
+	// buyer, as before.
+	OrderCatalogRequisitions bool `yaml:"order_catalog_requisitions,omitempty" json:"order_catalog_requisitions,omitempty"`
 }
 
 type ApprovalTier struct {

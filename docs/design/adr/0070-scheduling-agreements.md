@@ -77,9 +77,9 @@ agreed by other means is recorded as agreed). Lines are numbered 1 to n
 per agreement in the order entered and are listed by delivery date. A
 line's **value** is quantity × the item's unit price ÷ price unit,
 rounded half away from zero (`money.Scale`); it is computed on read and
-not stored, since an active contract's items do not change. What a line
-asks for is not changed and a line is not deleted in the first version;
-it is called off once (§4).
+not stored, since an active contract's items do not change. A line is
+called off once (§4); until then its date and quantity may change, or it
+may be deleted (§6, V186; the first version had neither).
 
 Entering a line reads the contract under its row lock (ADR-0008), so the
 lines of one agreement are entered, and later called off, one after
@@ -122,6 +122,37 @@ the supplier by id and number and the company by id and code. The
 contract's own events are unchanged. None is offered to webhooks in the
 first version.
 
+### 6. A scheduled line changed or deleted (V186)
+
+Delivery dates move. While a line is `scheduled` (neither called off nor
+deleted) and its agreement is `active`, the buyer changes its **delivery
+date**, its **quantity**, or both, at the version of the line read
+(`If-Match`), under the checks a line is entered with (the item's unit,
+a positive quantity, a date within the validity, a value in range). The
+item a line asks for and its number never change: a line for another
+item is a new line, as an SAP schedule line belongs to its agreement item
+(the line's item is the line's key there). A change that leaves the line
+as it is writes nothing and records nothing.
+
+The buyer may also **delete** a scheduled line. Nothing is hard-deleted
+(as a webhook subscription's `:delete`): the line is kept in status
+`deleted` with its number, which no later line takes, so every record
+and event of the line still names one line. A deleted line is fixed: not
+called off, changed or deleted again. A line called off stays fixed as
+before; what changes from there is its order (changed while a draft,
+through an order change once released, or cancelled).
+
+Both read the contract and then the line under their row locks, as
+entering and calling off a line do, so every write of one agreement's
+schedule runs in turn in one lock order; the loser of two writes at the
+version both read is told the line was deleted or called off, before its
+version is compared, as a second call-off is. Both need
+`procurement.contract.manage`, as entering a line does, and are agent
+tools at autonomy level 2 like `createScheduleLine`. Each is audited
+(`procurement.schedule_line.update` with the previous date and quantity,
+`.delete`) and published as `ScheduleLineChanged` (`changed`, with
+`previous_delivery_date` and `previous_quantity`; `deleted`).
+
 ## Alternatives
 
 - **A table of its own for scheduling agreements.** Rejected: an
@@ -148,7 +179,9 @@ first version.
   what the order's release asks for on the draft order, as on any order
   created without them.
 - Schedule lines hold no cumulative quantities, tolerances or firm zones
-  and are not sent to the supplier; these are the "later" leaf's.
+  and are not sent to the supplier; these are the "later" leaf's. With no
+  firm zone, a line may be changed or deleted up to its call-off,
+  whatever its date (V186).
 
 ## Defaults chosen (for the product owner's digest)
 
@@ -188,6 +221,20 @@ first version.
     date itself may lie after today, and after a call-off made late.
 13. A line's `status` is derived: `called_off` once it names its order.
     What became of the order is the order's own status.
+14. (V186) A scheduled line's date and quantity change, and it is
+    deleted, only while the agreement is `active`; the item and the
+    number never change. A change to the same values (the quantity
+    compared as a number) answers the line at its version and records
+    nothing.
+15. (V186) A deletion keeps the line in status `deleted` with its number
+    (no hard deletes, no renumbering); no reason is asked, as none is
+    for entering a line. The list shows deleted lines with their status
+    and filters by it.
+16. (V186) A change or deletion is `PATCH .../schedule-lines/{line_no}`
+    and `POST .../schedule-lines/{line_no}:delete`, each with `If-Match`;
+    a called-off or deleted line is refused (409) before the version is
+    compared, so a stale writer learns what happened. Both share
+    `createScheduleLine`'s permission and autonomy.
 
 ## As built
 
@@ -266,3 +313,47 @@ first version.
   first line is called off; the draft order has the agreement's price
   and the line's date and quantity; it is released, and the agreement's
   consumed value rises by the order's value.
+
+### V186 A schedule line changed or deleted (migration 000594)
+
+- **Schema.** `procurement.schedule_line.is_deleted` (false by default).
+  Trigger `schedule_line_change_checked`: a line is entered live
+  (`schedule_line_starts_live`); a deleted line is fixed
+  (`schedule_line_deleted_fixed`); a call-off changes nothing else of the
+  line in the same write (`schedule_line_called_off_as_entered`); a
+  change of the date, the quantity or the deletion reads the contract
+  `FOR SHARE` and needs it `active` (`schedule_line_of_active_agreement`)
+  and a date within its validity (`schedule_line_within_validity`).
+  `check_schedule_line_call_off` (000302) is replaced so that an update
+  leaving the line not called off passes it; a called-off line stays
+  fixed (`schedule_line_called_off_once`). The application role may now
+  also update `delivery_date`, `quantity` and `is_deleted`; never the
+  item, the number or the agreement, and nothing is deleted. The down
+  refuses while a line is deleted (`schedule_line_deletions_kept`).
+  Schema tests in `db/schedule_line_change_test.go`.
+- **API.** `PATCH /v1/contracts/{id}/schedule-lines/{line_no}`
+  (`updateScheduleLine`, merge patch of `delivery_date` and `quantity`,
+  at least one) and `POST /v1/contracts/{id}/schedule-lines/{line_no}:delete`
+  (`deleteScheduleLine`), both `procurement.contract.manage`, `If-Match`
+  with the line's version, idempotent by their key. 409
+  `procurement.schedule_line_called_off` (naming the order) and the new
+  409 `procurement.schedule_line_deleted`, both before the version; 409
+  `procurement.not_a_scheduling_agreement`, `procurement.invalid_status`;
+  404 for a line number the agreement lacks; the entry's 422s for the
+  new values. `status` and the list's filter gain `deleted`;
+  `callOffScheduleLine` refuses a deleted line with 409
+  `procurement.schedule_line_deleted`. Two operations added.
+- **Code.** `internal/procurement/schedule_change.go`
+  (`changeScheduleLine`, `deleteScheduleLine`); `schedule_calloff.go`
+  (`scheduledLine`, the locked read both and the call-off share);
+  `schedule.go` (`readLine`, the previous values on the event and the
+  audit record). The demand and replenishment agents' never lists name
+  both operations (ADR-0072).
+- **Events.** `ScheduleLineChanged` gains `change` `changed` (with
+  `previous_delivery_date`, `previous_quantity`) and `deleted`, and
+  `status` `deleted`.
+- **Walkthrough.** `step_schedule_line_change` (step 175, after step 69):
+  the second line moved a week and raised to 45, a stale version refused,
+  the called-off first line refused, a third line entered and deleted,
+  then refused for a call-off and a change; the schedule shows all three
+  with their statuses.

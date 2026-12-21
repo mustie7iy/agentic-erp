@@ -337,21 +337,25 @@ type Invoker interface {
 	// `workflow.request.decide` the caller must hold the step's role and the approval permission of the
 	// object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The
 	// request is `approved` when the last step is complete, and the object moves on (a requisition becomes
-	// `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
-	// is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
-	// `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-	// the approver of the last step). A material change whose new material must first be confirmed no
-	// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
-	// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
-	// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
-	// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
-	// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
-	// `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
-	// the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
-	// release (`payment_run_release`) is approved by a holder of the release role who did not propose the
-	// run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose
-	// latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only
-	// with a comment acknowledging that (422 `workflow.acknowledgement_required`).
+	// `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders
+	// catalog requisitions and the approver may create orders (V216; the order is found by
+	// `GET /v1/purchase-orders?requisition_id=`, and what refuses it is audited, never this operation's
+	// answer: the purchase order codes listed here are not returned for it), a partner change is applied,
+	// a change request becomes `approved`, a manual journal entry is posted, a bank statement line is
+	// posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP
+	// plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material
+	// change whose new material must first be confirmed no duplicate of a similar one is not approved
+	// until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual
+	// entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422
+	// `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is
+	// refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a
+	// GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since
+	// it was proposed), and whoever matched the line by hand cannot approve its posting (403
+	// `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a
+	// holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the
+	// approval does not release it. A change request whose latest regression evidence replayed no case (a
+	// suite captured with `allow_empty`) is approved only with a comment acknowledging that (422
+	// `workflow.acknowledgement_required`).
 	//
 	// POST /v1/approval-requests/{id}:approve
 	ApproveApprovalRequest(ctx context.Context, request OptDecisionInput, params ApproveApprovalRequestParams) (ApproveApprovalRequestRes, error)
@@ -487,21 +491,21 @@ type Invoker interface {
 	// contract and the line are read under their row locks, so of two call-offs of one line one creates
 	// the order and the other finds the line called off (409 `procurement.schedule_line_called_off`,
 	// naming the order; a line called off is refused so whatever `If-Match` carries, since both callers
-	// read the same version), while the same request with its `Idempotency-Key` again answers the same
-	// line and order. The contract must be a scheduling agreement (409
-	// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`) and
-	// valid on the legal entity's date today (409 `procurement.agreement_not_valid`, naming the validity,
-	// that date and the zone); a line number the agreement lacks is answered as missing (404). What the
-	// order's own checks refuse is refused as there, naming the order's field: the agreement's supplier no
-	// longer one an order can be placed with (422 `procurement.supplier_not_usable`, `supplier_id`), the
-	// item's account no longer postable (422 `procurement.account_not_postable`, `items[0].account_id`), a
-	// validation rule of the tenant (422 `request.rule_refused`). The order is a draft and from there any
-	// purchase order: it is changed, released (the release strategy and its approvals apply, and the
-	// release consumes the agreement's target value, refused with 409 `procurement.contract_exceeded` when
-	// the order exceeds what remains), received and invoiced as one created directly; a line whose order
-	// is cancelled stays called off. An agent needs autonomy level 2: a call-off reserves the line.
-	// Audited, and published as ScheduleLineCalledOff, which names the supplier by id and number, and
-	// ScheduleLineChanged.
+	// read the same version; a deleted line is refused so too, 409 `procurement.schedule_line_deleted`),
+	// while the same request with its `Idempotency-Key` again answers the same line and order. The
+	// contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is
+	// `active` (409 `procurement.invalid_status`) and valid on the legal entity's date today (409
+	// `procurement.agreement_not_valid`, naming the validity, that date and the zone); a line number the
+	// agreement lacks is answered as missing (404). What the order's own checks refuse is refused as
+	// there, naming the order's field: the agreement's supplier no longer one an order can be placed with
+	// (422 `procurement.supplier_not_usable`, `supplier_id`), the item's account no longer postable (422
+	// `procurement.account_not_postable`, `items[0].account_id`), a validation rule of the tenant (422
+	// `request.rule_refused`). The order is a draft and from there any purchase order: it is changed,
+	// released (the release strategy and its approvals apply, and the release consumes the agreement's
+	// target value, refused with 409 `procurement.contract_exceeded` when the order exceeds what remains),
+	// received and invoiced as one created directly; a line whose order is cancelled stays called off. An
+	// agent needs autonomy level 2: a call-off reserves the line. Audited, and published as
+	// ScheduleLineCalledOff, which names the supplier by id and number, and ScheduleLineChanged.
 	//
 	// POST /v1/contracts/{id}/schedule-lines/{line_no}:callOff
 	CallOffScheduleLine(ctx context.Context, params CallOffScheduleLineParams) (CallOffScheduleLineRes, error)
@@ -3777,9 +3781,10 @@ type Invoker interface {
 	// rounded half away from zero to the currency's minor unit, and must be in the range of an amount (422
 	// `procurement.amount_too_large`). Lines are numbered 1 to n per agreement in the order entered
 	// (`line_no`); the same request with its `Idempotency-Key` again answers the same line. A line is
-	// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), and is
-	// not otherwise changed or deleted in the first version. The line has no address of its own:
-	// `Location` is the agreement's schedule filtered to it. Audited, and published as
+	// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), or,
+	// until then, has its date or quantity changed (`PATCH schedule-lines/{line_no}`) or is deleted
+	// (`schedule-lines/{line_no}:delete`; ADR-0070 §6), keeping its number. The line has no address of
+	// its own: `Location` is the agreement's schedule filtered to it. Audited, and published as
 	// ScheduleLineChanged, which names the supplier by id and number.
 	//
 	// POST /v1/contracts/{id}/schedule-lines
@@ -4027,6 +4032,22 @@ type Invoker interface {
 	//
 	// POST /v1/quotations/{id}:decline
 	DeclineQuotation(ctx context.Context, params DeclineQuotationParams) (DeclineQuotationRes, error)
+	// DeleteScheduleLine invokes deleteScheduleLine operation.
+	//
+	// Deletes one line of a scheduling agreement's delivery schedule (ADR-0070 §6), at the version of the
+	// line the caller read (`If-Match`): its `status` becomes `deleted`. The line is kept (no hard
+	// deletes) with its number, which no later line takes, and is listed with its status; it is not called
+	// off, changed or deleted again. The contract and the line are read under their row locks, the
+	// contract first. The contract must be a scheduling agreement (409
+	// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`); a
+	// line number the agreement lacks is answered as missing (404). Only a `scheduled` line is deleted: a
+	// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; cancel the
+	// order instead), one already deleted is refused (409 `procurement.schedule_line_deleted`), each so
+	// whatever `If-Match` carries. The answer is the line with its new version. Audited, and published as
+	// ScheduleLineChanged (`deleted`), which names the supplier by id and number.
+	//
+	// POST /v1/contracts/{id}/schedule-lines/{line_no}:delete
+	DeleteScheduleLine(ctx context.Context, params DeleteScheduleLineParams) (DeleteScheduleLineRes, error)
 	// DeleteWebhookSubscription invokes deleteWebhookSubscription operation.
 	//
 	// Ends the subscription: its status becomes `deleted`, nothing more is sent to it, and it no longer
@@ -11529,12 +11550,15 @@ type Invoker interface {
 	// debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
 	// is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
 	// `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
-	// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
-	// order item's account and cost center, and is under contract when the order was made on a contract,
-	// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
-	// is the part off contract over spend, null where there is none. They are read as
-	// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
-	// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+	// contract the item's purchase order was made on), `material_group` (its order item's material's
+	// group), `catalog_item` (the key of the catalog item its order item was ordered from, V219) and
+	// `currency`; an item on a purchase order has the order item's account and cost center, and is under
+	// contract when the order was made on a contract, while an item on no order, or on an order made on no
+	// contract, is off contract; a query breaking down or filtering spend by `material_group` also needs
+	// `materials.material.read`, one naming no material group does not; `off_contract_share` is the part
+	// off contract over spend, null where there is none. They are read as `listSupplierInvoices`,
+	// `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need
+	// `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
 	// `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
 	// stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
 	// valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
@@ -12026,7 +12050,16 @@ type Invoker interface {
 	// Submits a draft for approval and opens an approval request. Its items' account assignments are
 	// checked on the company's date in its time zone (`companies[].time_zone`, UTC when it sets none;
 	// T72n4); a refusal's `detail` names the date and the zone (422 `ledger.cost_center_invalid`,
-	// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`.
+	// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`. A
+	// requisition whose amount needs no approval is `approved` at once; when the tenant's purchasing
+	// configuration orders catalog requisitions (`purchasing.order_catalog_requisitions`, V216, ADR-0071
+	// §7) and every item of it is a catalog item priced by the requisition's contract, it is then ordered
+	// at once, as `POST /v1/purchase-orders` would order it for a caller holding
+	// `procurement.order.create`: a draft purchase order against the contract, dated the company's date
+	// today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's
+	// path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as
+	// the automatic order's refusal, and is not the submission's refusal: the purchase order codes listed
+	// here are not returned for it. The order is found by `GET /v1/purchase-orders?requisition_id=`.
 	//
 	// POST /v1/requisitions/{id}:submit
 	SubmitRequisition(ctx context.Context, params SubmitRequisitionParams) (SubmitRequisitionRes, error)
@@ -12610,6 +12643,28 @@ type Invoker interface {
 	//
 	// PATCH /v1/roles/{id}
 	UpdateRole(ctx context.Context, request *RoleUpdate, params UpdateRoleParams) (UpdateRoleRes, error)
+	// UpdateScheduleLine invokes updateScheduleLine operation.
+	//
+	// Changes the delivery date or the quantity of one line of a scheduling agreement's delivery schedule
+	// (ADR-0070 §6), at the version of the line the caller read (`If-Match`). JSON Merge Patch (RFC
+	// 7396): absent fields are unchanged; the item asked for and the line's number never change (a line
+	// for another item is a new line). The contract and the line are read under their row locks, the
+	// contract first, as for entering and calling off a line. The contract must be a scheduling agreement
+	// (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`);
+	// a line number the agreement lacks is answered as missing (404). Only a `scheduled` line changes: a
+	// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; change or
+	// cancel the order instead), a deleted one is refused too (409 `procurement.schedule_line_deleted`),
+	// each so whatever `If-Match` carries. The line is then checked as when it was entered: the quantity
+	// in the agreement item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`,
+	// for another unit), positive (422 `procurement.invalid_quantity`), due on a date within the
+	// agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date`), its
+	// value in the range of an amount (422 `procurement.amount_too_large`). A patch that leaves the line
+	// as it is answers it unchanged, at its version, and records nothing. The answer is the line with its
+	// new version. Audited with the previous date and quantity, and published as ScheduleLineChanged
+	// (`changed`), which names the supplier by id and number.
+	//
+	// PATCH /v1/contracts/{id}/schedule-lines/{line_no}
+	UpdateScheduleLine(ctx context.Context, request *ScheduleLineUpdate, params UpdateScheduleLineParams) (UpdateScheduleLineRes, error)
 	// UpdateSegment invokes updateSegment operation.
 	//
 	// Changes the segment's name or description at once. JSON Merge Patch (RFC 7396): absent fields are
@@ -15944,21 +15999,25 @@ func (c *Client) sendApplyPlanBatch(ctx context.Context, request *PlanBatchCreat
 // `workflow.request.decide` the caller must hold the step's role and the approval permission of the
 // object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The
 // request is `approved` when the last step is complete, and the object moves on (a requisition becomes
-// `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
-// is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
-// `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-// the approver of the last step). A material change whose new material must first be confirmed no
-// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
-// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
-// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
-// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
-// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
-// `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
-// the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
-// release (`payment_run_release`) is approved by a holder of the release role who did not propose the
-// run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose
-// latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only
-// with a comment acknowledging that (422 `workflow.acknowledgement_required`).
+// `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders
+// catalog requisitions and the approver may create orders (V216; the order is found by
+// `GET /v1/purchase-orders?requisition_id=`, and what refuses it is audited, never this operation's
+// answer: the purchase order codes listed here are not returned for it), a partner change is applied,
+// a change request becomes `approved`, a manual journal entry is posted, a bank statement line is
+// posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP
+// plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material
+// change whose new material must first be confirmed no duplicate of a similar one is not approved
+// until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual
+// entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422
+// `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is
+// refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a
+// GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since
+// it was proposed), and whoever matched the line by hand cannot approve its posting (403
+// `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a
+// holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the
+// approval does not release it. A change request whose latest regression evidence replayed no case (a
+// suite captured with `allow_empty`) is approved only with a comment acknowledging that (422
+// `workflow.acknowledgement_required`).
 //
 // POST /v1/approval-requests/{id}:approve
 func (c *Client) ApproveApprovalRequest(ctx context.Context, request OptDecisionInput, params ApproveApprovalRequestParams) (ApproveApprovalRequestRes, error) {
@@ -17480,21 +17539,21 @@ func (c *Client) sendBlockPrincipal(ctx context.Context, request *ReasonInput, p
 // contract and the line are read under their row locks, so of two call-offs of one line one creates
 // the order and the other finds the line called off (409 `procurement.schedule_line_called_off`,
 // naming the order; a line called off is refused so whatever `If-Match` carries, since both callers
-// read the same version), while the same request with its `Idempotency-Key` again answers the same
-// line and order. The contract must be a scheduling agreement (409
-// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`) and
-// valid on the legal entity's date today (409 `procurement.agreement_not_valid`, naming the validity,
-// that date and the zone); a line number the agreement lacks is answered as missing (404). What the
-// order's own checks refuse is refused as there, naming the order's field: the agreement's supplier no
-// longer one an order can be placed with (422 `procurement.supplier_not_usable`, `supplier_id`), the
-// item's account no longer postable (422 `procurement.account_not_postable`, `items[0].account_id`), a
-// validation rule of the tenant (422 `request.rule_refused`). The order is a draft and from there any
-// purchase order: it is changed, released (the release strategy and its approvals apply, and the
-// release consumes the agreement's target value, refused with 409 `procurement.contract_exceeded` when
-// the order exceeds what remains), received and invoiced as one created directly; a line whose order
-// is cancelled stays called off. An agent needs autonomy level 2: a call-off reserves the line.
-// Audited, and published as ScheduleLineCalledOff, which names the supplier by id and number, and
-// ScheduleLineChanged.
+// read the same version; a deleted line is refused so too, 409 `procurement.schedule_line_deleted`),
+// while the same request with its `Idempotency-Key` again answers the same line and order. The
+// contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is
+// `active` (409 `procurement.invalid_status`) and valid on the legal entity's date today (409
+// `procurement.agreement_not_valid`, naming the validity, that date and the zone); a line number the
+// agreement lacks is answered as missing (404). What the order's own checks refuse is refused as
+// there, naming the order's field: the agreement's supplier no longer one an order can be placed with
+// (422 `procurement.supplier_not_usable`, `supplier_id`), the item's account no longer postable (422
+// `procurement.account_not_postable`, `items[0].account_id`), a validation rule of the tenant (422
+// `request.rule_refused`). The order is a draft and from there any purchase order: it is changed,
+// released (the release strategy and its approvals apply, and the release consumes the agreement's
+// target value, refused with 409 `procurement.contract_exceeded` when the order exceeds what remains),
+// received and invoiced as one created directly; a line whose order is cancelled stays called off. An
+// agent needs autonomy level 2: a call-off reserves the line. Audited, and published as
+// ScheduleLineCalledOff, which names the supplier by id and number, and ScheduleLineChanged.
 //
 // POST /v1/contracts/{id}/schedule-lines/{line_no}:callOff
 func (c *Client) CallOffScheduleLine(ctx context.Context, params CallOffScheduleLineParams) (CallOffScheduleLineRes, error) {
@@ -39663,9 +39722,10 @@ func (c *Client) sendCreateSalesPrice(ctx context.Context, request *SalesPriceCr
 // rounded half away from zero to the currency's minor unit, and must be in the range of an amount (422
 // `procurement.amount_too_large`). Lines are numbered 1 to n per agreement in the order entered
 // (`line_no`); the same request with its `Idempotency-Key` again answers the same line. A line is
-// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), and is
-// not otherwise changed or deleted in the first version. The line has no address of its own:
-// `Location` is the agreement's schedule filtered to it. Audited, and published as
+// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), or,
+// until then, has its date or quantity changed (`PATCH schedule-lines/{line_no}`) or is deleted
+// (`schedule-lines/{line_no}:delete`; ADR-0070 §6), keeping its number. The line has no address of
+// its own: `Location` is the agreement's schedule filtered to it. Audited, and published as
 // ScheduleLineChanged, which names the supplier by id and number.
 //
 // POST /v1/contracts/{id}/schedule-lines
@@ -42158,6 +42218,192 @@ func (c *Client) sendDeclineQuotation(ctx context.Context, params DeclineQuotati
 
 	stage = "DecodeResponse"
 	result, err := decodeDeclineQuotationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteScheduleLine invokes deleteScheduleLine operation.
+//
+// Deletes one line of a scheduling agreement's delivery schedule (ADR-0070 §6), at the version of the
+// line the caller read (`If-Match`): its `status` becomes `deleted`. The line is kept (no hard
+// deletes) with its number, which no later line takes, and is listed with its status; it is not called
+// off, changed or deleted again. The contract and the line are read under their row locks, the
+// contract first. The contract must be a scheduling agreement (409
+// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`); a
+// line number the agreement lacks is answered as missing (404). Only a `scheduled` line is deleted: a
+// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; cancel the
+// order instead), one already deleted is refused (409 `procurement.schedule_line_deleted`), each so
+// whatever `If-Match` carries. The answer is the line with its new version. Audited, and published as
+// ScheduleLineChanged (`deleted`), which names the supplier by id and number.
+//
+// POST /v1/contracts/{id}/schedule-lines/{line_no}:delete
+func (c *Client) DeleteScheduleLine(ctx context.Context, params DeleteScheduleLineParams) (DeleteScheduleLineRes, error) {
+	res, err := c.sendDeleteScheduleLine(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendDeleteScheduleLine(ctx context.Context, params DeleteScheduleLineParams) (res DeleteScheduleLineRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteScheduleLine"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/contracts/{id}/schedule-lines/{line_no}:delete"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteScheduleLineOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/schedule-lines/"
+	{
+		// Encode "line_no" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "line_no",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.Int32ToString(params.LineNo))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = ":delete"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, DeleteScheduleLineOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteScheduleLineResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -110438,6 +110684,23 @@ func (c *Client) sendListPurchaseOrders(ctx context.Context, params ListPurchase
 		}
 	}
 	{
+		// Encode "requisition_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "requisition_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.RequisitionID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
 		// Encode "material_id" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
 			Name:    "material_id",
@@ -141600,12 +141863,15 @@ func (c *Client) sendRunAnalyticsForecast(ctx context.Context, request *Analytic
 // debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
 // is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
 // `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
-// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
-// order item's account and cost center, and is under contract when the order was made on a contract,
-// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
-// is the part off contract over spend, null where there is none. They are read as
-// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
-// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+// contract the item's purchase order was made on), `material_group` (its order item's material's
+// group), `catalog_item` (the key of the catalog item its order item was ordered from, V219) and
+// `currency`; an item on a purchase order has the order item's account and cost center, and is under
+// contract when the order was made on a contract, while an item on no order, or on an order made on no
+// contract, is off contract; a query breaking down or filtering spend by `material_group` also needs
+// `materials.material.read`, one naming no material group does not; `off_contract_share` is the part
+// off contract over spend, null where there is none. They are read as `listSupplierInvoices`,
+// `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need
+// `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
 // `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
 // stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
 // valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
@@ -144711,7 +144977,16 @@ func (c *Client) sendSubmitPurchaseOrderChange(ctx context.Context, params Submi
 // Submits a draft for approval and opens an approval request. Its items' account assignments are
 // checked on the company's date in its time zone (`companies[].time_zone`, UTC when it sets none;
 // T72n4); a refusal's `detail` names the date and the zone (422 `ledger.cost_center_invalid`,
-// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`.
+// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`. A
+// requisition whose amount needs no approval is `approved` at once; when the tenant's purchasing
+// configuration orders catalog requisitions (`purchasing.order_catalog_requisitions`, V216, ADR-0071
+// §7) and every item of it is a catalog item priced by the requisition's contract, it is then ordered
+// at once, as `POST /v1/purchase-orders` would order it for a caller holding
+// `procurement.order.create`: a draft purchase order against the contract, dated the company's date
+// today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's
+// path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as
+// the automatic order's refusal, and is not the submission's refusal: the purchase order codes listed
+// here are not returned for it. The order is found by `GET /v1/purchase-orders?requisition_id=`.
 //
 // POST /v1/requisitions/{id}:submit
 func (c *Client) SubmitRequisition(ctx context.Context, params SubmitRequisitionParams) (SubmitRequisitionRes, error) {
@@ -152157,6 +152432,200 @@ func (c *Client) sendUpdateRole(ctx context.Context, request *RoleUpdate, params
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateRoleResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateScheduleLine invokes updateScheduleLine operation.
+//
+// Changes the delivery date or the quantity of one line of a scheduling agreement's delivery schedule
+// (ADR-0070 §6), at the version of the line the caller read (`If-Match`). JSON Merge Patch (RFC
+// 7396): absent fields are unchanged; the item asked for and the line's number never change (a line
+// for another item is a new line). The contract and the line are read under their row locks, the
+// contract first, as for entering and calling off a line. The contract must be a scheduling agreement
+// (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`);
+// a line number the agreement lacks is answered as missing (404). Only a `scheduled` line changes: a
+// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; change or
+// cancel the order instead), a deleted one is refused too (409 `procurement.schedule_line_deleted`),
+// each so whatever `If-Match` carries. The line is then checked as when it was entered: the quantity
+// in the agreement item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`,
+// for another unit), positive (422 `procurement.invalid_quantity`), due on a date within the
+// agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date`), its
+// value in the range of an amount (422 `procurement.amount_too_large`). A patch that leaves the line
+// as it is answers it unchanged, at its version, and records nothing. The answer is the line with its
+// new version. Audited with the previous date and quantity, and published as ScheduleLineChanged
+// (`changed`), which names the supplier by id and number.
+//
+// PATCH /v1/contracts/{id}/schedule-lines/{line_no}
+func (c *Client) UpdateScheduleLine(ctx context.Context, request *ScheduleLineUpdate, params UpdateScheduleLineParams) (UpdateScheduleLineRes, error) {
+	res, err := c.sendUpdateScheduleLine(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateScheduleLine(ctx context.Context, request *ScheduleLineUpdate, params UpdateScheduleLineParams) (res UpdateScheduleLineRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateScheduleLine"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/contracts/{id}/schedule-lines/{line_no}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateScheduleLineOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [4]string
+	pathParts[0] = "/v1/contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/schedule-lines/"
+	{
+		// Encode "line_no" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "line_no",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.Int32ToString(params.LineNo))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateScheduleLineRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateScheduleLineOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateScheduleLineResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

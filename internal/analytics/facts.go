@@ -55,6 +55,10 @@ type Facts struct {
 	// naming one over facts without them is refused, never answered as
 	// though every line had none.
 	Centers bool
+	// Groups: the spend lines carry their material groups, read from the
+	// materials (Source.Groups) or answered by the store (V219); a query
+	// naming material_group over spend lines without them is refused.
+	Groups bool
 }
 
 // AdvancesThrough reports whether a fact table's date says how far the
