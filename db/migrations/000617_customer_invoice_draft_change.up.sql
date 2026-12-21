@@ -63,6 +63,16 @@ DROP TRIGGER customer_invoice_item_immutable ON receivables.customer_invoice_ite
 CREATE FUNCTION receivables.check_customer_invoice_item_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+  -- The erasure of the item's tenant deletes it, as platform.forbid_mutation,
+  -- the trigger this one replaces, let it (platform.erase_tenant sets
+  -- app.erasing to the tenant; batch 141's TestBatch141Erasure).
+  -- Nested, as plpgsql does not promise to read OLD only for a DELETE in
+  -- one condition.
+  IF TG_OP = 'DELETE' THEN
+    IF coalesce(current_setting('app.erasing', true), '') = OLD.tenant_id::text THEN
+      RETURN OLD;
+    END IF;
+  END IF;
   -- An item of no document is the foreign key's to refuse.
   IF TG_OP <> 'DELETE' AND NOT EXISTS (SELECT FROM receivables.customer_invoice
       WHERE tenant_id = NEW.tenant_id AND id = NEW.customer_invoice_id AND status <> 'draft') THEN

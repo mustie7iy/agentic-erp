@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -169,4 +170,43 @@ func TestHoldInvoice(t *testing.T) {
 		})
 		is(t, "the status", problem.From(err).Status, 404)
 	})
+}
+
+// TestReverseInvoiceTakesTheSegmentBack (batch 141's cross check, V001 ×
+// V158, V157): where revenue carries a profitability segment, an
+// invoice's revenue line derives the customer's, and its reversal's line
+// carries the same segment with the sign turned, so the segment's revenue
+// nets to nothing and its margin (ledger.profitability_segment_balance,
+// read with the lines not yet projected) loses the invoice. A person's
+// invoice posts no cost of sales: a goods issue does, which this does not
+// reverse.
+func TestReverseInvoiceTakesTheSegmentBack(t *testing.T) {
+	e := setupWith(t, func(doc *config.Config) {
+		outputCodes("")(doc)
+		doc.Controlling.ProfitabilitySegments = []config.SegmentChart{{Chart: "2000", SegmentAccounts: []config.AccountRange{{From: "400000"}}}}
+	})
+	invoice := e.post(t, e.entered(t, e.invoice(e.customer, "2026-03-10", e.item("100.00", "A1"))), "2026-03-12")
+	got := e.reverse(t, invoice["id"].(string), `{"reason": "Invoiced the wrong customer."}`)
+	segmented := func(entry any) string {
+		t.Helper()
+		var shown string
+		pgtest.Scan(t, `SELECT coalesce(string_agg(format('%s %s %s', a.number, l.amount_lc, s.customer_id), '; ' ORDER BY l.line_no), '')
+			FROM ledger.journal_line l JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+			JOIN ledger.profitability_segment s ON s.tenant_id = l.tenant_id AND s.id = l.profitability_segment_id
+			WHERE l.tenant_id = $1 AND l.journal_entry_id = $2`, []any{e.Tenant.ID, entry}, &shown)
+		return shown
+	}
+	if got, want := segmented(invoice["journal_entry_id"]), "400000 -10000 "+e.customer.String(); got != want {
+		t.Errorf("the invoice's lines with a segment: got %q, want %q", got, want)
+	}
+	if got, want := segmented(got["reversal_entry_id"]), "400000 10000 "+e.customer.String(); got != want {
+		t.Errorf("the reversal's lines with a segment: got %q, want %q, the invoice's turned", got, want)
+	}
+	var lines, net int64
+	pgtest.Scan(t, `SELECT count(*), coalesce(sum(l.amount_lc), 0) FROM ledger.journal_line l
+		JOIN ledger.profitability_segment s ON s.tenant_id = l.tenant_id AND s.id = l.profitability_segment_id
+		WHERE l.tenant_id = $1 AND s.customer_id = $2`, []any{e.Tenant.ID, e.customer}, &lines, &net)
+	if lines != 2 || net != 0 {
+		t.Errorf("the customer's segment: got %d lines netting %d, want the invoice's and the reversal's, netting 0", lines, net)
+	}
 }

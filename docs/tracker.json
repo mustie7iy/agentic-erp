@@ -3346,9 +3346,9 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
-        "r": "V047 review round 1 (data shown) · internal/web/revrec_runs.go · ADR-0068 As built V047",
+        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · no reverse action on the screens (unscreened.go: reverseRevenueRecognitionRun undecided) · ADR-0068 As built V047",
         "src": "po:2026-12-09 · adr:ADR-0068",
         "c": []
        },
@@ -5950,10 +5950,24 @@
         "c": []
        },
        {
+        "s": "T",
+        "t": "For the specialist: V274's rounding of a converted list price, built provisionally: the unit price is converted and rounded once, then multiplied by the quantity (10 × 4.99 CAD at 1.60 CAD per CHF gives 31.20 CHF), where converting the item's value gives 31.19 CHF; and a fixed amount or a value scale recorded in the company's currency does not apply to a converted item while a percentage does. The answer changes sales' converted and conditioned only; documents already priced keep their figures",
+        "r": "ADR-0067 As built V274, For the specialist (a) and (b) · internal/sales/conversion.go (converted), pricing.go (conditioned) · walkthrough step_price_conversion",
+        "src": "adr:ADR-0067 · po:2026-12-20",
+        "c": []
+       },
+       {
         "s": "D",
         "t": "V276: a pricing analyst changes many prices at once: a mass change of a company's prices or fixed amounts valid on a day, by item keys, customer, price group, currency and condition type, by a percentage or an amount, previewed and then recorded as one batch of new records from that day; or a CSV file of price records previewed and loaded as a batch, every wrong row named by its line; each record checked, audited and published as one recorded alone",
         "r": "V276 · ADR-0067 As built V276 · db/migrations/000614 · sales.price_batch, batch_id on sales.price · previewSalesPriceChange, changeSalesPrices, previewSalesPriceUpload, uploadSalesPrices · listSalesPrices batch_id · SalesPriceChanged.batch_id · internal/sales/price_batch.go, price_upload.go, price_batch_api.go · TestPricesChangedByPercent, TestPricesChangedByAmount, TestPriceChangeRefusals, TestPricesUploaded, TestPriceUploadRefusals, TestPriceBatchDatabaseFailures, TestSalesPriceBatchRules · walkthrough step_price_batches",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Price determination's tie: among records of an item key of one access valid from the same day, the one that applies is the one recorded last (validRecord: valid_from, then created_at, then id), but records written in one transaction (a mass change or an upload, V276) share created_at, so the choice between two of them falls to their ids: name the rule (a batch refusing two records of one key, access and day, or an explicit order) and test it",
+        "r": "internal/sales/pricing.go validRecord (ORDER BY … created_at DESC, id DESC) · V276's price batches · ADR-0067 §10, §13",
+        "src": "review:batch141",
         "c": []
        },
        {

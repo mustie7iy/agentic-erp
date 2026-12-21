@@ -230,7 +230,8 @@ type RevRecEditForm struct {
 	Fixed, Barred              bool
 }
 
-// RevRecRunRow is a recognition run in the list.
+// RevRecRunRow is a recognition run in the list; Reversed for one no
+// longer in force (V047).
 type RevRecRunRow struct {
 	Path, Company                string
 	Year, Period                 int32
@@ -238,6 +239,7 @@ type RevRecRunRow struct {
 	Contracts, Entries           int32
 	Revenue, Assets, Liabilities Money
 	By                           Name
+	Reversed                     bool
 }
 
 // RevRecRunList is the runs' list: a company's or every one, the latest
@@ -252,17 +254,19 @@ type RevRecRunList struct {
 
 // RevRecPosting is a contract a run posted for: its sales order and
 // contract, customer, cumulative amounts, position and what it moved
-// revenue by, and its journal entry (linked where the person may open
-// it).
+// revenue by, and its journal entry and, once the run was reversed, the
+// entry reversing it (each linked where the person may open entries).
 type RevRecPosting struct {
 	Order, Contract                                  string
 	Customer                                         PartyName
 	Recognized, Billed, Assets, Liabilities, Revenue Money
 	Entry, EntryPath                                 string
+	Reversal, ReversalPath                           string
 }
 
 // RevRecRunDoc is a recognition run's page: the run, its totals, a page of
-// its postings and what was just done.
+// its postings and what was just done; Reversal once it was reversed
+// (V047).
 type RevRecRunDoc struct {
 	Company                                          string
 	Year, Period, Contracts, Entries                 int32
@@ -272,6 +276,15 @@ type RevRecRunDoc struct {
 	Postings                                         []RevRecPosting
 	More                                             string
 	Done                                             i18n.Key
+	Reversal                                         *RevRecReversal
+}
+
+// RevRecReversal is when, by whom and why a run was reversed, as the API
+// gives it.
+type RevRecReversal struct {
+	At     time.Time
+	By     Name
+	Reason string
 }
 
 // RevRecRunForm is the form that runs recognition: the company, year and

@@ -150,7 +150,11 @@ func (e *Endpoints) CreateInvoice(ctx context.Context, in Input) (Invoice, error
 }
 
 // insertItems writes an invoice's items, by number: a new invoice's, or
-// a draft's again (V002), each written over the item of its number.
+// a draft's again (V002), each written over the item of its number. An
+// item's key is written with a new item only: only a document another
+// context entered carries keys (V158), and such a draft is never changed
+// (receivables.entered_from_source), so the application holds no UPDATE
+// of the column (000617's grant).
 func insertItems(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, items []Item) error {
 	n := len(items)
 	nos, descriptions, accounts, nets := make([]int32, n), make([]*string, n), make([]uuid.UUID, n), make([]money.Minor, n)
@@ -169,7 +173,7 @@ func insertItems(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, item
 		ON CONFLICT (tenant_id, customer_invoice_id, item_no) DO UPDATE SET description = EXCLUDED.description, account_id = EXCLUDED.account_id,
 			net_amount = EXCLUDED.net_amount, tax_code = EXCLUDED.tax_code, tax_amount = EXCLUDED.tax_amount, cost_center_id = EXCLUDED.cost_center_id,
 			profit_center_id = EXCLUDED.profit_center_id, tax_jurisdiction = EXCLUDED.tax_jurisdiction, goods_type = EXCLUDED.goods_type,
-			gtin = EXCLUDED.gtin, item_key = EXCLUDED.item_key`,
+			gtin = EXCLUDED.gtin`,
 		tenant, invoice, nos, descriptions, accounts, nets, codes, taxes, costCenters, profitCenters, jurisdictions, goods, gtins, keys); err != nil {
 		return fmt.Errorf("receivables: write items of customer invoice %s: %w", invoice, err)
 	}

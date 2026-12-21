@@ -11,10 +11,23 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // reversal is the path that reverses the run.
 func reversal(run map[string]any) string { return runs + "/" + run["id"].(string) + ":reverse" }
+
+// segments are the entry's lines that carry a profitability segment, each
+// as "account amount customer item key", in line order (V158).
+func (e env) segments(t *testing.T, entry any) string {
+	t.Helper()
+	var shown string
+	pgtest.Scan(t, `SELECT coalesce(string_agg(format('%s %s %s %s', a.number, l.amount_lc, s.customer_id, s.item_key), '; ' ORDER BY l.line_no), '')
+		FROM ledger.journal_line l JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+		JOIN ledger.profitability_segment s ON s.tenant_id = l.tenant_id AND s.id = l.profitability_segment_id
+		WHERE l.tenant_id = $1 AND l.journal_entry_id = $2`, []any{e.Tenant.ID, entry}, &shown)
+	return shown
+}
 
 // TestRecognitionRunReversal (V047 acceptance): the company's latest run
 // in force is reversed as a whole, its entries reversed on its posting
@@ -67,6 +80,12 @@ func TestRecognitionRunReversal(t *testing.T) {
 		}
 		if got := e.balance(t, "125000"); got != 62500 {
 			t.Errorf("contract assets: got %d, want 62500, as January left them", got)
+		}
+		// Batch 141's cross check (V047 × V158, V157): the reversal takes
+		// the run's revenue back off its profitability segment.
+		want := "400000 -62500 " + e.customer.String() + " BRACKET-M8"
+		if got := e.segments(t, got["reversal_entry_id"]); got != want {
+			t.Errorf("the reversal's revenue line's segment: got %q, want %q, the run's line turned", got, want)
 		}
 		read, readTag := e.Must(200, "GET", runs+"/"+february["id"].(string), "", "")
 		if readTag != tag {

@@ -18,10 +18,10 @@ import (
 // company's period. A run posts in the request's transaction, one
 // balanced entry per contract whose figures moved, dated the period's
 // last day, in every ledger the company keeps; one run per company and
-// period, each for a later period than the last, and none is reversed in
-// the first version: the form says so beside its one danger button. Its
-// idempotency key is the form's own, so a resubmit answers the run
-// already posted and never posts twice.
+// period, each for a later period than the last. A run reversed through
+// the API (V047) is shown reversed, with when, by whom and why; the
+// screens do not reverse one. Its idempotency key is the form's own, so a
+// resubmit answers the run already posted and never posts twice.
 
 // revRecRunList is the runs' list: a company's or every one the person
 // may read, the latest posting date first.
@@ -62,7 +62,7 @@ func (s *Server) revRecRunList(w http.ResponseWriter, r *http.Request, p *person
 				l.Rows = append(l.Rows, ui.RevRecRunRow{Path: ui.RevenueRunPath(it.ID.String()), Company: it.CompanyCode, Year: it.FiscalYear,
 					Period: it.FiscalPeriod, Posted: it.PostingDate, At: it.CreatedAt, Contracts: it.ContractCount, Entries: it.PostingCount,
 					Revenue: moneyOf(it.RevenueAmount), Assets: moneyOf(it.ContractAssetAmount), Liabilities: moneyOf(it.ContractLiabilityAmount),
-					By: names[it.CreatedBy]})
+					By: names[it.CreatedBy], Reversed: it.ReversedAt.Set})
 			}
 			l.More = nextList(ui.RevenueRunsFor, q, page.NextPageToken)
 		}
@@ -90,10 +90,18 @@ func (s *Server) revRecRunDoc(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	run := &got.Response
 	q := r.URL.Query()
+	ids := []uuid.UUID{run.CreatedBy}
+	if by, ok := run.ReversedBy.Get(); ok {
+		ids = append(ids, by)
+	}
+	names := s.names(r.Context(), p, ids)
 	d := ui.RevRecRunDoc{Company: run.CompanyCode + " " + run.CompanyName, Year: run.FiscalYear, Period: run.FiscalPeriod, Contracts: run.ContractCount,
 		Entries: run.PostingCount, Posted: run.PostingDate, At: run.CreatedAt, Recognized: moneyOf(run.RecognizedAmount), Billed: moneyOf(run.BilledAmount),
 		Assets: moneyOf(run.ContractAssetAmount), Liabilities: moneyOf(run.ContractLiabilityAmount), Revenue: moneyOf(run.RevenueAmount),
-		By: s.names(r.Context(), p, []uuid.UUID{run.CreatedBy})[run.CreatedBy], Done: revRecDone[q.Get("done")]}
+		By: names[run.CreatedBy], Done: revRecDone[q.Get("done")]}
+	if at, ok := run.ReversedAt.Get(); ok {
+		d.Reversal = &ui.RevRecReversal{At: at, By: names[run.ReversedBy.Value], Reason: run.ReversalReason.Value}
+	}
 	from, err := strconv.Atoi(q.Get(ui.FieldRevRecStart))
 	if err != nil || from < 0 || from > len(run.Postings) {
 		from = 0
@@ -110,7 +118,8 @@ func (s *Server) revRecRunDoc(w http.ResponseWriter, r *http.Request, p *person)
 
 // revRecPostingOf is a contract the run posted for, its contract linked
 // for a person who may read contracts (whoever reads the run does) and
-// its entry for one who may read entries.
+// its entry, and its reversal entry once the run was reversed, for one
+// who may read entries.
 func revRecPostingOf(m me, ps gen.RevenueRecognitionPosting) ui.RevRecPosting {
 	out := ui.RevRecPosting{Order: ps.SalesOrderNumber, Contract: ui.RevenueContractPath(ps.RevenueContractID.String()),
 		Customer: ui.PartyName{Number: ps.CustomerNumber, Name: ps.CustomerName}, Recognized: moneyOf(ps.RecognizedAmount), Billed: moneyOf(ps.BilledAmount),
@@ -118,6 +127,12 @@ func revRecPostingOf(m me, ps gen.RevenueRecognitionPosting) ui.RevRecPosting {
 		Entry: ps.JournalEntryNumber}
 	if m.may(permReadEntries) {
 		out.EntryPath = entryPath(ps.JournalEntryID)
+	}
+	if id, ok := ps.ReversalEntryID.Get(); ok {
+		out.Reversal = ps.ReversalEntryNumber.Value
+		if m.may(permReadEntries) {
+			out.ReversalPath = entryPath(id)
+		}
 	}
 	return out
 }
