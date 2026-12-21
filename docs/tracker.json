@@ -1213,6 +1213,13 @@
        },
        {
         "s": "T",
+        "t": "The downs of 000615, 000617 and 000619 (V001, V002, V047) in TestDownsRevert: each refuses while reversed or cancelled invoices, removed items or reversed runs exist, which the db package's tests commit to the shared test database, so a row there would pass or fail by test order; run them on a database or tenants of their own and check each up applies again after its down",
+        "r": "db/migrator_test.go TestDownsRevert · db/migrations/000615, 000617, 000619 downs · 06 §6.4",
+        "src": "review:batch141",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "For the tax specialist: a credit memo whose tax credit note (e-invoice) was issued can still be reversed (POST /v1/customer-invoices/{id}:reverse refuses an invoice whose e-invoice was issued, not a credit memo); decide whether the reversal of such a memo is refused or needs a document of its own; behaviour unchanged until decided",
         "r": "V001 review note · ADR-0063 As built V001 · internal/receivables/reverse.go (invoiceReversible applies to invoices only) · ADR-0061 (e-invoicing)",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
