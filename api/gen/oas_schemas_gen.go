@@ -19808,7 +19808,8 @@ func (s *BillingDocumentCancel) SetCancellationDate(val OptDate) {
 }
 
 // Create a billing document for a sales order: it bills what is delivered of the order's items and not
-// yet billed. It is created `created`.
+// yet billed, and, of a confirmed order, what is ordered of its items billed as ordered
+// (`billing_basis` `order`, V287) and not yet billed, with no delivery. It is created `created`.
 // Ref: #/components/schemas/BillingDocumentCreate
 type BillingDocumentCreate struct {
 	// The sales order to bill: one of a company the caller may act in.
@@ -19907,6 +19908,11 @@ type BillingDocumentItem struct {
 	UnitPrice Money `json:"unit_price"`
 	// The quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what
+	// is ordered, with no delivery (a service or a charge). A billing document's item has its order
+	// item's. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
+	BillingBasis string `json:"billing_basis"`
 	// Where the unit price came from: `manual`, entered with the item; `price_list`, the price record
 	// valid for the item key on the document's date when the item was created (ADR-0067 §10). The price
 	// is fixed on the item: a later price record does not change it. Open enumeration: clients must accept
@@ -19973,6 +19979,11 @@ func (s *BillingDocumentItem) GetUnitPrice() Money {
 // GetPriceUnit returns the value of PriceUnit.
 func (s *BillingDocumentItem) GetPriceUnit() int32 {
 	return s.PriceUnit
+}
+
+// GetBillingBasis returns the value of BillingBasis.
+func (s *BillingDocumentItem) GetBillingBasis() string {
+	return s.BillingBasis
 }
 
 // GetPriceSource returns the value of PriceSource.
@@ -20058,6 +20069,11 @@ func (s *BillingDocumentItem) SetUnitPrice(val Money) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *BillingDocumentItem) SetPriceUnit(val int32) {
 	s.PriceUnit = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *BillingDocumentItem) SetBillingBasis(val string) {
+	s.BillingBasis = val
 }
 
 // SetPriceSource sets the value of PriceSource.
@@ -133910,6 +133926,11 @@ type SalesItem struct {
 	UnitPrice Money `json:"unit_price"`
 	// The quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what
+	// is ordered, with no delivery (a service or a charge). A billing document's item has its order
+	// item's. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
+	BillingBasis string `json:"billing_basis"`
 	// Where the unit price came from: `manual`, entered with the item; `price_list`, the price record
 	// valid for the item key on the document's date when the item was created (ADR-0067 §10). The price
 	// is fixed on the item: a later price record does not change it. Open enumeration: clients must accept
@@ -133971,6 +133992,11 @@ func (s *SalesItem) GetUnitPrice() Money {
 // GetPriceUnit returns the value of PriceUnit.
 func (s *SalesItem) GetPriceUnit() int32 {
 	return s.PriceUnit
+}
+
+// GetBillingBasis returns the value of BillingBasis.
+func (s *SalesItem) GetBillingBasis() string {
+	return s.BillingBasis
 }
 
 // GetPriceSource returns the value of PriceSource.
@@ -134046,6 +134072,11 @@ func (s *SalesItem) SetUnitPrice(val Money) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesItem) SetPriceUnit(val int32) {
 	s.PriceUnit = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *SalesItem) SetBillingBasis(val string) {
+	s.BillingBasis = val
 }
 
 // SetPriceSource sets the value of PriceSource.
@@ -134143,6 +134174,14 @@ type SalesItemCreate struct {
 	// item's default and whether the item differs from it. The customer invoice its billing posts names it
 	// on the item.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// What a billing document bills of the item (V287; ADR-0067, As built V287): `delivery`, what is
+	// delivered of it and not yet billed; `order`, what is ordered and not yet billed, with no delivery: a
+	// service or a charge, billed once its order is confirmed (`createBillingDocument`). Absent:
+	// `delivery`. An item of a material kept in stock is billed as delivered: `order` is refused for it
+	// (422 `sales.billed_by_delivery`); another value is refused (422 `request.validation_failed`). An
+	// order created from a quotation takes its items' billing basis; it is fixed once the item is created.
+	// Open enumeration: values may be added within /v1.
+	BillingBasis OptString `json:"billing_basis"`
 }
 
 // GetItemKey returns the value of ItemKey.
@@ -134190,6 +134229,11 @@ func (s *SalesItemCreate) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
 }
 
+// GetBillingBasis returns the value of BillingBasis.
+func (s *SalesItemCreate) GetBillingBasis() OptString {
+	return s.BillingBasis
+}
+
 // SetItemKey sets the value of ItemKey.
 func (s *SalesItemCreate) SetItemKey(val OptString) {
 	s.ItemKey = val
@@ -134233,6 +134277,11 @@ func (s *SalesItemCreate) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *SalesItemCreate) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *SalesItemCreate) SetBillingBasis(val OptString) {
+	s.BillingBasis = val
 }
 
 // Merged schema.
@@ -135600,6 +135649,11 @@ type SalesOrderItem struct {
 	UnitPrice Money `json:"unit_price"`
 	// The quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what
+	// is ordered, with no delivery (a service or a charge). A billing document's item has its order
+	// item's. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
+	BillingBasis string `json:"billing_basis"`
 	// Where the unit price came from: `manual`, entered with the item; `price_list`, the price record
 	// valid for the item key on the document's date when the item was created (ADR-0067 §10). The price
 	// is fixed on the item: a later price record does not change it. Open enumeration: clients must accept
@@ -135743,6 +135797,11 @@ func (s *SalesOrderItem) GetUnitPrice() Money {
 // GetPriceUnit returns the value of PriceUnit.
 func (s *SalesOrderItem) GetPriceUnit() int32 {
 	return s.PriceUnit
+}
+
+// GetBillingBasis returns the value of BillingBasis.
+func (s *SalesOrderItem) GetBillingBasis() string {
+	return s.BillingBasis
 }
 
 // GetPriceSource returns the value of PriceSource.
@@ -135908,6 +135967,11 @@ func (s *SalesOrderItem) SetUnitPrice(val Money) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesOrderItem) SetPriceUnit(val int32) {
 	s.PriceUnit = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *SalesOrderItem) SetBillingBasis(val string) {
+	s.BillingBasis = val
 }
 
 // SetPriceSource sets the value of PriceSource.

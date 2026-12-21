@@ -25381,6 +25381,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.customer_not_usable
         - sales.invalid_material_quantity
@@ -25593,6 +25594,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.invalid_material_quantity
         - sales.invalid_quantity
@@ -25803,6 +25805,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.customer_not_usable
         - sales.invalid_material_quantity
@@ -25911,6 +25914,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.capture_customer_ambiguous
         - sales.capture_customer_unknown
         - sales.currency_mismatch
@@ -26202,7 +26206,7 @@ paths:
       tags:
         - sales
       summary: Reject a blocked sales order
-      description: "Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision not to release it, with a reason, at the version the caller read (`If-Match`). The order is read under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`, naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`, `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block is `blocked` is rejected: one without a block, or whose block is released, is refused (409 `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order blocked again by a change after something of it was delivered, or while an outbound delivery holds some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered stays, and only what is delivered is billed. A blocked order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`)."
+      description: "Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision not to release it, with a reason, at the version the caller read (`If-Match`). The order is read under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`, naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`, `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block is `blocked` is rejected: one without a block, or whose block is released, is refused (409 `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order blocked again by a change after something of it was delivered, or while an outbound delivery holds some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered stays, and what is billed, which is delivered but for an item billed as ordered (V287). A blocked order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`)."
       x-permission: sales.order.credit_release
       x-agent: false
       x-problem-codes:
@@ -26744,6 +26748,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.exceeds_open_quantity
         - sales.invalid_material_quantity
@@ -26843,7 +26848,7 @@ paths:
       tags:
         - sales
       summary: Cancel a sales order
-      description: "Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered (409 `sales.order_delivered`): since only what is delivered is billed, nothing of a cancelled order is billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order. Human-only (`x-agent: false`)."
+      description: "Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered or billed (409 `sales.order_delivered`): only what is delivered is billed, but for an item billed as ordered (V287), whose billing holds the order as a delivery does, so nothing of a cancelled order is billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -27170,7 +27175,7 @@ paths:
       tags:
         - sales
       summary: Create a billing document for a sales order
-      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered that is not billed, is refused (422 `sales.nothing_to_bill`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
+      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier documents billed, with no delivery. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item billed as ordered, with nothing else to bill, is refused as its delivery would be (409 `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
       x-permission: sales.billing.write
       x-agent: false
       x-problem-codes:
@@ -27179,6 +27184,7 @@ paths:
         - config.number_range_exhausted
         - ledger.no_fiscal_period
         - sales.nothing_to_bill
+        - sales.order_credit_blocked
         - sales.order_item_not_billable
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -74449,10 +74455,14 @@ components:
         account_id: {type: string, format: uuid, description: "The revenue account the item credits when it is billed: one that can be posted in the company (`GET /v1/accounts`)."}
         tax_code: {type: string, minLength: 1, maxLength: 20, description: "An output tax code of the company with a rate in force on the document's date, not a reverse-charge supply code (422 `sales.reverse_charge_not_supported`; ADR-0061 As built A004); absent: the item bears no tax. The tax is calculated when the item is billed."}
         tax_jurisdiction: {type: string, pattern: "^[A-Z]{2}-[A-Z0-9]{1,3}$", description: "The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`; ADR-0049 §7, ADR-0067 As built, the emirate on a sales item): for a UAE sale, the emirate the VAT 201's boxes 1a-1g report it in. Required with a tax code whose component levies its lines' subdivision (the UAE's `S5`; 422 `sales.tax_jurisdiction_required`), a subdivision of that component's country and, where the component lists the subdivisions it accepts, one of them; with any other code, or none, it is refused (422 `sales.tax_jurisdiction_not_levied`). Both name `items[i].tax_jurisdiction`. A UAE item (a code levying the emirates) that names none takes the seller's emirate, never the customer's or the ship-to address (product owner 2026-11-21; the VAT 201 reports a sale by the emirate of the supplier's establishment, ADR-0049 §11): for an item of a material kept in stock of an order with a plant, the plant's `region` (`createOrgUnit`), else the company's establishment, the region of its postal address in the configuration; with neither, or one the code does not levy, it is refused as above. An item may name another emirate, which it keeps; the document's audit record names each item's default and whether the item differs from it. The customer invoice its billing posts names it on the item.", example: AE-DU}
+        billing_basis:
+          type: string
+          x-extensible-enum: [delivery, order]
+          description: "What a billing document bills of the item (V287; ADR-0067, As built V287): `delivery`, what is delivered of it and not yet billed; `order`, what is ordered and not yet billed, with no delivery: a service or a charge, billed once its order is confirmed (`createBillingDocument`). Absent: `delivery`. An item of a material kept in stock is billed as delivered: `order` is refused for it (422 `sales.billed_by_delivery`); another value is refused (422 `request.validation_failed`). An order created from a quotation takes its items' billing basis; it is fixed once the item is created. Open enumeration: values may be added within /v1."
     SalesItem:
       type: object
       description: "An item of a quotation (ADR-0067 §3), with its net value."
-      required: [item_no, description, quantity, unit_price, price_unit, price_source, conditions, net_amount, account_id, account_number, account_name]
+      required: [item_no, description, quantity, unit_price, price_unit, price_source, conditions, net_amount, account_id, account_number, account_name, billing_basis]
       properties:
         item_no: {type: integer, format: int32, minimum: 1, description: "The item's number in the document.", readOnly: true}
         item_key: {type: string, description: "The free-text key naming what is sold, the material's number for an item of a material; absent when none was given.", readOnly: true}
@@ -74461,6 +74471,11 @@ components:
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity and its unit of measure."}
         unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`."}
         price_unit: {type: integer, format: int32, minimum: 1, description: "The quantity the unit price refers to.", readOnly: true}
+        billing_basis:
+          type: string
+          x-extensible-enum: [delivery, order]
+          description: "What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what is ordered, with no delivery (a service or a charge). A billing document's item has its order item's. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
         price_source:
           type: string
           x-extensible-enum: [manual, price_list]
@@ -75396,7 +75411,7 @@ components:
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     BillingDocumentCreate:
       type: object
-      description: "Create a billing document for a sales order: it bills what is delivered of the order's items and not yet billed. It is created `created`."
+      description: "Create a billing document for a sales order: it bills what is delivered of the order's items and not yet billed, and, of a confirmed order, what is ordered of its items billed as ordered (`billing_basis` `order`, V287) and not yet billed, with no delivery. It is created `created`."
       required: [sales_order_id]
       additionalProperties: false
       properties:

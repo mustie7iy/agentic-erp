@@ -460,7 +460,7 @@ func planItems(o Order, in []ItemChangeInput) ([]itemPlan, error) {
 // else none, so the price records give it again.
 func changedInput(it Item, ch ItemChangeInput, currency string, exp int) ItemInput {
 	in := ItemInput{ItemKey: it.ItemKey, MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit, AccountID: it.AccountID,
-		TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction, Kept: true}
+		TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction, BillingBasis: it.BillingBasis, Kept: true}
 	if ch.Quantity != nil {
 		in.Quantity = *ch.Quantity
 	}
@@ -553,8 +553,9 @@ func updateItems(ctx context.Context, tx pgx.Tx, o Order, c changed) error {
 // delivered, once, with a reason (ADR-0067, As built T78d). The order is
 // read under its row lock at the version the caller read; one already
 // cancelled is refused (409 sales.invalid_status), as is one with a
-// quantity delivered (409 sales.order_delivered): only what is delivered
-// is billed, so nothing of it is billed either; an order an outbound
+// quantity delivered, or billed as an item billed as ordered is (V287),
+// with none delivered (409 sales.order_delivered), so nothing of it is
+// billed either; an order an outbound
 // delivery holds is refused alike (ADR-0083 §4). Its reason, who cancelled
 // it and when, its audit record and SalesOrderChanged are written in the
 // request's transaction. Nothing is posted. An order cancelled while
@@ -585,13 +586,14 @@ func toClose(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reaso
 	return tx, p, o, err
 }
 
-// undelivered refuses an order of which something is delivered or held by
+// undelivered refuses an order of which something is delivered, billed
+// beyond what is delivered (an item billed as ordered, V287) or held by
 // an outbound delivery (409 sales.order_delivered).
 func undelivered(o Order) error {
 	for _, it := range o.Items {
 		if taken := it.taken(); taken != "" {
 			return problem.Conflict("sales.order_delivered", fmt.Sprintf(
-				"Item %d of sales order %s has %s; an order is cancelled while nothing of it is delivered or in an outbound delivery.", it.ItemNo,
+				"Item %d of sales order %s has %s; an order is cancelled while nothing of it is delivered, billed or in an outbound delivery.", it.ItemNo,
 				o.DocumentNumber, taken))
 		}
 	}
@@ -644,13 +646,19 @@ func notBelowDelivered(o Order, it OrderItem, quantity, field string) error {
 		it.ItemNo, o.DocumentNumber, it.taken()))
 }
 
-// taken words what is delivered of the item and what outbound deliveries
-// hold of it ("5 EA delivered", "5 EA delivered and 3 EA in outbound
-// deliveries"), "" when there is neither.
+// taken words what is delivered of the item, what is billed of it beyond
+// that, which only an item billed as ordered has (V287), and what
+// outbound deliveries hold of it ("5 EA delivered", "2 H billed", "5 EA
+// delivered and 3 EA in outbound deliveries"), "" when there is none of
+// them.
 func (it OrderItem) taken() string {
 	var parts []string
-	if money.ParseRat(it.Delivered).Sign() != 0 {
+	delivered := money.ParseRat(it.Delivered)
+	if delivered.Sign() != 0 {
 		parts = append(parts, it.Delivered+" "+it.Unit+" delivered")
+	}
+	if money.ParseRat(it.Billed).Cmp(delivered) > 0 {
+		parts = append(parts, it.Billed+" "+it.Unit+" billed")
 	}
 	if money.ParseRat(it.InDelivery).Sign() != 0 {
 		parts = append(parts, it.InDelivery+" "+it.Unit+" in outbound deliveries")

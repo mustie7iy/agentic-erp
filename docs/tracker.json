@@ -5971,8 +5971,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V287: a sales representative enters a service or a charge billed as ordered (billing_basis order); once the order is confirmed the billing clerk bills it with no delivery, beside the items billed as delivered (POST /v1/billing-documents)",
+        "r": "V287 · migrations 000599, 000600 · internal/sales/items.go, billing.go, order_change.go, rejection.go · SalesItemCreate and SalesItem billing_basis · sales.billed_by_delivery · ADR-0067 As built V287 · scripts/walkthrough.sh step_billing_without_delivery",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: billing document variants: collective billing and invoice splits, billing plans, milestones and down payment requests, pro forma invoices, billing without delivery, intercompany billing, the billing due list as a scheduled run, the invoice as a document sent to the customer and as an e-invoice (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: billing document variants: collective billing and invoice splits, billing plans, milestones and down payment requests, pro forma invoices, intercompany billing, the billing due list as a scheduled run, the invoice as a document sent to the customer and as an e-invoice (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T79a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

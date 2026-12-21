@@ -25190,6 +25190,83 @@ tax_setting_governed() {
   expect "$2: status after activation" "$(field .status)" active
 }
 
+# step_billing_without_delivery is V287 (ADR-0067, As built V287): Sally
+# takes Northwind's order of ten brackets M10, billed as delivered, with a
+# site survey and a freight charge billed as ordered; an item of a
+# material kept in stock is not billed as ordered. Once the order is
+# confirmed (its credit block, should Northwind's limit be reached,
+# refusing the billing and released by Ruth first) Ruth bills the survey
+# and the freight with nothing delivered, the brackets left for their
+# delivery, and posts the document: the customer invoice and its output
+# tax are the service's and the charge's. Something billed holds the
+# order: it is not cancelled. The brackets delivered, a second document
+# bills them alone.
+step_billing_without_delivery() {
+  heading "Step 180 — Billing without a delivery: a service and a charge billed as ordered, once the order is confirmed and with nothing delivered, beside an item billed as delivered; posted as a customer invoice; a stocked material's item refused as ordered; the billed order not cancelled; the delivered brackets billed by a second document"
+  local sales brackets survey freight order doc number day tag invoice
+  as sally
+  sales=$(account 4000)
+  day=$(company_day)
+  brackets="{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
+  survey="{\"item_key\": \"SITE-SURVEY\", \"description\": \"Site survey\", \"quantity\": {\"value\": \"3\", \"unit\": \"H\"}, \"unit_price\": {\"amount\": \"95.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"billing_basis\": \"order\"}"
+  freight="{\"item_key\": \"FREIGHT\", \"description\": \"Freight\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"billing_basis\": \"order\"}"
+  say "Northwind orders ten brackets M10, a three-hour site survey before they are fitted and the freight. The brackets"
+  say "are billed as they are delivered; the survey and the freight have nothing to deliver, so Sally enters them billed"
+  say "as ordered (V287, SAP's order-related billing):"
+  api 201 '"sales order \(.document_number) of \(.customer_name): \(.status), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.item_key // "-") \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount), billed by \(.billing_basis)")' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [$brackets, $survey, $freight]}"
+  order=$(field .id)
+  expect "the items' billing bases and values" "$(field '[.items[] | "\(.billing_basis) \(.net_amount.amount)"] | join(", ")')" \
+    "delivery 100.00, order 285.00, order 45.00"
+  say "An item of a material kept in stock is billed as its outbound deliveries deliver it: billed as ordered, it is refused:"
+  refused 422 sales.billed_by_delivery createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"billing_basis\": \"order\"}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].billing_basis"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  as ruth
+  if [ "$(field .credit_block)" = blocked ]; then
+    say "Northwind is over its credit limit (the orders of the steps before): what is billed as ordered waits for the"
+    say "block's release, as a delivery would, so Ruth's billing is refused until she releases it:"
+    refused 409 sales.order_credit_blocked createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+    QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$ETAG"
+  fi
+  say "Nothing is delivered yet. Ruth bills the order: the survey and the freight, as ordered; the brackets wait:"
+  api 201 '"billing document \(.document_number) for sales order \(.sales_order_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) (order item \(.order_item_no)) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount), billed by \(.billing_basis)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  doc=$(field .id)
+  number=$(field .document_number)
+  expect "the document's items" "$(field '[.items[] | "\(.order_item_no): \(.quantity.value) \(.quantity.unit) \(.net_amount.amount) \(.billing_basis)"] | join(", ")')" \
+    "2: 3 H 285.00 order, 3: 1 EA 45.00 order"
+  expect "the document's net value" "$(field '"\(.net_amount.amount) \(.currency)"')" "330.00 CAD"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "each item's delivered and billed quantity" "$(field '[.items[] | "\(.delivered_quantity.value)/\(.billed_quantity.value)"] | join(" ")')" "0/0 0/3 0/1"
+  say "Nothing more is billable until the brackets are delivered:"
+  refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  say "Ruth posts the document: the customer invoice bills the survey and the freight, 330.00 and GST of 16.50:"
+  QUIET=1 api 200 '' getBillingDocument -p "id=$doc"
+  tag=$ETAG
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$tag"
+  invoice=$(field .customer_invoice_id)
+  api 200 '"customer invoice \(.document_number) from \(.source_document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' \
+    getCustomerInvoice -p "id=$invoice"
+  expect "the invoice's source, net, tax and gross" "$(field '"\(.source_document_number) \(.net_amount.amount) \(.tax_amount.amount) \(.gross_amount.amount)"')" \
+    "$number 330.00 16.50 346.50"
+  as sally
+  say "Something of the order is billed, so it is no longer cancelled:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 409 sales.order_delivered cancelSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Northwind changed its mind"}'
+  say "The brackets leave today; Sally confirms their delivery, and Ruth's second document bills them alone:"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  as ruth
+  api 201 '"billing document \(.document_number): " + ([.items[] | "order item \(.order_item_no) \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)"] | join(", "))' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the second document's items" "$(field '[.items[] | "\(.order_item_no): \(.quantity.value) \(.quantity.unit) \(.net_amount.amount) \(.billing_basis)"] | join(", ")')" \
+    "1: 10 EA 100.00 delivery"
+  passed
+}
+
 # step_uae_untaxed_purchase is A013 (ADR-0061 As built A013; po:2026-12-06,
 # po:2026-12-20): a supplier invoice line without a tax code in the FTA VAT
 # Audit File, read from the specification and unsigned
@@ -27593,7 +27670,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_billing_without_delivery step_close'
 
 main() {
   stop_unseen
