@@ -1516,20 +1516,23 @@ func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.C
 // quantity of what the order item's goods issues not reversed cost, less what earlier receipts into
 // stock took back, the last share taking the remainder; one beyond what those goods issues delivered
 // and is not back in stock is refused (422 `sales.exceeds_issued_quantity` naming
-// `items[i].quantity.value`). An order item no goods issue delivered goes back as a receipt is valued:
-// at a standard price at the price, at a moving price its quantity at the moving price (422
-// `inventory.no_price` when that is zero). Its value posts in one WA journal entry from the valuation
-// class's cost of goods sold account back to its stock account (422 `inventory.no_inventory_account`
-// when the class names none), at a standard price the rest on its price difference account, so the
-// cost of goods sold falls by each item's `cost`; the ledger's refusals apply (such as 422
-// `ledger.period_not_open`), as does a physical inventory count open on the material there (409
-// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
-// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
-// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
-// force on the posting date and refuses goods movements is refused, naming the material, the plant and
-// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// `items[i].quantity.value`). An item naming the delivery it returns (`delivery_id`, V433) goes back
+// at that delivery's goods issue's cost instead, shared by quantity with the receipts naming it
+// before, within what is left of the order item's, and counts as taken back of its order item too;
+// that goods issue is not reversed afterwards (409 `sales.delivery_returned`). An order item no goods
+// issue delivered goes back as a receipt is valued: at a standard price at the price, at a moving
+// price its quantity at the moving price (422 `inventory.no_price` when that is zero). Its value posts
+// in one WA journal entry from the valuation class's cost of goods sold account back to its stock
+// account (422 `inventory.no_inventory_account` when the class names none), at a standard price the
+// rest on its price difference account, so the cost of goods sold falls by each item's `cost`; the
+// ledger's refusals apply (such as 422 `ledger.period_not_open`), as does a physical inventory count
+// open on the material there (409 `inventory.posting_blocked`). The 653 is not reversed yet (Later).
+// The credit memo for the return is unchanged: a credit memo request's. Audited, and published as
+// ReturnReceived and MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the
+// receipt recorded. Human-only (`x-agent: false`). A material whose status at a plant the movement
+// moves it at is in force on the posting date and refuses goods movements is refused, naming the
+// material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+// V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (UnimplementedHandler) ConfirmReturnReceipt(ctx context.Context, req *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (r ConfirmReturnReceiptRes, _ error) {
@@ -13425,16 +13428,18 @@ func (UnimplementedHandler) ReverseMaterialDocument(ctx context.Context, req Opt
 // reversed (`listSalesDeliveries`: its `reversal_date` and `reversal_material_document_id`): each
 // order item's `delivered_quantity` falls by what the goods issue delivered, which is open again for
 // another delivery, unless the order item is billed beyond what then stays delivered (409
-// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). The
-// reversal waits for, and is waited for by, the availability check of its materials at the plant, so a
-// check never counts the stock given back against the demand before it. Each line of a batch-managed
-// material gives its batch back what it issued, and one of a serial-managed material takes its serial
-// numbers into stock at the storage location again, unless one is in stock again since (409
-// `inventory.serial_in_stock`, naming it: received again by another document) (S2f2, S2g2). Trade
-// compliance is not asked again. The delivery is `goods_issue_reversed` and changes no more but for
-// its shipment. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
-// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
-// it. Human-only (`x-agent: false`); the goods issue's permission.
+// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). A goods
+// issue a return receipt names (`confirmReturnReceipt`'s `delivery_id`, V433) is not reversed (409
+// `sales.delivery_returned`): its goods came back at its cost. The reversal waits for, and is waited
+// for by, the availability check of its materials at the plant, so a check never counts the stock
+// given back against the demand before it. Each line of a batch-managed material gives its batch back
+// what it issued, and one of a serial-managed material takes its serial numbers into stock at the
+// storage location again, unless one is in stock again since (409 `inventory.serial_in_stock`, naming
+// it: received again by another document) (S2f2, S2g2). Trade compliance is not asked again. The
+// delivery is `goods_issue_reversed` and changes no more but for its shipment. Audited, and published
+// as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the
+// same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods
+// issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 func (UnimplementedHandler) ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (r ReverseOutboundDeliveryGoodsIssueRes, _ error) {
@@ -13455,12 +13460,13 @@ func (UnimplementedHandler) ReverseOutboundDeliveryGoodsIssue(ctx context.Contex
 // cost of goods sold back. The order's delivery by it is reversed, so the order item's
 // `delivered_quantity` falls by what it delivered, which is open again on the order for another
 // delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
-// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
-// for, and is waited for by, the availability check of its materials at the plant. Whatever the
-// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
-// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
-// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
-// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+// its billing document is cancelled first) or a return receipt names the issue's delivery (409
+// `sales.delivery_returned`, V433); the delivery does not hold it again. The reversal waits for, and
+// is waited for by, the availability check of its materials at the plant. Whatever the delivery's
+// status, it changes nothing else of it: the issue in `partial_goods_issues` names its reversal, and
+// the version moves. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
+// it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
 func (UnimplementedHandler) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (r ReverseOutboundDeliveryPartialGoodsIssueRes, _ error) {

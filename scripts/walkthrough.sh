@@ -23606,9 +23606,11 @@ cost_object_order() {
 # cost their goods issue took, its WA entry crediting the cost of goods
 # sold 5016 and debiting the stock 1416; the store holds 2 more, the
 # valuation their value, and the washers' cost of sales by segment falls by
-# it. The 653 is not reversed by hand.
+# it. The 653 is not reversed by hand. A third washer comes back by a
+# receipt naming the delivery it returns (V433,
+# return_into_stock_of_delivery).
 step_return_into_stock() {
-  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand"
+  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand; a third washer's receipt names the delivery it returns, at that delivery's cost, and its goods issue is not reversed since"
   local order delivery doc returns number receipt cost issued md before after stock costs tag
   [ -n "${M10_WASHER:-}" ] && [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's washers and Montreal store are not there"
   accounts
@@ -23691,7 +23693,38 @@ step_return_into_stock() {
   say "as the valuations list them, in both plants:"
   stock_analytics
   stock_analytics "$MONTREAL"
+  return_into_stock_of_delivery "$order" "$delivery" "$doc" "$issued"
   passed
+}
+
+# return_into_stock_of_delivery is V433 (ADR-0083 As built V433): of the
+# washers step_return_into_stock delivered, billed and took 2 back of,
+# Sally takes one more back by a returns order whose receipt names the
+# delivery it returns. It goes back at its share of that delivery's goods
+# issue's cost: 1 of the 3 it delivered that are not back, of what the 2
+# back did not take. Wade's reversal of that goods issue is refused while the
+# receipt names it.
+return_into_stock_of_delivery() {
+  local order=$1 delivery=$2 doc=$3 issued=$4 returns sales cost
+  as sally
+  say "Northwind sends a third washer back. Its receipt names the delivery it returns (V433), so it goes back at its"
+  say "share of that delivery's goods issue's cost: 1 of the 3 not back, of what the 2 back did not take:"
+  QUIET=1 api 200 '' listSalesDeliveries -p "id=$order"
+  sales=$(field "[.items[] | select(.outbound_delivery_id == \"$delivery\") | .id][0]")
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of delivery \(.delivery_no), cost \(.cost.amount) \(.cost.currency)")' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\", \"delivery_id\": \"$sales\"}]}"
+  cost=$(field '.items[0].cost.amount')
+  expect "the delivery the item names" "$(field '.items[0].delivery_id')" "$sales"
+  expect "the washer's cost in cents, its share of what the 2 back left of the $issued the delivery's goods issue took" "$(cents "$cost")" \
+    "$(jq -rn --argjson c "$(cents "$issued")" '($c - ($c * 2 / 5 | round)) / 3 | round')"
+  as wade
+  say "Wade cannot reverse that goods issue now: a return receipt names it and took its washer back at its cost:"
+  QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
+  refused 409 sales.delivery_returned reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
 }
 
 # one_flow_page fails when the forecast flows just read have a further

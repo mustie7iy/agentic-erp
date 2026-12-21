@@ -991,3 +991,75 @@ default while building (listed for the product owner):
   today (S2b6's Later), so no integration field is added.
 - **Later:** reasons analysed in analytics; a warehouse system's closing
   short with a reason.
+
+### V433 A return receipt valued at the delivery it returns (2026-12-20)
+
+**V433** (lane retval, 2026-12-20; migration 000596; product owner's
+approved variants, 2026-12-02 and 2026-12-20). Closes "a receipt naming
+the delivery it returns, at that delivery's cost" of S2b4's Later.
+
+- **What it adds.** A return receipt's item received into stock may name
+  the delivery it returns (`ReturnReceiptItemCreate.delivery_id`, the
+  sales order's delivery as `listSalesDeliveries` gives it); the receipt's
+  item gives it back with its number (`delivery_id`, `delivery_no`), and
+  ReturnReceived's item `delivery_id` (not required, ADR-0041). An item
+  naming none is valued as S2b4 values it.
+- **Valuation (settled by S2b4, decided by default).** S2b4 values a
+  return at what its goods issue took out, the cost of goods sold getting
+  back what it was debited; with the delivery named, "its goods issue" is
+  that delivery's: the item takes its share by quantity of what that goods
+  issue took of the order item, less what earlier receipts naming it took
+  back, rounded half away from zero, the last the remainder, as S2b4
+  shares an order item's goods issues. The 653 values the line at that
+  cost as before (at a moving price the stock takes it, at a standard
+  price the rest goes to the price difference account), so no new
+  valuation rule: what changes is which goods issue's cost. SAP values a
+  returns delivery with reference to the outbound delivery at that
+  delivery's cost of goods sold, from memory (specialist list).
+- **Two pools kept in step (decided by default; a money rule, for the
+  product owner and the specialist).** A named item counts as given back
+  of its order item too, so an item naming none afterwards takes its
+  share of what is left of the order item's goods issues together. An
+  unnamed item takes the average, a named one its delivery's actual cost,
+  so the two pools part: a named item therefore takes at most what is
+  left of its order item's cost, and the order item's last returned
+  quantity, named or not, takes all that is left of it. The order item's
+  cost of goods sold so gets back exactly what it was debited, never more;
+  a named item after unnamed ones may take less than its delivery's cost
+  (review round 1 found the uncapped rule could credit the cost of goods
+  sold more than it was debited).
+- **Refusals.** A delivery of another order or order item, or one a
+  person confirmed (no goods issue, so no cost), is 422
+  `sales.invalid_returned_delivery` naming `items[i].delivery_id`; one
+  whose goods issue is reversed, 409 `sales.returned_delivery_reversed`;
+  beyond what it delivered and is not back, 422
+  `sales.exceeds_delivered_quantity` naming `items[i].quantity.value`,
+  after the order item's own check (422 `sales.exceeds_issued_quantity`);
+  on an item not received into stock, 422 `sales.return_not_stocked`
+  naming `items[i].delivery_id`. The database keeps the same rule
+  (000596's trigger).
+- **Its goods issue stays (decided by default).** A goods issue a return
+  receipt names is not reversed (409 `sales.delivery_returned`, on both
+  `reverseOutboundDeliveryGoodsIssue` and the partial goods issue's
+  reversal): its goods came back at its cost, and the receipt has no
+  reversal yet (V432), as procurement refuses a receipt's reversal while
+  returns naming it stand (V376).
+- **Locks.** A receipt naming a delivery and a reversal of its goods
+  issue wait for one another on the outbound delivery's returns' lock (an
+  advisory lock, `sales.returned_delivery`; the delivery's row is
+  insert-only and takes no row lock). Both take it before anything of
+  inventory's: the receipt right after its sales order's receipts' lock
+  (`holdNamed`), the reversal through sales' `HoldReturns`, which shipping
+  calls before inventory's 602 locks valuations and stock and numbers its
+  document and entry. Taken after those, a receipt into another plant
+  than the delivery's held the delivery and waited for the number range
+  the reversal held, which waited for the delivery (review round 1); now
+  neither holds anything the other waits for before it, and
+  `TestCustomerReturnOfADeliveryRacesItsReversal` runs the two at once.
+  `ReverseIssue` takes it again (`notReturned`) before it reads the
+  receipts naming the delivery.
+- **Operations:** none added. **Walkthrough:** step 166
+  (`return_into_stock_of_delivery`).
+- **Later:** naming the delivery when the returns order is created; a
+  warehouse system's return receipt naming it.
+

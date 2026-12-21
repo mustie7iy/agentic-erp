@@ -29,12 +29,14 @@ type ReceiptInput struct {
 // ReceiptItemInput is a quantity received of a returns order's item and,
 // of a material kept in stock, the storage location it is received into,
 // with the batch it goes back to by number and the serial number of each
-// unit of a tracked material (S2b4).
+// unit of a tracked material (S2b4), and the delivery whose goods issue
+// delivered it, which it goes back at the cost of (V433), if it names one.
 type ReceiptItemInput struct {
 	ItemQuantity
 	StorageLocationID *uuid.UUID
 	Batch             string
 	SerialNumbers     []string
+	DeliveryID        *uuid.UUID
 }
 
 // quantities are the quantities the receipt takes of the returns order's
@@ -52,7 +54,8 @@ func (in ReceiptInput) quantities() []ItemQuantity {
 // with the billing document's item it returns from and the sales order
 // item's key and description. Cost is what an item received into stock
 // took back from the cost of goods sold (S2b4), minor units of the
-// receipt's CostCurrency, nil for another item.
+// receipt's CostCurrency, nil for another item. DeliveryID and DeliveryNo
+// are the delivery it names (V433), nil when it names none.
 type ReceiptItem struct {
 	ItemNo        int32        `json:"item_no"`
 	BillingItemNo int32        `json:"billing_item_no"`
@@ -61,6 +64,8 @@ type ReceiptItem struct {
 	Quantity      string       `json:"quantity"`
 	Unit          string       `json:"unit"`
 	Cost          *money.Minor `json:"cost_amount"`
+	DeliveryID    *uuid.UUID   `json:"delivery_id"`
+	DeliveryNo    *int32       `json:"delivery_no"`
 }
 
 // ReturnReceipt is a row of sales.return_receipt with its items: a
@@ -90,16 +95,19 @@ type ReturnReceipt struct {
 // subqueries, not joins, for the reason orderSelect names the quotation
 // by one. An item reads what it names and its unit from the sales order's
 // item its returns order item's billing item billed, and its cost from
-// the receipt's posting (S2b4).
+// the receipt's posting (S2b4) and the delivery it names (V433).
 const receiptSelect = `SELECT c.id, c.receipt_no, c.returns_order_id,
 		(SELECT r.document_number FROM sales.returns_order r WHERE r.tenant_id = c.tenant_id AND r.id = c.returns_order_id), c.receipt_date,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'billing_item_no', ri.billing_item_no, 'item_key', t.item_key,
-			'description', t.description, 'quantity', trim_scale(i.quantity)::text, 'unit', t.uom_code, 'cost_amount', k.cost_amount) ORDER BY i.item_no)
+			'description', t.description, 'quantity', trim_scale(i.quantity)::text, 'unit', t.uom_code, 'cost_amount', k.cost_amount,
+			'delivery_id', n.delivery_id, 'delivery_no', (SELECT d.delivery_no FROM sales.delivery d WHERE d.tenant_id = n.tenant_id AND d.id = n.delivery_id))
+			ORDER BY i.item_no)
 		 FROM sales.return_receipt_item i
 		 JOIN sales.returns_order_item ri ON ri.tenant_id = i.tenant_id AND ri.returns_order_id = i.returns_order_id AND ri.item_no = i.item_no
 		 JOIN sales.billing_document_item b ON b.tenant_id = ri.tenant_id AND b.billing_document_id = ri.billing_document_id AND b.item_no = ri.billing_item_no
 		 JOIN sales.sales_order_item t ON t.tenant_id = b.tenant_id AND t.sales_order_id = b.sales_order_id AND t.item_no = b.order_item_no
 		 LEFT JOIN sales.return_receipt_item_cost k ON k.tenant_id = i.tenant_id AND k.receipt_id = i.receipt_id AND k.item_no = i.item_no
+		 LEFT JOIN sales.return_receipt_item_delivery n ON n.tenant_id = i.tenant_id AND n.receipt_id = i.receipt_id AND n.item_no = i.item_no
 		 WHERE i.tenant_id = c.tenant_id AND i.receipt_id = c.id),
 		(SELECT p.material_document_id FROM sales.return_receipt_posting p WHERE p.tenant_id = c.tenant_id AND p.receipt_id = c.id),
 		(SELECT p.material_document_number FROM sales.return_receipt_posting p WHERE p.tenant_id = c.tenant_id AND p.receipt_id = c.id),
@@ -256,7 +264,8 @@ func recordReceipt(ctx context.Context, c ReturnReceipt, after ReturnsOrder, le 
 	items := make([]map[string]any, len(c.Items))
 	for i, it := range c.Items {
 		items[i] = map[string]any{"item_no": it.ItemNo, "billing_item_no": it.BillingItemNo, "quantity": map[string]string{"value": it.Quantity, "unit": it.Unit},
-			"received_quantity": map[string]string{"value": received[it.ItemNo], "unit": it.Unit}, "cost": nil}
+			"received_quantity": map[string]string{"value": received[it.ItemNo], "unit": it.Unit}, "cost": nil,
+			"delivery_id": it.DeliveryID}
 		if it.Cost != nil { // an item's cost is its receipt's posting's (return_receipt_item_cost_posting_fkey)
 			items[i]["cost"] = money.EventAmount(*it.Cost, *c.CostCurrency, c.CostExponent)
 		}

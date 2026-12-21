@@ -45,7 +45,9 @@ type IssueReversal struct {
 // a check takes them after the order's, so a check never counts the
 // stock the reversal gives back against the demand before it (the
 // check reads the demand, then the stock). The goods issue's delivery of
-// the order is reversed, unless an item of it is billed beyond what then
+// the order is reversed, unless a return receipt names it (409
+// sales.delivery_returned, notReturned; V433) or an item of it is billed
+// beyond what then
 // stays delivered (409 sales.delivery_billed: its billing document is
 // cancelled first); the database takes its quantities off the order's
 // items, which are open again, and moves the order's version (migration
@@ -66,6 +68,9 @@ func (e *Endpoints) ReverseIssue(ctx context.Context, in IssueReversal) (Deliver
 		return Delivery{}, err
 	}
 	if err := lockMaterials(ctx, tx, in.PlantID, issuedMaterials(o, d)); err != nil {
+		return Delivery{}, err
+	}
+	if err := notReturned(ctx, tx, d, in); err != nil {
 		return Delivery{}, err
 	}
 	if err := unbilled(o, d, in.DeliveryNumber); err != nil {
@@ -174,6 +179,28 @@ func recordReversalEvent(ctx context.Context, d Delivery, after Order, le tenanc
 		outbox.Event{Context: "sales", Name: "sales_order_delivery_reversed", AggregateType: "sales.sales_order", AggregateID: after.ID,
 			Payload: payload}); err != nil {
 		return fmt.Errorf("sales: record the reversal of delivery %s of sales order %s: %w", d.ID, after.ID, err)
+	}
+	return nil
+}
+
+// notReturned refuses to reverse a delivery a return receipt names (409
+// sales.delivery_returned; V433): its goods came back at its cost, and
+// the receipt is not reversed. Shipping holds the outbound delivery's
+// returns' lock already (HoldReturns), which a receipt naming it takes,
+// so what is read here does not change before the transaction ends; it
+// is taken again, which waits for nothing then, for a caller that did not.
+func notReturned(ctx context.Context, tx pgx.Tx, d Delivery, in IssueReversal) error {
+	number := in.DeliveryNumber
+	if err := lockOutbound(ctx, tx, []uuid.UUID{in.DeliveryID}); err != nil {
+		return fmt.Errorf("sales: lock the returns of outbound delivery %s: %w", number, err)
+	}
+	var named bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM sales.return_receipt_item_delivery WHERE delivery_id = $1)`, d.ID).Scan(&named); err != nil {
+		return fmt.Errorf("sales: the return receipts of outbound delivery %s: %w", number, err)
+	}
+	if named {
+		return problem.Conflict("sales.delivery_returned", "Return receipts name the goods issue of outbound delivery "+number+
+			" and took goods back at its cost; it is not reversed.")
 	}
 	return nil
 }

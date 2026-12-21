@@ -125726,6 +125726,11 @@ type ReturnReceiptItem struct {
 	// company's currency, the value its line of the receipt's material document put into the stock with
 	// any price difference; absent for another item.
 	Cost OptMoney `json:"cost"`
+	// The delivery the item returns, whose goods issue's cost it went back at (V433); absent when it names
+	// none.
+	DeliveryID OptUUID `json:"delivery_id"`
+	// That delivery's number within its sales order; absent with it.
+	DeliveryNo OptInt32 `json:"delivery_no"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -125758,6 +125763,16 @@ func (s *ReturnReceiptItem) GetCost() OptMoney {
 	return s.Cost
 }
 
+// GetDeliveryID returns the value of DeliveryID.
+func (s *ReturnReceiptItem) GetDeliveryID() OptUUID {
+	return s.DeliveryID
+}
+
+// GetDeliveryNo returns the value of DeliveryNo.
+func (s *ReturnReceiptItem) GetDeliveryNo() OptInt32 {
+	return s.DeliveryNo
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *ReturnReceiptItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -125788,6 +125803,16 @@ func (s *ReturnReceiptItem) SetCost(val OptMoney) {
 	s.Cost = val
 }
 
+// SetDeliveryID sets the value of DeliveryID.
+func (s *ReturnReceiptItem) SetDeliveryID(val OptUUID) {
+	s.DeliveryID = val
+}
+
+// SetDeliveryNo sets the value of DeliveryNo.
+func (s *ReturnReceiptItem) SetDeliveryNo(val OptInt32) {
+	s.DeliveryNo = val
+}
+
 // A quantity received of one item of the returns order.
 // Ref: #/components/schemas/ReturnReceiptItemCreate
 type ReturnReceiptItemCreate struct {
@@ -125810,6 +125835,18 @@ type ReturnReceiptItemCreate struct {
 	// `inventory.serial_repeated`) and in no stock (409 `inventory.serial_in_stock`); absent for another
 	// material (422 `inventory.serial_not_allowed`).
 	SerialNumbers []string `json:"serial_numbers"`
+	// Of an item received into stock, optionally (V433; ADR-0083 As built V433): the delivery it returns
+	// (`listSalesDeliveries`' `id`), one by an outbound delivery's goods issue of the sales order item the
+	// returns order item returns (422 `sales.invalid_returned_delivery`), not reversed (409
+	// `sales.returned_delivery_reversed`). The item then goes back at that goods issue's cost: its share
+	// by quantity of what the goods issue took of the order item, less what earlier receipts naming it
+	// took back, the last share the remainder, but at most what is left of the order item's goods issues'
+	// cost and all of it for the order item's last quantity, so the cost of goods sold gets back exactly
+	// what it was debited; it is refused beyond what that goods issue delivered and is not back (422
+	// `sales.exceeds_delivered_quantity` naming `items[i].quantity.value`). Absent: at the order item's
+	// goods issues' cost together, as before; named on an item not received into stock, refused (422
+	// `sales.return_not_stocked`).
+	DeliveryID OptUUID `json:"delivery_id"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -125837,6 +125874,11 @@ func (s *ReturnReceiptItemCreate) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetDeliveryID returns the value of DeliveryID.
+func (s *ReturnReceiptItemCreate) GetDeliveryID() OptUUID {
+	return s.DeliveryID
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *ReturnReceiptItemCreate) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -125860,6 +125902,11 @@ func (s *ReturnReceiptItemCreate) SetBatchNumber(val OptString) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *ReturnReceiptItemCreate) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetDeliveryID sets the value of DeliveryID.
+func (s *ReturnReceiptItemCreate) SetDeliveryID(val OptUUID) {
+	s.DeliveryID = val
 }
 
 // One page of a returns order's receipts.

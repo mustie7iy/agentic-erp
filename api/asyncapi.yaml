@@ -7707,6 +7707,7 @@ components:
               quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity of this receipt, in the item's unit."}
               received_quantity: {$ref: '#/components/schemas/Quantity', description: 'What is received of the returns order item after this receipt.'}
               cost: {oneOf: [{$ref: '#/components/schemas/Money'}, {type: 'null'}], description: "Of an item received into stock (S2b4): what it took back from the cost of goods sold, in the company's currency; null for another item."}
+              delivery_id: {type: [string, 'null'], format: uuid, description: "The delivery the item returns, whose goods issue's cost it went back at (V433): `sales.delivery.id`; null when it names none. Not among the required fields (ADR-0041)."}
         material_document_id: {type: [string, 'null'], format: uuid, description: "The material document (653) that received the receipt's items of materials kept in stock into stock: `inventory.material_document.id`; null when it has none (S2b4). Not among the required fields (ADR-0041)."}
         material_document_number: {type: [string, 'null'], description: "That material document's number; null with it."}
         version: {type: integer, description: "The returns order's version after the receipt."}

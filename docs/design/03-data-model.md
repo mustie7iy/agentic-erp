@@ -6069,6 +6069,12 @@ erDiagram
     int item_no PK "an item of the receipt"
     bigint cost_amount "at least zero"
   }
+  return_receipt_item_cost ||--o| return_receipt_item_delivery : "names its delivery (V433)"
+  delivery ||--o{ return_receipt_item_delivery : "is returned by"
+  return_receipt_item_delivery { uuid receipt_id PK
+    int item_no PK "an item received into stock"
+    uuid delivery_id "a goods issue's, not reversed"
+  }
   billing_document ||--o{ credit_memo_request : "is credited by"
   returns_order |o--o{ credit_memo_request : "is credited by"
   credit_memo_request ||--|{ credit_memo_request_item : "has"
@@ -8214,6 +8220,16 @@ erDiagram
   (`return_receipt_item_cost_check`), once per item (the primary key).
   Both insert-only (`platform.forbid_mutation`), even for the tables'
   owner.
+- V433 (migration 000596; ADR-0083 As built V433): a return receipt
+  naming the delivery it returns. `sales.return_receipt_item_delivery`:
+  the delivery (`return_receipt_item_delivery_delivery_fkey`) an item
+  received into stock (`return_receipt_item_delivery_cost_fkey`, its
+  cost's row) returns, once per item (the primary key); the trigger
+  `return_receipt_item_delivery_returned` takes only a delivery by a goods
+  issue not reversed of the sales order and order item the item's returns
+  order item bills, and keeps what the receipt items naming it take back
+  of that order item within what it delivered. Insert-only
+  (`platform.forbid_mutation`), even for the table's owner.
 - S2b5 (migration 000508; ADR-0083 As built S2b5): partial goods issues.
   `shipping.outbound_delivery_partial_issue`: a goods issue of part of a
   delivery's picked quantities (`outbound_delivery_partial_issue_delivery_fkey`),

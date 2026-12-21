@@ -76,11 +76,13 @@ type Orders interface {
 // goods issue on the order and the issue's reversal, and give back what
 // a delivery closed short or cancelled held (sales' Endpoints.Ship,
 // Issue, ReverseIssue, CloseShort and CancelDelivery, ADR-0083 §4-§5, As
-// built S2b3, S2b6, S2b7).
+// built S2b3, S2b6, S2b7); HoldReturns takes the lock a return receipt
+// naming the delivery takes, before a reversal's inventory locks (V433).
 type Shipments interface {
 	Ship(ctx context.Context, in sales.ShipInput) (sales.Shipped, error)
 	Issue(ctx context.Context, in sales.GoodsIssue) (sales.Delivery, error)
 	ReverseIssue(ctx context.Context, in sales.IssueReversal) (sales.Delivery, error)
+	HoldReturns(ctx context.Context, outbound uuid.UUID) error
 	CloseShort(ctx context.Context, in sales.ShortClosure) error
 	CancelDelivery(ctx context.Context, in sales.DeliveryCancellation) error
 }

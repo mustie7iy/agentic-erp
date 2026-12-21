@@ -203,6 +203,11 @@ func (e *Endpoints) ReversePartialGoodsIssue(ctx context.Context, id uuid.UUID, 
 	if err != nil {
 		return Delivery{}, err
 	}
+	// Before inventory's locks, as a return receipt naming the delivery
+	// takes it (V433).
+	if err := e.Shipments.HoldReturns(ctx, d.ID); err != nil {
+		return Delivery{}, err
+	}
 	doc, err := e.Stock.ReverseForDelivery(ctx, pi.MaterialDocumentID, d.Number)
 	if err != nil {
 		return Delivery{}, err

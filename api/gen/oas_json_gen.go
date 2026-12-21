@@ -308394,15 +308394,29 @@ func (s *ReturnReceiptItem) encodeFields(e *jx.Encoder) {
 			s.Cost.Encode(e)
 		}
 	}
+	{
+		if s.DeliveryID.Set {
+			e.FieldStart("delivery_id")
+			s.DeliveryID.Encode(e)
+		}
+	}
+	{
+		if s.DeliveryNo.Set {
+			e.FieldStart("delivery_no")
+			s.DeliveryNo.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfReturnReceiptItem = [6]string{
+var jsonFieldsNameOfReturnReceiptItem = [8]string{
 	0: "item_no",
 	1: "billing_item_no",
 	2: "item_key",
 	3: "description",
 	4: "quantity",
 	5: "cost",
+	6: "delivery_id",
+	7: "delivery_no",
 }
 
 // Decode decodes ReturnReceiptItem from json.
@@ -308479,6 +308493,26 @@ func (s *ReturnReceiptItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"cost\"")
+			}
+		case "delivery_id":
+			if err := func() error {
+				s.DeliveryID.Reset()
+				if err := s.DeliveryID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_id\"")
+			}
+		case "delivery_no":
+			if err := func() error {
+				s.DeliveryNo.Reset()
+				if err := s.DeliveryNo.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_no\"")
 			}
 		default:
 			return d.Skip()
@@ -308575,14 +308609,21 @@ func (s *ReturnReceiptItemCreate) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.DeliveryID.Set {
+			e.FieldStart("delivery_id")
+			s.DeliveryID.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfReturnReceiptItemCreate = [5]string{
+var jsonFieldsNameOfReturnReceiptItemCreate = [6]string{
 	0: "item_no",
 	1: "quantity",
 	2: "storage_location_id",
 	3: "batch_number",
 	4: "serial_numbers",
+	5: "delivery_id",
 }
 
 // Decode decodes ReturnReceiptItemCreate from json.
@@ -308654,6 +308695,16 @@ func (s *ReturnReceiptItemCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"serial_numbers\"")
+			}
+		case "delivery_id":
+			if err := func() error {
+				s.DeliveryID.Reset()
+				if err := s.DeliveryID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_id\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
