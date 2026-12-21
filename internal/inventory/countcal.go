@@ -59,8 +59,9 @@ func (p PlannedCount) Status() string {
 
 // calendarSelect reads the counts planned at a plant from day $5 to day
 // $6 with the company's date today $4: the rule's rows (dueWhere's $1 to
-// $3) with the open count holding each (o: at most one,
-// count_item_one_open), the day of its next count (n: the day it falls
+// $3) with the open count holding each (o: one document, openCount
+// refusing a second; its items may be several, one per stock type since
+// V356, hence the limit), the day of its next count (n: the day it falls
 // due, or today when that has passed or it was never counted; greatest
 // ignores the null of the latter) and each count k intervals after it that
 // lies in the range, only k = 0 for one an open count holds. The page's
@@ -71,7 +72,7 @@ const calendarSelect = `SELECT ` + dueOutput + `, open_id, open_number, planned_
 	LEFT JOIN LATERAL (SELECT d.id, d.number FROM inventory.count_item c
 			JOIN inventory.count_document d ON d.tenant_id = c.tenant_id AND d.id = c.count_document_id
 			WHERE c.tenant_id = s.tenant_id AND c.material_id = s.material_id AND c.plant_id = s.plant_id AND c.storage_location_id = s.storage_location_id
-				AND c.open) o ON true
+				AND c.open LIMIT 1) o ON true
 	CROSS JOIN LATERAL (SELECT greatest(l.document_date + i.interval_days, $4::date) AS next_on) n
 	CROSS JOIN LATERAL generate_series(greatest(0, ceil(($5::date - n.next_on)::numeric / i.interval_days))::int,
 		CASE WHEN o.id IS NULL THEN floor(($6::date - n.next_on)::numeric / i.interval_days)::int

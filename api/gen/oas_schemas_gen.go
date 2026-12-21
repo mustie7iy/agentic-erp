@@ -66006,9 +66006,9 @@ type GoodsReceiptItem struct {
 	// another item.
 	SerialNumbers []string `json:"serial_numbers"`
 	// The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4):
-	// `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item
-	// that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration:
-	// values may be added within /v1.
+	// `unrestricted`, `quality_inspection` or `blocked`; a return's the type its goods were taken out of,
+	// or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration
+	// run recorded, which moved no stock. Open enumeration: values may be added within /v1.
 	StockType OptString `json:"stock_type"`
 }
 
@@ -66115,14 +66115,15 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
-	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`,
-	// `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only
-	// unrestricted stock being available. Open enumeration: values may be added within /v1. Absent:
-	// quality inspection when the material's plant sends its receipts there
-	// (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into
-	// unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names
-	// none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock
-	// (422 `procurement.stock_type_not_allowed`).
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4), or a return takes its
+	// goods out of (As built V377): `unrestricted`, `quality_inspection` or `blocked` (422
+	// `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open
+	// enumeration: values may be added within /v1. Absent: quality inspection when the material's plant
+	// sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed
+	// material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an
+	// item that is no stock item names none (422 `procurement.not_stock_item`). On a return (122) the
+	// stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's
+	// alone unrestricted (422 `inventory.serial_not_supported`).
 	StockType OptString `json:"stock_type"`
 }
 
@@ -85806,11 +85807,12 @@ func (s *MaterialDocument) SetCreatedBy(val uuid.UUID) {
 // Ref: #/components/schemas/MaterialDocumentCreate
 type MaterialDocumentCreate struct {
 	// `501` receipt without purchase order, `561` initial entry of stock, `201` issue to a cost center,
-	// `551` scrapping, `311` transfer between storage locations, `301` transfer between plants; transfers
-	// between stock types at a storage location (S1c3): `321` quality inspection to unrestricted, `322`
-	// unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked,
-	// `349` blocked to quality inspection, `350` quality inspection to blocked. Open enumeration: values
-	// may be added within /v1.
+	// `551` scrapping, `553` scrapping from quality inspection, `555` scrapping from blocked stock (V354),
+	// `311` transfer between storage locations, `301` transfer between plants; transfers between stock
+	// types at a storage location (S1c3): `321` quality inspection to unrestricted, `322` unrestricted to
+	// quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to
+	// quality inspection, `350` quality inspection to blocked. Open enumeration: values may be added
+	// within /v1.
 	MovementType string `json:"movement_type"`
 	// What the movement is for, kept on the document.
 	HeaderText OptString `json:"header_text"`
@@ -85910,7 +85912,8 @@ type MaterialDocumentItemInput struct {
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
 	// The quantity moved, positive, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
-	// The cost center of a `201` or `551` (`GET /v1/cost-centers/{id}`); no other movement type names one.
+	// The cost center of a `201`, `551`, `553` or `555` (`GET /v1/cost-centers/{id}`); no other movement
+	// type names one.
 	CostCenterID OptUUID `json:"cost_center_id"`
 	// The plant a `301` receives at, another of the company's.
 	ToPlantID OptUUID `json:"to_plant_id"`
@@ -86105,8 +86108,11 @@ type MaterialDocumentLine struct {
 	// (unrestricted-use stock, which alone is available to orders, deliveries, the planning run and
 	// counts), `quality_inspection` or `blocked`. Every line is `unrestricted` but those of a transfer
 	// between stock types (`321` to `350`), whose item's first line leaves the type it moves from and
-	// second enters the type it moves to, at the same storage location. Open enumeration: clients must
-	// accept and preserve values not listed here; values may be added within /v1.
+	// second enters the type it moves to, at the same storage location, those of a scrapping out of
+	// quality inspection or blocked stock (`553` to `556`, V354), and those of a purchase order's receipt
+	// into a stock type or return out of one and their reversals (`101` to `123`, S1c4, V377). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	StockType string `json:"stock_type"`
 	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
 	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the
@@ -110666,6 +110672,13 @@ type PhysicalInventoryCountInput struct {
 	// other open document (409 `inventory.count_open`); the document has at most 100 items (422
 	// `inventory.too_many_items`).
 	BatchNumber OptString `json:"batch_number"`
+	// With `material_id` and `batch_number`: the stock type the batch is found in (V356), absent:
+	// `unrestricted`; the document must count the material in that type (422
+	// `inventory.material_not_counted`), and the item the count adds counts that type. One of
+	// `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type`). An entry of
+	// an item names none (422 `inventory.stock_type_not_allowed`): it counts the item's type. Open
+	// enumeration: values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -110698,6 +110711,11 @@ func (s *PhysicalInventoryCountInput) GetBatchNumber() OptString {
 	return s.BatchNumber
 }
 
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryCountInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryCountInput) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -110726,6 +110744,11 @@ func (s *PhysicalInventoryCountInput) SetSerialNumbers(val []string) {
 // SetBatchNumber sets the value of BatchNumber.
 func (s *PhysicalInventoryCountInput) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryCountInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // The reasons of a count document's differences named or changed as they are posted (S2d4).
@@ -111076,7 +111099,7 @@ type PhysicalInventoryDocumentCreate struct {
 	PlantID uuid.UUID `json:"plant_id"`
 	// The storage location under the plant whose stock is counted.
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
-	// The materials counted, each once.
+	// The materials counted, each once in each stock type.
 	Items []PhysicalInventoryItemInput `json:"items"`
 }
 
@@ -111351,12 +111374,16 @@ type PhysicalInventoryItem struct {
 	BatchID OptUUID `json:"batch_id"`
 	// That batch's number; absent with it.
 	BatchNumber OptString `json:"batch_number"`
+	// The stock type the item counts (V356): its book quantity is that type's stock and its difference
+	// posts into or out of it; `unrestricted` for an item created before V356. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 	// Whether the count added the item: a batch found at the storage location that the book did not hold
 	// there (S2c5), its book quantity zero. False for an item the document was created with, or that a
 	// recount document took over from one.
 	Added bool `json:"added"`
-	// The stock at the storage location as the document was created, in the material's base unit: frozen,
-	// as the posting block keeps it.
+	// The stock of the item's stock type (and batch) at the storage location as the document was created,
+	// in the material's base unit: frozen, as the posting block keeps it.
 	BookQuantity Quantity `json:"book_quantity"`
 	// The quantity counted, in the base unit; absent until the item is counted.
 	CountedQuantity OptQuantity `json:"counted_quantity"`
@@ -111443,6 +111470,11 @@ func (s *PhysicalInventoryItem) GetBatchID() OptUUID {
 // GetBatchNumber returns the value of BatchNumber.
 func (s *PhysicalInventoryItem) GetBatchNumber() OptString {
 	return s.BatchNumber
+}
+
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryItem) GetStockType() OptString {
+	return s.StockType
 }
 
 // GetAdded returns the value of Added.
@@ -111570,6 +111602,11 @@ func (s *PhysicalInventoryItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
 }
 
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryItem) SetStockType(val OptString) {
+	s.StockType = val
+}
+
 // SetAdded sets the value of Added.
 func (s *PhysicalInventoryItem) SetAdded(val bool) {
 	s.Added = val
@@ -111665,11 +111702,21 @@ func (s *PhysicalInventoryItem) SetSerialNumbers(val []PhysicalInventorySerialNu
 	s.SerialNumbers = val
 }
 
-// A material to count.
+// A material to count, in a stock type.
 // Ref: #/components/schemas/PhysicalInventoryItemInput
 type PhysicalInventoryItemInput struct {
 	// The material (`GET /v1/materials/{id}`).
 	MaterialID uuid.UUID `json:"material_id"`
+	// The stock type counted (V356; ADR-0082 As built V356; SAP's physical inventory item of a stock type,
+	// from memory), absent: `unrestricted`: the item's book quantity is that type's stock at the storage
+	// location as the document is created, of a batch-managed material one item for each batch holding
+	// stock of the type there (422 `inventory.no_batch_stock` when none does), and its difference posts
+	// into or out of that type, valued as any difference. One of `unrestricted`, `quality_inspection` or
+	// `blocked` (422 `inventory.unknown_stock_type`); a serial-managed material is counted in unrestricted
+	// stock alone (422 `inventory.serial_not_supported`). A material is named once in each stock type (422
+	// `inventory.duplicate_material`), so a year-end count of a location counts all three in one document.
+	// Open enumeration: values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -111677,9 +111724,19 @@ func (s *PhysicalInventoryItemInput) GetMaterialID() uuid.UUID {
 	return s.MaterialID
 }
 
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryItemInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *PhysicalInventoryItemInput) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryItemInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // Counted items of a count document to recount.

@@ -28,6 +28,17 @@ type CountEntry struct {
 	Quantity, Unit string
 	ReasonCode     *string
 	SerialNumbers  []string
+	// StockType is the stock type a batch found is found in (V356; nil:
+	// unrestricted); an item's entry names none, counting the item's.
+	StockType *string
+}
+
+// stockType is the stock type an entry's batch found is found in.
+func (en CountEntry) stockType() string {
+	if en.StockType == nil {
+		return Unrestricted
+	}
+	return *en.StockType
 }
 
 // counting is an item's count checked: in the base unit and as entered,

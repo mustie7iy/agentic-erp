@@ -194,7 +194,8 @@ func recountPayload(d CountDocument, set []CountItem, r refs) (map[string]any, [
 	items := make([]map[string]any, len(set))
 	for i, it := range set {
 		m := r.materials[it.MaterialID]
-		items[i] = map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "count_no": it.CountNo(),
+		items[i] = map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "stock_type": it.StockType,
+			"count_no":         it.CountNo(),
 			"counted_quantity": map[string]any{"value": *it.Counted, "unit": m.BaseUnit}, "counted_at": it.CountedAt, "counted_by": it.CountedBy}
 		if it.BatchID != nil {
 			items[i]["batch_id"], items[i]["batch_number"] = *it.BatchID, *it.BatchNumber

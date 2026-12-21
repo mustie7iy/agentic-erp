@@ -265620,15 +265620,22 @@ func (s *PhysicalInventoryCountInput) encodeFields(e *jx.Encoder) {
 			s.BatchNumber.Encode(e)
 		}
 	}
+	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryCountInput = [6]string{
+var jsonFieldsNameOfPhysicalInventoryCountInput = [7]string{
 	0: "item_no",
 	1: "quantity",
 	2: "reason_code",
 	3: "material_id",
 	4: "serial_numbers",
 	5: "batch_number",
+	6: "stock_type",
 }
 
 // Decode decodes PhysicalInventoryCountInput from json.
@@ -265708,6 +265715,16 @@ func (s *PhysicalInventoryCountInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
+			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -267030,6 +267047,12 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("added")
 		e.Bool(s.Added)
 	}
@@ -267145,32 +267168,33 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryItem = [25]string{
+var jsonFieldsNameOfPhysicalInventoryItem = [26]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "material_number",
 	3:  "material_description",
 	4:  "batch_id",
 	5:  "batch_number",
-	6:  "added",
-	7:  "book_quantity",
-	8:  "counted_quantity",
-	9:  "entry_quantity",
-	10: "counted_at",
-	11: "counted_by",
-	12: "counted_by_name",
-	13: "reason_code",
-	14: "reason_description",
-	15: "difference",
-	16: "difference_value",
-	17: "material_document_id",
-	18: "material_document_number",
-	19: "count_no",
-	20: "earlier_counts",
-	21: "recount_document_id",
-	22: "recount_document_number",
-	23: "recount_document_status",
-	24: "serial_numbers",
+	6:  "stock_type",
+	7:  "added",
+	8:  "book_quantity",
+	9:  "counted_quantity",
+	10: "entry_quantity",
+	11: "counted_at",
+	12: "counted_by",
+	13: "counted_by_name",
+	14: "reason_code",
+	15: "reason_description",
+	16: "difference",
+	17: "difference_value",
+	18: "material_document_id",
+	19: "material_document_number",
+	20: "count_no",
+	21: "earlier_counts",
+	22: "recount_document_id",
+	23: "recount_document_number",
+	24: "recount_document_status",
+	25: "serial_numbers",
 }
 
 // Decode decodes PhysicalInventoryItem from json.
@@ -267250,8 +267274,18 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
 			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
+			}
 		case "added":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Bool()
 				s.Added = bool(v)
@@ -267263,7 +267297,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"added\"")
 			}
 		case "book_quantity":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				if err := s.BookQuantity.Decode(d); err != nil {
 					return err
@@ -267383,7 +267417,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"material_document_number\"")
 			}
 		case "count_no":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.CountNo = int32(v)
@@ -267395,7 +267429,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"count_no\"")
 			}
 		case "earlier_counts":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				s.EarlierCounts = make([]PhysicalInventoryEarlierCount, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -267469,9 +267503,9 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [4]uint8{
-		0b11001111,
-		0b00000000,
-		0b00011000,
+		0b10001111,
+		0b00000001,
+		0b00110000,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -267531,10 +267565,17 @@ func (s *PhysicalInventoryItemInput) encodeFields(e *jx.Encoder) {
 		e.FieldStart("material_id")
 		json.EncodeUUID(e, s.MaterialID)
 	}
+	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryItemInput = [1]string{
+var jsonFieldsNameOfPhysicalInventoryItemInput = [2]string{
 	0: "material_id",
+	1: "stock_type",
 }
 
 // Decode decodes PhysicalInventoryItemInput from json.
@@ -267557,6 +267598,16 @@ func (s *PhysicalInventoryItemInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"material_id\"")
+			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

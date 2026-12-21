@@ -16,8 +16,9 @@ import (
 // The stock's migration (S2p; ADR-0082 As built S2p): a material's
 // valuation in a plant (MBEW: price control, price, price unit, valuation
 // class, stock and value) becomes inventory's valuation, and its
-// unrestricted stock at the plant's storage locations (MARD LABST) one
-// initial entry (561) valued at SAP's price, its value on the class's
+// stock at the plant's storage locations (MARD LABST, and since V358
+// INSME and SPEME in their stock types: stocktypes.go) one initial
+// entry (561) valued at SAP's price, its value on the class's
 // stock account against the class's initial entry account, the
 // migration clearing account (ADR-0082 §8). What the platform cannot
 // take over of a material that loads refuses the run, an error: a stock
@@ -42,15 +43,15 @@ type sapStock struct {
 	batches map[string]sapBatch
 }
 
-// sapStockAt is a storage location's unrestricted stock (MARD LABST), a
-// plain decimal in the base unit, and for a moving price what it is
-// worth: the valuation's value shared out by quantity. A batch-managed
-// material's is its batches' stock there (lots, S2f5), each with its
-// share.
+// sapStockAt is a storage location's stock of one stock type (MARD
+// LABST, INSME or SPEME; V358), a plain decimal in the base unit, and for
+// a moving price what it is worth: the valuation's value shared out by
+// quantity. A batch-managed material's is its batches' stock of the type
+// there (lots, S2f5), each with its share.
 type sapStockAt struct {
-	lgort, quantity string
-	amount          money.Minor
-	lots            []sapLot
+	lgort, stockType, quantity string
+	amount                     money.Minor
+	lots                       []sapLot
 }
 
 func (s sapStock) key() string { return s.bwkey + "/" + s.matnr }
@@ -151,8 +152,8 @@ func stocked(mtype string) bool { return mtype != "non_stock" && mtype != "servi
 // (BWTAR), a price control S or V, a valuation class of the company, a
 // whole price unit from 1 to 10,000, prices and value in company code
 // currency and not negative, a standard price above zero, and a stock
-// that is the sum of the plant's storage locations' unrestricted stock
-// (locations).
+// that is the sum of the plant's storage locations' stock of the three
+// types (locations).
 func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant, m sapMaterial) (sapStock, []string) {
 	s := sapStock{matnr: r.MATNR, werks: p.werks, bwkey: r.BWKEY, company: p.company, class: r.BKLAS, batches: m.batches}
 	var reasons []string
@@ -198,13 +199,14 @@ func (sp *stockPlan) decimals(unit string) int {
 	return money.QuantityDecimals
 }
 
-// locations sets the stock's quantity and its storage locations' stock:
-// LBKUM must be zero or a plain quantity and the sum of the plant's MARD
-// LABST, none of which held at a storage location flagged for deletion,
-// and a value only with stock; at a moving price each location is worth
-// its share of the value by quantity (money.Allocate), so the shares add
-// up to SALK3. A batch-managed material's location holds its batches'
-// stock there (lots), which the material plan checked adds up to it. A
+// locations sets the stock's quantity and its storage locations' stock
+// of each type (V358): LBKUM must be zero or a plain quantity and the sum
+// of the plant's MARD LABST, INSME and SPEME, none of which held at a
+// storage location flagged for deletion, and a value only with stock; at
+// a moving price each location's stock of a type is worth its share of
+// the value by quantity (money.Allocate), so the shares add up to SALK3.
+// A batch-managed material's location holds its batches' stock of the
+// type there (lots), which the material plan checked adds up to it. A
 // location's or batch's stock has at most the base unit's decimals
 // (places), which the initial entry would refuse at load.
 func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot, places int) []string {
@@ -216,33 +218,49 @@ func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot
 	sum := new(big.Rat)
 	rows := slices.SortedFunc(slices.Values(sp.mard[r.MATNR+"/"+s.werks]), func(a, b sap.MARD) int { return cmp.Compare(a.LGORT, b.LGORT) })
 	for _, d := range rows {
-		q := cmp.Or(strings.TrimSpace(d.LABST), "0")
-		if money.QuantityOrZero(q) != nil {
-			reasons = append(reasons, fmt.Sprintf("the stock %q at storage location %s (MARD LABST) is not a plain quantity", d.LABST, d.LGORT))
-			continue
-		}
-		qty, at := money.ParseRat(q), lots[s.werks+"/"+d.LGORT] // a plain quantity, which ParseRat reads: QuantityOrZero above
-		switch part := inexact(qty, at, places); {
-		case qty.Sign() == 0:
-		case part != "":
-			reasons = append(reasons, fmt.Sprintf("the stock %s at storage location %s has more decimals than its unit allows (%d)", part, d.LGORT, places))
-		case d.LVORM == sap.Deleted:
-			reasons = append(reasons, fmt.Sprintf("storage location %s, flagged for deletion (MARD LVORM), holds stock %s", d.LGORT, q))
-		default:
-			sum.Add(sum, qty)
-			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(qty), lots: slices.Clone(at)})
+		for i, q := range mardStock(d) {
+			at, why := location(d, sapStockTypes[i], q, lots[s.werks+"/"+d.LGORT], places)
+			switch {
+			case why != "":
+				reasons = append(reasons, why)
+			case at != nil:
+				sum.Add(sum, money.ParseRat(at.quantity))
+				s.locations = append(s.locations, *at)
+			}
 		}
 	}
 	switch {
 	case len(reasons) > 0:
 		return reasons
 	case sum.Cmp(s.quantity) != 0:
-		return []string{fmt.Sprintf("its stock %s (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), %s: stock in "+
-			"quality inspection, blocked or in transfer is not taken over", r.LBKUM, money.PlainQuantity(sum))}
+		return []string{fmt.Sprintf("its stock %s (LBKUM) is not the sum of its storage locations' unrestricted stock, stock in quality "+
+			"inspection and blocked stock (MARD LABST, INSME, SPEME), %s: restricted stock and stock in transfer are not taken over",
+			r.LBKUM, money.PlainQuantity(sum))}
 	case s.quantity.Sign() == 0 && s.value != 0:
 		return []string{fmt.Sprintf("it has a value of %s (SALK3) without stock", r.SALK3)}
 	}
 	return sp.shares(s)
+}
+
+// location reads a storage location's stock q of type t (a MARD row's
+// field) with its batches' of that type (lots): nil without stock, a
+// reason when it is not a plain quantity, has more decimals than places,
+// or is held at a location flagged for deletion.
+func location(d sap.MARD, t sapStockType, q string, lots []sapLot, places int) (*sapStockAt, string) {
+	plain := cmp.Or(strings.TrimSpace(q), "0")
+	if money.QuantityOrZero(plain) != nil {
+		return nil, fmt.Sprintf("the stock %q at storage location %s (MARD %s) is not a plain quantity", q, d.LGORT, t.mard)
+	}
+	qty, at := money.ParseRat(plain), lotsOf(lots, t.name) // a plain quantity, which ParseRat reads: QuantityOrZero above
+	switch part := inexact(qty, at, places); {
+	case qty.Sign() == 0:
+		return nil, ""
+	case part != "":
+		return nil, fmt.Sprintf("the stock %s%s at storage location %s has more decimals than its unit allows (%d)", part, typeText(t.name), d.LGORT, places)
+	case d.LVORM == sap.Deleted:
+		return nil, fmt.Sprintf("storage location %s, flagged for deletion (MARD LVORM), holds stock %s%s", d.LGORT, plain, typeText(t.name))
+	}
+	return &sapStockAt{lgort: d.LGORT, stockType: t.name, quantity: money.PlainQuantity(qty), lots: at}, ""
 }
 
 // shares gives each storage location of a moving-priced stock its share
@@ -278,19 +296,23 @@ func (sp *stockPlan) shares(s *sapStock) []string {
 }
 
 // unvalued refuses stock SAP holds of a material that loads at a plant
-// without a valuation there (MARD LABST without MBEW): its value cannot
-// be told. The issues are in MATNR/WERKS/LGORT order, whatever the
-// extract's row order.
+// without a valuation there (MARD LABST, INSME or SPEME without MBEW):
+// its value cannot be told. The issues are in MATNR/WERKS/LGORT order,
+// whatever the extract's row order, and stock type order at a location.
 func (sp *stockPlan) unvalued(e *sap.Extract) {
 	mard := slices.Clone(e.MARD)
 	slices.SortFunc(mard, func(a, b sap.MARD) int {
 		return cmp.Or(cmp.Compare(a.MATNR, b.MATNR), cmp.Compare(a.WERKS, b.WERKS), cmp.Compare(a.LGORT, b.LGORT))
 	})
 	for _, d := range mard {
-		_, loads := sp.loaded[d.MATNR][d.WERKS]
-		q := money.ParseRat(cmp.Or(strings.TrimSpace(d.LABST), "0"))
-		if loads && !sp.valued[d.MATNR+"/"+d.WERKS] && (q == nil || q.Sign() != 0) {
-			sp.add(SevError, "MARD", d.MATNR+"/"+d.WERKS+"/"+d.LGORT, "the stock %q of material %s has no valuation (MBEW) at plant %s", d.LABST, d.MATNR, d.WERKS)
+		if _, loads := sp.loaded[d.MATNR][d.WERKS]; !loads || sp.valued[d.MATNR+"/"+d.WERKS] {
+			continue
+		}
+		for i, stock := range mardStock(d) {
+			if q := money.ParseRat(cmp.Or(strings.TrimSpace(stock), "0")); q == nil || q.Sign() != 0 {
+				sp.add(SevError, "MARD", d.MATNR+"/"+d.WERKS+"/"+d.LGORT, "the stock %q%s of material %s has no valuation (MBEW) at plant %s", stock,
+					typeText(sapStockTypes[i].name), d.MATNR, d.WERKS)
+			}
 		}
 	}
 }

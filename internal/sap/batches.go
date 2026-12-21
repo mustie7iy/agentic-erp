@@ -38,17 +38,20 @@ type MCHA struct {
 
 // MCHB - batch stocks: the stock of batch CHARG of material MATNR at
 // storage location LGORT of plant WERKS, CLABS its valuated
-// unrestricted-use stock in the base unit, a plain decimal. Its other
-// stock types (CINSM quality inspection, CEINM restricted, CSPEM
-// blocked, CUMLM in transfer, CRETM blocked returns) are not extracted,
-// as MARD's are not: the batches at a storage location add up to its
-// unrestricted stock (MARD LABST) or the material is held back.
+// unrestricted-use stock in the base unit, CINSM its stock in quality
+// inspection and CSPEM its blocked stock (V358, from memory), each a
+// plain decimal. Its other stock types (CEINM restricted, CUMLM in
+// transfer, CRETM blocked returns) are not extracted, as MARD's are not:
+// the batches at a storage location add up to its stock of each type
+// (MARD LABST, INSME, SPEME) or the material is held back.
 type MCHB struct {
 	MATNR string `json:"MATNR"`
 	WERKS string `json:"WERKS"`
 	LGORT string `json:"LGORT"`
 	CHARG string `json:"CHARG"`
 	CLABS string `json:"CLABS,omitempty"`
+	CINSM string `json:"CINSM,omitempty"`
+	CSPEM string `json:"CSPEM,omitempty"`
 }
 
 // filterBatches keeps the batch master and stock of the scope's materials

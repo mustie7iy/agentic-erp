@@ -19,7 +19,9 @@ import (
 // numbers. A reversal reverses its forward type with the opposite sign.
 // The six transfers between stock types (S1c3) are posted by a person and
 // each reverses the other of its pair, moving the stock the other way;
-// they carry batches, but not serial numbers yet.
+// they carry batches, but not serial numbers yet, as the scrappings out
+// of quality inspection and blocked stock (553, 555; V354) and their
+// reversals do.
 func TestMovementTypes(t *testing.T) {
 	// kind is who posts the type: "person" through Post, or the document
 	// that does.
@@ -47,6 +49,7 @@ func TestMovementTypes(t *testing.T) {
 		"201": "- person 202 tracked", "202": "+ reversal of 201 tracked", "301": "- person 302 tracked", "302": "+ reversal of 301 tracked",
 		"311": "- person 312 tracked", "312": "+ reversal of 311 tracked", "351": "- transport - tracked",
 		"501": "+ person 502 tracked", "502": "- reversal of 501 tracked", "551": "- person 552 tracked", "552": "+ reversal of 551 tracked",
+		"553": "- person 554 batches", "554": "+ reversal of 553 batches", "555": "- person 556 batches", "556": "+ reversal of 555 batches",
 		"561": "+ person 562 tracked", "562": "- reversal of 561 tracked", "601": "- delivery 602 tracked", "602": "+ delivery of 601 tracked",
 		"643": "- intercompany - tracked", "653": "+ customer return - tracked", "701": "+ count - untracked", "702": "- count - untracked",
 		"321": "- person 322 batches", "322": "- person 321 batches", "343": "- person 344 batches", "344": "- person 343 batches",

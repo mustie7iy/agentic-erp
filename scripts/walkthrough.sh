@@ -1772,7 +1772,8 @@ migrated_materials() {
 # SAP's, the trial balance leaving the take-over out.
 migrated_stock() {
   say "SAP's stock came over at its value (MBEW, MARD; S2p): each material valued at its plant as SAP values it,"
-  say "its unrestricted stock at the plant's storage locations posted as one initial entry (561) at SAP's value:"
+  say "its stock at the plant's storage locations posted as one initial entry (561) at SAP's value, each stock type in its"
+  say "own (V358):"
   jq -r '.MBEW[] | "     MBEW \(.BWKEY) \(.MATNR): price control \(.VPRSV), \(if .VPRSV == "S" then .STPRS else .VERPR end) per \(.PEINH), class \(.BKLAS), stock \(.LBKUM) worth \(.SALK3)"' \
     "$WORK/data/cutover.json"
   as ada
@@ -1805,6 +1806,39 @@ migrated_stock() {
   grep -E 'Stock' "$WORK/golive.out" | sed 's/^/     /'
   migrated_batches
   migrated_serials
+  migrated_stock_types
+}
+
+# migrated_stock_types is V358 (ADR-0082 As built V358): the steel
+# sheet SAP held in quality inspection and blocked at the cutover
+# (cutover_stock_types) came over in those stock types, each an item of
+# its initial entry worth its share of SAP's value as the unrestricted
+# stock is, and the threadlocker's blocked stock of batch L25110 as that
+# batch's blocked stock; the reconciliation agreed with SAP's stock of
+# each type, by valuation and by batch.
+migrated_stock_types() {
+  say "At the cutover SAP held some of the steel sheet in quality inspection and blocked (MARD INSME, SPEME; V358), and some"
+  say "of the threadlocker's batch L25110 blocked (MCHB CSPEM): they came over in those stock types, valued as the rest is:"
+  jq -r '.MARD[] | select((.INSME // "") != "" or (.SPEME // "") != "")
+    | "     MARD \(.MATNR) \(.WERKS)/\(.LGORT): unrestricted \(.LABST), in quality inspection \(.INSME // "0"), blocked \(.SPEME // "0")"' "$WORK/data/cutover.json"
+  as ada
+  local steel lock
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  steel=$(field '.items[] | select(.description == "Steel sheet 2 mm") | .id')
+  lock=$(field '.items[] | select(.description == "Threadlocker 50 ml") | .id')
+  api 200 '.items[] | "stock of \(.material_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.quality_inspection_quantity.value) in quality inspection, \(.blocked_quantity.value) blocked"' \
+    listStock -p "material_id=$steel"
+  expect "the steel sheet's stock by type" \
+    "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)/\(.quality_inspection_quantity.value)/\(.blocked_quantity.value)"] | join(", ")')" "0001 1150/40/10"
+  api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) \(.stock_type), \(.amount.amount) \(.amount.currency)"' listMaterialDocuments -p "material_id=$steel"
+  expect "the steel sheet's initial entry by type" "$(field '[.items[0].lines[] | "\(.quantity.value) \(.stock_type) \(.amount.amount)"] | join(", ")')" \
+    "1150 unrestricted 2875.00, 40 quality_inspection 100.00, 10 blocked 25.00"
+  api 200 '.items[] | select(.batch_number == "L25110") | "batch L25110 at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.blocked_quantity.value) blocked"' \
+    listBatchStock -p "material_id=$lock"
+  expect "the threadlocker's blocked batch" "$(field '[.items[] | select(.batch_number == "L25110") | "\(.storage_location_code) \(.quantity.value)/\(.blocked_quantity.value)"] | join(", ")')" \
+    "0003 60/20"
+  say "The reconciliation compared each type's stock with SAP's, by valuation and by batch:"
+  grep -E 'Stock: valuations|Batch stock: batches' "$WORK/golive.out" | sed 's/^/     /'
 }
 
 # migrated_batches is S2f5 (ADR-0082 As built S2f5): the threadlocker,
@@ -1827,12 +1861,12 @@ migrated_batches() {
   api 200 '.items[] | "batch \(.batch_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) \(.quantity.unit), made \(.manufacture_date), to be used by \(.expiry_date)"' \
     listBatchStock -p "material_id=$lock"
   expect "the threadlocker's stock by batch" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.manufacture_date) \(.expiry_date)"] | sort | join(", ")')" \
-    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 80 $PREV-11-01 $((PREV + 2))-10-31"
+    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 60 $PREV-11-01 $((PREV + 2))-10-31"
   say "Its initial entry names each batch on its own item, each worth its share of SAP's value (240 pieces worth 1,080.00):"
   api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) at \(.storage_location_code), batch \(.batch_number), \(.amount.amount) \(.amount.currency)"' \
     listMaterialDocuments -p "material_id=$lock"
   expect "the threadlocker's initial entry by batch" "$(field '[.items[0].lines[] | "\(.batch_number) \(.quantity.value) \(.amount.amount)"] | sort | join(", ")')" \
-    "L25091 120 540.00, L25091 40 180.00, L25110 80 360.00"
+    "L25091 120 540.00, L25091 40 180.00, L25110 20 90.00, L25110 60 270.00"
   say "The reconciliation compared each batch's stock at each storage location with SAP's:"
   grep -E 'Batch stock' "$WORK/golive.out" | sed 's/^/     /'
 }
@@ -2357,11 +2391,30 @@ delta_migration() {
 cutover_extract() {
   jq '.ACDOCA = [] | .EKKO = [] | .EKPO = [] | .MSEG = [] | .RBKP = [] | .RSEG = []' "$WORK/data/delta.json" >"$WORK/data/cutover.json" ||
     fail "SAP's extract at the cutover could not be made"
+  cutover_stock_types
   local f
   for f in extract delta; do
     jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
       mv "$WORK/data/$f.books.json" "$WORK/data/$f.json" || fail "the extract of $PREV's books could not be made"
   done
+}
+
+# cutover_stock_types is V358 (ADR-0082 As built V358): at the cutover
+# SAP holds 40 KG of the steel sheet in quality inspection and 10 KG
+# blocked at Mississauga's 0001 (MARD INSME, SPEME), and 20 pieces of the
+# threadlocker's batch L25110 blocked at Laval's 0003 (MARD SPEME, MCHB
+# CSPEM), moved there out of their unrestricted stock, so their stock and
+# value (MBEW LBKUM, SALK3) are as before. The go-live run takes them
+# over in those stock types (migrated_stock_types).
+cutover_stock_types() {
+  jq '(.MARD[] | select(.MATNR == "000000000000100001" and .WERKS == "3100" and .LGORT == "0001")) |= (.LABST = "1150.000" | .INSME = "40.000" | .SPEME = "10.000")
+    | (.MARD[] | select(.MATNR == "000000000000400001" and .WERKS == "3200" and .LGORT == "0003")) |= (.LABST = "180.000" | .SPEME = "20.000")
+    | (.MCHB[] | select(.MATNR == "000000000000400001" and .WERKS == "3200" and .LGORT == "0003" and .CHARG == "L25110")) |= (.CLABS = "60.000" | .CSPEM = "20.000")' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.types.json" && mv "$WORK/data/cutover.types.json" "$WORK/data/cutover.json" ||
+    fail "SAP's stock in quality inspection and blocked stock could not be set in the extract at the cutover"
+  expect "the cutover's stock in quality inspection and blocked" \
+    "$(jq -r '[(.MARD[] | select((.INSME // "") != "" or (.SPEME // "") != "") | "\(.MATNR) \(.LABST)/\(.INSME // "0")/\(.SPEME // "0")"), (.MCHB[] | select((.CSPEM // "") != "") | "\(.CHARG) \(.CLABS)/\(.CSPEM)")] | join(", ")' "$WORK/data/cutover.json")" \
+    "000000000000100001 1150.000/40.000/10.000, 000000000000400001 180.000/0/20.000, L25110 60.000/20.000"
 }
 
 # golive_migration is the go-live's run (ADR-0082 As built S2p): Maple
@@ -2398,7 +2451,7 @@ golive_migration() {
     " Trial balance: accounts with differences 0 0 PASS, Total debits posted 0.00 CAD 0.00 CAD PASS"
   expect "what the go-live run took over" \
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
-    "6 valuations, 6 initial entries, 3 batch stocks, 3 serial numbers"
+    "6 valuations, 6 initial entries, 4 batch stocks, 3 serial numbers"
   say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock over again,"
   say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
   say "them (S2g4), and the stock checks still agree with SAP's:"
@@ -16609,12 +16662,14 @@ step_valuation() {
 # and as at the day before, when there was none. A scrapping names its
 # reason (movement_reasons, S1c2). Brackets wait in quality inspection,
 # some are blocked, the block is reversed and the rest released, none of
-# it posted (stock_types, S1c3). Last, the bolts' opening stock at their
-# standard price, and Ines's price change, which revalues it. Then the
+# it posted (stock_types, S1c3); two blocked brackets are scrapped out of
+# blocked stock and the scrapping reversed (scrap_types, V354). Last, the
+# bolts' opening stock at their standard price, and Ines's price change,
+# which revalues it. Then the
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; two blocked brackets scrapped out of blocked stock and posted, a scrapping out of empty quality inspection refused, the scrapping reversed (V354); a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -16676,6 +16731,7 @@ step_goods_movements() {
     listMaterialDocuments -p "material_id=$MATERIAL"
   movement_reasons "$cc"
   stock_types
+  scrap_types "$cc"
   material_movement_status "$cc"
   tenant_units "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
@@ -16918,6 +16974,45 @@ stock_types() {
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
   expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
   expect "the bracket's valuation after the release" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
+}
+
+# scrap_types CC is V354 (ADR-0082 As built V354), part of step 125:
+# Wade blocks 3 brackets (344) and scraps 2 of them out of blocked stock
+# (555) to cost center CC, valued and posted as a scrapping (551) is; a
+# scrapping out of quality inspection, which holds none, is refused
+# naming the stock type. The scrapping turns out a mistake: he reverses
+# it (556), which puts the 2 back into blocked stock, and releases the 3
+# (343), so the main store and the valuation are as before.
+scrap_types() {
+  local cc=$1 doc
+  say "Three brackets come back bent from the line; Wade blocks them (344) and scraps two out of blocked stock (555,"
+  say "V354) to cost center CC-1100: one line of blocked stock, valued and posted as a scrapping is:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"344\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), journal entry \(.journal_entry_number):", (.lines[] | "  line \(.line_no): \(.storage_location_code) \(.stock_type) \(.quantity.value) \(.quantity.unit) worth \(.amount.amount) to \(.cost_center_code)")' \
+    createMaterialDocument -body "{\"movement_type\": \"555\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  doc=$(field .id)
+  expect "the scrapping's line" "$(field '.lines | map("\(.stock_type) \(.quantity.value) \(.amount.amount)") | join(", ")')" "blocked -2 -5.00"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the scrapping" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "185 0 1"
+  expect "the bracket's valuation after the scrapping" "$(valuation "$MATERIAL")" "186 EA: 465.00 CAD at 2.50 per 1 EA"
+  say "A scrapping out of quality inspection (553) finds none there; it is refused naming the stock type:"
+  refused 409 inventory.insufficient_stock createMaterialDocument -body "{\"movement_type\": \"553\", \"items\": [{\"material_id\": \"$MATERIAL\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  case "$(field .detail)" in *"has 0 EA in quality inspection"*) ;; *) fail "the refusal: got $(field .detail), want it to name the 0 EA in quality inspection" ;; esac
+  say "The workshop straightens them after all; Wade reverses the scrapping (556 reverses a 555), which puts the two back"
+  say "into blocked stock, and releases the three (343):"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number): \([.lines[] | "\(.stock_type) \(.quantity.value)"] | join(", "))"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the scrapping's reversal" "$(field '"\(.movement_type) \(.lines[0].stock_type) \(.lines[0].quantity.value)"')" "556 blocked 2"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"343\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
+  expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
 
 # stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the
@@ -17170,7 +17265,7 @@ as_at_query() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17249,6 +17344,40 @@ step_stock_receipt() {
   passed
 }
 
+# stock_receipt_quality_return is stock_receipt_inspection's return out of
+# quality inspection (V377, ADR-0082 As built V377): two of the ten
+# brackets in quality inspection fail it, and Ben returns them to Tyrell
+# straight out of quality inspection (122 naming the stock type), valued
+# as any return, without releasing them first; Tyrell's engineer accepts
+# them on site after all, so the return is reversed (123), the two back
+# in quality inspection, and the step's release takes all ten.
+stock_receipt_quality_return() {
+  local po=$1 ret
+  as ben
+  say "Two of the ten fail the inspection. Ben returns them to Tyrell straight out of quality inspection (122 naming"
+  say "the stock type, V377), with no release to unrestricted stock first, valued against GR/IR as any return:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) out of \(.stock_type)")' \
+    postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"movement_type\": \"122\", \"reason\": \"Failed inspection\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"stock_type\": \"quality_inspection\"}]}"
+  ret=$(field .id)
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the return's line" "$(field '.lines[0] | "\(.stock_type) \(.quantity.value)"')" "quality_inspection -2"
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's brackets in quality inspection after the return" "$(field '.items[0].quality_inspection_quantity.value')" 8
+  as ben
+  say "Tyrell's engineer re-tests the two on site and accepts them: Ben reverses the return (123), which puts them back"
+  say "into quality inspection, where they left from:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$ret"
+  api 200 '"reversal \(.document_number) (\(.movement_type)): \([.items[] | "\(.quantity.value) \(.quantity.unit) into \(.stock_type)"] | join(", "))"' \
+    reverseGoodsReceipt -p "id=$ret" -if-match "$ETAG" -body '{}'
+  expect "the reversal's stock type" "$(field '.items[0].stock_type')" quality_inspection
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's brackets in quality inspection after the reversal" "$(field '.items[0].quality_inspection_quantity.value')" 10
+}
+
 # stock_receipt_inspection is step_stock_receipt's receipt into quality
 # inspection (S1c4, ADR-0082 As built S1c4): Mira has Toronto send the
 # bracket's receipts into quality inspection, a change of its plant Priya
@@ -17301,6 +17430,8 @@ stock_receipt_inspection() {
     listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
   expect "the main store's unrestricted brackets" "$(stock_at "$MAIN_STORE")" "$before"
   expect "the main store's brackets in quality inspection" "$(field '.items[0].quality_inspection_quantity.value')" 10
+  stock_receipt_quality_return "$po"
+  as wade
   say "The inspection passes; Wade releases the ten to unrestricted stock (321):"
   api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"321\",
       \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
@@ -18606,9 +18737,71 @@ count_recount_document() {
   expect "the first's bolts" "$(field '.items[1].recount_document_status')" posted
 }
 
+# count_stock_types: step 141's count of blocked stock (V356, ADR-0082 As
+# built V356; SAP's physical inventory item of a stock type, from memory).
+# Wade blocks three bolts pending a supplier claim (344); Ines counts the
+# bolts at the main store in unrestricted and blocked stock on one
+# document, an item each with that type's book; one blocked bolt is
+# missing, a 702 out of blocked stock; it turns up in the cage, and a
+# count of blocked stock alone posts it back (701 into blocked stock); the
+# three are released (343). At the bolt's standard price the two
+# differences cancel on the stock and difference accounts, and the
+# unrestricted bolts are as they were.
+count_stock_types() {
+  local doc bolts before
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
+  before=$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')
+  say "Wade blocks three bolts at the main store pending a claim on their thread (344):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"344\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  as ines
+  say "Ines counts the bolts at the main store in unrestricted and in blocked stock on one document (V356): an item for"
+  say "each stock type, each with that type's book quantity:"
+  api 201 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) \(.stock_type), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$BOLT\"}, {\"material_id\": \"$BOLT\", \"stock_type\": \"blocked\"}]}"
+  doc=$(field .id)
+  bolts=$(field '.items[0].book_quantity.value')
+  expect "the items by stock type" "$(field '[.items[] | "\(.stock_type) \(.book_quantity.value)"] | join(", ")')" "unrestricted $bolts, blocked 3"
+  as wade
+  say "Wade finds the unrestricted bolts as the book has them, but only two of the three blocked:"
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"$bolts\", \"unit\": \"EA\"}},
+      {\"item_no\": 2, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines posts the difference: a 702 out of blocked stock at the bolt's standard price:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.stock_type): difference \(.difference.value) worth \(.difference_value.amount)")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field '.items[1].material_document_id')"
+  expect "the 702's line" "$(field '.lines[0] | "\(.stock_type) \(.quantity.value) \(.amount.amount)"')" "blocked -1 -0.55"
+  say "The missing bolt turns up in the blocked cage; Ines counts blocked stock alone, and Wade finds the three:"
+  api 201 '"count document \(.number): \(.status), item 1 \(.items[0].stock_type), book \(.items[0].book_quantity.value)"' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"stock_type\": \"blocked\"}]}"
+  doc=$(field .id)
+  as wade
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
+  as ines
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status), item 1 \(.items[0].stock_type): difference \(.items[0].difference.value) worth \(.items[0].difference_value.amount)"' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the gain into blocked stock" "$(field '"\(.items[0].stock_type) \(.items[0].difference.value) \(.items[0].difference_value.amount)"')" "blocked 1 0.55"
+  as wade
+  say "The claim is settled; Wade releases the three (343), and the bolts are as they were:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"343\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's bolts" "$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')" "$before"
+  as ines
+}
+
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks day
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount; bolts blocked and counted in unrestricted and blocked stock on one document, the blocked loss posted out of blocked stock and found again by a count of blocked stock alone (V356)"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -18758,6 +18951,7 @@ step_count() {
     getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
   expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
   count_recount_document
+  count_stock_types
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0

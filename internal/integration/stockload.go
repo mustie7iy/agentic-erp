@@ -153,11 +153,12 @@ func (l *loader) takeOverInput(s sapStock) (inventory.StockTakeOver, bool) {
 	return in, true
 }
 
-// takeOverItems are a storage location's items of the initial entry: its
-// stock, or a batch-managed material's stock of each batch there naming
-// the batch with SAP's dates (S2f5), a serial-managed material's naming
-// its units' serial numbers (S2g4); at a moving price each worth its
-// share of SAP's value.
+// takeOverItems are a storage location's items of the initial entry for
+// its stock of one type, naming the type (V358): its stock, or a
+// batch-managed material's stock of each batch there naming the batch
+// with SAP's dates (S2f5), a serial-managed material's naming its units'
+// serial numbers (S2g4); at a moving price each worth its share of SAP's
+// value.
 func (l *loader) takeOverItems(s sapStock, at sapStockAt, location uuid.UUID, cur string) []inventory.TakeOverItem {
 	worth := func(m money.Minor) *inventory.Amount {
 		if s.control != inventory.MovingAverage {
@@ -166,11 +167,12 @@ func (l *loader) takeOverItems(s sapStock, at sapStockAt, location uuid.UUID, cu
 		return &inventory.Amount{Value: l.plain(m, cur), Currency: cur}
 	}
 	if len(at.lots) == 0 {
-		return []inventory.TakeOverItem{{StorageLocationID: location, Quantity: at.quantity, Amount: worth(at.amount)}}
+		return []inventory.TakeOverItem{{StorageLocationID: location, Quantity: at.quantity, Amount: worth(at.amount), StockType: at.stockType}}
 	}
 	out := make([]inventory.TakeOverItem, len(at.lots))
 	for i, lot := range at.lots {
-		out[i] = inventory.TakeOverItem{StorageLocationID: location, Quantity: lot.quantity, Amount: worth(lot.amount), SerialNumbers: lot.serials}
+		out[i] = inventory.TakeOverItem{StorageLocationID: location, Quantity: lot.quantity, Amount: worth(lot.amount), SerialNumbers: lot.serials,
+			StockType: at.stockType}
 		if b, ok := s.batches[lot.batch]; ok {
 			out[i].Batch = &inventory.ReceiptBatch{Number: lot.batch, ManufactureDate: &b.made, ExpiryDate: b.expires}
 		}
