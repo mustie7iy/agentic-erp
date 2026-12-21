@@ -1,7 +1,7 @@
 -- More characteristics of a profitability segment (V159; ADR-0075 As
 -- built V159; 03-data-model §3.7): the customer's region, the company's
 -- sales organization and the item's product group, beside the customer
--- and the item key (000590), as SAP's margin analysis keeps region, sales
+-- and the item key (000599), as SAP's margin analysis keeps region, sales
 -- organization and material group among a segment's characteristics
 -- (from memory). The ledger derives them at posting; a row keeps what it
 -- was written with, so a later change of a customer's address, a
@@ -13,8 +13,8 @@
 -- material_group_check).
 -- Expand only (06 §6.4): nullable columns without a default; every row
 -- keeps NULL. The checks are added NOT VALID, reading no row under the
--- ALTER's lock, and validated by 000597. A segment now names at least one
--- of the five characteristics: the wider check replaces 000590's.
+-- ALTER's lock, and validated by 000606. A segment now names at least one
+-- of the five characteristics: the wider check replaces 000599's.
 ALTER TABLE ledger.profitability_segment
   ADD COLUMN region text,
   ADD COLUMN sales_organization_id uuid,

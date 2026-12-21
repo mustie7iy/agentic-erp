@@ -1641,12 +1641,12 @@ assigned to it (`journal_line_profit_center_fkey` to
 (`journal_line_segment_fkey`); added `NOT VALID` per partition and
 validated per partition before the parent took them over. A line on an
 account flagged `gl_account.profitability_segment` (configuration
-`controlling.profitability_segments`, V158, migrations 000590-000594)
+`controlling.profitability_segments`, V158, migrations 000599-000603)
 names its profitability segment, `profitability_segment_id`, a row of
 `profitability_segment`: one per combination of customer, item key,
 region, sales organization and product group in the tenant
-(`profitability_segment_combination`, V159, migrations 000596-000599,
-replacing 000590's `profitability_segment_values`; NULL a value too), at
+(`profitability_segment_combination`, V159, migrations 000605-000608,
+replacing 000599's `profitability_segment_values`; NULL a value too), at
 least one given (`profitability_segment_characteristics`), the item key as
 a sales item's (`profitability_segment_item_key_check`), the region an ISO
 3166 code (`profitability_segment_region_check`), the product group a
@@ -1658,8 +1658,8 @@ the billed order item's key the segment is derived from;
 `shipping.outbound_delivery_item.item_key` the delivered order item's and
 `inventory.movement.customer_id`, `item_key` what a goods issue's or
 return's cost of goods sold line was posted with, which its reversal posts
-again (000593; its item key checks, and 000592's, validated by 000594). `profitability_segment_balance`
-(000595, V157) holds the local currency totals of the lines that carry a
+again (000602; its item key checks, and 000601's, validated by 000603). `profitability_segment_balance`
+(000604, V157) holds the local currency totals of the lines that carry a
 segment, per ledger, company, account, segment, year, period and
 transaction currency, kept by a trigger on `balance_projection` as
 `trading_partner_balance` is; its segment a `profitability_segment`

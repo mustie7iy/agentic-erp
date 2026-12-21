@@ -8,7 +8,7 @@
 -- Expand only: nullable columns without a default; deliveries and
 -- movements written before keep NULL, and their lines carry no segment.
 -- The checks are added NOT VALID, reading no row under the ALTER's lock,
--- and validated by 000594 (06 §6.4).
+-- and validated by 000603 (06 §6.4).
 ALTER TABLE shipping.outbound_delivery_item ADD COLUMN item_key text,
   ADD CONSTRAINT outbound_delivery_item_item_key_check CHECK (btrim(item_key) <> '' AND length(item_key) <= 40) NOT VALID;
 ALTER TABLE inventory.movement ADD COLUMN customer_id uuid, ADD COLUMN item_key text,

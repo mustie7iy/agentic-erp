@@ -12,14 +12,14 @@ import (
 )
 
 // Profitability segments on journal lines (V158, migrations
-// 000590_profitability_segment and 000591_validate_profitability_segment;
+// 000599_profitability_segment and 000600_validate_profitability_segment;
 // ADR-0075 As built V158): a segment names a characteristic, its item key
 // as a sales item's, once per combination and kept; a line names one of
 // its tenant's, held on the table and every partition; the item key of a
-// customer invoice item (000592_customer_invoice_item_key); balances by
-// segment (000595_profitability_segment_balance, V157); the further
-// characteristics (000596_profitability_characteristics to
-// 000599_profitability_segment_values_drop, V159).
+// customer invoice item (000601_customer_invoice_item_key); balances by
+// segment (000604_profitability_segment_balance, V157); the further
+// characteristics (000605_profitability_characteristics to
+// 000608_profitability_segment_values_drop, V159).
 
 const profitabilitySegmentSQL = `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key) VALUES ($1, $2, $3, $4)`
 
@@ -158,15 +158,15 @@ func TestCustomerInvoiceItemKey(t *testing.T) {
 	}
 }
 
-// TestProfitabilitySegmentDownRefused: 000590's down refuses to drop the
-// segments posted lines carry, and 000592's an item's key (06 §6.4),
+// TestProfitabilitySegmentDownRefused: 000599's down refuses to drop the
+// segments posted lines carry, and 000601's an item's key (06 §6.4),
 // whichever tenant holds them.
 func TestProfitabilitySegmentDownRefused(t *testing.T) {
 	need(t)
 	tenant, doc := id(), id()
-	downRefused(t, migrationNamed(t, "000590_profitability_segment").Down, tenant,
+	downRefused(t, migrationNamed(t, "000599_profitability_segment").Down, tenant,
 		[]stmt{step(profitabilitySegmentSQL, tenant, id(), id(), "K")}, "profitability segments exist")
-	downRefused(t, migrationNamed(t, "000592_customer_invoice_item_key").Down, tenant,
+	downRefused(t, migrationNamed(t, "000601_customer_invoice_item_key").Down, tenant,
 		[]stmt{step(invoiceHeaderSQL, tenant, doc, id()), step(invoiceItemKeySQL, tenant, doc, 1, "K")}, "customer invoice items with an item key exist")
 }
 
@@ -220,12 +220,12 @@ func TestProfitabilityCharacteristicsRules(t *testing.T) {
 	}
 }
 
-// TestProfitabilityCharacteristicsDownRefused: 000596's down refuses to
+// TestProfitabilityCharacteristicsDownRefused: 000605's down refuses to
 // drop a segment's further characteristic, whichever tenant holds it.
 func TestProfitabilityCharacteristicsDownRefused(t *testing.T) {
 	need(t)
 	tenant := id()
-	downRefused(t, migrationNamed(t, "000596_profitability_characteristics").Down, tenant,
+	downRefused(t, migrationNamed(t, "000605_profitability_characteristics").Down, tenant,
 		[]stmt{step(furtherSegmentSQL, tenant, id(), nil, nil, "DE", nil, nil)}, "profitability segments with a region")
 }
 
@@ -237,7 +237,7 @@ func (s inventoryScene) segmentMovement(customer *uuid.UUID, key *string) stmt {
 		s.tenant, s.doc, s.material, s.plant, s.location, customer, key)
 }
 
-// TestCostOfSalesCharacteristics (migration 000593_cost_of_sales_segments):
+// TestCostOfSalesCharacteristics (migration 000602_cost_of_sales_segments):
 // a delivery item's key and a movement's are a sales item's key, and a
 // movement may name its customer; the down refuses to drop either.
 func TestCostOfSalesCharacteristics(t *testing.T) {
@@ -281,7 +281,7 @@ func TestCostOfSalesCharacteristics(t *testing.T) {
 			failsWith(t, err, "outbound_delivery_item"+c.want)
 		})
 	}
-	t.Run("the item key checks are validated (000594)", func(t *testing.T) {
+	t.Run("the item key checks are validated (000603)", func(t *testing.T) {
 		var n int
 		if err := testDB.QueryRow(t.Context(), `SELECT count(*) FROM pg_constraint WHERE convalidated AND conname IN
 				('customer_invoice_item_item_key_check', 'outbound_delivery_item_item_key_check', 'movement_item_key_check')`).Scan(&n); err != nil {
@@ -293,13 +293,13 @@ func TestCostOfSalesCharacteristics(t *testing.T) {
 	})
 	t.Run("the down refuses a movement's characteristics", func(t *testing.T) {
 		s := inventoryScene{tenant: id(), company: id(), doc: id(), stock: id(), material: id(), plant: id(), location: id()}
-		downRefused(t, migrationNamed(t, "000593_cost_of_sales_segments").Down, s.tenant,
+		downRefused(t, migrationNamed(t, "000602_cost_of_sales_segments").Down, s.tenant,
 			[]stmt{s.valuation(), s.document(s.doc, "MD1", "561", nil), s.stockRow(), s.segmentMovement(&customer, nil)},
 			"delivery items or movements with profitability characteristics exist")
 	})
 	t.Run("the down refuses a delivery item's key", func(t *testing.T) {
 		s := shippingScene{tenant: id(), company: id(), delivery: id()}
-		downRefused(t, migrationNamed(t, "000593_cost_of_sales_segments").Down, s.tenant,
+		downRefused(t, migrationNamed(t, "000602_cost_of_sales_segments").Down, s.tenant,
 			[]stmt{s.header("OD1", "created"), step(`INSERT INTO shipping.outbound_delivery_item (tenant_id, outbound_delivery_id, item_no,
 				order_item_no, material_id, description, quantity, uom_code, item_key) VALUES ($1, $2, 1, 1, gen_random_uuid(), 'Bracket', 5, 'BOX', 'K')`,
 				s.tenant, s.delivery)}, "delivery items or movements with profitability characteristics exist")
@@ -330,7 +330,7 @@ func (f fixture) segmentBalances(t *testing.T, q interface {
 
 // TestProfitabilitySegmentBalance: marking an entry projected adds its
 // lines with a segment to ledger.profitability_segment_balance once (V157,
-// 000595); only the projection writes balances, of the tenant's segments;
+// 000604); only the projection writes balances, of the tenant's segments;
 // the migration adds the lines projected before it.
 func TestProfitabilitySegmentBalance(t *testing.T) {
 	need(t)
@@ -374,7 +374,7 @@ func TestProfitabilitySegmentBalance(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback(context.Background())
-		m := migrationNamed(t, "000595_profitability_segment_balance")
+		m := migrationNamed(t, "000604_profitability_segment_balance")
 		for _, sql := range []string{m.Down, m.Up} {
 			if err := exec(tx, sql); err != nil {
 				t.Fatalf("the migration again: %v", err)

@@ -1,7 +1,7 @@
 -- migrate:no-transaction
 -- One segment per combination of the five characteristics (V159), a
--- missing one included, as 000590's profitability_segment_values held it
--- for two: built concurrently (06 §6.4) before 000599 drops that index,
+-- missing one included, as 000599's profitability_segment_values held it
+-- for two: built concurrently (06 §6.4) before 000608 drops that index,
 -- which would refuse a second region of the same customer and key.
 -- Postings meet on it and find their rows by the same expressions.
 CREATE UNIQUE INDEX CONCURRENTLY profitability_segment_combination ON ledger.profitability_segment

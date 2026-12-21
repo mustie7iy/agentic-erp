@@ -5,7 +5,7 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM receivables.customer_invoice_item WHERE item_key IS NOT NULL) THEN
-    RAISE EXCEPTION 'customer invoice items with an item key exist: 000592 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'customer invoice items with an item key exist: 000601 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 ALTER TABLE receivables.customer_invoice_item DROP COLUMN item_key;

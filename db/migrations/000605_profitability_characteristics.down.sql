@@ -5,7 +5,7 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM ledger.profitability_segment WHERE region IS NOT NULL OR sales_organization_id IS NOT NULL OR product_group IS NOT NULL) THEN
-    RAISE EXCEPTION 'profitability segments with a region, sales organization or product group exist: 000596 cannot be reverted'
+    RAISE EXCEPTION 'profitability segments with a region, sales organization or product group exist: 000605 cannot be reverted'
       USING ERRCODE = 'check_violation';
   END IF;
 END $$;

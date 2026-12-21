@@ -6,7 +6,7 @@ DO $$
 BEGIN
   IF EXISTS (SELECT FROM shipping.outbound_delivery_item WHERE item_key IS NOT NULL)
     OR EXISTS (SELECT FROM inventory.movement WHERE customer_id IS NOT NULL OR item_key IS NOT NULL) THEN
-    RAISE EXCEPTION 'delivery items or movements with profitability characteristics exist: 000593 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'delivery items or movements with profitability characteristics exist: 000602 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 ALTER TABLE inventory.movement DROP COLUMN item_key, DROP COLUMN customer_id;

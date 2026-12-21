@@ -1,7 +1,7 @@
 -- Balances by profitability segment (V157; ADR-0075 As built V157): per
 -- ledger, company, account, profitability segment, year, period and
 -- transaction currency, the local currency totals of the lines that carry
--- a segment (V158, 000590), beside period_balance as trading_partner_balance
+-- a segment (V158, 000599), beside period_balance as trading_partner_balance
 -- is (000219). The segment margin report reads them, with the lines not
 -- projected yet, per segment and account. Only local currency is kept:
 -- the report is in the company's currency, as the margin report is.
@@ -57,7 +57,7 @@ CREATE TRIGGER balance_projection_profitability_segment AFTER UPDATE ON ledger.b
   REFERENCING OLD TABLE AS unprojected NEW TABLE AS projected FOR EACH STATEMENT EXECUTE FUNCTION ledger.project_profitability_segment_balance();
 
 -- The lines that carry a segment and were projected before the trigger
--- (000590 may have been applied in an earlier release) are added once
+-- (000599 may have been applied in an earlier release) are added once
 -- here. Creating the trigger locked balance_projection against updates
 -- until this migration commits, so a projection either finished before
 -- this statement, which then sees it, or comes after and is the trigger's.

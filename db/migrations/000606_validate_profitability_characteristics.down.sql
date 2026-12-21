@@ -1,5 +1,5 @@
 -- A validated constraint cannot be marked unvalidated again: the down
--- restores 000596's state by adding the checks back NOT VALID.
+-- restores 000605's state by adding the checks back NOT VALID.
 ALTER TABLE ledger.profitability_segment
   DROP CONSTRAINT profitability_segment_region_check,
   ADD CONSTRAINT profitability_segment_region_check CHECK (region ~ '^[A-Z]{2}(-[A-Z0-9]{1,3})?$') NOT VALID,

@@ -4385,21 +4385,21 @@
        {
         "s": "D",
         "t": "Journal lines on the accounts the configuration names carry a profitability segment (customer and item key) derived at posting from what the line enters, what the posting document gives and the entry's customer; reversals copy it; earlier lines keep none",
-        "r": "V158 · ADR-0075 As built V158 · migrations 000590-000594 · config controlling.profitability_segments (tier 3) · ledger deriveSegments · JournalLine.profitability_segment, JournalLineInput.profitability_segment · TestProfitabilitySegmentsOnManualEntries, TestProfitabilitySegmentRefused, TestProfitabilitySegmentsThroughThePostingPort, TestProfitabilitySegmentsNotConfigured, TestProfitabilitySegmentWrittenOnce, TestProfitabilitySegmentDatabaseFailures, TestProfitabilitySegmentRules, TestJournalLineProfitabilitySegment, TestCustomerInvoiceItemKey, TestCostOfSalesCharacteristics, TestCostOfGoodsSoldSegments, TestRecognitionRunAccrual, TestProfitabilitySegmentsValid · walkthrough step_profitability_segments · 03-data-model",
+        "r": "V158 · ADR-0075 As built V158 · migrations 000599-000603 · config controlling.profitability_segments (tier 3) · ledger deriveSegments · JournalLine.profitability_segment, JournalLineInput.profitability_segment · TestProfitabilitySegmentsOnManualEntries, TestProfitabilitySegmentRefused, TestProfitabilitySegmentsThroughThePostingPort, TestProfitabilitySegmentsNotConfigured, TestProfitabilitySegmentWrittenOnce, TestProfitabilitySegmentDatabaseFailures, TestProfitabilitySegmentRules, TestJournalLineProfitabilitySegment, TestCustomerInvoiceItemKey, TestCostOfSalesCharacteristics, TestCostOfGoodsSoldSegments, TestRecognitionRunAccrual, TestProfitabilitySegmentsValid · walkthrough step_profitability_segments · 03-data-model",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
         "c": []
        },
        {
         "s": "D",
         "t": "A controller reads revenue, cost of sales and contribution margin per profitability segment per period from the general ledger, the lines without a segment one unassigned row, the totals the margin report's (GET /v1/segment-margin-report)",
-        "r": "V157 · ADR-0075 As built V157 · migration 000595 (ledger.profitability_segment_balance) · ledger.AssignmentBalances.SegmentMargin · controlling.Endpoints.GetSegmentMarginReport · TestSegmentMarginReport, TestSegmentMarginReportSelections, TestSegmentMarginReportPages, TestSegmentMarginReportWithoutSegments, TestSegmentMarginReportRefusals, TestSegmentMarginDatabaseFailures, TestSegmentMarginReportBudget, TestProfitabilitySegmentBalance · walkthrough step_profitability_segments · 03-data-model",
+        "r": "V157 · ADR-0075 As built V157 · migration 000604 (ledger.profitability_segment_balance) · ledger.AssignmentBalances.SegmentMargin · controlling.Endpoints.GetSegmentMarginReport · TestSegmentMarginReport, TestSegmentMarginReportSelections, TestSegmentMarginReportPages, TestSegmentMarginReportWithoutSegments, TestSegmentMarginReportRefusals, TestSegmentMarginDatabaseFailures, TestSegmentMarginReportBudget, TestProfitabilitySegmentBalance · walkthrough step_profitability_segments · 03-data-model",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
         "c": []
        },
        {
         "s": "D",
         "t": "A profitability segment also carries the customer's region, the company's sales organization and the item's product group, derived at posting or entered on a manual line, each part of the segment's combination; the journal line, the event and the segment margin report show them",
-        "r": "V159 · ADR-0075 As built V159 · migrations 000596-000599 · ledger Organizations, MaterialGroups ports, Partners.Regions · TestProfitabilityCharacteristicsDerived, TestProfitabilityCharacteristicsEntered, TestProfitabilityCharacteristicsNeedTheirPorts, TestProfitabilityCharacteristicsDatabaseFailures, TestProfitabilityCharacteristicsRules, TestProfitabilityCharacteristicsDownRefused, TestSegmentMarginReportCharacteristics, TestNamingPortsNeedARequest · walkthrough step_profitability_segments · 03-data-model",
+        "r": "V159 · ADR-0075 As built V159 · migrations 000605-000608 · ledger Organizations, MaterialGroups ports, Partners.Regions · TestProfitabilityCharacteristicsDerived, TestProfitabilityCharacteristicsEntered, TestProfitabilityCharacteristicsNeedTheirPorts, TestProfitabilityCharacteristicsDatabaseFailures, TestProfitabilityCharacteristicsRules, TestProfitabilityCharacteristicsDownRefused, TestSegmentMarginReportCharacteristics, TestNamingPortsNeedARequest · walkthrough step_profitability_segments · 03-data-model",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
         "c": []
        },

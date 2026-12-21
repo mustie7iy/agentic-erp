@@ -1,4 +1,4 @@
--- Validates the item key checks 000592 and 000593 added NOT VALID
+-- Validates the item key checks 000601 and 000602 added NOT VALID
 -- (V158; 06 §6.4): a scan under SHARE UPDATE EXCLUSIVE, which leaves the
 -- tables' reads and writes running.
 ALTER TABLE receivables.customer_invoice_item VALIDATE CONSTRAINT customer_invoice_item_item_key_check;

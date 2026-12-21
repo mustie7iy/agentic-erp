@@ -1,4 +1,4 @@
--- Validates the foreign key 000590 added NOT VALID to each journal line
+-- Validates the foreign key 000599 added NOT VALID to each journal line
 -- partition (06 §6.4), one partition at a time: VALIDATE scans a partition
 -- under a lock that lets postings go on. The parent's key is then added:
 -- PostgreSQL takes over each partition's validated key of the same

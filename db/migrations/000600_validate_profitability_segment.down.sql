@@ -1,6 +1,6 @@
 -- Dropping the parent's foreign key drops the partitions' it took over; a
 -- validated key cannot be marked unvalidated again, so the down restores
--- 000590's state by adding each partition's back NOT VALID.
+-- 000599's state by adding each partition's back NOT VALID.
 ALTER TABLE ledger.journal_line DROP CONSTRAINT journal_line_profitability_segment_fkey;
 DO $$
 DECLARE p regclass;

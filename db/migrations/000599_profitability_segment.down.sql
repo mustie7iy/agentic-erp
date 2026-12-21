@@ -5,7 +5,7 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM ledger.profitability_segment) THEN
-    RAISE EXCEPTION 'profitability segments exist: 000590 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'profitability segments exist: 000599 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 -- Dropping the column drops each partition's foreign key with it.

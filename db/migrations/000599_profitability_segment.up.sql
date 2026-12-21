@@ -38,7 +38,7 @@ ALTER TABLE ledger.gl_account ADD COLUMN profitability_segment boolean NOT NULL 
 -- The line's segment. Expand only (06 §6.4): a nullable column without a
 -- default rewrites no partition, and the foreign key is added NOT VALID to
 -- each partition, which reads none of its rows (PostgreSQL 17 cannot add a
--- NOT VALID foreign key to a partitioned table); 000591 validates them and
+-- NOT VALID foreign key to a partitioned table); 000600 validates them and
 -- adds the parent's. Lines posted before keep NULL: nothing is backfilled.
 ALTER TABLE ledger.journal_line ADD COLUMN profitability_segment_id uuid;
 DO $$

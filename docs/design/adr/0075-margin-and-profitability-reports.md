@@ -375,7 +375,7 @@ less it, in the rows and the totals; `includes_cost` is true. "Cost of
 sales per segment" leaves the list of what is not built; contribution
 margins beyond it stay there.
 
-### V158 Profitability segments derived on journal lines (migrations 000590-000594)
+### V158 Profitability segments derived on journal lines (migrations 000599-000603)
 
 Lane profseg, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
 approved variant V158). Decided by default, for the product owner's
@@ -458,7 +458,7 @@ is validated on every partition; a segment's characteristics never
 change, so a report may group by the id and read the characteristics
 once.
 
-### V157 Contribution margin by profitability segment (migration 000595)
+### V157 Contribution margin by profitability segment (migration 000604)
 
 `GET /v1/segment-margin-report` (`getSegmentMarginReport`) gives a
 company's revenue, cost of sales and contribution margin per
@@ -484,7 +484,7 @@ Decided by default, for the product owner's digest:
   `balance_projection` as `trading_partner_balance` is (000219); the read
   adds the lines the projector has not reached, so it is exact at the
   moment of the read, in one statement with the company's totals. The
-  migration adds the lines projected since 000590 once, after creating
+  migration adds the lines projected since 000599 once, after creating
   the trigger, whose lock orders it against a concurrent projection.
 - **Rows by segment id**, a version 7 uuid, so about the order the segments
   were first posted in, with the page after the last segment holding the
@@ -519,7 +519,7 @@ per segment and account class, each row with its five characteristics, in one st
 totals from `period_balance`; a further level or layout reads the same
 balance table by account.
 
-### V159 Further characteristics of a profitability segment (migrations 000596-000599)
+### V159 Further characteristics of a profitability segment (migrations 000605-000608)
 
 Lane margin, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
 approved variant V159). Decided by default, for the product owner's
@@ -528,7 +528,7 @@ digest:
 - **Three more characteristics, part of the combination.**
   `ledger.profitability_segment` gains `region`, `sales_organization_id`
   and `product_group`; the unique key is the five
-  (`profitability_segment_combination`, built concurrently, then 000590's
+  (`profitability_segment_combination`, built concurrently, then 000599's
   two-column key dropped), so a customer's sales in two regions are two
   segments. A row still never changes: a later change of a customer's
   address, a company's sales organizations or a material's group changes
