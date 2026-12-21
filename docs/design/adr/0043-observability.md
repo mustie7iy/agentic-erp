@@ -324,9 +324,11 @@ traces, and CPU and memory saturation.
   75,000. Batch 142 (V011, V015, V306, V078, V164, V165, V381, V432,
   V093, V105, V102) brings the contracts to 834 values (812 operations
   of the API, 21 of the control plane, and "unmatched"), past batch
-  110S's 832. Each operation value is worth 49 series in the worst case
-  (`erp_http_requests_total` by 32 codes, and the latency histogram's 14
-  buckets, +Inf, `_sum` and `_count`), so the worst case `Check` computes
-  is 67,513 at 834 values and 70,551 at 896, which 75,000 holds. Above
+  110S's 832. Each value of the label's ceiling is worth 49 series in the
+  worst case (`erp_http_requests_total` by 32 codes, and the latency
+  histogram's 14 buckets, +Inf, `_sum` and `_count`); the worst case
+  `TestMetricsCatalog`'s `Check` computes, measured and not estimated, is
+  67,575 series with the ceiling at 834 and 70,613 at 896, which 75,000
+  holds. Above
   75,000 series the labels stay the product owner's cost question: past
   896 values, or past 75,000 series, this ADR is to be revisited again.
