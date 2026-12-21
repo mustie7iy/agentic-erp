@@ -10355,7 +10355,7 @@ paths:
       tags:
         - controlling
       summary: Read a company's margin levels
-      description: "A legal entity's margin by levels over a range of periods of a fiscal year (ADR-0075 As built V163), from the general ledger's leading ledger, in the legal entity's local currency, exact at the moment of the read. The configuration names, per chart, an ordered list of account groups (`controlling.margin_report[].account_groups`), each of revenue accounts or of expense accounts, some closing a margin level. `lines` are the groups and the levels in that order: a revenue group's amount is its credits less debits, an expense group's its debits less credits, and a level the revenue groups less the expense groups up to and including the group that closes it. `not_grouped` is the credits less the debits on the revenue and expense accounts no group holds and `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal entity that does not exist or that the caller cannot act in is answered as missing (422 `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`)."
+      description: "A legal entity's margin by levels over a range of periods of a fiscal year (ADR-0075 As built V163), from the general ledger's leading ledger, in the legal entity's local currency, exact at the moment of the read. The configuration names, per chart, an ordered list of account groups (`controlling.margin_report[].account_groups`), each of revenue accounts or of expense accounts, some closing a margin level. `lines` are the groups and the levels in that order: a revenue group's amount is its credits less debits, an expense group's its debits less credits, and a level the revenue groups less the expense groups up to and including the group that closes it. `not_grouped` is the credits less the debits on the revenue and expense accounts no group holds and `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal entity that does not exist or that the caller cannot act in is answered as missing (422 `request.reference_not_found` on `legal_entity_id`). With `compare_with` (V165) the figures are compared with the same periods of the year before or with a plan category's current plan (`comparison`): each line also has its amount in the comparison, signed as its own, the variance (the line's amount less the comparison's) and the variance in percent of the comparison's absolute value, as a close's variance report gives them (ADR-0058 §9). The figures are ledger amounts, so besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`)."
       x-permission: controlling.margin.read
       x-also-permissions:
         - ledger.entry.read
@@ -10396,6 +10396,29 @@ paths:
             format: int32
             minimum: 1
             maximum: 16
+        - name: compare_with
+          in: query
+          required: false
+          description: "What the figures are compared with (ADR-0075 As built V165): `previous_year`, the same periods of the fiscal year before, read as the figures are; `plan`, the current plan of the category `plan_category_id` names for the legal entity, the year and the periods, its lines of the kind `plan_centers` names. Each line then carries `comparison_amount`, `variance` and, when the comparison is not zero, `variance_percent`, and `comparison` says what was compared. Any other value is 400 `request.invalid_parameter`."
+          schema:
+            type: string
+            description: "What the figures are compared with. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [plan, previous_year]
+        - name: plan_category_id
+          in: query
+          required: false
+          description: "The plan category compared with, required with `compare_with=plan` and refused without it (400 `request.invalid_parameter`); one the tenant does not have is 422 `request.reference_not_found`. Reading a plan also needs `controlling.plan.read` (403 `identity.permission_missing` otherwise)."
+          schema:
+            type: string
+            format: uuid
+        - name: plan_centers
+          in: query
+          required: false
+          description: "Which of the plan's lines are compared, required with `compare_with=plan` and refused without it (400 `request.invalid_parameter`), as a close's plan basis names them (ADR-0058 §9): `cost`, the lines on cost centers; `profit`, those on profit centers; `account`, those without a center. One kind only, since a category may plan an amount in more than one and it would count twice."
+          schema:
+            type: string
+            description: "A kind of plan line. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [cost, profit, account]
       responses:
         "200":
           description: The legal entity's margin levels.
@@ -61094,6 +61117,10 @@ components:
           $ref: "#/components/schemas/Money"
           description: "Credits less debits on every revenue and expense account: the last level plus `not_grouped`."
           readOnly: true
+        comparison:
+          $ref: "#/components/schemas/MarginLevelComparison"
+          description: "Set with `compare_with`: what the figures are compared with (V165)."
+          readOnly: true
       examples:
         - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
           fiscal_year: 2026
@@ -61165,6 +61192,63 @@ components:
         amount:
           $ref: "#/components/schemas/Money"
           description: "A revenue group's credits less debits, an expense group's debits less credits, a level the revenue groups less the expense groups up to it."
+          readOnly: true
+        comparison_amount:
+          $ref: "#/components/schemas/Money"
+          description: "Set with `compare_with`: the line's amount in the comparison, signed as `amount` (ADR-0075 As built V165)."
+          readOnly: true
+        variance:
+          $ref: "#/components/schemas/Money"
+          description: "Set with `compare_with`: `amount` less `comparison_amount`; on an expense group a positive variance is more cost."
+          readOnly: true
+        variance_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "Set with `compare_with` when `comparison_amount` is not zero: `variance` in percent of the comparison's absolute value, two places, computed exactly and rounded half away from zero."
+          readOnly: true
+    MarginLevelComparison:
+      type: object
+      description: "What a margin level report's figures are compared with (ADR-0075 As built V165), and the comparison's figures that are no line."
+      required:
+        - basis
+        - fiscal_year
+        - not_grouped
+        - period_result
+      properties:
+        basis:
+          type: string
+          x-extensible-enum: [plan, previous_year]
+          description: "`plan`: a plan category's current plan of the same year and periods; `previous_year`: the ledger's figures of the same periods of the year before."
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: "The fiscal year compared with: the report's for a plan, the one before for `previous_year`."
+          readOnly: true
+        plan_category_id:
+          type: string
+          format: uuid
+          description: "The plan category, set with `basis` `plan`."
+          readOnly: true
+        plan_category_code:
+          type: string
+          description: "The plan category's code, set with `plan_category_id`."
+          readOnly: true
+        plan_category_name:
+          type: string
+          description: "The plan category's name, set with `plan_category_id`."
+          readOnly: true
+        plan_centers:
+          type: string
+          x-extensible-enum: [cost, profit, account]
+          description: "Which of the plan's lines were compared, set with `plan_category_id`: those on cost centers, on profit centers or without a center."
+          readOnly: true
+        not_grouped:
+          $ref: "#/components/schemas/Money"
+          description: "The comparison's credits less debits on the revenue and expense accounts no group holds."
+          readOnly: true
+        period_result:
+          $ref: "#/components/schemas/Money"
+          description: "The comparison's credits less debits on every revenue and expense account."
           readOnly: true
     MarginLevelAmount:
       type: object

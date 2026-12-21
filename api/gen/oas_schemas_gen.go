@@ -84164,6 +84164,110 @@ func (s *MarginLevelAmount) SetAmount(val Money) {
 	s.Amount = val
 }
 
+// What a margin level report's figures are compared with (ADR-0075 As built V165), and the
+// comparison's figures that are no line.
+// Ref: #/components/schemas/MarginLevelComparison
+type MarginLevelComparison struct {
+	// `plan`: a plan category's current plan of the same year and periods; `previous_year`: the ledger's
+	// figures of the same periods of the year before.
+	Basis string `json:"basis"`
+	// The fiscal year compared with: the report's for a plan, the one before for `previous_year`.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The plan category, set with `basis` `plan`.
+	PlanCategoryID OptUUID `json:"plan_category_id"`
+	// The plan category's code, set with `plan_category_id`.
+	PlanCategoryCode OptString `json:"plan_category_code"`
+	// The plan category's name, set with `plan_category_id`.
+	PlanCategoryName OptString `json:"plan_category_name"`
+	// Which of the plan's lines were compared, set with `plan_category_id`: those on cost centers, on
+	// profit centers or without a center.
+	PlanCenters OptString `json:"plan_centers"`
+	// The comparison's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The comparison's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetBasis returns the value of Basis.
+func (s *MarginLevelComparison) GetBasis() string {
+	return s.Basis
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *MarginLevelComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *MarginLevelComparison) GetPlanCategoryID() OptUUID {
+	return s.PlanCategoryID
+}
+
+// GetPlanCategoryCode returns the value of PlanCategoryCode.
+func (s *MarginLevelComparison) GetPlanCategoryCode() OptString {
+	return s.PlanCategoryCode
+}
+
+// GetPlanCategoryName returns the value of PlanCategoryName.
+func (s *MarginLevelComparison) GetPlanCategoryName() OptString {
+	return s.PlanCategoryName
+}
+
+// GetPlanCenters returns the value of PlanCenters.
+func (s *MarginLevelComparison) GetPlanCenters() OptString {
+	return s.PlanCenters
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *MarginLevelComparison) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *MarginLevelComparison) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetBasis sets the value of Basis.
+func (s *MarginLevelComparison) SetBasis(val string) {
+	s.Basis = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *MarginLevelComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *MarginLevelComparison) SetPlanCategoryID(val OptUUID) {
+	s.PlanCategoryID = val
+}
+
+// SetPlanCategoryCode sets the value of PlanCategoryCode.
+func (s *MarginLevelComparison) SetPlanCategoryCode(val OptString) {
+	s.PlanCategoryCode = val
+}
+
+// SetPlanCategoryName sets the value of PlanCategoryName.
+func (s *MarginLevelComparison) SetPlanCategoryName(val OptString) {
+	s.PlanCategoryName = val
+}
+
+// SetPlanCenters sets the value of PlanCenters.
+func (s *MarginLevelComparison) SetPlanCenters(val OptString) {
+	s.PlanCenters = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *MarginLevelComparison) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *MarginLevelComparison) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
 // Margin levels of a part of a legal entity's figures (ADR-0075 As built V164): each group's and
 // level's amount, what no group holds and the result.
 // Ref: #/components/schemas/MarginLevelFigures
@@ -84223,6 +84327,15 @@ type MarginLevelLine struct {
 	// A revenue group's credits less debits, an expense group's debits less credits, a level the revenue
 	// groups less the expense groups up to it.
 	Amount Money `json:"amount"`
+	// Set with `compare_with`: the line's amount in the comparison, signed as `amount` (ADR-0075 As built
+	// V165).
+	ComparisonAmount OptMoney `json:"comparison_amount"`
+	// Set with `compare_with`: `amount` less `comparison_amount`; on an expense group a positive variance
+	// is more cost.
+	Variance OptMoney `json:"variance"`
+	// Set with `compare_with` when `comparison_amount` is not zero: `variance` in percent of the
+	// comparison's absolute value, two places, computed exactly and rounded half away from zero.
+	VariancePercent OptDecimal `json:"variance_percent"`
 }
 
 // GetKind returns the value of Kind.
@@ -84255,6 +84368,21 @@ func (s *MarginLevelLine) GetAmount() Money {
 	return s.Amount
 }
 
+// GetComparisonAmount returns the value of ComparisonAmount.
+func (s *MarginLevelLine) GetComparisonAmount() OptMoney {
+	return s.ComparisonAmount
+}
+
+// GetVariance returns the value of Variance.
+func (s *MarginLevelLine) GetVariance() OptMoney {
+	return s.Variance
+}
+
+// GetVariancePercent returns the value of VariancePercent.
+func (s *MarginLevelLine) GetVariancePercent() OptDecimal {
+	return s.VariancePercent
+}
+
 // SetKind sets the value of Kind.
 func (s *MarginLevelLine) SetKind(val string) {
 	s.Kind = val
@@ -84285,6 +84413,21 @@ func (s *MarginLevelLine) SetAmount(val Money) {
 	s.Amount = val
 }
 
+// SetComparisonAmount sets the value of ComparisonAmount.
+func (s *MarginLevelLine) SetComparisonAmount(val OptMoney) {
+	s.ComparisonAmount = val
+}
+
+// SetVariance sets the value of Variance.
+func (s *MarginLevelLine) SetVariance(val OptMoney) {
+	s.Variance = val
+}
+
+// SetVariancePercent sets the value of VariancePercent.
+func (s *MarginLevelLine) SetVariancePercent(val OptDecimal) {
+	s.VariancePercent = val
+}
+
 // A legal entity's margin by levels (ADR-0075 As built V163): the configured account groups and margin
 // levels in order, with what no group holds and the period's result.
 // Ref: #/components/schemas/MarginLevelReport
@@ -84309,6 +84452,8 @@ type MarginLevelReport struct {
 	NotGrouped Money `json:"not_grouped"`
 	// Credits less debits on every revenue and expense account: the last level plus `not_grouped`.
 	PeriodResult Money `json:"period_result"`
+	// Set with `compare_with`: what the figures are compared with (V165).
+	Comparison OptMarginLevelComparison `json:"comparison"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -84356,6 +84501,11 @@ func (s *MarginLevelReport) GetPeriodResult() Money {
 	return s.PeriodResult
 }
 
+// GetComparison returns the value of Comparison.
+func (s *MarginLevelReport) GetComparison() OptMarginLevelComparison {
+	return s.Comparison
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *MarginLevelReport) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -84399,6 +84549,11 @@ func (s *MarginLevelReport) SetNotGrouped(val Money) {
 // SetPeriodResult sets the value of PeriodResult.
 func (s *MarginLevelReport) SetPeriodResult(val Money) {
 	s.PeriodResult = val
+}
+
+// SetComparison sets the value of Comparison.
+func (s *MarginLevelReport) SetComparison(val OptMarginLevelComparison) {
+	s.Comparison = val
 }
 
 func (*MarginLevelReport) getMarginLevelReportRes() {}
@@ -99751,6 +99906,52 @@ func (o OptLiquidityForecastVariancePeriod) Get() (v LiquidityForecastVariancePe
 
 // Or returns value if set, or given parameter if does not.
 func (o OptLiquidityForecastVariancePeriod) Or(d LiquidityForecastVariancePeriod) LiquidityForecastVariancePeriod {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMarginLevelComparison returns new OptMarginLevelComparison with value set to v.
+func NewOptMarginLevelComparison(v MarginLevelComparison) OptMarginLevelComparison {
+	return OptMarginLevelComparison{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMarginLevelComparison is optional MarginLevelComparison.
+type OptMarginLevelComparison struct {
+	Value MarginLevelComparison
+	Set   bool
+}
+
+// IsSet returns true if OptMarginLevelComparison was set.
+func (o OptMarginLevelComparison) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMarginLevelComparison) Reset() {
+	var v MarginLevelComparison
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMarginLevelComparison) SetTo(v MarginLevelComparison) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMarginLevelComparison) Get() (v MarginLevelComparison, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMarginLevelComparison) Or(d MarginLevelComparison) MarginLevelComparison {
 	if v, ok := o.Get(); ok {
 		return v
 	}

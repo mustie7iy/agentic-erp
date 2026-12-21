@@ -222039,6 +222039,217 @@ func (s *MarginLevelAmount) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *MarginLevelComparison) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *MarginLevelComparison) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("basis")
+		e.Str(s.Basis)
+	}
+	{
+		e.FieldStart("fiscal_year")
+		e.Int32(s.FiscalYear)
+	}
+	{
+		if s.PlanCategoryID.Set {
+			e.FieldStart("plan_category_id")
+			s.PlanCategoryID.Encode(e)
+		}
+	}
+	{
+		if s.PlanCategoryCode.Set {
+			e.FieldStart("plan_category_code")
+			s.PlanCategoryCode.Encode(e)
+		}
+	}
+	{
+		if s.PlanCategoryName.Set {
+			e.FieldStart("plan_category_name")
+			s.PlanCategoryName.Encode(e)
+		}
+	}
+	{
+		if s.PlanCenters.Set {
+			e.FieldStart("plan_centers")
+			s.PlanCenters.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("not_grouped")
+		s.NotGrouped.Encode(e)
+	}
+	{
+		e.FieldStart("period_result")
+		s.PeriodResult.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfMarginLevelComparison = [8]string{
+	0: "basis",
+	1: "fiscal_year",
+	2: "plan_category_id",
+	3: "plan_category_code",
+	4: "plan_category_name",
+	5: "plan_centers",
+	6: "not_grouped",
+	7: "period_result",
+}
+
+// Decode decodes MarginLevelComparison from json.
+func (s *MarginLevelComparison) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode MarginLevelComparison to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "basis":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Basis = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"basis\"")
+			}
+		case "fiscal_year":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int32()
+				s.FiscalYear = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"fiscal_year\"")
+			}
+		case "plan_category_id":
+			if err := func() error {
+				s.PlanCategoryID.Reset()
+				if err := s.PlanCategoryID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category_id\"")
+			}
+		case "plan_category_code":
+			if err := func() error {
+				s.PlanCategoryCode.Reset()
+				if err := s.PlanCategoryCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category_code\"")
+			}
+		case "plan_category_name":
+			if err := func() error {
+				s.PlanCategoryName.Reset()
+				if err := s.PlanCategoryName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category_name\"")
+			}
+		case "plan_centers":
+			if err := func() error {
+				s.PlanCenters.Reset()
+				if err := s.PlanCenters.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_centers\"")
+			}
+		case "not_grouped":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				if err := s.NotGrouped.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"not_grouped\"")
+			}
+		case "period_result":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				if err := s.PeriodResult.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_result\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode MarginLevelComparison")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b11000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfMarginLevelComparison) {
+					name = jsonFieldsNameOfMarginLevelComparison[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *MarginLevelComparison) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *MarginLevelComparison) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *MarginLevelFigures) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -222215,15 +222426,36 @@ func (s *MarginLevelLine) encodeFields(e *jx.Encoder) {
 		e.FieldStart("amount")
 		s.Amount.Encode(e)
 	}
+	{
+		if s.ComparisonAmount.Set {
+			e.FieldStart("comparison_amount")
+			s.ComparisonAmount.Encode(e)
+		}
+	}
+	{
+		if s.Variance.Set {
+			e.FieldStart("variance")
+			s.Variance.Encode(e)
+		}
+	}
+	{
+		if s.VariancePercent.Set {
+			e.FieldStart("variance_percent")
+			s.VariancePercent.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMarginLevelLine = [6]string{
+var jsonFieldsNameOfMarginLevelLine = [9]string{
 	0: "kind",
 	1: "code",
 	2: "name",
 	3: "revenue",
 	4: "accounts",
 	5: "amount",
+	6: "comparison_amount",
+	7: "variance",
+	8: "variance_percent",
 }
 
 // Decode decodes MarginLevelLine from json.
@@ -222231,7 +222463,7 @@ func (s *MarginLevelLine) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode MarginLevelLine to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -222310,6 +222542,36 @@ func (s *MarginLevelLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"amount\"")
 			}
+		case "comparison_amount":
+			if err := func() error {
+				s.ComparisonAmount.Reset()
+				if err := s.ComparisonAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"comparison_amount\"")
+			}
+		case "variance":
+			if err := func() error {
+				s.Variance.Reset()
+				if err := s.Variance.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"variance\"")
+			}
+		case "variance_percent":
+			if err := func() error {
+				s.VariancePercent.Reset()
+				if err := s.VariancePercent.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"variance_percent\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -222319,8 +222581,9 @@ func (s *MarginLevelLine) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00100111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -222415,9 +222678,15 @@ func (s *MarginLevelReport) encodeFields(e *jx.Encoder) {
 		e.FieldStart("period_result")
 		s.PeriodResult.Encode(e)
 	}
+	{
+		if s.Comparison.Set {
+			e.FieldStart("comparison")
+			s.Comparison.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMarginLevelReport = [9]string{
+var jsonFieldsNameOfMarginLevelReport = [10]string{
 	0: "legal_entity_id",
 	1: "fiscal_year",
 	2: "fiscal_period_from",
@@ -222427,6 +222696,7 @@ var jsonFieldsNameOfMarginLevelReport = [9]string{
 	6: "lines",
 	7: "not_grouped",
 	8: "period_result",
+	9: "comparison",
 }
 
 // Decode decodes MarginLevelReport from json.
@@ -222547,6 +222817,16 @@ func (s *MarginLevelReport) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"period_result\"")
+			}
+		case "comparison":
+			if err := func() error {
+				s.Comparison.Reset()
+				if err := s.Comparison.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"comparison\"")
 			}
 		default:
 			return d.Skip()
@@ -247966,6 +248246,39 @@ func (s OptLiquidityForecastVariancePeriod) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptLiquidityForecastVariancePeriod) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes MarginLevelComparison as json.
+func (o OptMarginLevelComparison) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes MarginLevelComparison from json.
+func (o *OptMarginLevelComparison) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptMarginLevelComparison to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptMarginLevelComparison) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptMarginLevelComparison) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

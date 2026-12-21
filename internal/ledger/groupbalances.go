@@ -1,7 +1,10 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -68,13 +72,15 @@ const (
 	setWhole = iota
 	setRest
 	setRow
+	setCompared // a company's comparison (V165)
 )
 
 // Each kind of set as the statement writes it.
 var (
-	sqlWhole = strconv.Itoa(setWhole)
-	sqlRest  = strconv.Itoa(setRest)
-	sqlRow   = strconv.Itoa(setRow)
+	sqlWhole    = strconv.Itoa(setWhole)
+	sqlRest     = strconv.Itoa(setRest)
+	sqlRow      = strconv.Itoa(setRow)
+	sqlCompared = strconv.Itoa(setCompared)
 )
 
 // noKey is the key of the sets that are not rows.
@@ -175,25 +181,64 @@ func (f figures) of(kind int, key uuid.UUID) Groups {
 	return Groups{Groups: make([]GroupAmounts, f.groups)}
 }
 
-// GroupBalances reads the leading ledger's figures of the account groups;
-// a tenant without a leading ledger has none.
-func (AssignmentBalances) GroupBalances(ctx context.Context, q GroupsQuery) (Groups, error) {
+// Comparison is what a company's groups are compared with (V165): the
+// same periods of the fiscal year before (PreviousYear), or else a plan's
+// amounts per account, debit positive as plan lines are.
+type Comparison struct {
+	PreviousYear bool
+	Plan         map[uuid.UUID]money.Minor
+}
+
+// ComparedGroupBalances reads the leading ledger's figures of the account
+// groups (a tenant without a leading ledger has none) and, with c, the
+// comparison's in the same statement, so the year before's are of the
+// same database state; without c, compared has zeros. It is planned per
+// call (pagination.PlanPerCall): a plan generic over the year would not
+// see that the comparison reads the year before.
+func (AssignmentBalances) ComparedGroupBalances(ctx context.Context, q GroupsQuery, c *Comparison) (actual, compared Groups, err error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
-		return Groups{}, err
+		return Groups{}, Groups{}, err
 	}
 	none := figures{groups: len(q.Groups)}
 	leading, ok, err := ledgerOrLeading(ctx, tx, nil)
 	if err != nil || !ok {
-		return none.of(setWhole, uuid.Nil), err
+		return none.of(setWhole, uuid.Nil), none.of(setCompared, uuid.Nil), err
 	}
 	numbers, group, revenue := groupArgs(q.Groups)
-	// $1-$5 are marginCompany's; $6-$8 groupFigures'.
-	rows, _ := tx.Query(ctx, `WITH sets AS MATERIALIZED (SELECT `+sqlWhole+` AS kind, `+noKey+` AS key, a.number, sum(u.net) AS net
-			FROM (`+marginCompany+`) u JOIN ledger.gl_account a ON a.id = u.account_id WHERE `+incomeAccount+` GROUP BY a.number),
-		keys AS (SELECT `+sqlWhole+` AS kind, `+noKey+` AS key),
-		`+groupFigures("$6", "$7", "$8"),
-		q.LegalEntityID, leading, q.FiscalYear, q.PeriodFrom, q.PeriodTo, numbers, group, revenue)
+	// $1-$5 are marginCompany's; $6-$8 groupFigures'; $9 and $10 a plan's
+	// accounts and amounts.
+	args := []any{q.LegalEntityID, leading, q.FiscalYear, q.PeriodFrom, q.PeriodTo, numbers, group, revenue}
+	sets, keys := byNumber(sqlWhole, marginCompany), `SELECT `+sqlWhole+` AS kind, `+noKey+` AS key`
+	if c != nil {
+		nets := companyNets("$3 - 1")
+		if !c.PreviousYear {
+			nets = `SELECT account_id, -amount AS net FROM unnest($9::uuid[], $10::bigint[]) AS p(account_id, amount)`
+			accounts, amounts := planArgs(c.Plan)
+			args = append(args, accounts, amounts)
+		}
+		sets += ` UNION ALL ` + byNumber(sqlCompared, nets)
+		keys += ` UNION ALL SELECT ` + sqlCompared + `, ` + noKey
+	}
+	rows, _ := tx.Query(ctx, `WITH sets AS MATERIALIZED (`+sets+`), keys AS (`+keys+`), `+groupFigures("$6", "$7", "$8"),
+		append([]any{pagination.PlanPerCall}, args...)...)
 	f, err := scanFigures(rows, len(q.Groups))
-	return f.of(setWhole, uuid.Nil), errs.Wrapf(err, "ledger: account groups of %s in %d", q.LegalEntityID, q.FiscalYear)
+	return f.of(setWhole, uuid.Nil), f.of(setCompared, uuid.Nil), errs.Wrapf(err, "ledger: account groups of %s in %d", q.LegalEntityID, q.FiscalYear)
+}
+
+// byNumber is a set of kind: the nets (account_id, net) on income
+// statement accounts, by account number.
+func byNumber(kind, nets string) string {
+	return `SELECT ` + kind + ` AS kind, ` + noKey + ` AS key, a.number, sum(u.net) AS net
+		FROM (` + nets + `) u JOIN ledger.gl_account a ON a.id = u.account_id WHERE ` + incomeAccount + ` GROUP BY a.number`
+}
+
+// planArgs are a plan's accounts and amounts as two arrays, by account.
+func planArgs(plan map[uuid.UUID]money.Minor) (accounts []uuid.UUID, amounts []int64) {
+	accounts = slices.SortedFunc(maps.Keys(plan), func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	amounts = make([]int64, len(accounts))
+	for i, a := range accounts {
+		amounts[i] = int64(plan[a])
+	}
+	return accounts, amounts
 }

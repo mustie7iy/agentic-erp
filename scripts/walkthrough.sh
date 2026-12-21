@@ -24804,9 +24804,11 @@ ask_agent_served() {
 # Carla reads the contribution margin by segment (V157,
 # profitability_segment_margin), each segment with its region, sales
 # organization and product group (V159, profitability_sales_org), and
-# Maple's margin by levels (V163, profitability_margin_levels).
+# Maple's margin by levels (V163, profitability_margin_levels), by segment
+# and by hierarchy node (V164, profitability_margin_layouts), and compared
+# with the year before and the budget (V165, profitability_margin_compared).
 step_profitability_segments() {
-  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163), by segment and by hierarchy node (V164)"
+  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163), by segment and by hierarchy node (V164), compared with the year before and the budget (V165)"
   local base cr request sales bank order doc entry tag je number
   local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-"), region \(.profitability_segment.region // "-"), sales organization \(.profitability_segment.sales_organization_code // "-"), product group \(.profitability_segment.product_group // "-")" else "" end)"'
   local further='[.lines[] | select(.profitability_segment) | "\(.profitability_segment.region // "-") \(.profitability_segment.sales_organization_code // "-") \(.profitability_segment.product_group // "-")"] | join(", ")'
@@ -24912,6 +24914,7 @@ step_profitability_segments() {
   profitability_segment_margin
   profitability_margin_levels
   profitability_margin_layouts
+  profitability_margin_compared
   passed
 }
 
@@ -25034,6 +25037,60 @@ profitability_margin_layouts() {
   expect "the root and what it does not hold add up to the company's groups and levels" \
     "$(field "$cents"' [.lines[] as $l | ((.items[0].lines[] | select(.code == $l.code) | .amount.amount | cents) + (.outside_node.lines[] | select(.code == $l.code) | .amount.amount | cents)) == ($l.amount.amount | cents)] | all')" true
   expect "PC-MTL's node EAST among the rows" "$(field '[.items[] | select(.code == "EAST")] | length')" 1
+}
+
+# margin_planned SELECT sums the plan lines in $WORK/plan.json that the jq
+# condition SELECT keeps ($a: the accounts by id), signed as the margin
+# levels sign their groups: credits on revenue accounts, debits on
+# expense accounts.
+margin_planned() {
+  jq -r --slurpfile acc "$WORK/accounts.json" 'def cents: sub("\\."; "") | tonumber; ([$acc[0].items[] | {key: .id, value: .}] | from_entries) as $a
+    | [.items[] | select('"$1"') | (.amount.amount | cents) * (if $a[.account_id].account_type == "revenue" then -1 else 1 end)] | add // 0' "$WORK/plan.json"
+}
+
+# profitability_margin_compared is V165 (ADR-0075 As built V165): Carla
+# reads Maple's margin levels against the same periods of the year before,
+# each comparison the year before's own margin levels; then against step
+# 79's budget (PLAN), its lines on cost centers (the other expenses planned
+# on CC-1100 and CC-1300) and its lines without a center (the revenue);
+# every variance is the amount less the comparison.
+profitability_margin_compared() {
+  local plan before cost account
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  local lines='(.lines[] | "  \(.code): \(.amount.amount), compared \(.comparison_amount.amount), variance \(.variance.amount)\(if .variance_percent then " (\(.variance_percent)%)" else "" end)"), "  compared: not in a group \(.comparison.not_grouped.amount), result \(.comparison.period_result.amount) \(.comparison.period_result.currency)"'
+  local variances="$cents"' [.lines[] | select((.amount.amount | cents) - (.comparison_amount.amount | cents) != (.variance.amount | cents))] | length'
+  as carla
+  QUIET=1 api 200 '' getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$((YEAR - 1))"
+  before=$(field '[.lines[] | "\(.code) \(.amount.amount)"] | join(", ")')
+  say "Carla compares Maple's margin levels (ADR-0075 As built V165), first with the same periods of the year before,"
+  say "each line's amount then, the variance and the variance in percent of it:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.fiscal_year)\", $lines" getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p compare_with=previous_year
+  expect "the year compared with" "$(field '"\(.comparison.basis) \(.comparison.fiscal_year)"')" "previous_year $((YEAR - 1))"
+  expect "the comparison, the year before's margin levels" "$(field '[.lines[] | "\(.code) \(.comparison_amount.amount)"] | join(", ")')" "$before"
+  expect "the lines whose variance is not the amount less the comparison" "$(field "$variances")" 0
+  QUIET=1 api 200 '' listPlanCategories -p code=PLAN
+  plan=$(field '.items[0].id')
+  QUIET=1 api 200 '' listPlanLines -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "plan_category_id=$plan" -p page_size=200
+  expect "a further page of PLAN's lines" "$(field '.next_page_token // ""')" ""
+  cp "$WORK/last.json" "$WORK/plan.json"
+  cost=$(margin_planned '.cost_center_id and ($a[.account_id].number as $n | $n != "5000" and $n != "5016") and $a[.account_id].account_type == "expense"')
+  account=$(margin_planned '(.cost_center_id or .profit_center_id | not) and $a[.account_id].account_type == "revenue"')
+  [ "$cost" != 0 ] && [ "$account" != 0 ] || fail "step 79's PLAN has no other expenses on cost centers ($cost) or no revenue without a center ($account)"
+  say "Then with step 79's budget, PLAN: one kind of its lines at a time, so an amount planned on a cost center and on"
+  say "a profit center counts once. Its lines on cost centers plan the other expenses; reading a plan needs"
+  say "controlling.plan.read, which Carla holds:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.plan_category_code) \(.comparison.plan_category_name), \(.comparison.plan_centers) centers\", $lines" \
+    getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p "plan_category_id=$plan" -p plan_centers=cost
+  expect "the other expenses planned on cost centers" "$(field "$cents"' .lines[3].comparison_amount.amount | cents')" "$cost"
+  expect "the lines whose variance is not the amount less the plan" "$(field "$variances")" 0
+  say "Its lines without a center plan the revenue:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.plan_category_code), lines without a center\", $lines" \
+    getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p "plan_category_id=$plan" -p plan_centers=account
+  expect "the revenue planned without a center, credits as revenue" "$(field "$cents"' .lines[0].comparison_amount.amount | cents')" "$account"
+  expect "the lines whose variance is not the amount less the plan" "$(field "$variances")" 0
+  refused 400 request.invalid_parameter getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p plan_centers=cost
+  expect "the field refused" "$(field '[.errors[].field] | join(" ")')" plan_category_id
 }
 
 # profitability_sales_org is V159 (ADR-0075 As built V159): Ada creates

@@ -113,8 +113,7 @@ func (AssignmentBalances) NodeGroupBalances(ctx context.Context, q NodeGroupsQue
 		rows, _ := tx.Query(ctx, `WITH centers AS MATERIALIZED (SELECT b.center_id, a.number, sum(b.credit_lc - b.debit_lc) AS net
 				FROM (`+profitCenterBalances.rows()+`) b JOIN ledger.gl_account a ON a.id = b.account_id WHERE `+incomeAccount+` GROUP BY 1, 2),
 			below AS (SELECT * FROM unnest($12::uuid[], $13::uuid[]) AS m(key, center_id)),
-			base AS MATERIALIZED (SELECT `+sqlWhole+` AS kind, `+noKey+` AS key, a.number, sum(u.net) AS net
-					FROM (`+marginCompany+`) u JOIN ledger.gl_account a ON a.id = u.account_id WHERE `+incomeAccount+` GROUP BY a.number
+			base AS MATERIALIZED (`+byNumber(sqlWhole, marginCompany)+`
 				UNION ALL
 				SELECT `+sqlRow+`, m.key, c.number, sum(c.net) FROM below m JOIN centers c ON c.center_id = m.center_id GROUP BY m.key, c.number),
 			sets AS (SELECT * FROM base

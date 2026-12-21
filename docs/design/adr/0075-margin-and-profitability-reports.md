@@ -691,3 +691,61 @@ Decided by default, for the product owner's digest:
   hierarchies (revenue is not on cost centers), comparison by segment or
   by node (V165 compares the company's levels), the group's currency,
   drill-down to journal entries, export.
+
+### V165 Margin levels compared with the plan and the year before (no migration)
+
+Lane margin2, 2026-12-21 (product owner 2026-12-02 and 2026-12-20,
+approved variant V165). `GET /v1/margin-level-report` takes
+`compare_with`: `previous_year` or `plan` (with `plan_category_id` and
+`plan_centers`). Each line then has `comparison_amount`, `variance` and
+`variance_percent`, and the report has `comparison` (the basis, the year
+compared with, the category and the comparison's `not_grouped` and
+`period_result`). No new operation. Decided by default, for the product
+owner's digest:
+
+- **The year before: the same period numbers of the fiscal year before**,
+  read as the year's own figures (projected balances and queued lines of
+  the leading ledger) in the same statement
+  (`ledger.AssignmentBalances.ComparedGroupBalances`, which replaces
+  V163's `GroupBalances`; `companyNets` builds both years' reads), as a
+  close's `prior_year` basis compares a period (ADR-0058 §9). A year the
+  company has no figures in compares as zero.
+- **The plan: one kind of line, named by the caller.** A plan category is
+  a version (ADR-0050 §8); its current lines (`replaced_by_batch_id IS
+  NULL`) of the company, year and periods are summed per account, debit
+  positive, and the ledger adds them up into the same groups, a credit
+  plan as revenue. `plan_centers` (`cost`, `profit`, `account`) chooses the
+  lines on cost centers, on profit centers or without a center, as a
+  close's plan basis does (`plan_centers`, ADR-0058 §9, `linesOfKind`), since
+  a category may plan an amount in more than one kind and summing them
+  would count it twice; the close's read and this one share one query
+  (`planAmounts`, a range of periods). It is a parameter, not configuration: the margin
+  report has no plan basis configured, and the caller picks the version
+  per read. The parameter is required with a plan rather than defaulted,
+  so that no kind is preferred silently.
+- **Variance as the close's variance report gives it:** the line's
+  amount less the comparison, both signed as the line is (an expense
+  group's debits less credits, so a positive variance there is more
+  cost); in percent of the comparison's absolute value, two places,
+  computed exactly and rounded half away from zero
+  (`money.PercentOfMagnitude`), absent on a zero comparison. A variance
+  beyond what an amount holds fails the read.
+- **Refusals.** An unknown `compare_with` or `plan_centers`, a plan
+  without its category or kind of line, or either given without a plan is
+  400 `request.invalid_parameter`, naming every field refused in the
+  parameters' order, before the company is read; a category the tenant does
+  not have is 422 `request.reference_not_found` on `plan_category_id`
+  (the report always answers lines, so an unknown version cannot answer
+  none, as the plan comparisons' rows do). Reading a plan also needs
+  `controlling.plan.read` (403 `identity.permission_missing`,
+  `authz.Require`), checked only with a plan, so a reader of margins
+  without it still compares with the year before.
+- **Budget:** `TestMarginLevelReportComparedBudget` (V163's volume, 5,000
+  accounts over 360,000 period balances of three years and 100 queued
+  entries, compared with the year before): p95 0.21 s on a development
+  machine under load (2026-12-21), within V163's 3 s. The statement is
+  planned per call (`pagination.PlanPerCall`): with a generic plan the
+  year before's read took 2.27 s (review round 1).
+- **Not built:** comparison by segment or by node, a plan's quantities,
+  plans in another currency (plans are in local currency, ADR-0050 §8),
+  more than one comparison at a time.

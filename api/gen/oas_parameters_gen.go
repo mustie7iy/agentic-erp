@@ -42140,6 +42140,22 @@ type GetMarginLevelReportParams struct {
 	// Only periods up to this one (default 16); before `fiscal_period_from`: 400
 	// `request.invalid_parameter`.
 	FiscalPeriodTo OptInt32 `json:",omitempty,omitzero"`
+	// What the figures are compared with (ADR-0075 As built V165): `previous_year`, the same periods of
+	// the fiscal year before, read as the figures are; `plan`, the current plan of the category
+	// `plan_category_id` names for the legal entity, the year and the periods, its lines of the kind
+	// `plan_centers` names. Each line then carries `comparison_amount`, `variance` and, when the
+	// comparison is not zero, `variance_percent`, and `comparison` says what was compared. Any other value
+	// is 400 `request.invalid_parameter`.
+	CompareWith OptString `json:",omitempty,omitzero"`
+	// The plan category compared with, required with `compare_with=plan` and refused without it (400
+	// `request.invalid_parameter`); one the tenant does not have is 422 `request.reference_not_found`.
+	// Reading a plan also needs `controlling.plan.read` (403 `identity.permission_missing` otherwise).
+	PlanCategoryID OptUUID `json:",omitempty,omitzero"`
+	// Which of the plan's lines are compared, required with `compare_with=plan` and refused without it
+	// (400 `request.invalid_parameter`), as a close's plan basis names them (ADR-0058 §9): `cost`, the
+	// lines on cost centers; `profit`, those on profit centers; `account`, those without a center. One
+	// kind only, since a category may plan an amount in more than one and it would count twice.
+	PlanCenters OptString `json:",omitempty,omitzero"`
 }
 
 func unpackGetMarginLevelReportParams(packed middleware.Parameters) (params GetMarginLevelReportParams) {
@@ -42173,6 +42189,33 @@ func unpackGetMarginLevelReportParams(packed middleware.Parameters) (params GetM
 		}
 		if v, ok := packed[key]; ok {
 			params.FiscalPeriodTo = v.(OptInt32)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "compare_with",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.CompareWith = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "plan_category_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.PlanCategoryID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "plan_centers",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.PlanCenters = v.(OptString)
 		}
 	}
 	return params
@@ -42398,6 +42441,129 @@ func decodeGetMarginLevelReportParams(args [0]string, argsEscaped bool, r *http.
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "fiscal_period_to",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: compare_with.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "compare_with",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotCompareWithVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotCompareWithVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.CompareWith.SetTo(paramsDotCompareWithVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "compare_with",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: plan_category_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotPlanCategoryIDVal uuid.UUID
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToUUID(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotPlanCategoryIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.PlanCategoryID.SetTo(paramsDotPlanCategoryIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "plan_category_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: plan_centers.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "plan_centers",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotPlanCentersVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotPlanCentersVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.PlanCenters.SetTo(paramsDotPlanCentersVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "plan_centers",
 			In:   "query",
 			Err:  err,
 		}

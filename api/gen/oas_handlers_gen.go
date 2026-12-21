@@ -66146,8 +66146,12 @@ func (s *Server) handleGetLiquidityForecastVarianceRequest(args [0]string, argsE
 // `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
 // configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
 // entity that does not exist or that the caller cannot act in is answered as missing (422
-// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
-// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+// `request.reference_not_found` on `legal_entity_id`). With `compare_with` (V165) the figures are
+// compared with the same periods of the year before or with a plan category's current plan
+// (`comparison`): each line also has its amount in the comparison, signed as its own, the variance
+// (the line's amount less the comparison's) and the variance in percent of the comparison's absolute
+// value, as a close's variance report gives them (ADR-0058 §9). The figures are ledger amounts, so
+// besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
 //
 // GET /v1/margin-level-report
 func (s *Server) handleGetMarginLevelReportRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -66304,6 +66308,18 @@ func (s *Server) handleGetMarginLevelReportRequest(args [0]string, argsEscaped b
 					Name: "fiscal_period_to",
 					In:   "query",
 				}: params.FiscalPeriodTo,
+				{
+					Name: "compare_with",
+					In:   "query",
+				}: params.CompareWith,
+				{
+					Name: "plan_category_id",
+					In:   "query",
+				}: params.PlanCategoryID,
+				{
+					Name: "plan_centers",
+					In:   "query",
+				}: params.PlanCenters,
 			},
 			Raw: r,
 		}

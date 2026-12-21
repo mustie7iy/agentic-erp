@@ -5994,8 +5994,12 @@ type Invoker interface {
 	// `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
 	// configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
 	// entity that does not exist or that the caller cannot act in is answered as missing (422
-	// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
-	// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+	// `request.reference_not_found` on `legal_entity_id`). With `compare_with` (V165) the figures are
+	// compared with the same periods of the year before or with a plan category's current plan
+	// (`comparison`): each line also has its amount in the comparison, signed as its own, the variance
+	// (the line's amount less the comparison's) and the variance in percent of the comparison's absolute
+	// value, as a close's variance report gives them (ADR-0058 §9). The figures are ledger amounts, so
+	// besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
 	//
 	// GET /v1/margin-level-report
 	GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error)
@@ -62206,8 +62210,12 @@ func (c *Client) sendGetLiquidityForecastVariance(ctx context.Context, params Ge
 // `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
 // configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
 // entity that does not exist or that the caller cannot act in is answered as missing (422
-// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
-// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+// `request.reference_not_found` on `legal_entity_id`). With `compare_with` (V165) the figures are
+// compared with the same periods of the year before or with a plan category's current plan
+// (`comparison`): each line also has its amount in the comparison, signed as its own, the variance
+// (the line's amount less the comparison's) and the variance in percent of the comparison's absolute
+// value, as a close's variance report gives them (ADR-0058 §9). The figures are ledger amounts, so
+// besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
 //
 // GET /v1/margin-level-report
 func (c *Client) GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error) {
@@ -62314,6 +62322,57 @@ func (c *Client) sendGetMarginLevelReport(ctx context.Context, params GetMarginL
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.FiscalPeriodTo.Get(); ok {
 				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "compare_with" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "compare_with",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CompareWith.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PlanCategoryID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "plan_centers" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_centers",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PlanCenters.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {
