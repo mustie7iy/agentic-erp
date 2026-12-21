@@ -105,9 +105,10 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 	check(t, "after the last migration", nil)
 	// 000513's down (S1c3) goes first: it refuses while a transfer between
 	// stock types or a line of another stock type exists (those other
-	// tests committed).
+	// tests committed), and its check takes no scrapping out of those
+	// stock types (553 to 556, V354) either.
 	if err := all(tx, step("DELETE FROM inventory.movement WHERE stock_type <> 'unrestricted'"),
-		step("DELETE FROM inventory.material_document WHERE movement_type IN ('321', '322', '343', '344', '349', '350')"),
+		step("DELETE FROM inventory.material_document WHERE movement_type IN ('321', '322', '343', '344', '349', '350', '553', '554', '555', '556')"),
 		step(migrationNamed(t, "000514_validate_stock_types").Down), step(migrationNamed(t, "000513_stock_types").Down)); err != nil {
 		t.Fatalf("000514 and 000513's downs: %v", err)
 	}
