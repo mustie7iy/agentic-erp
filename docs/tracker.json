@@ -4426,8 +4426,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller reads a company's margin by levels: the account groups and margin levels the configuration names per chart, in order, each group's amount, each level's margin, what no group holds and the period's result (GET /v1/margin-level-report)",
+        "r": "V163 · ADR-0075 As built V163 · config controlling.margin_report[].account_groups (tier 2) · ledger.AssignmentBalances.GroupBalances · controlling.Endpoints.GetMarginLevelReport · TestMarginLevelsValid, TestMarginLevelsRules, TestMarginLevelsTier, TestMarginLevelReport, TestMarginLevelReportWithoutGroups, TestMarginLevelReportRefusals, TestMarginLevelDatabaseFailures, TestMarginLevelReportIsExactOrFails, TestMarginLevelReportBudget · walkthrough step_profitability_segments",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: margin report variants: several margin levels and their account groups, the report by segment and by hierarchy node, comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: margin report variants: the report by segment and by hierarchy node, comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

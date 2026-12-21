@@ -31787,6 +31787,7 @@ func (*ConflictHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
+func (*ConflictHeaders) getMarginLevelReportRes()                        {}
 func (*ConflictHeaders) getMarginReportRes()                             {}
 func (*ConflictHeaders) getMaterialRes()                                 {}
 func (*ConflictHeaders) getMemoRecordRes()                               {}
@@ -62970,6 +62971,18 @@ type GetLiquidityForecastVarianceUnprocessableEntity Problem
 
 func (*GetLiquidityForecastVarianceUnprocessableEntity) getLiquidityForecastVarianceRes() {}
 
+type GetMarginLevelReportBadRequest Problem
+
+func (*GetMarginLevelReportBadRequest) getMarginLevelReportRes() {}
+
+type GetMarginLevelReportForbidden Problem
+
+func (*GetMarginLevelReportForbidden) getMarginLevelReportRes() {}
+
+type GetMarginLevelReportUnprocessableEntity Problem
+
+func (*GetMarginLevelReportUnprocessableEntity) getMarginLevelReportRes() {}
+
 type GetMarginReportBadRequest Problem
 
 func (*GetMarginReportBadRequest) getMarginReportRes() {}
@@ -83785,6 +83798,203 @@ func (*MapCatalogItemMaterialsPreconditionRequired) mapCatalogItemMaterialsRes()
 type MapCatalogItemMaterialsUnprocessableEntity Problem
 
 func (*MapCatalogItemMaterialsUnprocessableEntity) mapCatalogItemMaterialsRes() {}
+
+// An account group with its amount, or a margin level (ADR-0075 As built V163).
+// Ref: #/components/schemas/MarginLevelLine
+type MarginLevelLine struct {
+	// `group`: an account group; `level`: the margin after the groups up to the one before it.
+	Kind string `json:"kind"`
+	// The group's or the level's code.
+	Code string `json:"code"`
+	// The group's or the level's name.
+	Name string `json:"name"`
+	// Set on a group: true for revenue accounts (credits less debits), false for expense accounts (debits
+	// less credits).
+	Revenue OptBool `json:"revenue"`
+	// Set on a group: the numbers of the chart's accounts it holds.
+	Accounts []string `json:"accounts"`
+	// A revenue group's credits less debits, an expense group's debits less credits, a level the revenue
+	// groups less the expense groups up to it.
+	Amount Money `json:"amount"`
+}
+
+// GetKind returns the value of Kind.
+func (s *MarginLevelLine) GetKind() string {
+	return s.Kind
+}
+
+// GetCode returns the value of Code.
+func (s *MarginLevelLine) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *MarginLevelLine) GetName() string {
+	return s.Name
+}
+
+// GetRevenue returns the value of Revenue.
+func (s *MarginLevelLine) GetRevenue() OptBool {
+	return s.Revenue
+}
+
+// GetAccounts returns the value of Accounts.
+func (s *MarginLevelLine) GetAccounts() []string {
+	return s.Accounts
+}
+
+// GetAmount returns the value of Amount.
+func (s *MarginLevelLine) GetAmount() Money {
+	return s.Amount
+}
+
+// SetKind sets the value of Kind.
+func (s *MarginLevelLine) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetCode sets the value of Code.
+func (s *MarginLevelLine) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *MarginLevelLine) SetName(val string) {
+	s.Name = val
+}
+
+// SetRevenue sets the value of Revenue.
+func (s *MarginLevelLine) SetRevenue(val OptBool) {
+	s.Revenue = val
+}
+
+// SetAccounts sets the value of Accounts.
+func (s *MarginLevelLine) SetAccounts(val []string) {
+	s.Accounts = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *MarginLevelLine) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// A legal entity's margin by levels (ADR-0075 As built V163): the configured account groups and margin
+// levels in order, with what no group holds and the period's result.
+// Ref: #/components/schemas/MarginLevelReport
+type MarginLevelReport struct {
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Fiscal year of the selection.
+	FiscalYear int32 `json:"fiscal_year"`
+	// First period of the selection.
+	FiscalPeriodFrom int32 `json:"fiscal_period_from"`
+	// Last period of the selection.
+	FiscalPeriodTo int32 `json:"fiscal_period_to"`
+	// The legal entity's local currency (ISO 4217), every amount's.
+	Currency string `json:"currency"`
+	// Whether the configuration names account groups for the legal entity's chart; false: `lines` is
+	// empty.
+	LevelsNamed bool `json:"levels_named"`
+	// The account groups and the margin levels in the configuration's order, a level after the group that
+	// closes it.
+	Lines []MarginLevelLine `json:"lines"`
+	// Credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// Credits less debits on every revenue and expense account: the last level plus `not_grouped`.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MarginLevelReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *MarginLevelReport) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriodFrom returns the value of FiscalPeriodFrom.
+func (s *MarginLevelReport) GetFiscalPeriodFrom() int32 {
+	return s.FiscalPeriodFrom
+}
+
+// GetFiscalPeriodTo returns the value of FiscalPeriodTo.
+func (s *MarginLevelReport) GetFiscalPeriodTo() int32 {
+	return s.FiscalPeriodTo
+}
+
+// GetCurrency returns the value of Currency.
+func (s *MarginLevelReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetLevelsNamed returns the value of LevelsNamed.
+func (s *MarginLevelReport) GetLevelsNamed() bool {
+	return s.LevelsNamed
+}
+
+// GetLines returns the value of Lines.
+func (s *MarginLevelReport) GetLines() []MarginLevelLine {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *MarginLevelReport) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *MarginLevelReport) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MarginLevelReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *MarginLevelReport) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriodFrom sets the value of FiscalPeriodFrom.
+func (s *MarginLevelReport) SetFiscalPeriodFrom(val int32) {
+	s.FiscalPeriodFrom = val
+}
+
+// SetFiscalPeriodTo sets the value of FiscalPeriodTo.
+func (s *MarginLevelReport) SetFiscalPeriodTo(val int32) {
+	s.FiscalPeriodTo = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *MarginLevelReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetLevelsNamed sets the value of LevelsNamed.
+func (s *MarginLevelReport) SetLevelsNamed(val bool) {
+	s.LevelsNamed = val
+}
+
+// SetLines sets the value of Lines.
+func (s *MarginLevelReport) SetLines(val []MarginLevelLine) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *MarginLevelReport) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *MarginLevelReport) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+func (*MarginLevelReport) getMarginLevelReportRes() {}
 
 // One page of a legal entity's margin report by profit center (ADR-0075), with the selection, the
 // accounts counted as cost of sales and the totals on every page.
@@ -147600,6 +147810,7 @@ func (*TooManyRequestsHeaders) getLegalEntityTodayRes()                         
 func (*TooManyRequestsHeaders) getLegalHoldRes()                                {}
 func (*TooManyRequestsHeaders) getLiquidityForecastRes()                        {}
 func (*TooManyRequestsHeaders) getLiquidityForecastVarianceRes()                {}
+func (*TooManyRequestsHeaders) getMarginLevelReportRes()                        {}
 func (*TooManyRequestsHeaders) getMarginReportRes()                             {}
 func (*TooManyRequestsHeaders) getMatchResultRes()                              {}
 func (*TooManyRequestsHeaders) getMaterialChangeRes()                           {}
@@ -148694,6 +148905,7 @@ func (*UnauthorizedHeaders) getLegalEntityTodayRes()                         {}
 func (*UnauthorizedHeaders) getLegalHoldRes()                                {}
 func (*UnauthorizedHeaders) getLiquidityForecastRes()                        {}
 func (*UnauthorizedHeaders) getLiquidityForecastVarianceRes()                {}
+func (*UnauthorizedHeaders) getMarginLevelReportRes()                        {}
 func (*UnauthorizedHeaders) getMarginReportRes()                             {}
 func (*UnauthorizedHeaders) getMatchResultRes()                              {}
 func (*UnauthorizedHeaders) getMaterialChangeRes()                           {}

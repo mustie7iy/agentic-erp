@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
@@ -41,8 +42,9 @@ type mrCursor struct {
 type marginBasis struct {
 	le       tenancy.Entity
 	exp      int
-	numbers  []string // the cost of sales accounts
-	named    bool     // whether the configuration names any for the chart
+	numbers  []string               // the cost of sales accounts
+	named    bool                   // whether the configuration names any for the chart
+	groups   []config.GroupAccounts // the chart's margin levels (V163)
 	size     int
 	from, to int16
 }
@@ -138,7 +140,8 @@ func marginSelection(pageSize, first, last gen.OptInt32) (marginBasis, error) {
 
 // marginCompany resolves the legal entity, answered as missing when it does not
 // exist or the caller may not act in it (04 §4.9), its currency's
-// exponent and the cost of sales accounts of its chart.
+// exponent, the cost of sales accounts of its chart and its account
+// groups.
 func (e *Endpoints) marginCompany(ctx context.Context, b *marginBasis, id uuid.UUID) error {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -159,6 +162,7 @@ func (e *Endpoints) marginCompany(ctx context.Context, b *marginBasis, id uuid.U
 		return err
 	}
 	b.numbers, b.named = doc.CostOfSalesAccounts(b.le.Code)
+	b.groups = doc.MarginGroups(b.le.Code)
 	return nil
 }
 

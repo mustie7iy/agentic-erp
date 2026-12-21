@@ -472,6 +472,11 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			_, err := ledger.AssignmentBalances{}.ProfitCenterActuals(ctx, ledger.ActualsQuery{LegalEntityID: c.DE, FiscalYear: 2026, PeriodFrom: 1, PeriodTo: 16, Limit: 1})
 			return err
 		},
+		"the ledger's account groups": func(ctx context.Context) error {
+			_, err := ledger.AssignmentBalances{}.GroupBalances(ctx, ledger.GroupsQuery{LegalEntityID: c.DE, FiscalYear: 2026, PeriodFrom: 1, PeriodTo: 16,
+				Groups: []ledger.AccountGroup{{Numbers: []string{"400000"}, Revenue: true}}})
+			return err
+		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {

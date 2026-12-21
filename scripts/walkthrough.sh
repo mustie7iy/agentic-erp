@@ -24802,9 +24802,11 @@ ask_agent_served() {
 # customer, and its reversal copies the segments; a segment on the bank
 # account is refused. Lines posted before the change keep none. Then
 # Carla reads the contribution margin by segment (V157,
-# profitability_segment_margin).
+# profitability_segment_margin), each segment with its region, sales
+# organization and product group (V159, profitability_sales_org), and
+# Maple's margin by levels (V163, profitability_margin_levels).
 step_profitability_segments() {
-  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157)"
+  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163)"
   local base cr request sales bank order doc entry tag je number
   local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-"), region \(.profitability_segment.region // "-"), sales organization \(.profitability_segment.sales_organization_code // "-"), product group \(.profitability_segment.product_group // "-")" else "" end)"'
   local further='[.lines[] | select(.profitability_segment) | "\(.profitability_segment.region // "-") \(.profitability_segment.sales_organization_code // "-") \(.profitability_segment.product_group // "-")"] | join(", ")'
@@ -24908,6 +24910,7 @@ step_profitability_segments() {
   QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
   expect "an earlier billing document's lines carrying a segment" "$(field "$carried")" ""
   profitability_segment_margin
+  profitability_margin_levels
   passed
 }
 
@@ -24947,6 +24950,54 @@ profitability_segment_margin() {
   expect "the last row" "$(field '.items[-1].unassigned')" true
   expect "the totals, the margin report's" "$(field "$totals")" "$margin"
   expect "the rows add up to the totals" "$(field "$sums")" "$(field "$cents_totals")"
+}
+
+# profitability_margin_levels is V163 (ADR-0075 As built V163): Ada adds
+# account groups and margin levels to Maple's margin report through a
+# governed tier 2 change, and Carla reads Maple's margin by levels: its
+# revenue, the cost of goods sold, contribution margin I, the other
+# expenses and the operating result, which is the period's result.
+profitability_margin_levels() {
+  local base cr request revenue cogs
+  local lines='(.lines[] | if .kind == "level" then "  = \(.code) \(.name): \(.amount.amount) \(.amount.currency)" else "  \(.code) \(.name) (\(.accounts | length) accounts): \(.amount.amount)" end), "  not in a group: \(.not_grouped.amount); the period'"'"'s result: \(.period_result.amount) \(.period_result.currency)"'
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  as ada
+  say "Margin analysis reads several levels (ADR-0075 As built V163): Ada groups Maple's income statement accounts in"
+  say "the margin report's configuration, revenue first, then the cost of goods sold, which closes contribution margin I,"
+  say "then every other expense, which closes the operating result. The groups change what a report says and post"
+  say "nothing, so the change is tier 2, approved by the process owner:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --slurpfile acc "$WORK/accounts.json" "{title: \"Margin levels\", rationale: \"Maple's contribution margins (V163)\", base_version: $base,
+    proposed: (.items[0].document | .controlling.margin_report |= map(if .chart == \"$CC\" then .account_groups = [
+      {code: \"REVENUE\", name: \"Net revenue\", accounts: [\$acc[0].items[] | select(.account_type == \"revenue\") | {from: .number}]},
+      {code: \"COGS\", name: \"Cost of goods sold\", accounts: [{from: \"5000\"}, {from: \"5016\"}], level: {code: \"CM1\", name: \"Contribution margin I\"}},
+      {code: \"OPEX\", name: \"Other expenses\", accounts: [\$acc[0].items[] | select(.account_type == \"expense\" and .number != \"5000\" and .number != \"5016\") | {from: .number}],
+        level: {code: \"OR\", name: \"Operating result\"}}] else . end))}" "$WORK/last.json" >"$WORK/levels.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @levels.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Maple's margin levels, as agreed with the controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as carla
+  QUIET=1 api 200 '' getMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  revenue=$(field .totals.revenue.amount)
+  say "Carla reads Maple's margin by levels of $YEAR: each group's amount, revenue as credits less debits and costs as"
+  say "debits less credits, and each level the revenue less the costs up to it:"
+  api 200 "\"margin levels of $YEAR in \(.currency)\", $lines" getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  expect "the groups and levels in order" "$(field '[.lines[].code] | join(" ")')" "REVENUE COGS CM1 OPEX OR"
+  expect "the revenue, the margin report's" "$(field '.lines[0].amount.amount')" "$revenue"
+  expect "contribution margin I, the revenue less the cost of goods sold" "$(field "$cents"' (.lines[0].amount.amount | cents) - (.lines[1].amount.amount | cents)')" \
+    "$(field "$cents"' .lines[2].amount.amount | cents')"
+  expect "the operating result, contribution margin I less the other expenses" "$(field "$cents"' (.lines[2].amount.amount | cents) - (.lines[3].amount.amount | cents)')" \
+    "$(field "$cents"' .lines[4].amount.amount | cents')"
+  expect "every income statement account in a group" "$(field .not_grouped.amount)" "0.00"
+  expect "the operating result, the period's result" "$(field '.lines[4].amount.amount')" "$(field .period_result.amount)"
 }
 
 # profitability_sales_org is V159 (ADR-0075 As built V159): Ada creates

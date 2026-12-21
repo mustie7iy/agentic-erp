@@ -317,6 +317,7 @@ const (
 	GetLegalHoldOperation                                OperationName = "GetLegalHold"
 	GetLiquidityForecastOperation                        OperationName = "GetLiquidityForecast"
 	GetLiquidityForecastVarianceOperation                OperationName = "GetLiquidityForecastVariance"
+	GetMarginLevelReportOperation                        OperationName = "GetMarginLevelReport"
 	GetMarginReportOperation                             OperationName = "GetMarginReport"
 	GetMatchResultOperation                              OperationName = "GetMatchResult"
 	GetMaterialOperation                                 OperationName = "GetMaterial"

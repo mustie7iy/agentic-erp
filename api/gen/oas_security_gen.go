@@ -363,6 +363,7 @@ var operationRolesOidc = map[string][]string{
 	GetLegalHoldOperation:                                []string{},
 	GetLiquidityForecastOperation:                        []string{},
 	GetLiquidityForecastVarianceOperation:                []string{},
+	GetMarginLevelReportOperation:                        []string{},
 	GetMarginReportOperation:                             []string{},
 	GetMatchResultOperation:                              []string{},
 	GetMaterialOperation:                                 []string{},

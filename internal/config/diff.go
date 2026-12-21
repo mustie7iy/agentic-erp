@@ -314,7 +314,9 @@ var listKeys = map[string]string{
 	"value_days": "house_bank,method", "credit_lines": "house_bank",
 	"cost_center_categories": "code", "default_assignments": "account",
 	// The margin report's charts by chart (ADR-0075 §2); a chart's cost of
-	// sales accounts are listed by position.
+	// sales accounts are listed by position, and so are its account groups
+	// (As built V163), since their order is the setting: a level adds up
+	// the groups before it.
 	"margin_report": "chart",
 	// The profitability segments' charts by chart (ADR-0075 As built
 	// V158); a chart's accounts are listed by position.

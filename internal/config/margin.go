@@ -15,6 +15,9 @@ type MarginChart struct {
 	// CostOfSalesAccounts are the expense accounts whose balance is the
 	// cost of sales, as single numbers or ranges.
 	CostOfSalesAccounts []AccountRange `yaml:"cost_of_sales_accounts" json:"cost_of_sales_accounts"`
+	// AccountGroups are the margin report's levels (MarginGroups, ADR-0075
+	// As built V163), in order; none: the report has one level.
+	AccountGroups []AccountGroup `yaml:"account_groups,omitempty" json:"account_groups,omitempty"`
 }
 
 // AccountRange is one account number (From alone) or the accounts From to
@@ -47,12 +50,22 @@ func (r AccountRange) String() string {
 // document names any for the company's chart: a chart without an entry
 // has none, and the report says so (ADR-0075 §2).
 func (c *Config) CostOfSalesAccounts(company string) (numbers []string, named bool) {
+	co, m := c.marginChart(company)
+	if m == nil {
+		return []string{}, false
+	}
+	return coveredAccounts(co, m.CostOfSalesAccounts), true
+}
+
+// marginChart is the company and its chart's entry of the margin report's
+// section; none when either is missing.
+func (c *Config) marginChart(company string) (*Company, *MarginChart) {
 	co := c.Company(company)
 	i := slices.IndexFunc(c.Controlling.MarginReport, func(m MarginChart) bool { return m.Chart == company })
 	if co == nil || i < 0 {
-		return []string{}, false
+		return nil, nil
 	}
-	return coveredAccounts(co, c.Controlling.MarginReport[i].CostOfSalesAccounts), true
+	return co, &c.Controlling.MarginReport[i]
 }
 
 // coveredAccounts are the numbers of the company's accounts the ranges
@@ -78,6 +91,9 @@ func (v *validator) marginReport(c *Config) {
 	}
 	v.chartRanges(c, "controlling.margin_report", "cost_of_sales_accounts", charts, func(a Account) bool { return a.Type == Expense },
 		"cost of sales is on expense accounts")
+	for _, m := range c.Controlling.MarginReport {
+		v.marginLevels(c, m)
+	}
 }
 
 // chartRanges are the accounts a controlling section names on one chart.

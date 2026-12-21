@@ -5935,6 +5935,24 @@ type Handler interface {
 	//
 	// GET /v1/liquidity-forecast-variance
 	GetLiquidityForecastVariance(ctx context.Context, params GetLiquidityForecastVarianceParams) (GetLiquidityForecastVarianceRes, error)
+	// GetMarginLevelReport implements getMarginLevelReport operation.
+	//
+	// A legal entity's margin by levels over a range of periods of a fiscal year (ADR-0075 As built V163),
+	// from the general ledger's leading ledger, in the legal entity's local currency, exact at the moment
+	// of the read. The configuration names, per chart, an ordered list of account groups
+	// (`controlling.margin_report[].account_groups`), each of revenue accounts or of expense accounts,
+	// some closing a margin level. `lines` are the groups and the levels in that order: a revenue group's
+	// amount is its credits less debits, an expense group's its debits less credits, and a level the
+	// revenue groups less the expense groups up to and including the group that closes it. `not_grouped`
+	// is the credits less the debits on the revenue and expense accounts no group holds and
+	// `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
+	// configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
+	// entity that does not exist or that the caller cannot act in is answered as missing (422
+	// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+	// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+	//
+	// GET /v1/margin-level-report
+	GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error)
 	// GetMarginReport implements getMarginReport operation.
 	//
 	// The margin report of one legal entity over a range of periods of a fiscal year (ADR-0075 §1-§4),

@@ -1245,6 +1245,10 @@ type GetLiquidityForecastVarianceRes interface {
 	getLiquidityForecastVarianceRes()
 }
 
+type GetMarginLevelReportRes interface {
+	getMarginLevelReportRes()
+}
+
 type GetMarginReportRes interface {
 	getMarginReportRes()
 }

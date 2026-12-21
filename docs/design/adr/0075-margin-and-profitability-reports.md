@@ -320,8 +320,8 @@ configuration, not shipped).
   sales of CAD 700.00 posted by journal entry on a cost center of PC-MTL
   shows at once in PC-MTL's row; the rows add up to the totals; a reader
   without the permission is refused.
-- **Not built** (the plan's "Later"): several margin levels, the report
-  by segment and by hierarchy node, comparison with the plan and the
+- **Not built** (the plan's "Later"): several margin levels (V163,
+  below), the report by segment and by hierarchy node, comparison with the plan and the
   previous year, the group's currency, drill-down to journal entries,
   export.
 
@@ -581,3 +581,43 @@ derivation for a person. A manual line may still enter a region beside a
 person's id: it is what the person posting chooses, as a line's text is,
 and refusing it would need the customer's kind read on every manual line;
 the same question decides whether to refuse it.
+
+### V163 Margin levels and account groups (no migration)
+
+Lane margin, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
+approved variant V163). `GET /v1/margin-level-report`
+(`getMarginLevelReport`) gives a company's margin by levels over a range
+of periods, from the leading ledger. Decided by default, for the product
+owner's digest:
+
+- **Account groups in the margin report's section.** A chart's entry of
+  `controlling.margin_report` may list `account_groups`, in order: each a
+  code, a name and accounts (single numbers or ranges, as
+  `cost_of_sales_accounts`), all revenue accounts or all expense accounts
+  of the chart, and optionally the `level` it closes (a code and a name).
+  An account is in one group at most; codes of groups and levels are
+  each once; the last group closes a level, so every group counts in one;
+  at most 30 groups. The setting changes what a report says and posts
+  nothing, so it is tier 2, as the section is (§2). This is SAP's
+  contribution margin scheme in the form of a financial statement
+  version's nodes (from memory, for the specialist).
+- **Signs as the margin report's.** A revenue group is its accounts'
+  credits less debits, an expense group its debits less credits, a level
+  the revenue groups less the expense groups up to and including the
+  group that closes it. So a chart whose groups are the revenue accounts
+  and the cost of sales accounts, closing one level, gives the margin
+  report's margin.
+- **Nothing dropped silently.** `not_grouped` is the credits less the
+  debits on the company's revenue and expense accounts no group holds, and
+  `period_result` those on all of them, so the last level plus
+  `not_grouped` is the period's result. A chart without groups answers
+  `levels_named: false`, no lines, and the result.
+- **Read in one statement** (`ledger.AssignmentBalances.GroupBalances`):
+  the trial balance's figures of the company (`period_balance` plus the
+  lines still queued, as the margin report's totals), every sum and level
+  a bigint in the statement, so a figure beyond it fails the read rather
+  than wrap. No page: a chart has at most 30 groups.
+- **Permissions as the margin report's**: `controlling.margin.read` and
+  `ledger.entry.read`. Company level only: levels by profitability
+  segment and by hierarchy node are V164's, against plan and the previous
+  year V165's.
