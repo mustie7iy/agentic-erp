@@ -367,6 +367,20 @@ func encodeCancelCustomerDownPaymentRequest(
 	return nil
 }
 
+func encodeCancelCustomerRefundRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCancelDownPaymentRequestRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -1212,6 +1226,20 @@ func encodeCreateCustomerDownPaymentRequest(
 
 func encodeCreateCustomerInvoiceRequest(
 	req *CustomerInvoiceCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateCustomerRefundRequest(
+	req *CustomerRefundCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

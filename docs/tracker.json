@@ -1254,8 +1254,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant requests a refund of a customer's credit balance (its open credit items, held for the refund), which the next payment run pays to the customer's bank account through the run's release and approval, its posting clearing the credits against the bank; cancelled while no run pays it",
+        "r": "V011 · db/migrations/000590-000592 · POST /v1/customer-refunds, GET /v1/customer-refunds, GET /v1/customer-refunds/{id}, :cancel · payment kind refund, customer_refund_id on Payment and PaymentExclusion · CustomerRefundChanged · payments.Refunds (internal/app/refunds.go), partner.Payees.CustomerPayees · walkthrough step 175 (step_customer_refund) · ADR-0063 and ADR-0038 As built V011",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, refunds, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75c, Later · docs/design/plan-depth-1.md §recv, Later · docs/design/plan-depth-2.md §recv2, Later · docs/design/plan-depth-3.md §rcpt, Later",
         "src": "po:2026-11-10 · design:03 §3.16 · adr:ADR-0047",
         "c": []

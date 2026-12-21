@@ -21465,6 +21465,69 @@ type CancelCustomerDownPaymentPreconditionRequired Problem
 
 func (*CancelCustomerDownPaymentPreconditionRequired) cancelCustomerDownPaymentRes() {}
 
+type CancelCustomerRefundBadRequest Problem
+
+func (*CancelCustomerRefundBadRequest) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundForbidden Problem
+
+func (*CancelCustomerRefundForbidden) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundNotFound Problem
+
+func (*CancelCustomerRefundNotFound) cancelCustomerRefundRes() {}
+
+// CancelCustomerRefundOKHeaders wraps CustomerRefund with response headers.
+type CancelCustomerRefundOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCustomerRefundOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCustomerRefundOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCustomerRefundOKHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCustomerRefundOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCustomerRefundOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCustomerRefundOKHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*CancelCustomerRefundOKHeaders) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundPreconditionFailed Problem
+
+func (*CancelCustomerRefundPreconditionFailed) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundPreconditionRequired Problem
+
+func (*CancelCustomerRefundPreconditionRequired) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundUnprocessableEntity Problem
+
+func (*CancelCustomerRefundUnprocessableEntity) cancelCustomerRefundRes() {}
+
 type CancelDownPaymentRequestBadRequest Problem
 
 func (*CancelDownPaymentRequestBadRequest) cancelDownPaymentRequestRes() {}
@@ -31588,6 +31651,7 @@ func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
+func (*ConflictHeaders) cancelCustomerRefundRes()                        {}
 func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
@@ -31659,6 +31723,7 @@ func (*ConflictHeaders) createCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) createCustomerContactRes()                       {}
 func (*ConflictHeaders) createCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) createCustomerInvoiceRes()                       {}
+func (*ConflictHeaders) createCustomerRefundRes()                        {}
 func (*ConflictHeaders) createCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) createCycleCountAbcApplicationRes()              {}
 func (*ConflictHeaders) createCycleCountIndicatorRes()                   {}
@@ -40393,6 +40458,18 @@ type CreateCustomerInvoiceUnprocessableEntity Problem
 
 func (*CreateCustomerInvoiceUnprocessableEntity) createCustomerInvoiceRes() {}
 
+type CreateCustomerRefundBadRequest Problem
+
+func (*CreateCustomerRefundBadRequest) createCustomerRefundRes() {}
+
+type CreateCustomerRefundForbidden Problem
+
+func (*CreateCustomerRefundForbidden) createCustomerRefundRes() {}
+
+type CreateCustomerRefundUnprocessableEntity Problem
+
+func (*CreateCustomerRefundUnprocessableEntity) createCustomerRefundRes() {}
+
 type CreateCustomerSalesDataBadRequest Problem
 
 func (*CreateCustomerSalesDataBadRequest) createCustomerSalesDataRes() {}
@@ -47211,6 +47288,561 @@ func (s *CustomerInvoiceReverse) SetReason(val string) {
 func (s *CustomerInvoiceReverse) SetPostingDate(val OptDate) {
 	s.PostingDate = val
 }
+
+// Merged schema.
+// Ref: #/components/schemas/CustomerRefund
+type CustomerRefund struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The document number, from the company's `customer_refund` number range of the requested day's fiscal
+	// year.
+	DocumentNumber string `json:"document_number"`
+	// `requested`: its items held for it until a payment run pays it; `paid`: a run's payment posted it;
+	// `cancelled`: cancelled with its items freed (`:cancel`). Open enumeration: clients accept values
+	// they do not know.
+	Status string `json:"status"`
+	// The company that pays the refund.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// What is paid back: the items' credits.
+	Amount Money `json:"amount"`
+	// The payment method named; absent when the run chooses.
+	PaymentMethod OptString `json:"payment_method"`
+	// The reference given.
+	Reference OptString `json:"reference"`
+	// The company's day it was requested on; a run dated before it does not pay it.
+	RequestedOn time.Time `json:"requested_on"`
+	// Why it was cancelled; with status `cancelled`.
+	CancelReason OptString `json:"cancel_reason"`
+	// The payment run that paid it (`GET /v1/payment-runs/{id}`); with status `paid`.
+	PaymentRunID OptUUID `json:"payment_run_id"`
+	// `payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.
+	PaymentRunNumber OptString `json:"payment_run_number"`
+	// The run's payment that paid it.
+	PaymentID OptUUID `json:"payment_id"`
+	// That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The run date it was paid on.
+	PaidOn OptDate `json:"paid_on"`
+	// The credit items it pays out, in the order named.
+	Items []CustomerRefundItem `json:"items"`
+}
+
+// GetID returns the value of ID.
+func (s *CustomerRefund) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *CustomerRefund) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CustomerRefund) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CustomerRefund) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CustomerRefund) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CustomerRefund) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *CustomerRefund) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetStatus returns the value of Status.
+func (s *CustomerRefund) GetStatus() string {
+	return s.Status
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerRefund) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CustomerRefund) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CustomerRefund) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerRefund) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CustomerRefund) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CustomerRefund) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerRefund) GetAmount() Money {
+	return s.Amount
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerRefund) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerRefund) GetReference() OptString {
+	return s.Reference
+}
+
+// GetRequestedOn returns the value of RequestedOn.
+func (s *CustomerRefund) GetRequestedOn() time.Time {
+	return s.RequestedOn
+}
+
+// GetCancelReason returns the value of CancelReason.
+func (s *CustomerRefund) GetCancelReason() OptString {
+	return s.CancelReason
+}
+
+// GetPaymentRunID returns the value of PaymentRunID.
+func (s *CustomerRefund) GetPaymentRunID() OptUUID {
+	return s.PaymentRunID
+}
+
+// GetPaymentRunNumber returns the value of PaymentRunNumber.
+func (s *CustomerRefund) GetPaymentRunNumber() OptString {
+	return s.PaymentRunNumber
+}
+
+// GetPaymentID returns the value of PaymentID.
+func (s *CustomerRefund) GetPaymentID() OptUUID {
+	return s.PaymentID
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerRefund) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *CustomerRefund) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerRefund) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetPaidOn returns the value of PaidOn.
+func (s *CustomerRefund) GetPaidOn() OptDate {
+	return s.PaidOn
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefund) GetItems() []CustomerRefundItem {
+	return s.Items
+}
+
+// SetID sets the value of ID.
+func (s *CustomerRefund) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CustomerRefund) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CustomerRefund) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CustomerRefund) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CustomerRefund) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CustomerRefund) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *CustomerRefund) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CustomerRefund) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerRefund) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CustomerRefund) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CustomerRefund) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerRefund) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CustomerRefund) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CustomerRefund) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerRefund) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerRefund) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerRefund) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// SetRequestedOn sets the value of RequestedOn.
+func (s *CustomerRefund) SetRequestedOn(val time.Time) {
+	s.RequestedOn = val
+}
+
+// SetCancelReason sets the value of CancelReason.
+func (s *CustomerRefund) SetCancelReason(val OptString) {
+	s.CancelReason = val
+}
+
+// SetPaymentRunID sets the value of PaymentRunID.
+func (s *CustomerRefund) SetPaymentRunID(val OptUUID) {
+	s.PaymentRunID = val
+}
+
+// SetPaymentRunNumber sets the value of PaymentRunNumber.
+func (s *CustomerRefund) SetPaymentRunNumber(val OptString) {
+	s.PaymentRunNumber = val
+}
+
+// SetPaymentID sets the value of PaymentID.
+func (s *CustomerRefund) SetPaymentID(val OptUUID) {
+	s.PaymentID = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerRefund) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *CustomerRefund) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerRefund) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetPaidOn sets the value of PaidOn.
+func (s *CustomerRefund) SetPaidOn(val OptDate) {
+	s.PaidOn = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefund) SetItems(val []CustomerRefundItem) {
+	s.Items = val
+}
+
+// A refund of a customer's credit balance requested (`createCustomerRefund`).
+// Ref: #/components/schemas/CustomerRefundCreate
+type CustomerRefundCreate struct {
+	// The company that pays the refund.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's open credit items the refund pays out, whole (`listCustomerOpenItems`).
+	Items []ClearingItemRef `json:"items"`
+	// The company's payment method the refund is paid by; left out, the run chooses by its order.
+	PaymentMethod OptString `json:"payment_method"`
+	// A reference, such as the customer's request.
+	Reference OptString `json:"reference"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerRefundCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerRefundCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefundCreate) GetItems() []ClearingItemRef {
+	return s.Items
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerRefundCreate) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerRefundCreate) GetReference() OptString {
+	return s.Reference
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerRefundCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerRefundCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefundCreate) SetItems(val []ClearingItemRef) {
+	s.Items = val
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerRefundCreate) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerRefundCreate) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// CustomerRefundHeaders wraps CustomerRefund with response headers.
+type CustomerRefundHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *CustomerRefundHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CustomerRefundHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CustomerRefundHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CustomerRefundHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CustomerRefundHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CustomerRefundHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CustomerRefundHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CustomerRefundHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*CustomerRefundHeaders) createCustomerRefundRes() {}
+
+// A credit item a refund pays out.
+// Ref: #/components/schemas/CustomerRefundItem
+type CustomerRefundItem struct {
+	// Fiscal year of the item's journal entry.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The item's journal entry (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// The item's line in the entry.
+	LineNo int32 `json:"line_no"`
+	// The credit paid out, positive.
+	Amount Money `json:"amount"`
+	// The item's posting date.
+	PostingDate time.Time `json:"posting_date"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *CustomerRefundItem) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerRefundItem) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerRefundItem) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *CustomerRefundItem) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerRefundItem) GetAmount() Money {
+	return s.Amount
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerRefundItem) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *CustomerRefundItem) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerRefundItem) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerRefundItem) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *CustomerRefundItem) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerRefundItem) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerRefundItem) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// One page of customer refunds.
+// Ref: #/components/schemas/CustomerRefundPage
+type CustomerRefundPage struct {
+	// The refunds on this page.
+	Items []CustomerRefund `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefundPage) GetItems() []CustomerRefund {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CustomerRefundPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefundPage) SetItems(val []CustomerRefund) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CustomerRefundPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CustomerRefundPage) listCustomerRefundsRes() {}
 
 // Merged schema.
 // Ref: #/components/schemas/CustomerSalesData
@@ -61913,6 +62545,46 @@ func (s *GetCustomerInvoiceOKHeaders) SetResponse(val CustomerInvoice) {
 }
 
 func (*GetCustomerInvoiceOKHeaders) getCustomerInvoiceRes() {}
+
+type GetCustomerRefundBadRequest Problem
+
+func (*GetCustomerRefundBadRequest) getCustomerRefundRes() {}
+
+type GetCustomerRefundForbidden Problem
+
+func (*GetCustomerRefundForbidden) getCustomerRefundRes() {}
+
+type GetCustomerRefundNotFound Problem
+
+func (*GetCustomerRefundNotFound) getCustomerRefundRes() {}
+
+// GetCustomerRefundOKHeaders wraps CustomerRefund with response headers.
+type GetCustomerRefundOKHeaders struct {
+	ETag     OptString
+	Response CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCustomerRefundOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCustomerRefundOKHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCustomerRefundOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCustomerRefundOKHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*GetCustomerRefundOKHeaders) getCustomerRefundRes() {}
 
 type GetCustomerSalesDataBadRequest Problem
 
@@ -82298,6 +82970,14 @@ func (*ListCustomerInvoicesBadRequest) listCustomerInvoicesRes() {}
 type ListCustomerInvoicesForbidden Problem
 
 func (*ListCustomerInvoicesForbidden) listCustomerInvoicesRes() {}
+
+type ListCustomerRefundsBadRequest Problem
+
+func (*ListCustomerRefundsBadRequest) listCustomerRefundsRes() {}
+
+type ListCustomerRefundsForbidden Problem
+
+func (*ListCustomerRefundsForbidden) listCustomerRefundsRes() {}
 
 type ListCustomerSalesDataBadRequest Problem
 
@@ -106997,12 +107677,14 @@ type Payment struct {
 	CreatedBy uuid.UUID `json:"created_by"`
 	// Payment run.
 	PaymentRunID uuid.UUID `json:"payment_run_id"`
-	// Supplier.
+	// The business partner paid: the supplier; for a payment of `kind` `refund`, the customer the refund
+	// pays back (V011), whose business partner the same id names.
 	SupplierID uuid.UUID `json:"supplier_id"`
-	// The supplier's name (its business partner's `name`), as it is now.
+	// The name of the business partner paid (its `name`), as it is now: the supplier's, or a refund's
+	// customer's.
 	SupplierName string `json:"supplier_name"`
-	// Supplier bank account valid on the run date. Given to every caller, as the payment's own reference;
-	// reading the account (`getBankAccount`) needs `partner.supplier.read`.
+	// The payee's bank account valid on the run date. Given to every caller, as the payment's own
+	// reference; reading the account (`getBankAccount`) needs `partner.supplier.read`.
 	BankAccountID uuid.UUID `json:"bank_account_id"`
 	// The bank account's `account_last4`, as the partner's bank account gives it: the last up to four
 	// characters of its number, which is never returned. Like every `bank_account_` field but
@@ -107049,13 +107731,20 @@ type Payment struct {
 	// What the payment pays: `items`, the supplier's open items netted (at most one such payment per
 	// supplier and run for its items that fix no payment method, and one per payment method its items fix,
 	// `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and
-	// never netted, whose posting puts the down payment on the down payment account. Open enumeration:
-	// clients must accept and preserve values not listed here; values may be added within /v1.
+	// never netted, whose posting puts the down payment on the down payment account, or `refund`, one
+	// customer refund (V011; `customer_refund_id`), paid whole to the customer (`supplier_id`), whose
+	// posting clears the refund's credit items on the customer's account against the house bank and
+	// records the refund paid. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	Kind OptString `json:"kind"`
 	// The down payment request a payment of kind `down_payment` pays.
 	DownPaymentRequestID OptUUID `json:"down_payment_request_id"`
 	// The request's document number; present exactly when `down_payment_request_id` is.
 	DownPaymentRequestNumber OptString `json:"down_payment_request_number"`
+	// The customer refund a payment of kind `refund` pays (`getCustomerRefund`).
+	CustomerRefundID OptUUID `json:"customer_refund_id"`
+	// The refund's document number; present exactly when `customer_refund_id` is.
+	CustomerRefundNumber OptString `json:"customer_refund_number"`
 	// House bank that pays it: the run's, or for a run proposed without one, the first ranked for its
 	// payment method and currency (T45c).
 	HouseBankID OptUUID `json:"house_bank_id"`
@@ -107067,10 +107756,14 @@ type Payment struct {
 	// `run_order`: the first method of the company's run order that the supplier may be paid by and a
 	// ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`),
 	// which wins over the run order and over the supplier's `payment_methods`; such a payment holds the
-	// supplier's items fixing that method alone. Open enumeration: clients must accept and preserve values
-	// not listed here; values may be added within /v1.
+	// supplier's items fixing that method alone. `refund`: a payment of kind `refund`, paid by the method
+	// the customer refund names (its `payment_method`), which wins over the run order, or, when it names
+	// none, in a run without a house bank by the first method of the company's run order that a ranked
+	// house bank pays with. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	PaymentMethodSource OptString `json:"payment_method_source"`
-	// Settled open items; none on a down payment's payment.
+	// Settled open items; none on a down payment's payment; a refund's are the customer's credit items it
+	// pays out.
 	Items []PaymentItem `json:"items"`
 }
 
@@ -107187,6 +107880,16 @@ func (s *Payment) GetDownPaymentRequestID() OptUUID {
 // GetDownPaymentRequestNumber returns the value of DownPaymentRequestNumber.
 func (s *Payment) GetDownPaymentRequestNumber() OptString {
 	return s.DownPaymentRequestNumber
+}
+
+// GetCustomerRefundID returns the value of CustomerRefundID.
+func (s *Payment) GetCustomerRefundID() OptUUID {
+	return s.CustomerRefundID
+}
+
+// GetCustomerRefundNumber returns the value of CustomerRefundNumber.
+func (s *Payment) GetCustomerRefundNumber() OptString {
+	return s.CustomerRefundNumber
 }
 
 // GetHouseBankID returns the value of HouseBankID.
@@ -107329,6 +108032,16 @@ func (s *Payment) SetDownPaymentRequestNumber(val OptString) {
 	s.DownPaymentRequestNumber = val
 }
 
+// SetCustomerRefundID sets the value of CustomerRefundID.
+func (s *Payment) SetCustomerRefundID(val OptUUID) {
+	s.CustomerRefundID = val
+}
+
+// SetCustomerRefundNumber sets the value of CustomerRefundNumber.
+func (s *Payment) SetCustomerRefundNumber(val OptString) {
+	s.CustomerRefundNumber = val
+}
+
 // SetHouseBankID sets the value of HouseBankID.
 func (s *Payment) SetHouseBankID(val OptUUID) {
 	s.HouseBankID = val
@@ -107354,12 +108067,13 @@ func (s *Payment) SetItems(val []PaymentItem) {
 	s.Items = val
 }
 
-// A supplier excluded from a payment run, with the reason.
+// A supplier excluded from a payment run, with the reason; or a customer refund left out (V011), whose
+// customer `supplier_id` names.
 // Ref: #/components/schemas/PaymentExclusion
 type PaymentExclusion struct {
-	// Supplier.
+	// The supplier; for a refund's exclusion (`customer_refund_id`), the customer.
 	SupplierID uuid.UUID `json:"supplier_id"`
-	// The supplier's name (its business partner's `name`), as it is now.
+	// The business partner's `name`, as it is now: the supplier's, or a refund's customer's.
 	SupplierName string `json:"supplier_name"`
 	// Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1. A release also excludes, with `item_reversed` or
@@ -107383,7 +108097,12 @@ type PaymentExclusion struct {
 	// `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method:
 	// propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a
 	// fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by
-	// it.
+	// it. A customer refund (V011; `customer_refund_id`) is left out, and stays requested for a later run,
+	// for the reasons a supplier's items would be, its customer's reasons named `customer_blocked` (not
+	// active, not set up in the company or blocked for posting there) where a supplier's are
+	// `supplier_blocked`; with `item_reversed` or `item_not_open` when one of its items can no longer be
+	// paid; and, when it names a payment method, with `method_not_active`, `no_house_bank` or
+	// `fixed_method_in_bank_run` as an item fixing that method would be.
 	ReasonCode string `json:"reason_code"`
 	// The payment method the items left out fix (their invoices' `payment_method`; ADR-0038): the
 	// exclusion is of the supplier's items fixing this method alone, and `amount` what they would have
@@ -107398,6 +108117,11 @@ type PaymentExclusion struct {
 	DownPaymentRequestID OptUUID `json:"down_payment_request_id"`
 	// The request's document number; present exactly when `down_payment_request_id` is.
 	DownPaymentRequestNumber OptString `json:"down_payment_request_number"`
+	// The customer refund left out, when the exclusion is a refund's (V011): one exclusion per refund,
+	// keyed by it.
+	CustomerRefundID OptUUID `json:"customer_refund_id"`
+	// The refund's document number; present exactly when `customer_refund_id` is.
+	CustomerRefundNumber OptString `json:"customer_refund_number"`
 	// Amount that would otherwise have been paid.
 	Amount Money `json:"amount"`
 	// The request's input tax code, when the request was left out with `tax_code_invalid` (absent on
@@ -107439,6 +108163,16 @@ func (s *PaymentExclusion) GetDownPaymentRequestID() OptUUID {
 // GetDownPaymentRequestNumber returns the value of DownPaymentRequestNumber.
 func (s *PaymentExclusion) GetDownPaymentRequestNumber() OptString {
 	return s.DownPaymentRequestNumber
+}
+
+// GetCustomerRefundID returns the value of CustomerRefundID.
+func (s *PaymentExclusion) GetCustomerRefundID() OptUUID {
+	return s.CustomerRefundID
+}
+
+// GetCustomerRefundNumber returns the value of CustomerRefundNumber.
+func (s *PaymentExclusion) GetCustomerRefundNumber() OptString {
+	return s.CustomerRefundNumber
 }
 
 // GetAmount returns the value of Amount.
@@ -107489,6 +108223,16 @@ func (s *PaymentExclusion) SetDownPaymentRequestID(val OptUUID) {
 // SetDownPaymentRequestNumber sets the value of DownPaymentRequestNumber.
 func (s *PaymentExclusion) SetDownPaymentRequestNumber(val OptString) {
 	s.DownPaymentRequestNumber = val
+}
+
+// SetCustomerRefundID sets the value of CustomerRefundID.
+func (s *PaymentExclusion) SetCustomerRefundID(val OptUUID) {
+	s.CustomerRefundID = val
+}
+
+// SetCustomerRefundNumber sets the value of CustomerRefundNumber.
+func (s *PaymentExclusion) SetCustomerRefundNumber(val OptString) {
+	s.CustomerRefundNumber = val
 }
 
 // SetAmount sets the value of Amount.
@@ -138104,6 +138848,7 @@ func (*ServiceUnavailableHeaders) cancelApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) cancelAssetRes()                           {}
 func (*ServiceUnavailableHeaders) cancelContractRes()                        {}
 func (*ServiceUnavailableHeaders) cancelCustomerDownPaymentRes()             {}
+func (*ServiceUnavailableHeaders) cancelCustomerRefundRes()                  {}
 func (*ServiceUnavailableHeaders) cancelDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) cancelMemoRecordRes()                      {}
 func (*ServiceUnavailableHeaders) cancelOperationRes()                       {}
@@ -138145,6 +138890,7 @@ func (*ServiceUnavailableHeaders) createConsolidationRunRes()                {}
 func (*ServiceUnavailableHeaders) createContractRes()                        {}
 func (*ServiceUnavailableHeaders) createCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) createCustomerDownPaymentRes()             {}
+func (*ServiceUnavailableHeaders) createCustomerRefundRes()                  {}
 func (*ServiceUnavailableHeaders) createDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) createEntryTemplateRes()                   {}
 func (*ServiceUnavailableHeaders) createExchangeRateRes()                    {}
@@ -146691,6 +147437,7 @@ func (*TooManyRequestsHeaders) cancelAssetRes()                                 
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
+func (*TooManyRequestsHeaders) cancelCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
@@ -146762,6 +147509,7 @@ func (*TooManyRequestsHeaders) createCreditMemoRequestRes()                     
 func (*TooManyRequestsHeaders) createCustomerContactRes()                       {}
 func (*TooManyRequestsHeaders) createCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) createCustomerInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) createCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) createCustomerSalesDataRes()                     {}
 func (*TooManyRequestsHeaders) createCycleCountAbcApplicationRes()              {}
 func (*TooManyRequestsHeaders) createCycleCountIndicatorRes()                   {}
@@ -146929,6 +147677,7 @@ func (*TooManyRequestsHeaders) getCustomerAccountStatementRes()                 
 func (*TooManyRequestsHeaders) getCustomerContactRes()                          {}
 func (*TooManyRequestsHeaders) getCustomerDownPaymentRes()                      {}
 func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          {}
+func (*TooManyRequestsHeaders) getCustomerRefundRes()                           {}
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
 func (*TooManyRequestsHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*TooManyRequestsHeaders) getCycleCountAbcApplicationRes()                 {}
@@ -147118,6 +147867,7 @@ func (*TooManyRequestsHeaders) listCreditMemoRequestsRes()                      
 func (*TooManyRequestsHeaders) listCustomerContactsRes()                        {}
 func (*TooManyRequestsHeaders) listCustomerDownPaymentsRes()                    {}
 func (*TooManyRequestsHeaders) listCustomerInvoicesRes()                        {}
+func (*TooManyRequestsHeaders) listCustomerRefundsRes()                         {}
 func (*TooManyRequestsHeaders) listCustomerSalesDataRes()                       {}
 func (*TooManyRequestsHeaders) listCycleCountAbcApplicationsRes()               {}
 func (*TooManyRequestsHeaders) listCycleCountCalendarRes()                      {}
@@ -147784,6 +148534,7 @@ func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
+func (*UnauthorizedHeaders) cancelCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
@@ -147855,6 +148606,7 @@ func (*UnauthorizedHeaders) createCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) createCustomerContactRes()                       {}
 func (*UnauthorizedHeaders) createCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) createCustomerInvoiceRes()                       {}
+func (*UnauthorizedHeaders) createCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) createCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) createCycleCountAbcApplicationRes()              {}
 func (*UnauthorizedHeaders) createCycleCountIndicatorRes()                   {}
@@ -148022,6 +148774,7 @@ func (*UnauthorizedHeaders) getCustomerAccountStatementRes()                 {}
 func (*UnauthorizedHeaders) getCustomerContactRes()                          {}
 func (*UnauthorizedHeaders) getCustomerDownPaymentRes()                      {}
 func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
+func (*UnauthorizedHeaders) getCustomerRefundRes()                           {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}
 func (*UnauthorizedHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*UnauthorizedHeaders) getCycleCountAbcApplicationRes()                 {}
@@ -148211,6 +148964,7 @@ func (*UnauthorizedHeaders) listCreditMemoRequestsRes()                      {}
 func (*UnauthorizedHeaders) listCustomerContactsRes()                        {}
 func (*UnauthorizedHeaders) listCustomerDownPaymentsRes()                    {}
 func (*UnauthorizedHeaders) listCustomerInvoicesRes()                        {}
+func (*UnauthorizedHeaders) listCustomerRefundsRes()                         {}
 func (*UnauthorizedHeaders) listCustomerSalesDataRes()                       {}
 func (*UnauthorizedHeaders) listCycleCountAbcApplicationsRes()               {}
 func (*UnauthorizedHeaders) listCycleCountCalendarRes()                      {}

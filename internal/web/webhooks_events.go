@@ -106,6 +106,7 @@ var hookEventTypes = []string{
 	"com.example.erp.receivables.customer_invoice_changed.v1",
 	"com.example.erp.receivables.customer_invoice_posted.v1",
 	"com.example.erp.receivables.customer_invoice_reversed.v1",
+	"com.example.erp.receivables.customer_refund_changed.v1",
 	"com.example.erp.receivables.incoming_payment_applied.v1",
 	"com.example.erp.receivables.incoming_payment_on_account_applied.v1",
 	"com.example.erp.receivables.incoming_payment_reset.v1",

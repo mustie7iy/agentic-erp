@@ -488,7 +488,7 @@ func Payments(cfg Config) *payments.Endpoints {
 		Payees:   partner.Payees{Keys: cfg.FieldKeys}, Numbers: configuration.Numbers{}, Calendar: calendar(),
 		Settings: configuration.Settings{}, Actors: identity.Actors{}, Roles: identity.Directory{}, Keys: cfg.FieldKeys, Connector: cfg.Connector, Objects: cfg.Objects,
 		Retention: cfg.Retention, Channels: integration.BankChannels{Secrets: resolver(cfg.Secrets), Control: cfg.SFTPControl},
-		Accounts: ledger.Accounts{}, DownPayments: downPayments{}, Approvals: opener(), Sessions: agents.Sessions{}, Now: cfg.Now}
+		Accounts: ledger.Accounts{}, DownPayments: downPayments{}, Refunds: newCustomerRefunds(), Approvals: opener(), Sessions: agents.Sessions{}, Now: cfg.Now}
 }
 
 // laterContexts sets the handler's contexts of the later phases, each wired
@@ -600,7 +600,7 @@ func Receivables(cfg Config) *receivables.Endpoints {
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
 		Postings: postings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
-		TaxItems: ledger.TaxItems{}, Now: cfg.Now}
+		TaxItems: ledger.TaxItems{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
 }
 
 // Sales is the sales context as the API wires it (ADR-0067 §1): the

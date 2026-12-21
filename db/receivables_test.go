@@ -23,7 +23,7 @@ func TestReceivablesPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply"; got != want {
+	if got, want := strings.Join(codes, " "), "receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply receivables.refund.request"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }

@@ -449,6 +449,7 @@ channels:
       CustomerInvoicePosted: {$ref: '#/components/messages/CustomerInvoicePosted'}
       CustomerInvoiceReversed: {$ref: '#/components/messages/CustomerInvoiceReversed'}
       CustomerDownPaymentChanged: {$ref: '#/components/messages/CustomerDownPaymentChanged'}
+      CustomerRefundChanged: {$ref: '#/components/messages/CustomerRefundChanged'}
       IncomingPaymentApplied: {$ref: '#/components/messages/IncomingPaymentApplied'}
       IncomingPaymentOnAccountApplied: {$ref: '#/components/messages/IncomingPaymentOnAccountApplied'}
       IncomingPaymentReset: {$ref: '#/components/messages/IncomingPaymentReset'}
@@ -855,6 +856,7 @@ operations:
       - $ref: '#/channels/receivables/messages/CustomerInvoicePosted'
       - $ref: '#/channels/receivables/messages/CustomerInvoiceReversed'
       - $ref: '#/channels/receivables/messages/CustomerDownPaymentChanged'
+      - $ref: '#/channels/receivables/messages/CustomerRefundChanged'
       - $ref: '#/channels/receivables/messages/IncomingPaymentApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentOnAccountApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentReset'
@@ -4803,6 +4805,30 @@ components:
         - name: received
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f61, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_down_payment_changed.v1, subject: 0192a000-0000-7000-8000-000000000f61, time: '2026-12-08T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {customer_down_payment_id: 0192a000-0000-7000-8000-000000000f61, document_number: AD000001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, change: receive, previous_status: requested, status: received, amount: {amount: '10500.00', currency: AED}, tax_code: S5, tax_jurisdiction: AE-DU, tax_amount: {amount: '500.00', currency: AED}, due_date: '2026-12-10', journal_entry_id: 0192a000-0000-7000-8000-000000000f62, journal_entry_year: 2026, reversal_journal_entry_id: null, left_amount: {amount: '10500.00', currency: AED}, left_tax_amount: {amount: '500.00', currency: AED}, clearing: null}
+    CustomerRefundChanged:
+      name: CustomerRefundChanged
+      x-webhook: true
+      title: Customer refund changed
+      summary: A refund of a customer's credit balance was requested, paid by a payment run, or cancelled.
+      description: |
+        Emitted with every change to a customer refund (V011; ADR-0063 As
+        built V011): requested (`change` request), paid by a payment run's
+        payment, whose posting cleared its credit items (pay), or cancelled
+        with its items freed (cancel). It names the company by id and code
+        and the customer by id and number, never by name.
+        `GET /v1/customer-refunds/{id}` returns the document as it is now.
+        Subject is the refund id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.customer_refund_changed.v1}
+      payload: {$ref: '#/components/schemas/CustomerRefundChangedV1'}
+      examples:
+        - name: paid
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f71, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_refund_changed.v1, subject: 0192a000-0000-7000-8000-000000000f71, time: '2026-12-08T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {customer_refund_id: 0192a000-0000-7000-8000-000000000f71, document_number: RF000001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, change: pay, previous_status: requested, status: paid, amount: {amount: '250.00', currency: CAD}, payment_method: null, item_count: 1, payment_run_id: 0192a000-0000-7000-8000-000000000f72, payment_run_number: PR000042, payment_id: 0192a000-0000-7000-8000-000000000f73, journal_entry_id: 0192a000-0000-7000-8000-000000000f74, journal_entry_year: 2026}
     IncomingPaymentApplied:
       name: IncomingPaymentApplied
       x-webhook: true
@@ -6716,6 +6742,27 @@ components:
             journal_entry_year: {type: integer, description: "That entry's fiscal year."}
             status: {type: string, description: "`active` or `reset`; consumers accept values they do not know."}
             reversal_journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: '`ledger.journal_entry.id` of the reversal of its entry, with `reset`.'}
+    CustomerRefundChangedV1:
+      type: object
+      required: [customer_refund_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, change, previous_status, status, amount, payment_method, item_count, payment_run_id, payment_run_number, payment_id, journal_entry_id, journal_entry_year]
+      properties:
+        customer_refund_id: {$ref: '#/components/schemas/Uuid', description: '`receivables.customer_refund.id`.'}
+        document_number: {type: string, description: "The document number."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that pays the refund.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        change: {type: string, description: "What changed: `request`, `pay` or `cancel`; consumers accept values they do not know."}
+        previous_status: {type: [string, 'null'], description: "The status before the change; null for a request."}
+        status: {type: string, description: "The status after the change: `requested`, `paid` or `cancelled`; consumers accept values they do not know."}
+        amount: {$ref: '#/components/schemas/Money', description: "What is paid back: the credit items' credits."}
+        payment_method: {type: [string, 'null'], description: 'The payment method named; null when the run chooses.'}
+        item_count: {type: integer, minimum: 1, description: 'How many credit items the refund pays out.'}
+        payment_run_id: {$ref: '#/components/schemas/NullableUuid', description: '`payments.payment_run.id` of the run that paid it; null until paid.'}
+        payment_run_number: {type: [string, 'null'], description: 'The document number of `payment_run_id`, as its bank file and the run list show it; null until paid.'}
+        payment_id: {$ref: '#/components/schemas/NullableUuid', description: "`payments.payment.id` of the run's payment that paid it."}
+        journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: "`ledger.journal_entry.id` of that payment's posting."}
+        journal_entry_year: {type: [integer, 'null'], description: "That entry's fiscal year."}
     IncomingPaymentAppliedV1:
       type: object
       required: [incoming_payment_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, posting_date, amount, receipt_journal_entry_id, journal_entry_id, journal_entry_year, journal_entry_number, item_count]
@@ -8812,11 +8859,13 @@ components:
         payment_id: {$ref: '#/components/schemas/Uuid'}
         supplier_id: {$ref: '#/components/schemas/Uuid'}
         supplier_number: {type: string, description: "The business partner number of `supplier_id`, as BusinessPartnerCreated gives it. The supplier's name is not given: the event is offered to webhooks (ADR-0038, as built). Added within v1 (review:batch28); consumers ignore it if absent."}
-        reason_code: {type: string, description: 'Open enum; item_reversed or item_not_open, and, when a resumed release drops a payment not yet posted whose supplier can no longer be paid, the exclusion reasons of a proposal (supplier_blocked, payment_blocked, no_bank_account, bank_change_pending, bank_change_hold) or bank_account_changed, and tax_code_invalid when it drops a down payment whose tax can no longer be paid on the run date, in v1.'}
+        reason_code: {type: string, description: 'Open enum; item_reversed or item_not_open, and, when a resumed release drops a payment not yet posted whose supplier can no longer be paid, the exclusion reasons of a proposal (supplier_blocked, payment_blocked, no_bank_account, bank_change_pending, bank_change_hold) or bank_account_changed, and tax_code_invalid when it drops a down payment whose tax can no longer be paid on the run date, in v1; a refund''s payment (V011) is dropped with customer_blocked where a supplier''s would be with supplier_blocked.'}
         amount: {$ref: '#/components/schemas/Money'}
         released_item_count: {type: integer, minimum: 0, description: Payment items deactivated (open items free for another run).}
         down_payment_request_id: {type: string, format: uuid, description: "The down payment request whose payment was dropped, free for another run; present only for a down payment's payment (a resumed release, ADR-0038 as built 2026-11-16). Added within v1; consumers ignore it if absent."}
         down_payment_request_number: {type: string, description: "The request's document number; present exactly when `down_payment_request_id` is. Added within v1."}
+        customer_refund_id: {type: string, format: uuid, description: "The customer refund whose payment was dropped (V011), left requested for a later run; `supplier_id` and `supplier_number` then name its customer. Added within v1; consumers ignore it if absent."}
+        customer_refund_number: {type: string, description: "The refund's document number; present exactly when `customer_refund_id` is. Added within v1."}
         status: {type: string, description: 'Open enum; releasing in v1.'}
     BankFileTransmittedV1:
       type: object

@@ -581,6 +581,17 @@ type Invoker interface {
 	//
 	// POST /v1/customer-down-payments/{id}:cancel
 	CancelCustomerDownPayment(ctx context.Context, request *ReasonInput, params CancelCustomerDownPaymentParams) (CancelCustomerDownPaymentRes, error)
+	// CancelCustomerRefund invokes cancelCustomerRefund operation.
+	//
+	// Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`;
+	// status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's
+	// account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run
+	// paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first);
+	// `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/customer-refunds/{id}:cancel
+	CancelCustomerRefund(ctx context.Context, request *ReasonInput, params CancelCustomerRefundParams) (CancelCustomerRefundRes, error)
 	// CancelDownPaymentRequest invokes cancelDownPaymentRequest operation.
 	//
 	// Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -2230,6 +2241,31 @@ type Invoker interface {
 	//
 	// POST /v1/customer-invoices
 	CreateCustomerInvoice(ctx context.Context, request *CustomerInvoiceCreate, params CreateCustomerInvoiceParams) (CreateCustomerInvoiceRes, error)
+	// CreateCustomerRefund invokes createCustomerRefund operation.
+	//
+	// Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's
+	// credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the
+	// customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing
+	// itself (status `requested`). The customer is one that may be posted in the company (422
+	// `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`),
+	// is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary
+	// item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a
+	// credit (422 `receivables.refund_item_not_credit`), all in one currency (422
+	// `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its
+	// items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing,
+	// reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and
+	// one already reserved, by a payment run or another refund, is refused the same way. A payment method,
+	// when named, is an active payment method of the company (422 `receivables.unknown_payment_method`)
+	// that the refund is paid by, as an item fixing it is; without one the run chooses, as for a
+	// supplier's items. The number is from the company's `customer_refund` number range of the fiscal year
+	// of the company's today, the day the refund is requested on. The refund is paid by the next payment
+	// run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the
+	// customer's bank account valid on the run date, through the run's release, approval and bank file;
+	// the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited
+	// and published as CustomerRefundChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-refunds
+	CreateCustomerRefund(ctx context.Context, request *CustomerRefundCreate, params CreateCustomerRefundParams) (CreateCustomerRefundRes, error)
 	// CreateCustomerSalesData invokes createCustomerSalesData operation.
 	//
 	// Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a
@@ -5377,6 +5413,12 @@ type Invoker interface {
 	//
 	// GET /v1/customer-invoices/{id}
 	GetCustomerInvoice(ctx context.Context, params GetCustomerInvoiceParams) (GetCustomerInvoiceRes, error)
+	// GetCustomerRefund invokes getCustomerRefund operation.
+	//
+	// Returns one customer refund. One of a company the caller may not act in is not found.
+	//
+	// GET /v1/customer-refunds/{id}
+	GetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (GetCustomerRefundRes, error)
 	// GetCustomerSalesData invokes getCustomerSalesData operation.
 	//
 	// A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
@@ -7675,6 +7717,14 @@ type Invoker interface {
 	//
 	// GET /v1/customer-invoices
 	ListCustomerInvoices(ctx context.Context, params ListCustomerInvoicesParams) (ListCustomerInvoicesRes, error)
+	// ListCustomerRefunds invokes listCustomerRefunds operation.
+	//
+	// The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As
+	// built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status.
+	// Sortable by: `requested_on`.
+	//
+	// GET /v1/customer-refunds
+	ListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (ListCustomerRefundsRes, error)
 	// ListCustomerSalesData invokes listCustomerSalesData operation.
 	//
 	// The sales data of customers in the companies the caller may act in (ADR-0067 §13, T80f), each as
@@ -18636,6 +18686,171 @@ func (c *Client) sendCancelCustomerDownPayment(ctx context.Context, request *Rea
 
 	stage = "DecodeResponse"
 	result, err := decodeCancelCustomerDownPaymentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelCustomerRefund invokes cancelCustomerRefund operation.
+//
+// Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`;
+// status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's
+// account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run
+// paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first);
+// `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/customer-refunds/{id}:cancel
+func (c *Client) CancelCustomerRefund(ctx context.Context, request *ReasonInput, params CancelCustomerRefundParams) (CancelCustomerRefundRes, error) {
+	res, err := c.sendCancelCustomerRefund(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCancelCustomerRefund(ctx context.Context, request *ReasonInput, params CancelCustomerRefundParams) (res CancelCustomerRefundRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelCustomerRefund"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds/{id}:cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelCustomerRefundOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/customer-refunds/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCancelCustomerRefundRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CancelCustomerRefundOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelCustomerRefundResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -30363,6 +30578,155 @@ func (c *Client) sendCreateCustomerInvoice(ctx context.Context, request *Custome
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateCustomerInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateCustomerRefund invokes createCustomerRefund operation.
+//
+// Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's
+// credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the
+// customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing
+// itself (status `requested`). The customer is one that may be posted in the company (422
+// `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`),
+// is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary
+// item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a
+// credit (422 `receivables.refund_item_not_credit`), all in one currency (422
+// `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its
+// items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing,
+// reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and
+// one already reserved, by a payment run or another refund, is refused the same way. A payment method,
+// when named, is an active payment method of the company (422 `receivables.unknown_payment_method`)
+// that the refund is paid by, as an item fixing it is; without one the run chooses, as for a
+// supplier's items. The number is from the company's `customer_refund` number range of the fiscal year
+// of the company's today, the day the refund is requested on. The refund is paid by the next payment
+// run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the
+// customer's bank account valid on the run date, through the run's release, approval and bank file;
+// the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited
+// and published as CustomerRefundChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-refunds
+func (c *Client) CreateCustomerRefund(ctx context.Context, request *CustomerRefundCreate, params CreateCustomerRefundParams) (CreateCustomerRefundRes, error) {
+	res, err := c.sendCreateCustomerRefund(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateCustomerRefund(ctx context.Context, request *CustomerRefundCreate, params CreateCustomerRefundParams) (res CreateCustomerRefundRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createCustomerRefund"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateCustomerRefundOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/customer-refunds"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateCustomerRefundRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateCustomerRefundOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateCustomerRefundResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -56058,6 +56422,137 @@ func (c *Client) sendGetCustomerInvoice(ctx context.Context, params GetCustomerI
 
 	stage = "DecodeResponse"
 	result, err := decodeGetCustomerInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCustomerRefund invokes getCustomerRefund operation.
+//
+// Returns one customer refund. One of a company the caller may not act in is not found.
+//
+// GET /v1/customer-refunds/{id}
+func (c *Client) GetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (GetCustomerRefundRes, error) {
+	res, err := c.sendGetCustomerRefund(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (res GetCustomerRefundRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCustomerRefund"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCustomerRefundOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/customer-refunds/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCustomerRefundOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCustomerRefundResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -90180,6 +90675,227 @@ func (c *Client) sendListCustomerInvoices(ctx context.Context, params ListCustom
 
 	stage = "DecodeResponse"
 	result, err := decodeListCustomerInvoicesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListCustomerRefunds invokes listCustomerRefunds operation.
+//
+// The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As
+// built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status.
+// Sortable by: `requested_on`.
+//
+// GET /v1/customer-refunds
+func (c *Client) ListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (ListCustomerRefundsRes, error) {
+	res, err := c.sendListCustomerRefunds(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (res ListCustomerRefundsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCustomerRefunds"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCustomerRefundsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/customer-refunds"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCustomerRefundsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCustomerRefundsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

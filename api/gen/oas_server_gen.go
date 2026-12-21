@@ -560,6 +560,17 @@ type Handler interface {
 	//
 	// POST /v1/customer-down-payments/{id}:cancel
 	CancelCustomerDownPayment(ctx context.Context, req *ReasonInput, params CancelCustomerDownPaymentParams) (CancelCustomerDownPaymentRes, error)
+	// CancelCustomerRefund implements cancelCustomerRefund operation.
+	//
+	// Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`;
+	// status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's
+	// account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run
+	// paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first);
+	// `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/customer-refunds/{id}:cancel
+	CancelCustomerRefund(ctx context.Context, req *ReasonInput, params CancelCustomerRefundParams) (CancelCustomerRefundRes, error)
 	// CancelDownPaymentRequest implements cancelDownPaymentRequest operation.
 	//
 	// Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -2209,6 +2220,31 @@ type Handler interface {
 	//
 	// POST /v1/customer-invoices
 	CreateCustomerInvoice(ctx context.Context, req *CustomerInvoiceCreate, params CreateCustomerInvoiceParams) (CreateCustomerInvoiceRes, error)
+	// CreateCustomerRefund implements createCustomerRefund operation.
+	//
+	// Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's
+	// credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the
+	// customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing
+	// itself (status `requested`). The customer is one that may be posted in the company (422
+	// `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`),
+	// is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary
+	// item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a
+	// credit (422 `receivables.refund_item_not_credit`), all in one currency (422
+	// `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its
+	// items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing,
+	// reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and
+	// one already reserved, by a payment run or another refund, is refused the same way. A payment method,
+	// when named, is an active payment method of the company (422 `receivables.unknown_payment_method`)
+	// that the refund is paid by, as an item fixing it is; without one the run chooses, as for a
+	// supplier's items. The number is from the company's `customer_refund` number range of the fiscal year
+	// of the company's today, the day the refund is requested on. The refund is paid by the next payment
+	// run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the
+	// customer's bank account valid on the run date, through the run's release, approval and bank file;
+	// the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited
+	// and published as CustomerRefundChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-refunds
+	CreateCustomerRefund(ctx context.Context, req *CustomerRefundCreate, params CreateCustomerRefundParams) (CreateCustomerRefundRes, error)
 	// CreateCustomerSalesData implements createCustomerSalesData operation.
 	//
 	// Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a
@@ -5356,6 +5392,12 @@ type Handler interface {
 	//
 	// GET /v1/customer-invoices/{id}
 	GetCustomerInvoice(ctx context.Context, params GetCustomerInvoiceParams) (GetCustomerInvoiceRes, error)
+	// GetCustomerRefund implements getCustomerRefund operation.
+	//
+	// Returns one customer refund. One of a company the caller may not act in is not found.
+	//
+	// GET /v1/customer-refunds/{id}
+	GetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (GetCustomerRefundRes, error)
 	// GetCustomerSalesData implements getCustomerSalesData operation.
 	//
 	// A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
@@ -7654,6 +7696,14 @@ type Handler interface {
 	//
 	// GET /v1/customer-invoices
 	ListCustomerInvoices(ctx context.Context, params ListCustomerInvoicesParams) (ListCustomerInvoicesRes, error)
+	// ListCustomerRefunds implements listCustomerRefunds operation.
+	//
+	// The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As
+	// built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status.
+	// Sortable by: `requested_on`.
+	//
+	// GET /v1/customer-refunds
+	ListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (ListCustomerRefundsRes, error)
 	// ListCustomerSalesData implements listCustomerSalesData operation.
 	//
 	// The sales data of customers in the companies the caller may act in (ADR-0067 §13, T80f), each as

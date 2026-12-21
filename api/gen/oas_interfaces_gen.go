@@ -137,6 +137,10 @@ type CancelCustomerDownPaymentRes interface {
 	cancelCustomerDownPaymentRes()
 }
 
+type CancelCustomerRefundRes interface {
+	cancelCustomerRefundRes()
+}
+
 type CancelDownPaymentRequestRes interface {
 	cancelDownPaymentRequestRes()
 }
@@ -419,6 +423,10 @@ type CreateCustomerDownPaymentRes interface {
 
 type CreateCustomerInvoiceRes interface {
 	createCustomerInvoiceRes()
+}
+
+type CreateCustomerRefundRes interface {
+	createCustomerRefundRes()
 }
 
 type CreateCustomerSalesDataRes interface {
@@ -1087,6 +1095,10 @@ type GetCustomerDownPaymentRes interface {
 
 type GetCustomerInvoiceRes interface {
 	getCustomerInvoiceRes()
+}
+
+type GetCustomerRefundRes interface {
+	getCustomerRefundRes()
 }
 
 type GetCustomerSalesDataRes interface {
@@ -1843,6 +1855,10 @@ type ListCustomerDownPaymentsRes interface {
 
 type ListCustomerInvoicesRes interface {
 	listCustomerInvoicesRes()
+}
+
+type ListCustomerRefundsRes interface {
+	listCustomerRefundsRes()
 }
 
 type ListCustomerSalesDataRes interface {

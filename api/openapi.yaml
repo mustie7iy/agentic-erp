@@ -25064,6 +25064,206 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/customer-refunds:
+    get:
+      operationId: listCustomerRefunds
+      tags:
+        - receivables
+      summary: List customer refunds
+      description: "The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status. Sortable by: `requested_on`."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only this customer's refunds (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Only refunds in this status.
+          schema:
+            type: string
+            x-extensible-enum: [requested, paid, cancelled]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of customer refunds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefundPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCustomerRefund
+      tags:
+        - receivables
+      summary: Request a refund of a customer's credit balance
+      description: "Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing itself (status `requested`). The customer is one that may be posted in the company (422 `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`), is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a credit (422 `receivables.refund_item_not_credit`), all in one currency (422 `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing, reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and one already reserved, by a payment run or another refund, is refused the same way. A payment method, when named, is an active payment method of the company (422 `receivables.unknown_payment_method`) that the refund is paid by, as an item fixing it is; without one the run chooses, as for a supplier's items. The number is from the company's `customer_refund` number range of the fiscal year of the company's today, the day the refund is requested on. The refund is paid by the next payment run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the customer's bank account valid on the run date, through the run's release, approval and bank file; the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited and published as CustomerRefundChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.entry_reversed
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.no_fiscal_period
+        - ledger.not_an_open_item
+        - ledger.special_gl_item
+        - receivables.amount_too_large
+        - receivables.customer_not_usable
+        - receivables.invalid_reference
+        - receivables.refund_currency_mismatch
+        - receivables.refund_item_not_credit
+        - receivables.refund_item_not_open
+        - receivables.refund_item_special
+        - receivables.refund_item_twice
+        - receivables.refund_items_required
+        - receivables.unknown_payment_method
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The refund requested.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerRefundCreate"
+      responses:
+        "201":
+          description: "Created; the refund requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-refunds/{id}":
+    get:
+      operationId: getCustomerRefund
+      tags:
+        - receivables
+      summary: Get a customer refund
+      description: "Returns one customer refund. One of a company the caller may not act in is not found."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The customer refund.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/customer-refunds/{id}:cancel":
+    post:
+      operationId: cancelCustomerRefund
+      tags:
+        - receivables
+      summary: Cancel a customer refund
+      description: "Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`; status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first); `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - ledger.item_reserved
+        - receivables.invalid_status
+        - receivables.refund_in_payment_run
+        - receivables.refund_reason_required
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the refund is cancelled.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The refund cancelled.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/unapplied-receipts:
     get:
       operationId: listUnappliedReceipts
@@ -67712,7 +67912,7 @@ components:
           due_date: "2026-10-09"
           is_active: false
     Payment:
-      description: "One payment to one supplier within a run: of its open items, netted, or of one down payment request (T46c)."
+      description: "One payment to one supplier within a run: of its open items, netted, or of one down payment request (T46c); or to one customer, of one customer refund (V011)."
       allOf:
         - $ref: "#/components/schemas/InsertOnlyFields"
         - type: object
@@ -67733,16 +67933,16 @@ components:
             supplier_id:
               type: string
               format: uuid
-              description: Supplier.
+              description: "The business partner paid: the supplier; for a payment of `kind` `refund`, the customer the refund pays back (V011), whose business partner the same id names."
               readOnly: true
             supplier_name:
               type: string
-              description: "The supplier's name (its business partner's `name`), as it is now."
+              description: "The name of the business partner paid (its `name`), as it is now: the supplier's, or a refund's customer's."
               readOnly: true
             bank_account_id:
               type: string
               format: uuid
-              description: "Supplier bank account valid on the run date. Given to every caller, as the payment's own reference; reading the account (`getBankAccount`) needs `partner.supplier.read`."
+              description: "The payee's bank account valid on the run date. Given to every caller, as the payment's own reference; reading the account (`getBankAccount`) needs `partner.supplier.read`."
               readOnly: true
             bank_account_last4:
               type: string
@@ -67809,10 +68009,11 @@ components:
               readOnly: true
             kind:
               type: string
-              description: "What the payment pays: `items`, the supplier's open items netted (at most one such payment per supplier and run for its items that fix no payment method, and one per payment method its items fix, `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and never netted, whose posting puts the down payment on the down payment account. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "What the payment pays: `items`, the supplier's open items netted (at most one such payment per supplier and run for its items that fix no payment method, and one per payment method its items fix, `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and never netted, whose posting puts the down payment on the down payment account, or `refund`, one customer refund (V011; `customer_refund_id`), paid whole to the customer (`supplier_id`), whose posting clears the refund's credit items on the customer's account against the house bank and records the refund paid. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               x-extensible-enum:
                 - items
                 - down_payment
+                - refund
               readOnly: true
             down_payment_request_id:
               type: string
@@ -67822,6 +68023,15 @@ components:
             down_payment_request_number:
               type: string
               description: "The request's document number; present exactly when `down_payment_request_id` is."
+              readOnly: true
+            customer_refund_id:
+              type: string
+              format: uuid
+              description: "The customer refund a payment of kind `refund` pays (`getCustomerRefund`)."
+              readOnly: true
+            customer_refund_number:
+              type: string
+              description: "The refund's document number; present exactly when `customer_refund_id` is."
               readOnly: true
             house_bank_id:
               type: string
@@ -67838,16 +68048,17 @@ components:
               readOnly: true
             payment_method_source:
               type: string
-              description: "Why the payment is paid by its `payment_method`; present exactly when `payment_method` is. `run_order`: the first method of the company's run order that the supplier may be paid by and a ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`), which wins over the run order and over the supplier's `payment_methods`; such a payment holds the supplier's items fixing that method alone. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "Why the payment is paid by its `payment_method`; present exactly when `payment_method` is. `run_order`: the first method of the company's run order that the supplier may be paid by and a ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`), which wins over the run order and over the supplier's `payment_methods`; such a payment holds the supplier's items fixing that method alone. `refund`: a payment of kind `refund`, paid by the method the customer refund names (its `payment_method`), which wins over the run order, or, when it names none, in a run without a house bank by the first method of the company's run order that a ranked house bank pays with. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               x-extensible-enum:
                 - run_order
                 - item
+                - refund
               readOnly: true
             items:
               type: array
               items:
                 $ref: "#/components/schemas/PaymentItem"
-              description: "Settled open items; none on a down payment's payment."
+              description: "Settled open items; none on a down payment's payment; a refund's are the customer's credit items it pays out."
               readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d41"
@@ -67951,7 +68162,7 @@ components:
                   is_active: false
     PaymentExclusion:
       type: object
-      description: A supplier excluded from a payment run, with the reason.
+      description: "A supplier excluded from a payment run, with the reason; or a customer refund left out (V011), whose customer `supplier_id` names."
       required:
         - supplier_id
         - supplier_name
@@ -67961,17 +68172,18 @@ components:
         supplier_id:
           type: string
           format: uuid
-          description: Supplier.
+          description: "The supplier; for a refund's exclusion (`customer_refund_id`), the customer."
           readOnly: true
         supplier_name:
           type: string
-          description: "The supplier's name (its business partner's `name`), as it is now."
+          description: "The business partner's `name`, as it is now: the supplier's, or a refund's customer's."
           readOnly: true
         reason_code:
           type: string
-          description: "Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. A release also excludes, with `item_reversed` or `item_not_open`, a supplier whose payment it dropped because an item can no longer be paid; a release resumed after its operation failed or was cancelled with payments posted excludes, for the reasons a proposal would and with `bank_account_changed` when the bank account in force on the run date is not the one the payment was proposed to, a supplier whose payment not yet posted it dropped because the supplier can no longer be paid as proposed (a down payment's by its request), and, with `tax_code_invalid`, a down payment request whose payment not yet posted it dropped because its tax can no longer be paid on the run date. `tax_code_invalid` leaves out a down payment request whose input tax code is not valid on the run date (T46c), or whose stated tax no longer matches the tax at the run date's rate (ADR-0049 §4), naming the code and both rates (`tax_code`, `request_tax_rate_percent`, `run_date_tax_rate_percent`); a request's exclusion names it (`down_payment_request_id`, `down_payment_request_number`), and the supplier's items may still be paid. `no_house_bank` leaves out a supplier, or a request, of a run proposed without a house bank when none of the supplier's payment methods has a house bank ranked for the run currency (T45c). A supplier's items that fix a payment method are judged apart from its others, per fixed method (`payment_method`), for every reason here, and are left out when the method cannot pay them, never paid by another: `method_not_active` (the method is not an active payment method of the company), `no_house_bank` (no active house bank in the run currency is ranked for it) and `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method: propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by it."
+          description: "Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. A release also excludes, with `item_reversed` or `item_not_open`, a supplier whose payment it dropped because an item can no longer be paid; a release resumed after its operation failed or was cancelled with payments posted excludes, for the reasons a proposal would and with `bank_account_changed` when the bank account in force on the run date is not the one the payment was proposed to, a supplier whose payment not yet posted it dropped because the supplier can no longer be paid as proposed (a down payment's by its request), and, with `tax_code_invalid`, a down payment request whose payment not yet posted it dropped because its tax can no longer be paid on the run date. `tax_code_invalid` leaves out a down payment request whose input tax code is not valid on the run date (T46c), or whose stated tax no longer matches the tax at the run date's rate (ADR-0049 §4), naming the code and both rates (`tax_code`, `request_tax_rate_percent`, `run_date_tax_rate_percent`); a request's exclusion names it (`down_payment_request_id`, `down_payment_request_number`), and the supplier's items may still be paid. `no_house_bank` leaves out a supplier, or a request, of a run proposed without a house bank when none of the supplier's payment methods has a house bank ranked for the run currency (T45c). A supplier's items that fix a payment method are judged apart from its others, per fixed method (`payment_method`), for every reason here, and are left out when the method cannot pay them, never paid by another: `method_not_active` (the method is not an active payment method of the company), `no_house_bank` (no active house bank in the run currency is ranked for it) and `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method: propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by it. A customer refund (V011; `customer_refund_id`) is left out, and stays requested for a later run, for the reasons a supplier's items would be, its customer's reasons named `customer_blocked` (not active, not set up in the company or blocked for posting there) where a supplier's are `supplier_blocked`; with `item_reversed` or `item_not_open` when one of its items can no longer be paid; and, when it names a payment method, with `method_not_active`, `no_house_bank` or `fixed_method_in_bank_run` as an item fixing that method would be."
           x-extensible-enum:
             - supplier_blocked
+            - customer_blocked
             - payment_blocked
             - no_bank_account
             - bank_change_pending
@@ -67997,6 +68209,15 @@ components:
         down_payment_request_number:
           type: string
           description: "The request's document number; present exactly when `down_payment_request_id` is."
+          readOnly: true
+        customer_refund_id:
+          type: string
+          format: uuid
+          description: "The customer refund left out, when the exclusion is a refund's (V011): one exclusion per refund, keyed by it."
+          readOnly: true
+        customer_refund_number:
+          type: string
+          description: "The refund's document number; present exactly when `customer_refund_id` is."
           readOnly: true
         amount:
           $ref: "#/components/schemas/Money"
@@ -74102,6 +74323,118 @@ components:
           type: array
           items: {$ref: "#/components/schemas/CustomerDownPayment"}
           description: The down payments on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CustomerRefundCreate:
+      type: object
+      description: "A refund of a customer's credit balance requested (`createCustomerRefund`)."
+      required: [legal_entity_id, customer_id, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company that pays the refund."}
+        customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`)."}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: "#/components/schemas/ClearingItemRef"}
+          description: "The customer's open credit items the refund pays out, whole (`listCustomerOpenItems`)."
+        payment_method: {type: string, pattern: "^[A-Z0-9]$", description: "The company's payment method the refund is paid by; left out, the run chooses by its order."}
+        reference: {type: string, minLength: 1, maxLength: 40, description: "A reference, such as the customer's request."}
+      additionalProperties: false
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          items:
+            - fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              line_no: 1
+          reference: Overpayment of INV-1042
+    CustomerRefundItem:
+      type: object
+      description: "A credit item a refund pays out."
+      required: [fiscal_year, journal_entry_id, journal_entry_number, line_no, amount, posting_date]
+      properties:
+        fiscal_year: {type: integer, format: int32, description: "Fiscal year of the item's journal entry."}
+        journal_entry_id: {type: string, format: uuid, description: "The item's journal entry (`GET /v1/journal-entries/{id}`)."}
+        journal_entry_number: {type: string, description: "That entry's document number."}
+        line_no: {type: integer, format: int32, description: "The item's line in the entry."}
+        amount: {$ref: "#/components/schemas/Money", description: "The credit paid out, positive."}
+        posting_date: {type: string, format: date, description: "The item's posting date."}
+    CustomerRefund:
+      description: "A refund of a customer's credit balance (V011; ADR-0063 As built V011): the customer's open credit items paid back to it by a payment run."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [document_number, status, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, amount, requested_on, items]
+          properties:
+            document_number: {type: string, description: "The document number, from the company's `customer_refund` number range of the requested day's fiscal year.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [requested, paid, cancelled]
+              description: "`requested`: its items held for it until a payment run pays it; `paid`: a run's payment posted it; `cancelled`: cancelled with its items freed (`:cancel`). Open enumeration: clients accept values they do not know."
+              readOnly: true
+            legal_entity_id: {type: string, format: uuid, description: "The company that pays the refund.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+            customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            amount: {$ref: "#/components/schemas/Money", description: "What is paid back: the items' credits."}
+            payment_method: {type: string, description: "The payment method named; absent when the run chooses.", readOnly: true}
+            reference: {type: string, description: "The reference given.", readOnly: true}
+            requested_on: {type: string, format: date, description: "The company's day it was requested on; a run dated before it does not pay it.", readOnly: true}
+            cancel_reason: {type: string, description: "Why it was cancelled; with status `cancelled`.", readOnly: true}
+            payment_run_id: {type: string, format: uuid, description: "The payment run that paid it (`GET /v1/payment-runs/{id}`); with status `paid`.", readOnly: true}
+            payment_run_number: {type: string, description: "`payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.", readOnly: true}
+            payment_id: {type: string, format: uuid, description: "The run's payment that paid it.", readOnly: true}
+            journal_entry_id: {type: string, format: uuid, description: "That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).", readOnly: true}
+            journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+            journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+            paid_on: {type: string, format: date, description: "The run date it was paid on.", readOnly: true}
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/CustomerRefundItem"}
+              description: "The credit items it pays out, in the order named."
+              readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
+          version: 2
+          created_at: "2026-12-03T09:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-08T10:00:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+          document_number: RF000001
+          status: paid
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Trading Ltd
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Oasis Office Supplies
+          amount: {amount: "250.00", currency: CAD}
+          reference: Overpayment of INV-1042
+          requested_on: "2026-12-03"
+          payment_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d92"
+          payment_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d93"
+          journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d94"
+          journal_entry_year: 2026
+          journal_entry_number: ZP000012
+          paid_on: "2026-12-08"
+          items:
+            - fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              journal_entry_number: DZ000003
+              line_no: 2
+              amount: {amount: "250.00", currency: CAD}
+              posting_date: "2026-12-01"
+    CustomerRefundPage:
+      type: object
+      description: One page of customer refunds.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerRefund"}
+          description: The refunds on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     IncomingPaymentPage:
       type: object
