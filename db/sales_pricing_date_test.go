@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesPricingDateRules (V275, migration 000592; ADR-0067, As built
+// TestSalesPricingDateRules (V275, migration 000611; ADR-0067, As built
 // V275): a quotation's and a sales order's pricing date is never before
 // the document's own date, and changes only with a kept revision of the
 // quotation or a kept change of the order, not with an update the
@@ -76,7 +76,7 @@ func TestSalesPricingDateRules(t *testing.T) {
 	}
 }
 
-// TestSalesPricingDateDown (V275, migration 000592's down; review:batch-
+// TestSalesPricingDateDown (V275, migration 000611's down; review:batch-
 // pricing): the revert is refused, before it changes anything, while a
 // quotation or a sales order keeps a pricing date, which would go with
 // the columns.
@@ -95,7 +95,7 @@ func TestSalesPricingDateDown(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			tenant := id()
-			downRefused(t, migrationNamed(t, "000592_sales_pricing_date").Down, tenant, []stmt{step(c.insert, tenant)}, "pricing_dates_kept")
+			downRefused(t, migrationNamed(t, "000611_sales_pricing_date").Down, tenant, []stmt{step(c.insert, tenant)}, "pricing_dates_kept")
 		})
 	}
 }

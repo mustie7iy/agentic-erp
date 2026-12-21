@@ -15,7 +15,7 @@ import (
 // a quotation or of a sales order with reprice prices every item it may
 // change that is priced from the price records again, on the company's
 // date today, and keeps that day as the document's pricing date, which
-// every later change prices its items on (migration 000592). An entered
+// every later change prices its items on (migration 000611). An entered
 // price is the final net price (T80c) and stays; an item of which
 // something is billed keeps its price, as a change of it is refused.
 

@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesHeaderConditionsRules (V266, migration 000591; ADR-0067 §11,
+// TestSalesHeaderConditionsRules (V266, migration 000610; ADR-0067 §11,
 // As built V266): a quotation's and a sales order's header conditions are
 // a list, empty when none is given.
 func TestSalesHeaderConditionsRules(t *testing.T) {
@@ -62,7 +62,7 @@ func TestSalesHeaderConditionsRules(t *testing.T) {
 	})
 }
 
-// TestSalesHeaderConditionsDown (V266, migration 000591's down; review
+// TestSalesHeaderConditionsDown (V266, migration 000610's down; review
 // round 4): the revert is refused, before it changes anything, while a
 // quotation or a sales order holds header conditions, which would go
 // with the columns.
@@ -80,7 +80,7 @@ func TestSalesHeaderConditionsDown(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tenant := id()
-			downRefused(t, migrationNamed(t, "000591_sales_header_conditions").Down, tenant, []stmt{step(insert, tenant)}, "header_conditions_kept")
+			downRefused(t, migrationNamed(t, "000610_sales_header_conditions").Down, tenant, []stmt{step(insert, tenant)}, "header_conditions_kept")
 		})
 	}
 }

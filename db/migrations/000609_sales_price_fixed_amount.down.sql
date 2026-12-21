@@ -1,4 +1,4 @@
--- Reverses 000590. A down migration loses no data (06 §6.4): price
+-- Reverses 000609. A down migration loses no data (06 §6.4): price
 -- records are never changed or deleted, and the previous version would
 -- read a fixed amount as a price without a price, so the revert is
 -- refused while any tenant holds one (price_fixed_amounts_kept).
@@ -6,7 +6,7 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM sales.price WHERE amount IS NOT NULL) THEN
-    RAISE EXCEPTION 'fixed amounts are recorded: reverting 000590 would lose them (price_fixed_amounts_kept)'
+    RAISE EXCEPTION 'fixed amounts are recorded: reverting 000609 would lose them (price_fixed_amounts_kept)'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'price_fixed_amounts_kept';
   END IF;
 END $$;

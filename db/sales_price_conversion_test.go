@@ -10,7 +10,7 @@ import (
 // conversionJSON is how a price of 4.99 CAD was converted into francs.
 const conversionJSON = `{"currency": "CAD", "exponent": 2, "unit_price": 499, "rate_type": "average", "rate": "0.625", "valid_from": "2026-01-01T00:00:00Z"}`
 
-// TestSalesPriceConversionRules (V274, migration 000594; ADR-0067 As
+// TestSalesPriceConversionRules (V274, migration 000613; ADR-0067 As
 // built V274): an item of a quotation or a sales order keeps how its price
 // was converted as an object, only when its price came from the price
 // records; a rejection of an order item's rest and its withdrawal leave
@@ -86,13 +86,13 @@ func TestSalesPriceConversionRules(t *testing.T) {
 	}
 }
 
-// TestSalesPriceConversionDown (migration 000594's down): the revert is
+// TestSalesPriceConversionDown (migration 000613's down): the revert is
 // refused, before it changes anything, while an item keeps a converted
 // price, whose record's price and rate would go.
 func TestSalesPriceConversionDown(t *testing.T) {
 	need(t)
 	s := restScene{tenant: id(), order: id(), doc: id()}
-	downRefused(t, migrationNamed(t, "000594_sales_price_conversion").Down, s.tenant, []stmt{
+	downRefused(t, migrationNamed(t, "000613_sales_price_conversion").Down, s.tenant, []stmt{
 		step(restOrder, s.tenant, s.order),
 		step(`INSERT INTO sales.sales_order_item (tenant_id, sales_order_id, item_no, description, quantity, uom_code, unit_price, price_unit,
 			net_amount, account_id, price_source, price_conversion) VALUES ($1, $2, 1, 'Valve', 3, 'EA', 312, 1, 936, gen_random_uuid(), 'price_list', $3::jsonb)`,

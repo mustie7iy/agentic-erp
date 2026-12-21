@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesPriceBatchRules (V276, migration 000595; ADR-0067 As built
+// TestSalesPriceBatchRules (V276, migration 000614; ADR-0067 As built
 // V276): a price batch is a change or an upload of 1 to 5,000 records for
 // a reason that is not white space and at most 200 characters, never
 // changed or deleted, by the tables' owner neither; a price record names
@@ -73,13 +73,13 @@ func batchRow(query string, values ...any) func(tenant, id uuid.UUID) func(pgx.T
 	}
 }
 
-// TestSalesPriceBatchDown (migration 000595's down): the revert is
+// TestSalesPriceBatchDown (migration 000614's down): the revert is
 // refused, before it changes anything, while a price batch is recorded,
 // which would go with its table.
 func TestSalesPriceBatchDown(t *testing.T) {
 	need(t)
 	tenant := id()
-	downRefused(t, migrationNamed(t, "000595_sales_price_batch").Down, tenant, []stmt{
+	downRefused(t, migrationNamed(t, "000614_sales_price_batch").Down, tenant, []stmt{
 		step(`INSERT INTO sales.price_batch (tenant_id, id, legal_entity_id, origin, reason, records, created_by)
 			VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'upload', 'Price list', 1, $1)`, tenant),
 	}, "price_batches_kept")

@@ -6311,7 +6311,7 @@ erDiagram
   something billed does not stop it. The item then changes as any other,
   while its rejection and withdrawal stay as they were made
   (`sales_order_item_rejection_kept`), for the tables' owner too.
-  Migration 000593 (ADR-0067 As built, the rejected rest's conditions)
+  Migration 000612 (ADR-0067 As built, the rejected rest's conditions)
   goes by the rejecting change's entry for the item: with
   `conditions_before`, which must be the item's conditions, a rejection
   sets its `conditions` to the same conditions in the same order with
@@ -6591,7 +6591,7 @@ erDiagram
   read in, both of the reference data, the one its basis needs and not
   the other, and a value scale a discount's only (`price_scale_stated`);
   a price's quantity scale is in its own unit (`price_scale_unit`).
-  From V265 (migration 000590; ADR-0067 As built V265) a record of a
+  From V265 (migration 000609; ADR-0067 As built V265) a record of a
   condition type of kind `discount_amount` or `surcharge_amount` is a
   fixed amount: a condition type, a currency and an `amount` above zero
   (`price_amount_positive`) and none of a price's or a discount's other
@@ -6618,7 +6618,7 @@ erDiagram
   (`price_price_group_check`, a short code, no foreign key), never with a
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
-- `sales.price_batch` (V276, migration 000595; ADR-0067 As built V276):
+- `sales.price_batch` (V276, migration 000614; ADR-0067 As built V276):
   a mass change or an upload of a company's price records, recorded once
   with its origin (`price_batch_origin_check`), its reason
   (`price_batch_reason_check`, not white space, at most 200 characters)
@@ -6655,7 +6655,7 @@ erDiagram
   condition is one of its conditions marked `header`: a percentage's
   `percent` and amount, or the item's share of an amount.
 - `header_conditions` on `sales.quotation` and `sales.sales_order`
-  (V266, migration 000591; ADR-0067 As built V266): a JSON array
+  (V266, migration 000610; ADR-0067 As built V266): a JSON array
   (`quotation_header_conditions_list`, `sales_order_header_conditions_list`),
   empty by default, of the header conditions entered on the document (an
   order from a quotation takes the quotation's), in the procedure's
@@ -6663,20 +6663,20 @@ erDiagram
   `percent` or an `amount` in minor units of the document's currency.
   What each took off the items is kept on the items (`conditions`).
 - `pricing_date` on `sales.quotation` and `sales.sales_order` (V275,
-  migration 000592; ADR-0067 As built V275): the day a repricing priced
+  migration 000611; ADR-0067 As built V275): the day a repricing priced
   the document's items on and every later change prices them on, null
   for the document's own date; never before it
   (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
   changed only with a kept revision or change (`pricing_date_kept`).
 - `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
-  (V274, migration 000594; ADR-0067 As built V274): for an item priced
+  (V274, migration 000613; ADR-0067 As built V274): for an item priced
   from a record in the company's currency converted into the document's,
   an object with the record's `currency`, its `exponent`, its
   `unit_price` in minor units, the `rate_type`, the `rate` and the day it
   is `valid_from`; null otherwise, and only with `price_source`
   `price_list` (`quotation_item_price_conversion`,
   `sales_order_item_price_conversion`). A rejection of an order item's
-  rest and its withdrawal leave it as it is (the item rule of 000593,
+  rest and its withdrawal leave it as it is (the item rule of 000612,
   replaced with this column added).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,

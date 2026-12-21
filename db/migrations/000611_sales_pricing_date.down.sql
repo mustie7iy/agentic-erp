@@ -1,4 +1,4 @@
--- Reverses 000592. A down migration loses no data (06 §6.4): the revert
+-- Reverses 000611. A down migration loses no data (06 §6.4): the revert
 -- is refused while a quotation or a sales order keeps a pricing date
 -- (pricing_dates_kept), which would go with the columns while the items
 -- keep the prices a repricing gave them, so a later change would price
@@ -9,7 +9,7 @@ DO $$
 BEGIN
   IF EXISTS (SELECT FROM sales.quotation WHERE pricing_date IS NOT NULL)
       OR EXISTS (SELECT FROM sales.sales_order WHERE pricing_date IS NOT NULL) THEN
-    RAISE EXCEPTION 'documents keep pricing dates: reverting 000592 would lose them (pricing_dates_kept)'
+    RAISE EXCEPTION 'documents keep pricing dates: reverting 000611 would lose them (pricing_dates_kept)'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'pricing_dates_kept';
   END IF;
 END $$;

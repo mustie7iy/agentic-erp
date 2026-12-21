@@ -70,7 +70,7 @@ func restKeptWith(s restScene, before string, more ...stmt) []stmt {
 		step(restKept, s.tenant, s.order, 1, restEntries(before))}, more...)
 }
 
-// TestSalesOrderItemRejectedRestConditions (migration 000593; ADR-0067,
+// TestSalesOrderItemRejectedRestConditions (migration 000612; ADR-0067,
 // As built, the rejected rest's conditions): a rejection keeps of each of
 // the item's conditions, the same in the same order with only its
 // amount changed, its share of what is delivered, each within a minor
@@ -163,7 +163,7 @@ func TestSalesOrderItemRejectedRestConditions(t *testing.T) {
 	}
 }
 
-// TestSalesOrderItemRejectedRestConditionsDown (migration 000593's down):
+// TestSalesOrderItemRejectedRestConditionsDown (migration 000612's down):
 // the revert is refused, before it changes anything, while an item's rest
 // is rejected with its conditions shared and the rejection stands: the
 // previous version's withdrawal would give back the net value with only
@@ -173,6 +173,6 @@ func TestSalesOrderItemRejectedRestConditions(t *testing.T) {
 func TestSalesOrderItemRejectedRestConditionsDown(t *testing.T) {
 	need(t)
 	s := restScene{tenant: id(), order: id(), doc: id()}
-	downRefused(t, migrationNamed(t, "000593_sales_rejected_rest_conditions").Down, s.tenant,
+	downRefused(t, migrationNamed(t, "000612_sales_rejected_rest_conditions").Down, s.tenant,
 		restDeliveredItem(s, step(restReject, s.order, sharedConditions)), "reverting would lose what a withdrawal gives back")
 }

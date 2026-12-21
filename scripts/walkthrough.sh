@@ -17754,7 +17754,7 @@ step_price_groups() {
 # for 40 flanges take the discount and the fee once each, whatever the
 # quantity; Contoso's takes the fee alone.
 step_fixed_amounts() {
-  heading "Step 175 — Fixed-amount conditions: a fixed discount and a flat handling fee in the pricing procedure, recorded for an item key and taken off or added once per item whatever its quantity; a fixed amount with a percent or of nothing refused"
+  heading "Step 181 — Fixed-amount conditions: a fixed discount and a flat handling fee in the pricing procedure, recorded for an item key and taken off or added once per item whatever its quantity; a fixed amount with a percent or of nothing refused"
   local customer=$CUSTOMER contoso sales until base cr fixed conditions flange
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as ada
@@ -17822,7 +17822,7 @@ step_fixed_amounts() {
 # step_header_conditions is V266 (ADR-0067 As built V266): Ada adds two
 # header condition types after the item steps, an order discount as a
 # percentage and an order allowance as an amount; Paula prices a gasket.
-# Sally quotes Northwind 10 flanges (382.50 after step 175's conditions)
+# Sally quotes Northwind 10 flanges (382.50 after step 181's conditions)
 # and 5 gaskets (60.00) with 2% off the order and an allowance of 50.00:
 # each item takes 2% of its value (7.65, 1.20) and the allowance is shared
 # by the values left (374.85 : 58.80), 43.22 and 6.78, which add up to
@@ -17830,7 +17830,7 @@ step_fixed_amounts() {
 # naming the field. The order from the quotation takes its header
 # conditions.
 step_header_conditions() {
-  heading "Step 176 — Header conditions: an order discount and an order allowance entered on a quotation, applied to its items, the allowance shared out by their values to the cent, and taken by the order made from it"
+  heading "Step 182 — Header conditions: an order discount and an order allowance entered on a quotation, applied to its items, the allowance shared out by their values to the cent, and taken by the order made from it"
   local customer=$CUSTOMER sales until base cr quotation body
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as ada
@@ -17890,7 +17890,7 @@ step_header_conditions() {
 # its item takes the new price and the order's pricing date is today. A
 # second repricing changes nothing and is refused.
 step_reprice() {
-  heading "Step 177 — Repricing a sales order: a new price recorded after the order, the order's items priced again on the company's date today with reprice, that day kept as its pricing date, a repricing that changes nothing refused"
+  heading "Step 183 — Repricing a sales order: a new price recorded after the order, the order's items priced again on the company's date today with reprice, that day kept as its pricing date, a repricing that changes nothing refused"
   local customer=$CUSTOMER sales order day
   [ -n "$customer" ] || fail "step 47's customer is not there"
   day=$(company_day)
@@ -17930,7 +17930,7 @@ step_reprice() {
 # shows the record's price and the rate it was converted at. An order in
 # kronor, for which no rate is recorded, is refused naming the price.
 step_price_conversion() {
-  heading "Step 178 — A list price converted into the order's currency: a price recorded in the company's currency only, an order in francs priced from it at the average rate valid on its pricing day, rounded to the minor unit, the record's price and the rate kept on the item; an order in a currency without a rate refused"
+  heading "Step 184 — A list price converted into the order's currency: a price recorded in the company's currency only, an order in francs priced from it at the average rate valid on its pricing day, rounded to the minor unit, the record's price and the rate kept on the item; an order in a currency without a rate refused"
   local customer=$CUSTOMER sales order
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as paula
@@ -17971,7 +17971,7 @@ step_price_conversion() {
 # does not have is refused naming the row, the corrected one previewed
 # and recorded as a batch.
 step_price_batches() {
-  heading "Step 179 — Mass price changes and price uploads: the gaskets' prices raised by 4 percent from today in one previewed batch, an order taking the new price; a file of prices refused naming its wrong row, then previewed and loaded as a batch"
+  heading "Step 185 — Mass price changes and price uploads: the gaskets' prices raised by 4 percent from today in one previewed batch, an order taking the new price; a file of prices refused naming its wrong row, then previewed and loaded as a batch"
   local customer=$CUSTOMER sales day batch
   [ -n "$customer" ] || fail "step 47's customer is not there"
   day=$(company_day)

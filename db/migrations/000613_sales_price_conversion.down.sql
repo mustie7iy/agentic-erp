@@ -1,21 +1,22 @@
--- Reverses 000593: the item rule as 000550 made it, under which a
--- rejection and its withdrawal leave an item's conditions as they are.
--- The revert is refused while an item's rest is rejected with its
--- conditions shared and the rejection not withdrawn: the previous
--- version's withdrawal would give the item back its net value with only
--- the shares of its conditions.
+-- Reverses 000613. A down migration loses no data (06 §6.4): the revert
+-- is refused while an item keeps a converted price
+-- (price_conversions_kept), whose record's price and rate would go.
 SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
 DO $$
 BEGIN
-  IF EXISTS (SELECT FROM sales.sales_order_item i JOIN sales.sales_order_change c
-        ON c.tenant_id = i.tenant_id AND c.sales_order_id = i.sales_order_id AND c.change_no = i.rejected_in_change
-      CROSS JOIN LATERAL jsonb_array_elements(c.items) e
-      WHERE i.rejection_withdrawn_in_change IS NULL AND e->>'change' = 'rejected' AND (e->>'item_no')::int = i.item_no AND e ? 'conditions_before') THEN
-    RAISE EXCEPTION 'sales orders hold items whose rest is rejected with their conditions shared: reverting would lose what a withdrawal gives back'
-      USING ERRCODE = 'check_violation';
+  IF EXISTS (SELECT FROM sales.quotation_item WHERE price_conversion IS NOT NULL)
+      OR EXISTS (SELECT FROM sales.sales_order_item WHERE price_conversion IS NOT NULL) THEN
+    RAISE EXCEPTION 'items keep converted prices: reverting 000613 would lose them (price_conversions_kept)'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'price_conversions_kept';
   END IF;
 END $$;
--- 000550's rule, as it was.
+DROP TRIGGER sales_order_item_change ON sales.sales_order_item;
+CREATE TRIGGER sales_order_item_change
+  BEFORE UPDATE OF quantity, unit_price, price_unit, price_source, conditions, net_amount, removed_in_change, rejected_in_change, rejected_quantity,
+    rejection_reason_code, rejection_reason, rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name,
+    rejection_withdrawal_reason ON sales.sales_order_item
+  FOR EACH ROW EXECUTE FUNCTION sales.check_sales_order_item_change();
+-- 000612's rule, as it was.
 CREATE OR REPLACE FUNCTION sales.check_sales_order_item_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -66,11 +67,22 @@ BEGIN
     RAISE EXCEPTION 'sales order % item %: a rejection is withdrawn with the order''s next change kept, which it names', OLD.sales_order_id, OLD.item_no
       USING ERRCODE = 'check_violation', CONSTRAINT = 'sales_order_item_rejection_withdrawn_kept';
   END IF;
+  IF rejecting THEN
+    -- The entry the rejection's change keeps of the item (the change is
+    -- kept first: sales_order_item_rejected_kept); one the previous
+    -- version kept has no conditions_before.
+    SELECT e INTO rejection FROM sales.sales_order_change c CROSS JOIN LATERAL jsonb_array_elements(c.items) e
+      WHERE c.tenant_id = NEW.tenant_id AND c.sales_order_id = NEW.sales_order_id AND c.change_no = NEW.rejected_in_change
+        AND e->>'change' = 'rejected' AND (e->>'item_no')::int = NEW.item_no;
+  END IF;
   IF rejecting AND (OLD.delivered_quantity = 0 OR OLD.delivered_quantity >= OLD.quantity OR OLD.in_delivery_quantity <> 0
       OR NEW.quantity <> OLD.delivered_quantity OR NEW.rejected_quantity <> OLD.quantity - OLD.delivered_quantity
       OR NEW.net_amount <> round(OLD.net_amount * OLD.delivered_quantity / OLD.quantity)
       OR NEW.unit_price <> OLD.unit_price OR NEW.price_unit <> OLD.price_unit OR NEW.price_source <> OLD.price_source
-      OR NEW.conditions <> OLD.conditions) THEN
+      OR NOT CASE WHEN rejection ? 'conditions_before'
+        THEN rejection->'conditions_before' = OLD.conditions
+          AND sales.conditions_shared(OLD.conditions, NEW.conditions, OLD.delivered_quantity, OLD.quantity, NEW.net_amount)
+        ELSE NEW.conditions = OLD.conditions END) THEN
     RAISE EXCEPTION 'sales order % item %: a rejection keeps what is delivered, at its value, of an item with something delivered, something open and nothing in delivery',
         OLD.sales_order_id, OLD.item_no
       USING ERRCODE = 'check_violation', CONSTRAINT = 'sales_order_item_rejected_rest';
@@ -84,7 +96,7 @@ BEGIN
         OR OLD.unit_price <> (rejection->>'unit_price_after')::bigint OR OLD.price_unit <> (rejection->>'price_unit_after')::int
         OR NEW.quantity <> (rejection->>'quantity_before')::numeric OR NEW.net_amount <> (rejection->>'net_amount_before')::bigint
         OR NEW.unit_price <> OLD.unit_price OR NEW.price_unit <> OLD.price_unit OR NEW.price_source <> OLD.price_source
-        OR NEW.conditions <> OLD.conditions THEN
+        OR NEW.conditions <> coalesce(rejection->'conditions_before', OLD.conditions) THEN
       RAISE EXCEPTION 'sales order % item %: a withdrawal gives back the quantity and net value its rejection kept as before, to an item as the rejection left it',
           OLD.sales_order_id, OLD.item_no
         USING ERRCODE = 'check_violation', CONSTRAINT = 'sales_order_item_rejection_withdrawn_figures';
@@ -92,4 +104,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
-DROP FUNCTION sales.conditions_shared(jsonb, jsonb, numeric, numeric, bigint);
+REVOKE UPDATE (price_conversion) ON sales.sales_order_item FROM erp_app;
+REVOKE UPDATE (price_conversion) ON sales.quotation_item FROM erp_app;
+ALTER TABLE sales.sales_order_item DROP COLUMN price_conversion;
+ALTER TABLE sales.quotation_item DROP COLUMN price_conversion;

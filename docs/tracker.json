@@ -5728,7 +5728,7 @@
        {
         "s": "T",
         "t": "fix: a rejected rest (T78f) kept its conditions as priced, so with header conditions (V266) or a discount they no longer added up to the net value kept, and header totals, billing items and segment margins read the priced figures; now each condition keeps its share (amount × delivered ÷ ordered, largest remainder to the cent) and the rejecting change keeps them as priced for a withdrawal (T78g) to give back; nothing posted changes",
-        "r": "internal/sales/rejection.go keptConditions · internal/sales/rejection_withdrawal.go withdrawnItem · migration 000593 sales.conditions_shared · TestRejectedRestKeepsConditionShares · TestSalesOrderItemRejectedRestConditions · ADR-0067 As built, the rejected rest's conditions",
+        "r": "internal/sales/rejection.go keptConditions · internal/sales/rejection_withdrawal.go withdrawnItem · migration 000612 sales.conditions_shared · TestRejectedRestKeepsConditionShares · TestSalesOrderItemRejectedRestConditions · ADR-0067 As built, the rejected rest's conditions",
         "src": "review:T78f",
         "c": []
        },
@@ -5805,35 +5805,35 @@
        {
         "s": "D",
         "t": "V265: a configuration administrator adds fixed-amount condition types (kind discount_amount or surcharge_amount) to the pricing procedure; a pricing analyst records a fixed amount for an item key, for every customer, a price group or one customer; an item priced from the price records takes it off its value or adds it once, whatever its quantity, at its step of the procedure, in the document's currency; a fixed amount with a percent, a unit or a price, of nothing, or with a scale refused naming the field",
-        "r": "V265 · ADR-0067 As built V265 · db/migrations/000590 · amount on sales.price (price_or_percent, price_amount_positive, price_amount_unscaled) · SalesPriceCreate.amount, SalesPrice.amount, SalesCondition.fixed_amount, SalesPriceChanged.amount · internal/sales/pricing.go (fixedAmount), prices.go (fixedRate, ratesGiven) · TestFixedAmountRecordedAndReadBack, TestFixedAmountRefusals, TestItemFixedAmounts, TestSalesPriceFixedAmountRules · walkthrough step_fixed_amounts",
+        "r": "V265 · ADR-0067 As built V265 · db/migrations/000609 · amount on sales.price (price_or_percent, price_amount_positive, price_amount_unscaled) · SalesPriceCreate.amount, SalesPrice.amount, SalesCondition.fixed_amount, SalesPriceChanged.amount · internal/sales/pricing.go (fixedAmount), prices.go (fixedRate, ratesGiven) · TestFixedAmountRecordedAndReadBack, TestFixedAmountRefusals, TestItemFixedAmounts, TestSalesPriceFixedAmountRules · walkthrough step_fixed_amounts",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
         "t": "V266: a configuration administrator adds header condition types (a percentage or an amount discount) after the item steps of the pricing procedure; a sales clerk enters header conditions on a quotation or a sales order made directly, which an order from a quotation takes; each is applied to the items priced from the price records, a percentage to each item, an amount shared out by their values so the shares add up to it exactly, each item keeping its part as a condition; a change re-applies a percentage and keeps an item's share; wrong header conditions refused naming the field",
-        "r": "V266 · ADR-0067 As built V266 · db/migrations/000591 · header_conditions on sales.quotation and sales.sales_order · SalesHeaderConditionCreate, SalesHeaderCondition, SalesCondition.header · internal/sales/header_conditions.go (headerConditions, applyHeaders, reheaded) · TestHeaderConditions, TestHeaderConditionsOnChange, TestHeaderConditionRefusals, TestSalesHeaderConditionsRules · walkthrough step_header_conditions",
+        "r": "V266 · ADR-0067 As built V266 · db/migrations/000610 · header_conditions on sales.quotation and sales.sales_order · SalesHeaderConditionCreate, SalesHeaderCondition, SalesCondition.header · internal/sales/header_conditions.go (headerConditions, applyHeaders, reheaded) · TestHeaderConditions, TestHeaderConditionsOnChange, TestHeaderConditionRefusals, TestSalesHeaderConditionsRules · walkthrough step_header_conditions",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
         "t": "V275: a sales clerk reprices a quotation or a sales order with reprice on its change: every item priced from the price records that the change may price again takes the record valid on the company's date today, which becomes the document's pricing date and the day every later change prices its items on; an entered price stays; a repricing that changes nothing refused; an item without a price on the day refused naming reprice",
-        "r": "V275 · ADR-0067 As built V275 · db/migrations/000592 · pricing_date on sales.quotation and sales.sales_order (pricing_date_kept) · QuotationChangeRequest.reprice, SalesOrderChangeRequest.reprice, Quotation.pricing_date, SalesOrder.pricing_date · internal/sales/reprice.go (repricedOn, pricedOn, orderRepriced, quotationRepriced) · TestOrderRepriced, TestQuotationRepriced, TestRepriceAPI, TestSalesPricingDateRules · walkthrough step_reprice",
+        "r": "V275 · ADR-0067 As built V275 · db/migrations/000611 · pricing_date on sales.quotation and sales.sales_order (pricing_date_kept) · QuotationChangeRequest.reprice, SalesOrderChangeRequest.reprice, Quotation.pricing_date, SalesOrder.pricing_date · internal/sales/reprice.go (repricedOn, pricedOn, orderRepriced, quotationRepriced) · TestOrderRepriced, TestQuotationRepriced, TestRepriceAPI, TestSalesPricingDateRules · walkthrough step_reprice",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
         "t": "V274: a sales clerk quotes or orders in another currency than the company's: an item without a price recorded in the document's currency takes the record in the company's currency converted at the ledger's average rate valid on the document's pricing date, rounded half away from zero to the document currency's minor unit, discounts taken off the converted value; the item keeps the record's price and the rate (price_conversion); no rate refused (422 sales.no_exchange_rate); a repricing converts again",
-        "r": "V274 · ADR-0067 As built V274 · db/migrations/000594 · price_conversion on sales.quotation_item and sales.sales_order_item · SalesItem.price_conversion, SalesPriceConversion, SalesExchangeRate · internal/sales/conversion.go (converted, PriceConversion) · TestListPriceConverted, TestConvertedPriceRepriced, TestConversionRefusals, TestSalesPriceConversionRules · walkthrough step_price_conversion",
+        "r": "V274 · ADR-0067 As built V274 · db/migrations/000613 · price_conversion on sales.quotation_item and sales.sales_order_item · SalesItem.price_conversion, SalesPriceConversion, SalesExchangeRate · internal/sales/conversion.go (converted, PriceConversion) · TestListPriceConverted, TestConvertedPriceRepriced, TestConversionRefusals, TestSalesPriceConversionRules · walkthrough step_price_conversion",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
         "t": "V276: a pricing analyst changes many prices at once: a mass change of a company's prices or fixed amounts valid on a day, by item keys, customer, price group, currency and condition type, by a percentage or an amount, previewed and then recorded as one batch of new records from that day; or a CSV file of price records previewed and loaded as a batch, every wrong row named by its line; each record checked, audited and published as one recorded alone",
-        "r": "V276 · ADR-0067 As built V276 · db/migrations/000595 · sales.price_batch, batch_id on sales.price · previewSalesPriceChange, changeSalesPrices, previewSalesPriceUpload, uploadSalesPrices · listSalesPrices batch_id · SalesPriceChanged.batch_id · internal/sales/price_batch.go, price_upload.go, price_batch_api.go · TestPricesChangedByPercent, TestPricesChangedByAmount, TestPriceChangeRefusals, TestPricesUploaded, TestPriceUploadRefusals, TestPriceBatchDatabaseFailures, TestSalesPriceBatchRules · walkthrough step_price_batches",
+        "r": "V276 · ADR-0067 As built V276 · db/migrations/000614 · sales.price_batch, batch_id on sales.price · previewSalesPriceChange, changeSalesPrices, previewSalesPriceUpload, uploadSalesPrices · listSalesPrices batch_id · SalesPriceChanged.batch_id · internal/sales/price_batch.go, price_upload.go, price_batch_api.go · TestPricesChangedByPercent, TestPricesChangedByAmount, TestPriceChangeRefusals, TestPricesUploaded, TestPriceUploadRefusals, TestPriceBatchDatabaseFailures, TestSalesPriceBatchRules · walkthrough step_price_batches",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },

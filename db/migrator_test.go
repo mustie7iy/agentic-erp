@@ -108,10 +108,10 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // units of measure; its foreign keys' exact return is
 // TestTenantUnitDownRestoresForeignKeys's), askrun's of 000587 (agent
 // runs), askrun2's of 000588 (agent runs claimed and settled) and
-// askrun3's of 000589 (agent runs' leases) and pricing's of 000590 (fixed
-// amounts), 000591 (header conditions) and 000592 (pricing dates), and
-// prices2's of 000593 (a rejected rest's conditions) and 000594 (converted
-// prices), and prices3's of 000595 (price batches) revert what their ups
+// askrun3's of 000589 (agent runs' leases) and pricing's of 000609 (fixed
+// amounts), 000610 (header conditions) and 000611 (pricing dates), and
+// prices2's of 000612 (a rejected rest's conditions) and 000613 (converted
+// prices), and prices3's of 000614 (price batches) revert what their ups
 // added, so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -207,15 +207,15 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000587_agent_runs"}, "agents", "run", "agent", ""},
 		{[]string{"000588_agent_run_claims"}, "agents", "run", "claimed_by", ""},
 		{[]string{"000589_agent_run_leases"}, "agents", "run", "lease_until", ""},
-		{[]string{"000590_sales_price_fixed_amount"}, "sales", "price", "amount", ""},
-		{[]string{"000591_sales_header_conditions"}, "sales", "quotation", "header_conditions", ""},
-		{[]string{"000591_sales_header_conditions"}, "sales", "sales_order", "header_conditions", ""},
-		{names: []string{"000593_sales_rejected_rest_conditions"}, check: `SELECT EXISTS (SELECT FROM pg_proc WHERE proname = 'conditions_shared')`},
-		{[]string{"000592_sales_pricing_date"}, "sales", "quotation", "pricing_date", ""},
-		{[]string{"000592_sales_pricing_date"}, "sales", "sales_order", "pricing_date", ""},
-		{[]string{"000594_sales_price_conversion"}, "sales", "quotation_item", "price_conversion", ""},
-		{[]string{"000594_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
-		{[]string{"000595_sales_price_batch"}, "sales", "price", "batch_id", ""},
+		{[]string{"000609_sales_price_fixed_amount"}, "sales", "price", "amount", ""},
+		{[]string{"000610_sales_header_conditions"}, "sales", "quotation", "header_conditions", ""},
+		{[]string{"000610_sales_header_conditions"}, "sales", "sales_order", "header_conditions", ""},
+		{names: []string{"000612_sales_rejected_rest_conditions"}, check: `SELECT EXISTS (SELECT FROM pg_proc WHERE proname = 'conditions_shared')`},
+		{[]string{"000611_sales_pricing_date"}, "sales", "quotation", "pricing_date", ""},
+		{[]string{"000611_sales_pricing_date"}, "sales", "sales_order", "pricing_date", ""},
+		{[]string{"000613_sales_price_conversion"}, "sales", "quotation_item", "price_conversion", ""},
+		{[]string{"000613_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
+		{[]string{"000614_sales_price_batch"}, "sales", "price", "batch_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

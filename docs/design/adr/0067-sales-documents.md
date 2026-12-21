@@ -2664,7 +2664,7 @@ once answered.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
 
-### V265 Fixed-amount conditions (migration 000590)
+### V265 Fixed-amount conditions (migration 000609)
 The product owner's approved list of 2026-12-02 (V265, "fixed-amount
 conditions (e.g. a flat fee)"), started on 2026-12-20. A condition type
 may now be of kind `discount_amount` or `surcharge_amount`: a fixed
@@ -2691,7 +2691,7 @@ memory, for the specialist list).
   `sales.amount_not_positive`, the field as before), so no percentage is
   ever taken of a value of nothing or less. `Condition` keeps the
   record's amount as `fixed_amount`.
-- Migration 000590: `amount` on `sales.price` (`price_amount_positive`);
+- Migration 000609: `amount` on `sales.price` (`price_amount_positive`);
   `price_or_percent` rewritten for the three shapes (a price, a
   discount, a fixed amount: a type, a currency and an amount);
   `price_amount_unscaled`; `price_by_amount`. Down is refused while a
@@ -2710,7 +2710,7 @@ memory, for the specialist list).
   of nothing or less `sales.amount_not_positive` (`amount.amount`); an
   unknown currency `sales.unknown_currency` (`amount.currency`); a scale
   `sales.invalid_scale` (`scale_basis`).
-- Walkthrough `step_fixed_amounts` (step 175): Ada adds KF00 (fixed
+- Walkthrough `step_fixed_amounts` (step 181): Ada adds KF00 (fixed
   discount) and ZHND (handling fee) after K007 through a tier-2 change;
   Paula records the flange at 40.00 CAD, Northwind's 25.00 off and a
   general fee of 7.50; a fixed amount with a percent and one of 0.00 are
@@ -2732,7 +2732,7 @@ memory, for the specialist list).
   step leaves at nothing or less is refused at that step, not at the
   end, though a later surcharge would bring it back above zero.
 
-### V266 Header conditions (migration 000591)
+### V266 Header conditions (migration 000610)
 The product owner's approved list of 2026-12-02 (V266, header
 conditions: an order-level discount distributed to the items), started
 on 2026-12-20. A condition type may be a header type (`header: true`,
@@ -2760,7 +2760,7 @@ specialist list).
   value, and the share of the amount it took before; an added item takes
   the percentage alone. `conditioned` skips the header steps. A price
   record of a header type is refused.
-- Migration 000591: `header_conditions` on `sales.quotation` and
+- Migration 000610: `header_conditions` on `sales.quotation` and
   `sales.sales_order` (a list, as entered). Down is refused while a
   document holds header conditions (`header_conditions_kept`, review
   round 4). Schema tests in `db/sales_header_conditions_test.go`.
@@ -2802,7 +2802,7 @@ specialist list).
   (5) header conditions are discounts only in this slice; header
   surcharges and freight are V272's.
 
-### V275 Repricing a sales document (migration 000592)
+### V275 Repricing a sales document (migration 000611)
 The product owner's approved list of 2026-12-02 (V275, reprice a sales
 document), started on 2026-12-20. A change of a quotation
 (`changeQuotation`) or of a sales order (`changeSalesOrder`) with
@@ -2819,7 +2819,7 @@ type B on a new pricing date; from memory, for the specialist list).
   changed item is (`changedInput`, `itemCheck.item`, `reheaded`).
   `changeCheck` and `revise` price every change's items on `pricedOn`,
   which before V275 was the document's own date.
-- Migration 000592: `pricing_date` on `sales.quotation` and
+- Migration 000611: `pricing_date` on `sales.quotation` and
   `sales.sales_order`, null for the document's date, never before it
   (`quotation_pricing_date_check`, `sales_order_pricing_date_check`), and
   changed only with a kept revision or change, also in an update the
@@ -2857,7 +2857,7 @@ type B on a new pricing date; from memory, for the specialist list).
   before and after on the change and revision records themselves stays
   later.
 
-### The rejected rest's conditions (review:batch-pricing; migration 000593)
+### The rejected rest's conditions (review:batch-pricing; migration 000612)
 Found by lane pricing (20 Dec 2026) and fixed by lane prices2: an order
 item whose undelivered rest a change rejects (T78f) kept what is
 delivered as its quantity and the value of that as its net value, but
@@ -2877,7 +2877,7 @@ the net value) read those conditions.
   API), and a withdrawal (`withdrawnItem`) gives them back; an entry
   without it, a rejection made before this fix, leaves the conditions as
   they are, which then are the ones priced.
-- Migration 000593: `sales.conditions_shared` and the item rule
+- Migration 000612: `sales.conditions_shared` and the item rule
   replaced, as 03-data-model §3.29 says: the rule goes by the change's
   entry, so an entry with `conditions_before` (which must be the item's
   conditions) takes the shares and a withdrawal gives them back, and one
@@ -2894,7 +2894,7 @@ the net value) read those conditions.
   as priced: no migration rewrites them, and nothing posted changes,
   since billing posts net values, not conditions.
 
-### V274 A list price converted into the document's currency (migration 000594)
+### V274 A list price converted into the document's currency (migration 000613)
 The product owner's approved list of 2026-12-02 (V274, convert a list
 price into the order's currency), started on 2026-12-20. An item of a
 quotation or a sales order without a price entered, whose item key has
@@ -2918,7 +2918,7 @@ the company's currency converted into the document's.
   a converted price out of range is `sales.amount_too_large`. A repricing
   (V275) converts again on the new pricing date and keeps the new rate,
   also when the price comes out the same.
-- Migration 000594: `price_conversion` on both item tables, as 03-data-model
+- Migration 000613: `price_conversion` on both item tables, as 03-data-model
   §3.29 says; down refused while an item keeps one
   (`price_conversions_kept`). Schema tests in
   `db/sales_price_conversion_test.go`.
@@ -2947,7 +2947,7 @@ the company's currency converted into the document's.
   answer changes `converted` and `conditioned` only; documents already
   priced keep their figures.
 
-### V276 Mass price changes and price uploads (migration 000595)
+### V276 Mass price changes and price uploads (migration 000614)
 The product owner's approved list of 2026-12-02 (V276, mass price
 changes and price uploads: "yearly price updates touch thousands of
 prices"), started on 2026-12-21. A pricing analyst records many price
@@ -3006,10 +3006,10 @@ transaction as a **price batch**.
   `unit_price` or `amount`). Records in the file's order. Refusal
   `sales.price_upload_invalid` (and `request.validation_failed` for the
   reason).
-- Migration 000595: `sales.price_batch` and `batch_id` on `sales.price`,
+- Migration 000614: `sales.price_batch` and `batch_id` on `sales.price`,
   as 03-data-model §3.29 says; down refused while a batch is recorded
   (`price_batches_kept`). Schema tests in
-  `db/sales_price_batch_test.go`. Migration 000592's down is now guarded
+  `db/sales_price_batch_test.go`. Migration 000611's down is now guarded
   too (`pricing_dates_kept`, review:batch-pricing), with
   `TestSalesPricingDateDown`.
 - Contract: four operations, `previewSalesPriceChange`,
@@ -3019,7 +3019,7 @@ transaction as a **price batch**.
   `SalesPriceChangeSource`, `SalesPriceBatch`; `batch_id` on
   `SalesPrice`, the `listSalesPrices` filter `batch_id`, and the optional
   `batch_id` of `SalesPriceChanged`. No new permission.
-- Walkthrough `step_price_batches` (step 179).
+- Walkthrough `step_price_batches` (step 185).
 - **Decided by default:** (1) a batch answers 200 with its id, origin,
   reason and count, and its records are read by `listSalesPrices`
   `batch_id` (no read of a batch by id: the plan upload's precedent);
