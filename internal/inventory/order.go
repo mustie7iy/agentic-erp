@@ -114,6 +114,20 @@ type OrderReturn struct {
 	// order (V377): quality inspection or blocked stock as well as
 	// unrestricted; nil or "": unrestricted, as before.
 	StockTypes []string
+	// Receipts are the goods receipt each item gives goods back of, in
+	// item order (V376): the item leaves the stock at that receipt's
+	// value; nil, or a nil one: at the stock's own value, as before.
+	Receipts []*ReturnedReceipt
+}
+
+// ReturnedReceipt is the goods receipt (101) a return's item gives goods
+// back of (V376): its material document and the item of it, and, in the
+// order item's unit, the quantity that item received and what returns
+// naming it took back before this one, net of their reversals.
+type ReturnedReceipt struct {
+	DocumentID         uuid.UUID
+	ItemNo             int16
+	Received, Returned string
 }
 
 // ReturnForOrder posts a return of a purchase order's stock items to the
@@ -150,8 +164,67 @@ func (e *Endpoints) ReturnForOrder(ctx context.Context, in OrderReturn, post Pos
 	if err != nil {
 		return Document{}, err
 	}
-	return e.postOrder(ctx, tx, p, orderPosting{movementType: "122", company: in.Company, day: in.Day, reference: in.Reference, stockTypes: types}, items,
-		r, post)
+	worth, err := receiptWorth(ctx, tx, in)
+	if err != nil {
+		return Document{}, err
+	}
+	return e.postOrder(ctx, tx, p, orderPosting{movementType: "122", company: in.Company, day: in.Day, reference: in.Reference, stockTypes: types,
+		worth: worth}, items, r, post)
+}
+
+// receiptWorth is what each item of a return leaves the stock at when it
+// names its goods receipt (V376; ADR-0082 As built V376), in item order,
+// nil for one that names none: its share by quantity of what the
+// receipt's line was valued at, the stock and the price difference
+// together (what GR/IR took), the returns naming the receipt before it,
+// net of their reversals, taking theirs first, each share rounded half
+// away from zero once (as issuedCosts shares a goods issue's cost), so
+// that returns of the whole receipt take back exactly the line's value. A
+// return reversed after a later one was posted gives back what it took,
+// which may differ by a minor unit from the share its quantity takes
+// next, so the next returns may take a minor unit more or less in all;
+// the stock's price difference account takes it (decided by default,
+// ADR-0082 As built V376). The receipt's document is insert-only, so it is
+// read without a lock, once however many items name it; procurement
+// checked that it is a goods receipt of the item's order item, which
+// moved its material at its plant.
+func receiptWorth(ctx context.Context, tx pgx.Tx, in OrderReturn) ([]*money.Minor, error) {
+	if in.Receipts == nil {
+		return nil, nil
+	}
+	out := make([]*money.Minor, len(in.Items))
+	read := map[uuid.UUID]Document{}
+	for i, rr := range in.Receipts {
+		if rr == nil {
+			continue
+		}
+		d, ok := read[rr.DocumentID]
+		if !ok {
+			var err error
+			if d, err = load(ctx, tx, rr.DocumentID); err != nil {
+				return nil, err
+			}
+			read[rr.DocumentID] = d
+		}
+		l := d.Lines[rr.ItemNo-1] // a receipt's document has one line per item (postOrder)
+		w := share(l.Amount+l.Difference, rr.Returned, in.Items[i].Quantity, rr.Received)
+		out[i] = &w
+	}
+	return out, nil
+}
+
+// share is what quantity of received, after returned before it, takes of
+// value: what returned and quantity together take, rounded, less what
+// returned took, rounded.
+func share(value money.Minor, returned, quantity, received string) money.Minor {
+	var at [2]money.Minor
+	for k, q := range []*big.Rat{money.ParseRat(returned), new(big.Rat).Add(money.ParseRat(returned), money.ParseRat(quantity))} {
+		// Procurement holds returned and quantity together within received
+		// (returnedReceipts), so q·value/received is within value, an
+		// amount: Round fails only beyond one.
+		at[k], _ = money.Round(q.Quo(q.Mul(q, rat(value)), money.ParseRat(received)), 0)
+	}
+	return at[1] - at[0]
 }
 
 // orderPosting is a material document procurement's goods movement posts
@@ -164,6 +237,10 @@ type orderPosting struct {
 	day          time.Time
 	reference    string
 	stockTypes   []string
+	// worth is what each item's line leaves the stock at, a return's
+	// naming its goods receipt (V376, receiptWorth), in item order; nil, or
+	// a nil one, for none.
+	worth []*money.Minor
 }
 
 // postOrder checks a goods movement's stock items (items, with their
@@ -178,6 +255,11 @@ func (e *Endpoints) postOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 	if in.stockTypes != nil {
 		for i := range lines { // a receipt's or return's document has one line per item
 			lines[i].StockType = in.stockTypes[lines[i].ItemNo-1]
+		}
+	}
+	if in.worth != nil {
+		for i := range lines {
+			lines[i].worth = in.worth[lines[i].ItemNo-1]
 		}
 	}
 	if company != in.company {
@@ -307,7 +389,7 @@ func (e *Endpoints) bookings(ctx context.Context, in posting, vals map[valuation
 			return nil, err
 		}
 		if q := money.ParseRat(l.Quantity); v.PriceControl == Standard || q.Sign() < 0 || l.target != nil {
-			if l.Amount, err = v.move(q, l.target); err != nil {
+			if l.Amount, err = valued(v, q, l); err != nil {
 				return nil, lineErr(err, l, r)
 			}
 			b.Amount = &l.Amount
@@ -315,6 +397,16 @@ func (e *Endpoints) bookings(ctx context.Context, in posting, vals map[valuation
 		out[l.ItemNo-1] = b
 	}
 	return out, nil
+}
+
+// valued values a line whose value does not wait for the entry: a
+// return's naming its goods receipt at what that receipt valued its goods
+// at (takeAt, V376), any other as its valuation values it (move).
+func valued(v *Valuation, q *big.Rat, l *Line) (money.Minor, error) {
+	if l.worth != nil {
+		return v.takeAt(q, *l.worth)
+	}
+	return v.move(q, l.target)
 }
 
 // stockBooking is a booking on the valuation class's stock and price

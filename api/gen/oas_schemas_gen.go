@@ -65830,10 +65830,12 @@ func (s *GoodsReceiptBatch) SetExpiryDate(val OptDate) {
 // Post a goods receipt (movement type 101) or a return to the supplier (122). Quantities are positive
 // either way: a return's are stored negative. A return of a stock item (S1e2, ADR-0082 As built S1e2)
 // takes its goods out of the order item's storage location as a material document (122), valued as the
-// receipt's reversal is, and debits GR/IR at the order price, the stock's difference on the price
-// difference account; it is refused beyond what is still in stock (409 `inventory.insufficient_stock`)
-// and below what was invoiced (409 `procurement.return_below_invoiced`: the credit memo first). The
-// returned quantity can be received again.
+// receipt's reversal is, or, where its item names the goods receipt it gives goods back of
+// (`returned_receipt`, As built V376), at that receipt's value, and debits GR/IR at the order price,
+// the stock's difference on the price difference account; it is refused beyond what is still in stock
+// (409 `inventory.insufficient_stock`) and below what was invoiced (409
+// `procurement.return_below_invoiced`: the credit memo first). The returned quantity can be received
+// again.
 // Ref: #/components/schemas/GoodsReceiptCreate
 type GoodsReceiptCreate struct {
 	// Legal entity.
@@ -66010,6 +66012,10 @@ type GoodsReceiptItem struct {
 	// or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration
 	// run recorded, which moved no stock. Open enumeration: values may be added within /v1.
 	StockType OptString `json:"stock_type"`
+	// The goods receipt item a return's (122) stock item gives goods back of, as the return named it, and
+	// its reversal's (123) (ADR-0082 As built V376): the return left the stock at that receipt's value.
+	// Absent on an item that names none.
+	ReturnedReceipt OptReturnedGoodsReceipt `json:"returned_receipt"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -66052,6 +66058,11 @@ func (s *GoodsReceiptItem) GetStockType() OptString {
 	return s.StockType
 }
 
+// GetReturnedReceipt returns the value of ReturnedReceipt.
+func (s *GoodsReceiptItem) GetReturnedReceipt() OptReturnedGoodsReceipt {
+	return s.ReturnedReceipt
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *GoodsReceiptItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -66092,6 +66103,11 @@ func (s *GoodsReceiptItem) SetStockType(val OptString) {
 	s.StockType = val
 }
 
+// SetReturnedReceipt sets the value of ReturnedReceipt.
+func (s *GoodsReceiptItem) SetReturnedReceipt(val OptReturnedGoodsReceipt) {
+	s.ReturnedReceipt = val
+}
+
 // An item to receive.
 // Ref: #/components/schemas/GoodsReceiptItemInput
 type GoodsReceiptItemInput struct {
@@ -66125,6 +66141,19 @@ type GoodsReceiptItemInput struct {
 	// stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's
 	// alone unrestricted (422 `inventory.serial_not_supported`).
 	StockType OptString `json:"stock_type"`
+	// On a return (122) of a stock item, the goods receipt item it gives goods back of (ADR-0082 As built
+	// V376): its goods then leave the stock at what that receipt valued them at, their share by quantity
+	// of its value, rather than at the stock's value now; at a moving price the price follows, unless the
+	// return takes the whole stock, or the receipt's value is not less than the stock's, when the goods
+	// leave at the stock's value as without it; at a standard price the stock leaves at the price as
+	// always. Either way GR/IR is debited at the order price and the rest goes to the price difference
+	// account. An item of a goods receipt (101) of the same order item that moved its stock (422
+	// `procurement.invalid_returned_receipt`), not reversed (409 `procurement.returned_receipt_reversed`),
+	// giving back with the returns that named it before, net of their reversals, no more than it received
+	// (409 `procurement.return_exceeds_goods_receipt`). A receipt (101) or an item that is no stock item
+	// names none (422 `procurement.returned_receipt_not_allowed`). Absent: the goods leave at the stock's
+	// value, as before.
+	ReturnedReceipt OptReturnedGoodsReceiptInput `json:"returned_receipt"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -66157,6 +66186,11 @@ func (s *GoodsReceiptItemInput) GetStockType() OptString {
 	return s.StockType
 }
 
+// GetReturnedReceipt returns the value of ReturnedReceipt.
+func (s *GoodsReceiptItemInput) GetReturnedReceipt() OptReturnedGoodsReceiptInput {
+	return s.ReturnedReceipt
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *GoodsReceiptItemInput) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -66185,6 +66219,11 @@ func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 // SetStockType sets the value of StockType.
 func (s *GoodsReceiptItemInput) SetStockType(val OptString) {
 	s.StockType = val
+}
+
+// SetReturnedReceipt sets the value of ReturnedReceipt.
+func (s *GoodsReceiptItemInput) SetReturnedReceipt(val OptReturnedGoodsReceiptInput) {
+	s.ReturnedReceipt = val
 }
 
 // One page of goods receipts.
@@ -101415,6 +101454,98 @@ func (o OptReportTileWhere) Or(d ReportTileWhere) ReportTileWhere {
 	return d
 }
 
+// NewOptReturnedGoodsReceipt returns new OptReturnedGoodsReceipt with value set to v.
+func NewOptReturnedGoodsReceipt(v ReturnedGoodsReceipt) OptReturnedGoodsReceipt {
+	return OptReturnedGoodsReceipt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReturnedGoodsReceipt is optional ReturnedGoodsReceipt.
+type OptReturnedGoodsReceipt struct {
+	Value ReturnedGoodsReceipt
+	Set   bool
+}
+
+// IsSet returns true if OptReturnedGoodsReceipt was set.
+func (o OptReturnedGoodsReceipt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReturnedGoodsReceipt) Reset() {
+	var v ReturnedGoodsReceipt
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReturnedGoodsReceipt) SetTo(v ReturnedGoodsReceipt) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReturnedGoodsReceipt) Get() (v ReturnedGoodsReceipt, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReturnedGoodsReceipt) Or(d ReturnedGoodsReceipt) ReturnedGoodsReceipt {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReturnedGoodsReceiptInput returns new OptReturnedGoodsReceiptInput with value set to v.
+func NewOptReturnedGoodsReceiptInput(v ReturnedGoodsReceiptInput) OptReturnedGoodsReceiptInput {
+	return OptReturnedGoodsReceiptInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReturnedGoodsReceiptInput is optional ReturnedGoodsReceiptInput.
+type OptReturnedGoodsReceiptInput struct {
+	Value ReturnedGoodsReceiptInput
+	Set   bool
+}
+
+// IsSet returns true if OptReturnedGoodsReceiptInput was set.
+func (o OptReturnedGoodsReceiptInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReturnedGoodsReceiptInput) Reset() {
+	var v ReturnedGoodsReceiptInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReturnedGoodsReceiptInput) SetTo(v ReturnedGoodsReceiptInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReturnedGoodsReceiptInput) Get() (v ReturnedGoodsReceiptInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReturnedGoodsReceiptInput) Or(d ReturnedGoodsReceiptInput) ReturnedGoodsReceiptInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRfqComparisonContractPrice returns new OptRfqComparisonContractPrice with value set to v.
 func NewOptRfqComparisonContractPrice(v RfqComparisonContractPrice) OptRfqComparisonContractPrice {
 	return OptRfqComparisonContractPrice{
@@ -125761,6 +125892,76 @@ func (s *ReturnReceiptPage) SetNextPageToken(val OptString) {
 }
 
 func (*ReturnReceiptPage) listReturnReceiptsRes() {}
+
+// The goods receipt item a return to the supplier gave goods back of (ADR-0082 As built V376).
+// Ref: #/components/schemas/ReturnedGoodsReceipt
+type ReturnedGoodsReceipt struct {
+	// The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).
+	GoodsReceiptID uuid.UUID `json:"goods_receipt_id"`
+	// Its item.
+	ItemNo int32 `json:"item_no"`
+	// The goods receipt's number.
+	DocumentNumber string `json:"document_number"`
+}
+
+// GetGoodsReceiptID returns the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceipt) GetGoodsReceiptID() uuid.UUID {
+	return s.GoodsReceiptID
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *ReturnedGoodsReceipt) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *ReturnedGoodsReceipt) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// SetGoodsReceiptID sets the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceipt) SetGoodsReceiptID(val uuid.UUID) {
+	s.GoodsReceiptID = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *ReturnedGoodsReceipt) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *ReturnedGoodsReceipt) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// The goods receipt item a return to the supplier gives goods back of (ADR-0082 As built V376).
+// Ref: #/components/schemas/ReturnedGoodsReceiptInput
+type ReturnedGoodsReceiptInput struct {
+	// The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).
+	GoodsReceiptID uuid.UUID `json:"goods_receipt_id"`
+	// Its item (`items[].item_no`), of the return's order item.
+	ItemNo int32 `json:"item_no"`
+}
+
+// GetGoodsReceiptID returns the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceiptInput) GetGoodsReceiptID() uuid.UUID {
+	return s.GoodsReceiptID
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *ReturnedGoodsReceiptInput) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// SetGoodsReceiptID sets the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceiptInput) SetGoodsReceiptID(val uuid.UUID) {
+	s.GoodsReceiptID = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *ReturnedGoodsReceiptInput) SetItemNo(val int32) {
+	s.ItemNo = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/ReturnsOrder

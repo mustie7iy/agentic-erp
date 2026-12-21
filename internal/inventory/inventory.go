@@ -345,6 +345,10 @@ type Line struct {
 	// target is what the line is to be valued at, when that is given: a
 	// reversal's line, its original's value negated.
 	target *money.Minor
+	// worth is what a return to the supplier's line leaves the stock at,
+	// when it names the goods receipt it returns: that receipt's value of
+	// its quantity (V376, takeAt); nil on any other line.
+	worth *money.Minor
 }
 
 // Document is a material document with its movements in line order, and

@@ -1890,7 +1890,9 @@ erDiagram
     uuid batch_id "S2f1: inventory.batch, by id"
     text batch_number "S2f1"
     text_array serial_numbers "S2g1"
-    text stock_type "S1c4: unrestricted, quality_inspection, blocked" }
+    text stock_type "S1c4: unrestricted, quality_inspection, blocked"
+    uuid receipt_movement_id "V376: the 101 a return names"
+    int receipt_item_no "V376" }
   rfq { uuid id PK
     text document_number
     uuid legal_entity_id
@@ -2005,6 +2007,15 @@ and 000531; ADR-0082 As built S1c4), one of inventory's three
 (`goods_movement_item_stock_type`), a reversal's its original's; an item
 that is no stock item, and one received before 000530 (read as
 unrestricted), names none.
+A return's (122) item may name the goods receipt item it gives goods
+back of (V376, migrations 000594 and 000595; ADR-0082 As built V376):
+`receipt_movement_id` and `receipt_item_no` together or neither
+(`goods_movement_item_receipt_pair`), an item of a goods movement
+(`goods_movement_item_receipt_fkey`); the trigger
+`goods_movement_item_returned_receipt` lets only a 122 or 123 name one,
+of a 101 of its own order item, and keeps what the items naming it move
+together between nothing and what it received (its reversal's item
+names it too).
 `check_receipt` keeps the received quantity, the net of every movement,
 between zero and the tolerance, so a return never exceeds what was
 received (409 `procurement.return_exceeds_receipts`) and a 123 never

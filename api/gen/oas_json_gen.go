@@ -169364,9 +169364,15 @@ func (s *GoodsReceiptItem) encodeFields(e *jx.Encoder) {
 			s.StockType.Encode(e)
 		}
 	}
+	{
+		if s.ReturnedReceipt.Set {
+			e.FieldStart("returned_receipt")
+			s.ReturnedReceipt.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfGoodsReceiptItem = [8]string{
+var jsonFieldsNameOfGoodsReceiptItem = [9]string{
 	0: "item_no",
 	1: "purchase_order_id",
 	2: "po_item_no",
@@ -169375,6 +169381,7 @@ var jsonFieldsNameOfGoodsReceiptItem = [8]string{
 	5: "batch_number",
 	6: "serial_numbers",
 	7: "stock_type",
+	8: "returned_receipt",
 }
 
 // Decode decodes GoodsReceiptItem from json.
@@ -169382,7 +169389,7 @@ func (s *GoodsReceiptItem) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode GoodsReceiptItem to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -169479,6 +169486,16 @@ func (s *GoodsReceiptItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"stock_type\"")
 			}
+		case "returned_receipt":
+			if err := func() error {
+				s.ReturnedReceipt.Reset()
+				if err := s.ReturnedReceipt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"returned_receipt\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -169488,8 +169505,9 @@ func (s *GoodsReceiptItem) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00001110,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -169578,15 +169596,22 @@ func (s *GoodsReceiptItemInput) encodeFields(e *jx.Encoder) {
 			s.StockType.Encode(e)
 		}
 	}
+	{
+		if s.ReturnedReceipt.Set {
+			e.FieldStart("returned_receipt")
+			s.ReturnedReceipt.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfGoodsReceiptItemInput = [6]string{
+var jsonFieldsNameOfGoodsReceiptItemInput = [7]string{
 	0: "purchase_order_id",
 	1: "po_item_no",
 	2: "quantity",
 	3: "batch",
 	4: "serial_numbers",
 	5: "stock_type",
+	6: "returned_receipt",
 }
 
 // Decode decodes GoodsReceiptItemInput from json.
@@ -169670,6 +169695,16 @@ func (s *GoodsReceiptItemInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"stock_type\"")
+			}
+		case "returned_receipt":
+			if err := func() error {
+				s.ReturnedReceipt.Reset()
+				if err := s.ReturnedReceipt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"returned_receipt\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -247889,6 +247924,72 @@ func (s *OptReportTileWhere) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ReturnedGoodsReceipt as json.
+func (o OptReturnedGoodsReceipt) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReturnedGoodsReceipt from json.
+func (o *OptReturnedGoodsReceipt) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReturnedGoodsReceipt to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReturnedGoodsReceipt) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReturnedGoodsReceipt) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ReturnedGoodsReceiptInput as json.
+func (o OptReturnedGoodsReceiptInput) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ReturnedGoodsReceiptInput from json.
+func (o *OptReturnedGoodsReceiptInput) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptReturnedGoodsReceiptInput to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptReturnedGoodsReceiptInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptReturnedGoodsReceiptInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes RfqComparisonContractPrice as json.
 func (o OptRfqComparisonContractPrice) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -308729,6 +308830,249 @@ func (s *ReturnReceiptPage) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *ReturnReceiptPage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReturnedGoodsReceipt) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReturnedGoodsReceipt) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("goods_receipt_id")
+		json.EncodeUUID(e, s.GoodsReceiptID)
+	}
+	{
+		e.FieldStart("item_no")
+		e.Int32(s.ItemNo)
+	}
+	{
+		e.FieldStart("document_number")
+		e.Str(s.DocumentNumber)
+	}
+}
+
+var jsonFieldsNameOfReturnedGoodsReceipt = [3]string{
+	0: "goods_receipt_id",
+	1: "item_no",
+	2: "document_number",
+}
+
+// Decode decodes ReturnedGoodsReceipt from json.
+func (s *ReturnedGoodsReceipt) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReturnedGoodsReceipt to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "goods_receipt_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.GoodsReceiptID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"goods_receipt_id\"")
+			}
+		case "item_no":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int32()
+				s.ItemNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"item_no\"")
+			}
+		case "document_number":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.DocumentNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"document_number\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReturnedGoodsReceipt")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReturnedGoodsReceipt) {
+					name = jsonFieldsNameOfReturnedGoodsReceipt[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReturnedGoodsReceipt) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReturnedGoodsReceipt) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ReturnedGoodsReceiptInput) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ReturnedGoodsReceiptInput) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("goods_receipt_id")
+		json.EncodeUUID(e, s.GoodsReceiptID)
+	}
+	{
+		e.FieldStart("item_no")
+		e.Int32(s.ItemNo)
+	}
+}
+
+var jsonFieldsNameOfReturnedGoodsReceiptInput = [2]string{
+	0: "goods_receipt_id",
+	1: "item_no",
+}
+
+// Decode decodes ReturnedGoodsReceiptInput from json.
+func (s *ReturnedGoodsReceiptInput) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ReturnedGoodsReceiptInput to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "goods_receipt_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.GoodsReceiptID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"goods_receipt_id\"")
+			}
+		case "item_no":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int32()
+				s.ItemNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"item_no\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ReturnedGoodsReceiptInput")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfReturnedGoodsReceiptInput) {
+					name = jsonFieldsNameOfReturnedGoodsReceiptInput[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ReturnedGoodsReceiptInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ReturnedGoodsReceiptInput) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

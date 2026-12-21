@@ -196,6 +196,10 @@ func receiptToAPI(g GoodsReceipt) gen.GoodsReceipt {
 		out.Items[i] = gen.GoodsReceiptItem{ItemNo: gen.NewOptInt32(it.No), PurchaseOrderID: it.PurchaseOrderID, PoItemNo: it.POItemNo,
 			Quantity: gen.Quantity{Value: it.Quantity, Unit: it.Unit}, BatchID: apitypes.OptUUID(it.BatchID), BatchNumber: apitypes.OptString(it.BatchNumber),
 			SerialNumbers: it.SerialNumbers, StockType: apitypes.OptText(it.StockType)}
+		if it.ReceiptID != nil {
+			out.Items[i].ReturnedReceipt.SetTo(gen.ReturnedGoodsReceipt{GoodsReceiptID: *it.ReceiptID, ItemNo: *it.ReceiptItemNo,
+				DocumentNumber: *it.ReceiptNumber})
+		}
 	}
 	return out
 }
@@ -755,6 +759,9 @@ func (e *Endpoints) PostGoodsReceipt(ctx context.Context, req *gen.GoodsReceiptC
 	for i, it := range req.Items {
 		in.Items[i] = ReceiptItem{No: int32(i + 1), PurchaseOrderID: it.PurchaseOrderID, POItemNo: it.PoItemNo, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit,
 			SerialNumbers: it.SerialNumbers, StockType: string(it.StockType.Value)}
+		if r, ok := it.ReturnedReceipt.Get(); ok {
+			in.Items[i].ReceiptID, in.Items[i].ReceiptItemNo = &r.GoodsReceiptID, &r.ItemNo
+		}
 		if b, ok := it.Batch.Get(); ok {
 			in.Items[i].Batch = &inventory.ReceiptBatch{Number: b.Number, ManufactureDate: apitypes.Ptr[time.Time](b.ManufactureDate),
 				ExpiryDate: apitypes.Ptr[time.Time](b.ExpiryDate)}

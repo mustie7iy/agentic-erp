@@ -8524,6 +8524,14 @@ components:
         batch_number: {type: [string, 'null'], description: 'That batch''s number; null with it. Added within v1.'}
         serial_numbers: {type: [array, 'null'], items: {type: string}, description: 'The serial numbers of the units the item received or took out of stock, of a serial-managed material (S2g1), sorted by number; null on another item. Added within v1.'}
         stock_type: {type: [string, 'null'], description: 'The stock type a stock item''s receipt moved, or its reversal took back (ADR-0082 As built S1c4), or a return took its goods out of or its reversal put back into (V377): unrestricted, quality_inspection or blocked, an open enumeration; null on an item that is no stock item. Added within v1; consumers ignore it if absent.'}
+        returned_receipt:
+          type: [object, 'null']
+          description: 'The goods receipt item a return (122) or its reversal (123) names, whose value the return left the stock at (ADR-0082 As built V376); null on an item that names none. Added within v1; consumers ignore it if absent.'
+          required: [goods_receipt_id, item_no, document_number]
+          properties:
+            goods_receipt_id: {$ref: '#/components/schemas/Uuid'}
+            item_no: {type: integer, minimum: 1}
+            document_number: {type: string}
     GoodsReceivedV1:
       type: object
       required: [goods_receipt_id, document_number, legal_entity_id, movement_type, document_date, posting_date, items]

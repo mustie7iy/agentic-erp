@@ -15083,6 +15083,7 @@ paths:
         - procurement.invalid_movement_type
         - procurement.invalid_org_unit
         - procurement.invalid_quantity
+        - procurement.invalid_returned_receipt
         - procurement.legal_entity_not_active
         - procurement.mixed_currencies
         - procurement.not_stock_item
@@ -15092,7 +15093,10 @@ paths:
         - procurement.reason_required
         - procurement.return_batch_dates
         - procurement.return_below_invoiced
+        - procurement.return_exceeds_goods_receipt
         - procurement.return_exceeds_receipts
+        - procurement.returned_receipt_not_allowed
+        - procurement.returned_receipt_reversed
         - procurement.reversal_exceeds_receipts
         - procurement.serial_not_issued
         - procurement.stock_item_not_valued
@@ -15352,6 +15356,7 @@ paths:
         - ledger.zero_tax_base
         - procurement.already_reversed
         - procurement.cannot_reverse_reversal
+        - procurement.goods_receipt_returned
         - procurement.mixed_currencies
         - procurement.over_delivery
         - procurement.return_exceeds_receipts
@@ -46369,6 +46374,7 @@ paths:
         - procurement.invalid_movement_type
         - procurement.invalid_org_unit
         - procurement.invalid_quantity
+        - procurement.invalid_returned_receipt
         - procurement.invalid_status
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
@@ -46385,7 +46391,10 @@ paths:
         - procurement.requisition_ordered
         - procurement.return_batch_dates
         - procurement.return_below_invoiced
+        - procurement.return_exceeds_goods_receipt
         - procurement.return_exceeds_receipts
+        - procurement.returned_receipt_not_allowed
+        - procurement.returned_receipt_reversed
         - procurement.reversal_exceeds_receipts
         - procurement.serial_not_issued
         - procurement.stock_item_not_valued
@@ -65960,6 +65969,10 @@ components:
           x-extensible-enum: [unrestricted, quality_inspection, blocked]
           description: "The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4): `unrestricted`, `quality_inspection` or `blocked`; a return's the type its goods were taken out of, or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration: values may be added within /v1."
           readOnly: true
+        returned_receipt:
+          $ref: "#/components/schemas/ReturnedGoodsReceipt"
+          description: "The goods receipt item a return's (122) stock item gives goods back of, as the return named it, and its reversal's (123) (ADR-0082 As built V376): the return left the stock at that receipt's value. Absent on an item that names none."
+          readOnly: true
       examples:
         - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d5c"
           po_item_no: 10
@@ -66103,6 +66116,9 @@ components:
           maxLength: 30
           x-extensible-enum: [unrestricted, quality_inspection, blocked]
           description: "The stock type a stock item's receipt goes into (ADR-0082 As built S1c4), or a return takes its goods out of (As built V377): `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open enumeration: values may be added within /v1. Absent: quality inspection when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names none (422 `procurement.not_stock_item`). On a return (122) the stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's alone unrestricted (422 `inventory.serial_not_supported`)."
+        returned_receipt:
+          $ref: "#/components/schemas/ReturnedGoodsReceiptInput"
+          description: "On a return (122) of a stock item, the goods receipt item it gives goods back of (ADR-0082 As built V376): its goods then leave the stock at what that receipt valued them at, their share by quantity of its value, rather than at the stock's value now; at a moving price the price follows, unless the return takes the whole stock, or the receipt's value is not less than the stock's, when the goods leave at the stock's value as without it; at a standard price the stock leaves at the price as always. Either way GR/IR is debited at the order price and the rest goes to the price difference account. An item of a goods receipt (101) of the same order item that moved its stock (422 `procurement.invalid_returned_receipt`), not reversed (409 `procurement.returned_receipt_reversed`), giving back with the returns that named it before, net of their reversals, no more than it received (409 `procurement.return_exceeds_goods_receipt`). A receipt (101) or an item that is no stock item names none (422 `procurement.returned_receipt_not_allowed`). Absent: the goods leave at the stock's value, as before."
       additionalProperties: false
       examples:
         - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d5c"
@@ -66110,6 +66126,29 @@ components:
           quantity:
             value: "12.5"
             unit: KG
+    ReturnedGoodsReceiptInput:
+      type: object
+      description: "The goods receipt item a return to the supplier gives goods back of (ADR-0082 As built V376)."
+      required: [goods_receipt_id, item_no]
+      additionalProperties: false
+      properties:
+        goods_receipt_id: {type: string, format: uuid, description: "The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101)."}
+        item_no: {type: integer, format: int32, minimum: 1, description: "Its item (`items[].item_no`), of the return's order item."}
+      examples:
+        - goods_receipt_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d41"
+          item_no: 1
+    ReturnedGoodsReceipt:
+      type: object
+      description: "The goods receipt item a return to the supplier gave goods back of (ADR-0082 As built V376)."
+      required: [goods_receipt_id, item_no, document_number]
+      properties:
+        goods_receipt_id: {type: string, format: uuid, description: "The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).", readOnly: true}
+        item_no: {type: integer, format: int32, minimum: 1, description: "Its item.", readOnly: true}
+        document_number: {type: string, description: "The goods receipt's number.", readOnly: true}
+      examples:
+        - goods_receipt_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d41"
+          item_no: 1
+          document_number: "5100000123"
     GoodsReceiptBatch:
       type: object
       description: "The batch a goods receipt's stock item receives into (ADR-0082 As built S2f1): one of the material's by its number, or a new one the receipt creates with its dates."
@@ -66125,7 +66164,7 @@ components:
           expiry_date: "2027-05-20"
     GoodsReceiptCreate:
       type: object
-      description: "Post a goods receipt (movement type 101) or a return to the supplier (122). Quantities are positive either way: a return's are stored negative. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location as a material document (122), valued as the receipt's reversal is, and debits GR/IR at the order price, the stock's difference on the price difference account; it is refused beyond what is still in stock (409 `inventory.insufficient_stock`) and below what was invoiced (409 `procurement.return_below_invoiced`: the credit memo first). The returned quantity can be received again."
+      description: "Post a goods receipt (movement type 101) or a return to the supplier (122). Quantities are positive either way: a return's are stored negative. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location as a material document (122), valued as the receipt's reversal is, or, where its item names the goods receipt it gives goods back of (`returned_receipt`, As built V376), at that receipt's value, and debits GR/IR at the order price, the stock's difference on the price difference account; it is refused beyond what is still in stock (409 `inventory.insufficient_stock`) and below what was invoiced (409 `procurement.return_below_invoiced`: the credit memo first). The returned quantity can be received again."
       required:
         - legal_entity_id
         - document_date

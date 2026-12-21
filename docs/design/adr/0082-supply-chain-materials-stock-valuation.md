@@ -5698,3 +5698,86 @@ to be moved to unrestricted in SAP before the cutover.
   `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
   `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
   go-live run (`migrated_stock_types`).
+
+### V376 A return to the supplier at its goods receipt's value (2026-12-20)
+
+An item of "later: inventory posting variants" the product owner approved
+on 2026-12-02 and released for building on 2026-12-20 (V376, lane retval;
+S1e2's Later: "a return naming the receipt (material document) it returns
+rather than the order item, at that receipt's value"). Before it a return
+(122) left the stock at what the stock held the goods at (S1e2's issue),
+so a moving-priced material whose price had moved since its receipt was
+returned at today's price, the rest of GR/IR's order price going to the
+price difference account, which S1e2 listed for the specialist.
+
+- **A return's stock item may name the goods receipt item it gives goods
+  back of** (`returned_receipt`: the goods receipt's id and item number;
+  SAP's 122 with reference to the material document in MIGO, from
+  memory): an item of a goods receipt (101) of the same order item that
+  moved its stock (422 `procurement.invalid_returned_receipt`: none, of
+  another order item, a return, or one a migration run recorded), not
+  reversed (409 `procurement.returned_receipt_reversed`), giving back with
+  the returns that named it before, net of their reversals, and the items
+  before it in the same return, no more than it received (409
+  `procurement.return_exceeds_goods_receipt`). A receipt (101) and an item
+  that is no stock item name none (422
+  `procurement.returned_receipt_not_allowed`). Not naming one keeps S1e2's
+  rule: the field is optional, so nothing a consumer posts today changes.
+- **Values: the receipt's value, the common practice (for the
+  specialist).** The item's goods leave the stock at their share by
+  quantity of what the receipt's material document line was valued at (its
+  stock amount and price difference together: what GR/IR took), the
+  returns naming the receipt taking theirs in turn, each share rounded half
+  away from zero once, so that returns of the whole receipt take back
+  exactly the line's value (`inventory.receiptWorth`, `share`, as S2b4's
+  `issuedCosts` shares a goods issue's cost). A return reversed after a
+  later one was posted gives back what it took, which may differ by a
+  minor unit from the share its quantity takes next, so the returns after
+  it may take a minor unit more or less in all, which the price
+  difference account takes (decided by default; `TestShare`). At a **moving price** the stock gives up that
+  value and the price follows (ADR-0082 §8's moving price, the value per
+  price unit of the stock left); GR/IR is debited at the order item's
+  valuation price as before, so a return at its receipt's price leaves no
+  price difference. Where the stock cannot absorb it the goods leave as
+  without it (S1e2), the rest to the class's price difference account: a
+  return of the whole stock left gives up its whole value, and one whose
+  receipt value is not less than the stock's value (the stock revalued
+  down since) would leave stock worth nothing, so it is valued as any
+  issue. At a **standard price** the stock leaves at the price, as every
+  movement of a standard-priced material does (S1d), and GR/IR's order
+  price beyond it goes to the price difference account: naming the receipt
+  changes nothing there. SAP values a 122 with reference at the receipt's
+  value and posts what the stock does not cover as a price difference
+  (from memory; specialist list).
+- **The reversal (123)** names the receipt as its return did and puts the
+  goods back at what the return took out (S1e2's `reversedLines`); the
+  items naming a receipt item add up to what is still returned of it.
+- **A goods receipt is not reversed (102) while returns naming it still
+  take goods back of it** (409 `procurement.goods_receipt_returned`): the
+  goods left at its value, which the reversal would take again; the
+  returns' reversals come first. Decided by default.
+- **Database** (migrations 000594, 000595; 03 §3.9):
+  `goods_movement_item.receipt_movement_id` and `receipt_item_no`, both or
+  neither (`goods_movement_item_receipt_pair`), a foreign key to the
+  named item (`goods_movement_item_receipt_fkey`), and the trigger
+  `goods_movement_item_returned_receipt`: only a 122 or 123 names a
+  receipt item, of a 101 of its own order item, and the items naming it
+  move between nothing and what it received, serialized by the order
+  item's lock `check_receipt` takes first. 000594's down refuses while a
+  return names a receipt.
+- **Contract:** `GoodsReceiptItemInput.returned_receipt`
+  (`ReturnedGoodsReceiptInput`), `GoodsReceiptItem.returned_receipt`
+  (`ReturnedGoodsReceipt`, with the receipt's `document_number` beside its
+  id), and GoodsReturned's and GoodsReceiptReversed's items'
+  `returned_receipt`, added within v1. No operation added.
+- **Locks:** as S1e2's: the order items, then the valuations, stock, ranges
+  and the ledger's locks. The receipt's material document is insert-only
+  and read without a lock; the returns naming a receipt item are read
+  under its order item's lock, which every return, reversal and receipt of
+  it takes first.
+- Tests: `TestSupplierReturnAtReceiptValue`,
+  `TestSupplierReturnAtReceiptValueEdges`,
+  `TestSupplierReturnAtReceiptValueRefused`,
+  `TestSupplierReturnAtReceiptValueDatabaseFailures`, `TestShare`,
+  `TestReturnsNameTheirReceipt` and `TestReturnsNameTheirReceiptDownRefused`
+  (db). Walkthrough step 130 (`stock_receipt_named_return`).

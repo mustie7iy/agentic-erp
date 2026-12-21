@@ -17251,8 +17251,10 @@ as_at_query() {
 # is received naming a new batch, which the receipt creates with its
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
+# Last (V376), ten brackets bought above the moving price go back naming
+# their goods receipt, at its value (stock_receipt_named_return).
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377); ten brackets bought above the moving price returned naming their goods receipt, at its value, the valuation as it was after (V376)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17328,7 +17330,58 @@ step_stock_receipt() {
   stock_receipt_tracked
   stock_receipt_tolerances
   stock_receipt_inspection
+  stock_receipt_named_return
   passed
+}
+
+# stock_receipt_named_return is step_stock_receipt's return naming its
+# goods receipt (V376, ADR-0082 As built V376): Ben orders ten brackets
+# from Tyrell at 3.00, above the bracket's moving price; four go back
+# naming the receipt, out of the main store at the receipt's 12.00 rather
+# than at the stock's moving price, GR/IR debited the same, no price
+# difference; the receipt is not reversed while they are out; the other
+# six go back too, the two returns taking back exactly the receipt's
+# 30.00, so the bracket's valuation is as it was before the order.
+stock_receipt_named_return() {
+  local po gr before
+  as ben
+  before=$(valuation "$MATERIAL")
+  say "Ben orders ten brackets from Tyrell's new shop at 3.00 CAD, above the bracket's moving price, and receives them:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\",
+      \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [{\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\",
+      \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets from the new shop"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number)"' postGoodsReceipt \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  gr=$(field .id)
+  named_return() { # quantity: a return of the order's item naming the receipt's item 1
+    printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "movement_type": "122", "reason": "Out of tolerance", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "%s", "unit": "EA"}, "returned_receipt": {"goods_receipt_id": "%s", "item_no": 1}}]}' \
+      "$LE" "$TODAY" "$TODAY" "$po" "$1" "$gr"
+  }
+  say "Four are out of tolerance. Ben returns them naming the goods receipt they came in on (V376): they leave the main"
+  say "store at what that receipt valued them at, 3.00 each, not at the moving price, so GR/IR's debit at the order"
+  say "price leaves no price difference and the moving price follows:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) of goods receipt \(.returned_receipt.document_number) item \(.returned_receipt.item_no)")' \
+    postGoodsReceipt -body "$(named_return 4)"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.quantity.value) worth \(.amount.amount), price difference \(.price_difference.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-4/-12.00/0.00"
+  say "The receipt is not reversed while goods that went back against it are out:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$gr"
+  refused 409 procurement.goods_receipt_returned reverseGoodsReceipt -p "id=$gr" -if-match "$ETAG" -body '{}'
+  say "The other six fail too and go back the same way: the two returns take back exactly the receipt's 30.00, so the"
+  say "bracket's valuation is what it was before the order:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)"' postGoodsReceipt -body "$(named_return 6)"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the second named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-6/-18.00/0.00"
+  expect "the bracket's valuation after both" "$(valuation "$MATERIAL")" "$before"
 }
 
 # stock_receipt_quality_return is stock_receipt_inspection's return out of
