@@ -110,10 +110,10 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // runs), askrun2's of 000588 (agent runs claimed and settled),
 // askrun3's of 000589 (agent runs' leases) and qstock's of 000591 and
 // 000590 (scrapping out of quality inspection or blocked stock) and of 000593 and 000592 (counts by
-// stock type) and retval's of 000598 and 000597 (a return receipt
-// reversed) and of 000599 (an order item set delivery completed by hand) revert what their ups added (000504's after retval's 000596,
+// stock type) and retval's of 000625 and 000624 (a return receipt
+// reversed) and of 000626 (an order item set delivery completed by hand) revert what their ups added (000504's after retval's 000623,
 // a return receipt naming its delivery, whose table refers to its costs,
-// itself after 000597, which replaces its trigger's function),
+// itself after 000624, which replaces its trigger's function),
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -154,7 +154,7 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000503_validate_supplier_returns", "000502_supplier_returns"}, schema: "inventory", table: "material_document", column: "movement_type",
 			check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''122''%')`},
-		{[]string{"000598_validate_return_receipt_reversal", "000597_return_receipt_reversal", "000596_return_receipt_names_delivery",
+		{[]string{"000625_validate_return_receipt_reversal", "000624_return_receipt_reversal", "000623_return_receipt_names_delivery",
 			"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales",
 			"return_receipt_posting", "receipt_id", ""},
 		{[]string{"000507_movement_reasons"}, "inventory", "movement", "reason_code", ""},
@@ -214,8 +214,8 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000591_validate_scrapping_from_stock_types", "000590_scrapping_from_stock_types"}, schema: "inventory", table: "material_document",
 			column: "movement_type", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''553''%')`},
-		{[]string{"000598_validate_return_receipt_reversal", "000597_return_receipt_reversal"}, "sales", "return_receipt_reversal", "reversal_date", ""},
-		{[]string{"000599_order_item_delivery_completed"}, "procurement", "purchase_order_item_completion", "completed", ""},
+		{[]string{"000625_validate_return_receipt_reversal", "000624_return_receipt_reversal"}, "sales", "return_receipt_reversal", "reversal_date", ""},
+		{[]string{"000626_order_item_delivery_completed"}, "procurement", "purchase_order_item_completion", "completed", ""},
 		{names: []string{"000593_validate_count_stock_types", "000592_count_stock_types"}, schema: "inventory", table: "count_item",
 			column: "stock_type", check: `SELECT EXISTS (SELECT FROM pg_indexes WHERE schemaname = 'inventory' AND indexname = 'count_item_one_open'
 				AND indexdef LIKE '%stock_type%')`},

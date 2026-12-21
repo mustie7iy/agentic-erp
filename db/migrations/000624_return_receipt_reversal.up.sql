@@ -8,7 +8,7 @@
 -- of the returns order's items, which may be received again. Expand only
 -- (06 §6.4): a table and a trigger the previous version neither reads nor
 -- writes, the material document's checks widened NOT VALID (validated by
--- 000598), which the previous version, writing no 654, always passes.
+-- 000625), which the previous version, writing no 654, always passes.
 ALTER TABLE inventory.material_document
   DROP CONSTRAINT material_document_movement_type_check,
   ADD CONSTRAINT material_document_movement_type_check
@@ -74,7 +74,7 @@ REVOKE EXECUTE ON FUNCTION sales.record_return_receipt_reversal() FROM PUBLIC;
 CREATE TRIGGER return_receipt_reversal_recorded AFTER INSERT ON sales.return_receipt_reversal
   FOR EACH ROW EXECUTE FUNCTION sales.record_return_receipt_reversal();
 
--- What the receipts naming a delivery take back (V433, 000596) leaves out
+-- What the receipts naming a delivery take back (V433, 000623) leaves out
 -- the receipts reversed since.
 CREATE OR REPLACE FUNCTION sales.check_returned_delivery() RETURNS trigger
 LANGUAGE plpgsql AS $$

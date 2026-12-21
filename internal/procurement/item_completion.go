@@ -26,7 +26,7 @@ import (
 // intercompany order (409 procurement.intercompany_delivery_completed);
 // an item it does not have is not found; a setting that changes nothing is refused (409
 // procurement.delivery_completed_unchanged). Each setting is a row of its
-// own (migration 000599), the order's version moves, and the audit record
+// own (migration 000626), the order's version moves, and the audit record
 // and PurchaseOrderItemDeliveryCompleted are written in the request's
 // transaction.
 func (e *Endpoints) SetDeliveryCompleted(ctx context.Context, id uuid.UUID, itemNo int32, completed bool, ifMatch func(int32) error) (PurchaseOrder,

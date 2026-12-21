@@ -12,7 +12,7 @@ func completion(f fixture, po any, n int, completed bool) stmt {
 		VALUES ($1, $2, 1, $3, $4, $5)`, f.tenant, po, n, completed, f.actor)
 }
 
-// TestItemCompletionSettings (V381, migration 000599; ADR-0082 As built
+// TestItemCompletionSettings (V381, migration 000626; ADR-0082 As built
 // V381): an order item's delivery-completed settings by hand are numbered
 // from 1 without a gap, each changing the indicator the one before left
 // (none before: not completed), of an item the order has, never changed
@@ -58,13 +58,13 @@ func TestItemCompletionSettings(t *testing.T) {
 	}
 }
 
-// TestItemCompletionDownRefused: 000599's down migration refuses to drop
+// TestItemCompletionDownRefused: 000626's down migration refuses to drop
 // the settings by hand (06 §6.4: a down migration loses no data), reading
 // every tenant's rows.
 func TestItemCompletionDownRefused(t *testing.T) {
 	need(t)
 	f := newFixture(t)
 	order := underDeliveryOrder(f, "0")
-	downRefused(t, migrationNamed(t, "000599_order_item_delivery_completed").Down, f.tenant, append(order, completion(f, order[0].args[1], 1, true)),
+	downRefused(t, migrationNamed(t, "000626_order_item_delivery_completed").Down, f.tenant, append(order, completion(f, order[0].args[1], 1, true)),
 		"purchase order items were set delivery completed by hand")
 }

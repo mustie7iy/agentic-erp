@@ -27,7 +27,7 @@ func (f fixture) namingMove(id *uuid.UUID, po uuid.UUID, mt string, of *uuid.UUI
 	}
 }
 
-// TestReturnsNameTheirReceipt (V376, migrations 000594 and 000595): a
+// TestReturnsNameTheirReceipt (V376, migrations 000621 and 000622): a
 // return (122) or its reversal (123) names an item of a goods receipt
 // (101) of its own order item, both columns or neither, and the items
 // naming it take back between nothing and what it received.
@@ -135,13 +135,13 @@ func TestReturnsNameTheirReceipt(t *testing.T) {
 	}
 }
 
-// TestReturnsNameTheirReceiptDownRefused: 000594's down migration refuses
+// TestReturnsNameTheirReceiptDownRefused: 000621's down migration refuses
 // to drop the goods receipt a return names (06 §6.4: a down migration
 // loses no data), reading every tenant's rows.
 func TestReturnsNameTheirReceiptDownRefused(t *testing.T) {
 	need(t)
 	tenant, gm, ret := id(), id(), id()
-	downRefused(t, migrationNamed(t, "000594_returns_name_their_receipt").Down, tenant, []stmt{step(`SET LOCAL session_replication_role = replica`),
+	downRefused(t, migrationNamed(t, "000621_returns_name_their_receipt").Down, tenant, []stmt{step(`SET LOCAL session_replication_role = replica`),
 		step(`INSERT INTO procurement.goods_movement_item (tenant_id, goods_movement_id, item_no, purchase_order_id, po_item_no, quantity, uom_code,
 			receipt_movement_id, receipt_item_no) VALUES ($1, $2, 1, $1, 1, -1, 'EA', $3, 1)`, tenant, ret, gm),
 		step(`SET LOCAL session_replication_role = origin`)}, "returns to the supplier name their goods receipts")

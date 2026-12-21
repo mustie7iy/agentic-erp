@@ -994,7 +994,7 @@ default while building (listed for the product owner):
 
 ### V433 A return receipt valued at the delivery it returns (2026-12-20)
 
-**V433** (lane retval, 2026-12-20; migration 000596; product owner's
+**V433** (lane retval, 2026-12-20; migration 000623; product owner's
 approved variants, 2026-12-02 and 2026-12-20). Closes "a receipt naming
 the delivery it returns, at that delivery's cost" of S2b4's Later.
 
@@ -1037,7 +1037,7 @@ the delivery it returns, at that delivery's cost" of S2b4's Later.
   after the order item's own check (422 `sales.exceeds_issued_quantity`);
   on an item not received into stock, 422 `sales.return_not_stocked`
   naming `items[i].delivery_id`. The database keeps the same rule
-  (000596's trigger).
+  (000623's trigger).
 - **Its goods issue stays (decided by default).** A goods issue a return
   receipt names is not reversed (409 `sales.delivery_returned`, on both
   `reverseOutboundDeliveryGoodsIssue` and the partial goods issue's
@@ -1065,7 +1065,7 @@ the delivery it returns, at that delivery's cost" of S2b4's Later.
 
 ### V432 A return receipt reversed (2026-12-21)
 
-**V432** (lane retval, 2026-12-21; migrations 000597 and 000598; product
+**V432** (lane retval, 2026-12-21; migrations 000624 and 000625; product
 owner's approved variants, 2026-12-02 and 2026-12-20). Closes "the 653's
 reversal" of S2b4's Later.
 
@@ -1074,7 +1074,7 @@ reversal" of S2b4's Later.
   `sales.return.receive`, human-only) reverses a wrong return receipt,
   once, at the returns order's version the caller read (`If-Match`): what
   it received is no longer received of the returns order's items (the
-  database takes it off and moves the returns order's version, 000597's
+  database takes it off and moves the returns order's version, 000624's
   trigger, as 000307's adds it), so a new receipt takes it again. The
   receipt gives back `reversal_date` and, of one into stock,
   `reversal_material_document_id` and `_number`; the answer's `ETag` is
@@ -1094,7 +1094,7 @@ reversal" of S2b4's Later.
   (409 `inventory.insufficient_stock`). The 654 is mapped to the cost of
   goods sold as the 653 is. The cost the receipt took back is then no
   longer given back of its order item or of the delivery it names
-  (`issueBases`, `deliveryBases` and 000597's version of 000596's trigger
+  (`issueBases`, `deliveryBases` and 000624's version of 000623's trigger
   leave reversed receipts out), so a later receipt takes it back again
   and the pools stay as V433 keeps them. SAP reverses a 653 by a 654,
   from memory (specialist list).

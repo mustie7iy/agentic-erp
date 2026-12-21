@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A return receipt reversed (V432, migrations 000597 and 000598; ADR-0083
+// A return receipt reversed (V432, migrations 000624 and 000625; ADR-0083
 // As built V432).
 
 const receiptReversal = `INSERT INTO sales.return_receipt_reversal (tenant_id, receipt_id, returns_order_id, reversal_date, material_document_id,
@@ -31,8 +31,8 @@ func (s deliveryScene) unposted(receipt uuid.UUID) []stmt {
 // own returns order, on or after its day, naming a 654 exactly when it
 // posted into stock, each 654 once; the reversal is never changed or
 // deleted, not even by the table's owner, and a receipt reversed no
-// longer counts against the delivery it named (000597's version of
-// 000596's trigger).
+// longer counts against the delivery it named (000624's version of
+// 000623's trigger).
 func TestReturnReceiptsReversed(t *testing.T) {
 	need(t)
 	doc, other, number := id(), id(), "MD9"
@@ -140,13 +140,13 @@ func TestReturnReceiptReversalTakesItsQuantities(t *testing.T) {
 	}
 }
 
-// TestReturnReceiptReversalDownRefused: 000597's down migration refuses
+// TestReturnReceiptReversalDownRefused: 000624's down migration refuses
 // to drop the reversals of return receipts (06 §6.4: a down migration
 // loses no data), reading every tenant's rows.
 func TestReturnReceiptReversalDownRefused(t *testing.T) {
 	need(t)
 	s := newDeliveryScene()
 	doc, number := id(), "MD9"
-	downRefused(t, migrationNamed(t, "000597_return_receipt_reversal").Down, s.tenant, s.issued(s.reversal(s.receipt, "2026-03-22", &doc, &number)),
+	downRefused(t, migrationNamed(t, "000624_return_receipt_reversal").Down, s.tenant, s.issued(s.reversal(s.receipt, "2026-03-22", &doc, &number)),
 		"return receipts reversed exist")
 }

@@ -43,7 +43,7 @@ func TestCustomerReturnDocuments(t *testing.T) {
 			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "601", nil, "OD1"),
 				step(returnStockDocument, s.tenant, id(), s.company, "MD2", "653", s.doc, "RO1")}
 		}, "a reversal is of its original"},
-		// A 654 is a 653's reversal alone (V432, 000597).
+		// A 654 is a 653's reversal alone (V432, 000624).
 		{"a 654 reversing its 653", func(s inventoryScene) []stmt {
 			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "653", nil, "RO1"),
 				step(returnStockDocument, s.tenant, id(), s.company, "MD2", "654", s.doc, "RO1")}

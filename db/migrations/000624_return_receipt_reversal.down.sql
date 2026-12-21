@@ -11,7 +11,7 @@ BEGIN
 END $$;
 DROP TABLE sales.return_receipt_reversal;
 DROP FUNCTION sales.record_return_receipt_reversal();
--- 000596's check of the receipts naming a delivery.
+-- 000623's check of the receipts naming a delivery.
 CREATE OR REPLACE FUNCTION sales.check_returned_delivery() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE o uuid; n integer; delivered numeric; back numeric;

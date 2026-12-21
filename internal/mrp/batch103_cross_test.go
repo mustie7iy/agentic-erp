@@ -39,7 +39,7 @@ func (e env) movedOn(t *testing.T, order uuid.UUID, movementType, qty string) {
 // counts its rest of 14 and proposes 86. Without a tolerance (PO2, due
 // the same day, 50 ordered, 49 received) the rest of 1 counts, as
 // before, until a buyer sets PO2's item delivery completed by hand
-// (V381, migration 000599): then its rest is no open receipt either.
+// (V381, migration 000626): then its rest is no open receipt either.
 func TestPlanningRunUnderDeliveryTolerance(t *testing.T) {
 	e := setup(t)
 	e.plan(t, e.bracket, "0")

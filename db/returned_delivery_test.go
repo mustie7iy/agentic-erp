@@ -8,7 +8,7 @@ import (
 )
 
 // A customer's return receipt names the delivery it returns (V433,
-// migration 000596; ADR-0083 As built V433).
+// migration 000623; ADR-0083 As built V433).
 
 const (
 	issuedDelivery = `INSERT INTO sales.delivery (tenant_id, id, sales_order_id, delivery_no, delivery_date, created_by, outbound_delivery_id,
@@ -137,12 +137,12 @@ func TestReturnsNameTheirDelivery(t *testing.T) {
 	}
 }
 
-// TestReturnsNameTheirDeliveryDownRefused: 000596's down migration
+// TestReturnsNameTheirDeliveryDownRefused: 000623's down migration
 // refuses to drop the deliveries return receipts name (06 §6.4: a down
 // migration loses no data), reading every tenant's rows.
 func TestReturnsNameTheirDeliveryDownRefused(t *testing.T) {
 	need(t)
 	s := newDeliveryScene()
-	downRefused(t, migrationNamed(t, "000596_return_receipt_names_delivery").Down, s.tenant, s.issued(s.names(s.receipt, 1, s.first)),
+	downRefused(t, migrationNamed(t, "000623_return_receipt_names_delivery").Down, s.tenant, s.issued(s.names(s.receipt, 1, s.first)),
 		"return receipts name the deliveries they return")
 }

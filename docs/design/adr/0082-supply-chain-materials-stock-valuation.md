@@ -5756,14 +5756,14 @@ price difference account, which S1e2 listed for the specialist.
   take goods back of it** (409 `procurement.goods_receipt_returned`): the
   goods left at its value, which the reversal would take again; the
   returns' reversals come first. Decided by default.
-- **Database** (migrations 000594, 000595; 03 §3.9):
+- **Database** (migrations 000621, 000622; 03 §3.9):
   `goods_movement_item.receipt_movement_id` and `receipt_item_no`, both or
   neither (`goods_movement_item_receipt_pair`), a foreign key to the
   named item (`goods_movement_item_receipt_fkey`), and the trigger
   `goods_movement_item_returned_receipt`: only a 122 or 123 names a
   receipt item, of a 101 of its own order item, and the items naming it
   move between nothing and what it received, serialized by the order
-  item's lock `check_receipt` takes first. 000594's down refuses while a
+  item's lock `check_receipt` takes first. 000621's down refuses while a
   return names a receipt.
 - **Contract:** `GoodsReceiptItemInput.returned_receipt`
   (`ReturnedGoodsReceiptInput`), `GoodsReceiptItem.returned_receipt`
@@ -5836,7 +5836,7 @@ off again. No valuation or price rule is involved: nothing is posted.
 - **The warehouse system is not told** of a setting: expected receipts
   are sent at the release only (`queueOrder`), as for an order change
   (Later).
-- **Database** (migration 000599; 03 §3.9):
+- **Database** (migration 000626; 03 §3.9):
   `procurement.purchase_order_item_completion`, insert-only, each setting
   numbered after the one before and changing it
   (`purchase_order_item_completion_changes`); the order's read takes the

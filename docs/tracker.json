@@ -6414,14 +6414,14 @@
      {
       "s": "D",
       "t": "V376: A return to the supplier's (122) stock item may name the goods receipt item it gives goods back of; its goods then leave the stock at their share of that receipt's value at a moving price (the price following, unless the stock cannot absorb it), at the price at a standard price, GR/IR at the order price and the rest a price difference; the returns naming a receipt item take back its value, shared by quantity, and no more than it received; the receipt is not reversed while they stand",
-      "r": "V376 · docs/design/plan-supply-chain.md §S1e2, Later · ADR-0082 As built V376 · db/migrations/000594, 000595 · internal/procurement/returned_receipt.go · internal/inventory/order.go receiptWorth, value.go takeAt · TestSupplierReturnAtReceiptValue, TestSupplierReturnAtReceiptValueEdges, TestSupplierReturnAtReceiptValueRefused, TestReturnsNameTheirReceipt · walkthrough step_stock_receipt (stock_receipt_named_return)",
+      "r": "V376 · docs/design/plan-supply-chain.md §S1e2, Later · ADR-0082 As built V376 · db/migrations/000621, 000622 · internal/procurement/returned_receipt.go · internal/inventory/order.go receiptWorth, value.go takeAt · TestSupplierReturnAtReceiptValue, TestSupplierReturnAtReceiptValueEdges, TestSupplierReturnAtReceiptValueRefused, TestReturnsNameTheirReceipt · walkthrough step_stock_receipt (stock_receipt_named_return)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
       "c": []
      },
      {
       "s": "D",
       "t": "V381: A buyer sets a released purchase order item delivery completed by hand, or takes the setting off (If-Match): set, nothing more of it is expected whatever was received, its open quantity 0, the order delivery completed when every item is and the planning run counting no receipt of it; receipts within the over-delivery tolerance and invoice matching unchanged, nothing posted; refused for an order not released, an item it lacks and a setting that changes nothing",
-      "r": "V381 · docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built V381 · db/migrations/000599 · internal/procurement/item_completion.go · TestDeliveryCompletedByHand, TestDeliveryCompletedByHandFailures, TestPlanningRunUnderDeliveryTolerance, TestItemCompletionSettings · walkthrough step_stock_receipt (stock_receipt_completed_by_hand)",
+      "r": "V381 · docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built V381 · db/migrations/000626 · internal/procurement/item_completion.go · TestDeliveryCompletedByHand, TestDeliveryCompletedByHandFailures, TestPlanningRunUnderDeliveryTolerance, TestItemCompletionSettings · walkthrough step_stock_receipt (stock_receipt_completed_by_hand)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
       "c": []
      },
@@ -6771,14 +6771,14 @@
      {
       "s": "D",
       "t": "V433: A return receipt's item received into stock may name the delivery it returns: it goes back at that delivery's goods issue's cost, shared by quantity with the receipts naming it before, the last the remainder, and no more than it delivered; the goods issue is not reversed while a receipt names it",
-      "r": "V433 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V433 · db/migrations/000596 · internal/sales/return_stock.go deliveryBases, issuedCosts · internal/sales/issue_reversal.go notReturned · TestCustomerReturnOfADelivery, TestReturnsNameTheirDelivery · walkthrough step_return_into_stock (return_into_stock_of_delivery)",
+      "r": "V433 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V433 · db/migrations/000623 · internal/sales/return_stock.go deliveryBases, issuedCosts · internal/sales/issue_reversal.go notReturned · TestCustomerReturnOfADelivery, TestReturnsNameTheirDelivery · walkthrough step_return_into_stock (return_into_stock_of_delivery)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
       "c": []
      },
      {
       "s": "D",
       "t": "V432: A wrong return receipt is reversed once, at the returns order's version: what it received is no longer received, and a receipt into stock is reversed by a 654 taking out what its 653 put in at the value it put in, the cost of goods sold debited again; refused while credit memo requests credit beyond what then stays received",
-      "r": "V432 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V432 · db/migrations/000597, 000598 · reverseReturnReceipt · ReturnReceiptReversed · internal/sales/receipt_reversal.go · internal/inventory/reverse.go ReverseForReturn · TestReturnReceiptReversed, TestReturnReceiptReversalRacesACredit, TestReturnReceiptsReversed · walkthrough step_return_into_stock (return_receipt_reversed)",
+      "r": "V432 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V432 · db/migrations/000624, 000625 · reverseReturnReceipt · ReturnReceiptReversed · internal/sales/receipt_reversal.go · internal/inventory/reverse.go ReverseForReturn · TestReturnReceiptReversed, TestReturnReceiptReversalRacesACredit, TestReturnReceiptsReversed · walkthrough step_return_into_stock (return_receipt_reversed)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
       "c": []
      },

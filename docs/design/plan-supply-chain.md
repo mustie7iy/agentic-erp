@@ -820,7 +820,7 @@ replacement is received again.
   nothing; the reversal of a return restores stock, value and GR/IR.
 - **Later:** a return naming the receipt it returns, at that receipt's
   value (built as V376, 2026-12-20: ADR-0082 As built V376, migrations
-  000594 and 000595, walkthrough `stock_receipt_named_return` in step
+  000621 and 000622, walkthrough `stock_receipt_named_return` in step
   130); returns from quality inspection or blocked stock (161); a return
   delivery with shipping papers; an intercompany order's returns.
 - **Integrated** (batch 98S, with S2b4): ADR-0082 As built S1e2's last

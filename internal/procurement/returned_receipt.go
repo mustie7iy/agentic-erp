@@ -21,7 +21,7 @@ import (
 // at what the stock holds them at now (SAP's return with reference to the
 // material document, from memory). The return's reversal (123) names the
 // receipt too, so the items naming a receipt item add up to what is still
-// returned of it (goods_movement_item_returned_receipt, 000594), never
+// returned of it (goods_movement_item_returned_receipt, 000621), never
 // more than it received. The database's guard backs what is checked
 // here, which runs first under the order item's lock, as the received
 // quantity's does (check_receipt).

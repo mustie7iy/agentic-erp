@@ -42,7 +42,7 @@ import (
 // before inventory's (receiveStock), on the company's date today; another
 // is reversed on that date with nothing posted. The database takes the
 // quantities off the returns order's items and moves its version
-// (migration 000597). The audit record and ReturnReceiptReversed are
+// (migration 000624). The audit record and ReturnReceiptReversed are
 // written in the request's transaction.
 func (e *Endpoints) ReverseReceipt(ctx context.Context, returnsID, receiptID uuid.UUID, ifMatch func(int32) error) (ReturnReceipt, ReturnsOrder, error) {
 	tx, p, err := reqctx.Request(ctx)

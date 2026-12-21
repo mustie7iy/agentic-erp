@@ -8,7 +8,7 @@
 -- material document, MIGO's 122, from memory). Expand only (06 §6.4):
 -- nullable columns the previous version neither reads nor writes, whose
 -- constraints it always passes, the pair's check and foreign key added
--- NOT VALID (validated by 000595).
+-- NOT VALID (validated by 000622).
 ALTER TABLE procurement.goods_movement_item
   ADD COLUMN receipt_movement_id uuid,
   ADD COLUMN receipt_item_no integer,

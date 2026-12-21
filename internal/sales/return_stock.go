@@ -223,7 +223,7 @@ func (e *Endpoints) receiveStock(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 // namedDeliveries records the delivery each line names (V433); the
 // database checks each is a goods issue not reversed of the line's order
 // item that delivered at least what the receipts naming it took back
-// (migration 000596).
+// (migration 000623).
 func namedDeliveries(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r ReturnsOrder, receipt uuid.UUID, lines []stockLine) error {
 	var nos []int32
 	var ids []uuid.UUID
