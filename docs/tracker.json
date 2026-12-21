@@ -1296,6 +1296,20 @@
         "c": []
        },
        {
+        "s": "T",
+        "t": "The liquidity forecast leaves requested customer refunds out: a refund requested and not yet paid is a payment the next run makes, but the cash forecast reads it neither as an outflow nor as the credit items it holds; forecast a requested refund on its run's day at its amount",
+        "r": "internal/payments cash forecast · receivables.customer_refund (V011) · ADR-0038 As built V011",
+        "src": "review:batch142",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "listCustomerRefunds filters by customer and status but not by the credit memo a refund pays out (customer_invoice_id, V015): an integration that refunded a memo must page through the customer's refunds to find it; add the filter",
+        "r": "GET /v1/customer-refunds · receivables.customer_refund.customer_invoice_id (V015) · ADR-0063 As built V015",
+        "src": "review:batch142",
+        "c": []
+       },
+       {
         "s": "D",
         "t": "An AR accountant pays a posted customer credit memo out: :refund requests the refund of its open credit items, naming the memo, which the next payment run pays to the customer's bank account as any refund; a memo not posted, not a credit memo or with nothing open is refused",
         "r": "V015 · db/migrations/000630 · POST /v1/customer-invoices/{id}:refund · customer_invoice_id and customer_invoice_number on CustomerRefund and CustomerRefundChanged · TestRefundCreditMemo, db TestCustomerRefunds, TestCustomerRefundsRevert · walkthrough step 190 (step_credit_memo_refund) · ADR-0063 As built V015",
@@ -7018,6 +7032,20 @@
       "t": "V432: A wrong return receipt is reversed once, at the returns order's version: what it received is no longer received, and a receipt into stock is reversed by a 654 taking out what its 653 put in at the value it put in, the cost of goods sold debited again; refused while credit memo requests credit beyond what then stays received",
       "r": "V432 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V432 · db/migrations/000624, 000625 · reverseReturnReceipt · ReturnReceiptReversed · internal/sales/receipt_reversal.go · internal/inventory/reverse.go ReverseForReturn · TestReturnReceiptReversed, TestReturnReceiptReversalRacesACredit, TestReturnReceiptsReversed · walkthrough step_return_into_stock (return_receipt_reversed)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "What credit memo requests not rejected credit of a return receipt's items never exceeds what stays received: today the operations hold it (RequestCredit and the receipt's reversal under the returns order's row lock, sales.receipt_credited); add the database rule and its schema test, as 06 §6.3 asks of every such rule",
+      "r": "sales.credit_memo_request_item · sales.return_receipt_reversal (000624) · ADR-0083 As built V432",
+      "src": "review:batch142",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Retval's database rules have no constraint-to-problem mapping: goods_movement_item_returned_receipt (000621), return_receipt_item_delivery_returned (000623), return_receipt_reversal_after_receipt, return_receipt_reversal_posted and return_receipt_reversal_document_once (000624), purchase_order_item_completion_changes (000626). The operations check each rule first under the row locks the triggers rely on (the order items' FOR UPDATE, the returns order's lock), so no request reaches them today; an operation that could would answer 500: map each to its problem code when one does",
+      "r": "internal/procurement receipts.go, item_completion.go · internal/sales return_stock.go, receipt_reversal.go · problem.RegisterConstraint · CLAUDE.md errors",
+      "src": "review:batch142",
       "c": []
      },
      {
