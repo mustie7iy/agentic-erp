@@ -214,17 +214,17 @@ func receiptWorth(ctx context.Context, tx pgx.Tx, in OrderReturn) ([]*money.Mino
 }
 
 // share is what quantity of received, after returned before it, takes of
-// value: what returned and quantity together take, rounded, less what
-// returned took, rounded.
+// value: money.Share of returned and quantity together less that of
+// returned, so the shares of the whole receipt add up to its value.
 func share(value money.Minor, returned, quantity, received string) money.Minor {
-	var at [2]money.Minor
-	for k, q := range []*big.Rat{money.ParseRat(returned), new(big.Rat).Add(money.ParseRat(returned), money.ParseRat(quantity))} {
-		// Procurement holds returned and quantity together within received
-		// (returnedReceipts), so q·value/received is within value, an
-		// amount: Round fails only beyond one.
-		at[k], _ = money.Round(q.Quo(q.Mul(q, rat(value)), money.ParseRat(received)), 0)
-	}
-	return at[1] - at[0]
+	before, whole := money.ParseRat(returned), money.ParseRat(received)
+	// Procurement holds returned and quantity together within received
+	// (returnedReceipts), received a goods receipt's quantity, more than
+	// none, so each share is within value, an amount: Share fails only on
+	// a whole of none or a share beyond one.
+	at, _ := money.Share(value, new(big.Rat).Add(before, money.ParseRat(quantity)), whole)
+	took, _ := money.Share(value, before, whole)
+	return at - took
 }
 
 // orderPosting is a material document procurement's goods movement posts
