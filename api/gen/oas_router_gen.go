@@ -31150,7 +31150,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										switch method {
 										case "POST":
 											r.name = ReverseCustomerInvoiceOperation
-											r.summary = "Reverse a customer credit memo or debit memo"
+											r.summary = "Reverse a customer invoice, credit memo or debit memo"
 											r.operationID = "reverseCustomerInvoice"
 											r.operationGroup = ""
 											r.pathPattern = "/v1/customer-invoices/{id}:reverse"

@@ -17513,7 +17513,8 @@ step_debit_memo() {
 # step_debit_memo's debit memo, entered twice by mistake (SAP's FB08):
 # the DD reversal turns its entry's signs on its own posting date and
 # clears its item against the reversal's, so neither is Northwind's open
-# item; a second reversal and an invoice's are refused. Maple invoices
+# item; a second reversal, and an invoice's that a credit memo names, are
+# refused. Maple invoices
 # Northwind CAD 210.00 and credits it in full by mistake, naming the
 # wrong invoice; a second credit of CAD 50.00 is refused by the invoice's
 # limit. With today's period closed for a moment (Ada), the credit memo's
@@ -17540,10 +17541,11 @@ step_memo_reversal() {
   say "The memo's item is cleared against the reversal's; neither is Northwind's open item:"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
   expect "the memo and its reversal open" "$(field "[.items[] | select(.journal_entry_id == \"$DEBIT_MEMO_ENTRY\" or .journal_entry_id == \"$reversal\")] | length")" 0
-  say "A reversed memo is not reversed again, and an invoice is not reversed: a credit memo corrects it:"
+  say "A reversed memo is not reversed again, and an invoice a posted credit memo names is not reversed (V001): the"
+  say "memo is reversed first:"
   refused 409 receivables.invalid_status reverseCustomerInvoice -p "id=$DEBIT_MEMO" -if-match '"3"' -body '{"reason": "Again."}'
   QUIET=1 api 200 '' getCustomerInvoice -p "id=$CREDITED_INVOICE"
-  refused 409 receivables.invoice_not_reversible reverseCustomerInvoice -p "id=$CREDITED_INVOICE" -if-match "$ETAG" -body '{"reason": "Wrong price."}'
+  refused 409 receivables.invoice_has_corrections reverseCustomerInvoice -p "id=$CREDITED_INVOICE" -if-match "$ETAG" -body '{"reason": "Wrong price."}'
   say "Maple invoices Northwind CAD 200.00 and 5% GST for a training day. Ruth credits it in full, meaning another"
   say "invoice:"
   item="{\"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"@NET@\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
@@ -24790,6 +24792,58 @@ ask_agent_served() {
   grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
 }
 
+# step_invoice_reversal is V001 (ADR-0063 As built V001): Ruth reverses a
+# customer invoice from the invoice itself, as a memo is reversed (step
+# 127). Maple invoices Northwind CAD 300.00 for a service another customer
+# took; a credit memo of CAD 30.00 names the invoice, so the invoice's
+# reversal is refused, numbering the memo, until the memo is reversed.
+# Then the invoice is reversed on its own posting date: DR with the signs
+# turned, its item cleared against the reversal's, Northwind owes nothing
+# of it; a draft credit memo entered against it no longer posts.
+step_invoice_reversal() {
+  heading "Step 175 — A wrong customer invoice reversed from the invoice: refused while a credit memo names it, reversed once the memo is, its entry turned and its item cleared; a credit memo naming the reversed invoice refused"
+  local customer=$CUSTOMER sales item invoice entry memo draft reversal
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ruth
+  sales=$(account 4000)
+  item="{\"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"@NET@\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
+  say "Ruth invoices Northwind CAD 300.00 and 5% GST for a calibration visit, and credits CAD 30.00 of it for a late start:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/300.00}]}"
+  invoice=$(field .id)
+  api 200 '"customer invoice \(.document_number): \(.status), gross \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  entry=$(field .journal_entry_id)
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/30.00}]}"
+  memo=$(field .id)
+  api 200 '"\(.kind) \(.document_number): \(.status), gross \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "The visit was another customer's. Ruth enters a second credit memo by habit, and then reverses the invoice"
+  say "itself (V001): refused while the posted memo names it, the problem numbering the memo:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/270.00}]}"
+  draft=$(field .id)
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  refused 409 receivables.invoice_has_corrections reverseCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body '{"reason": "Invoiced the wrong customer."}'
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$memo"
+  api 200 '"\(.kind) \(.document_number): \(.status)"' reverseCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body '{"reason": "Its invoice is reversed."}'
+  say "With the memo reversed, the invoice is reversed on its own posting date:"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  api 200 '"\(.kind) \(.document_number): \(.status), reversed by journal entry \(.reversal_entry_number) on \(.reversal_posting_date): \(.reversal_reason)"' \
+    reverseCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body '{"reason": "Invoiced the wrong customer."}'
+  expect "the reversed invoice" "$(field '"\(.kind) \(.status) \(.reversal_posting_date)"')" "invoice reversed $TODAY"
+  reversal=$(field .reversal_entry_id)
+  say "The reversal is the invoice's entry with the signs turned, document type DR kept:"
+  api 200 '"journal entry \(.document_number), \(.document_type), reversing \(.reversal_of_id)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
+    getJournalEntry -p "id=$reversal"
+  expect "the reversal" "$(field '"\(.document_type) \(.reversal_of_id) \(.source_document_id)"')" "DR $entry $invoice"
+  expect "the reversal's amounts" "$(field '[.lines[].amount.amount] | join(" ")')" "-315.00 300.00 15.00"
+  say "Neither the invoice's item nor the reversal's is Northwind's open item:"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
+  expect "the invoice and its reversal open" "$(field "[.items[] | select(.journal_entry_id == \"$entry\" or .journal_entry_id == \"$reversal\")] | length")" 0
+  say "The second credit memo, entered while the invoice stood, no longer posts against the reversed invoice:"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$draft"
+  refused 422 receivables.invalid_reference_invoice postCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the field refused" "$(field '.errors[0].field')" reference_invoice_id
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -26966,7 +27020,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_invoice_reversal step_close'
 
 main() {
   stop_unseen

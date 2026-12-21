@@ -542,6 +542,10 @@ func TestOutgoingDatabaseFailures(t *testing.T) {
 			_, err := h.GetOutgoingEInvoiceContent(ctx, gen.GetOutgoingEInvoiceContentParams{ID: id})
 			return err
 		},
+		"issued": func(ctx context.Context) error {
+			_, err := einvoicing.Documents{}.Issued(ctx, invoice)
+			return err
+		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -558,4 +562,47 @@ func TestOutgoingDatabaseFailures(t *testing.T) {
 	if p := problem.From(err); p.Code != "request.invalid_page_size" {
 		t.Errorf("a page of none: got %v, want request.invalid_page_size", p)
 	}
+}
+
+// reversedMeanwhile is the customer documents as rendering reads them
+// when a reversal commits after renderable read the document posted:
+// Hold finds it reversed.
+type reversedMeanwhile struct{ einvoicing.Sales }
+
+func (reversedMeanwhile) Hold(context.Context, uuid.UUID) (string, error) { return "reversed", nil }
+
+// TestRenderOfADocumentReversedMeanwhile (ADR-0063 As built V001): a
+// document reversed while it was rendered is held once the XML is kept
+// and refused (409 einvoicing.document_not_posted), and no e-invoice is
+// written; receivables reads an e-invoice as issued only once valid.
+func TestRenderOfADocumentReversedMeanwhile(t *testing.T) {
+	s := uaeSetup(t, dubai)
+	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := app.EInvoicing(app.Config{Objects: s.store, FieldKeys: apitest.FieldKeys(), Pages: pages})
+	h.Sales = reversedMeanwhile{h.Sales}
+	invoice := uuid.MustParse(s.posted(t, s.customer, "", "AED", s.item("10.00", "AED", "S5@AE-DU")))
+	issued := func() bool {
+		var got bool
+		if err := apitest.InRequest(t, s.f.Tenant, s.f.Tenant.Human, func(ctx context.Context) error {
+			var err error
+			got, err = einvoicing.Documents{}.Issued(ctx, invoice)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	err = apitest.InRequest(t, s.f.Tenant, s.f.Tenant.Human, func(ctx context.Context) error {
+		_, err := h.CreateOutgoingEInvoice(ctx, &gen.OutgoingEInvoiceRender{CustomerInvoiceID: invoice}, gen.CreateOutgoingEInvoiceParams{})
+		return err
+	})
+	if p := problem.From(err); p.Code != "einvoicing.document_not_posted" || !strings.Contains(p.Detail, "reversed") {
+		t.Errorf("got %v, want 409 einvoicing.document_not_posted naming the reversal", err)
+	}
+	check(t, "issued before a valid render", issued(), false)
+	s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q}`, invoice))
+	check(t, "issued once rendered valid", issued(), true)
 }

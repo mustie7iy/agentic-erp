@@ -5182,12 +5182,13 @@ erDiagram
   number is its id, on a debit memo), and a document is invoiced once
   (`customer_invoice_source_once`); the source is written with the
   invoice and not among the columns the application may update. A
-  reversed credit or debit memo (T75k, migration 000381) names the
+  reversed document (T75k, migration 000381) names the
   reversal of its entry by year and id, the date it posted on and a
   reason of 1 to 200 characters, all together exactly when reversed; only
-  a credit or debit memo without a source document, or a debit memo with
-  one (a dunning notice's, reversed for collections, T76i, migration
-  000401), is reversed, on or after its posting date
+  a document without a source document (an invoice too since V001,
+  migration 000590), or a debit memo with one (a dunning notice's,
+  reversed for collections, T76i, migration 000401), is reversed, on or
+  after its posting date
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what

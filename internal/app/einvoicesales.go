@@ -46,6 +46,12 @@ func (einvoiceSales) Issued(ctx context.Context, company uuid.UUID, from, to tim
 	return out, err
 }
 
+// Hold holds the customer document FOR SHARE and returns its status
+// (receivables.HoldInvoice).
+func (einvoiceSales) Hold(ctx context.Context, id uuid.UUID) (string, error) {
+	return receivables.HoldInvoice(ctx, id)
+}
+
 func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale, bool, error) {
 	v, err := receivables.GetInvoice(ctx, id)
 	if err != nil {

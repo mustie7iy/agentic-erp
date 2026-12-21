@@ -2353,3 +2353,103 @@ blocked customer is left out of the dunning proposal. docs/migration.md
   invoice due by NT30, the blocked item) and step 68
   (`migrated_customer_order`: the order blocked against the migrated
   limit).
+
+### As built V001: a wrong customer invoice reversed from the invoice (po:2026-12-02 · po:2026-12-20; migrations 000590, 000591)
+
+Acceptance criteria, stated before the code: an AR accountant reverses a
+posted customer invoice she entered by mistake (the wrong customer, entered
+twice) from the invoice itself, with `reverseCustomerInvoice` as a credit
+or debit memo is reversed (T75k): the reversal entry turns the invoice's
+entry (document type `DR`) on its own posting date or the date asked, its
+tax items taken back on the original's tax date (ADR-0049 §4, P7: a late
+item of a return already filed goes to the next return or the period's
+amendment, as for any reversal), its item and the reversal's are cleared
+and the customer owes nothing; the invoice is `reversed` with its reason,
+audited and announced by CustomerInvoiceReversed (`kind` `invoice`). An
+invoice something still stands on is refused, naming what to undo first.
+§5's plan default 3 and T75k's default (6) ("an invoice is corrected by a
+credit memo") no longer hold for an invoice nothing stands on.
+
+- **Followed: payables' reversal of a supplier invoice** (`payables.ReverseInvoice`,
+  `requireNoCorrections`, `requireNoClearedDownPayments`): refused while
+  posted credit memos name the invoice (409
+  `receivables.invoice_has_corrections`, naming each by number and id: reverse them
+  first; payables' `payables.invoice_has_corrections`), while a customer
+  down payment is cleared against it in force (409
+  `receivables.down_payments_cleared`, naming each down payment once by number and id:
+  `reverseCustomerDownPaymentClearing` first; payables'
+  `payables.down_payments_cleared`), and when its item is cleared (paid in
+  full or in part, written off, cleared against another item: 409
+  `receivables.document_cleared`, T75k's check, whose detail now names
+  those clearings). Where receivables already differs from payables it
+  keeps its own rule: the reversal is dated the document's own posting
+  date unless another is given (T75k default 1; payables dates it today),
+  and the reason is kept on the document, not in the event or the audit
+  record (T75k default 3).
+- **An invoice another context entered** (a billing document's, an
+  intercompany billing's: `source_document_id`) is refused 409
+  `receivables.entered_from_source`, as such a memo is: its billing
+  document is cancelled there (`cancelBillingDocument`), which credits it.
+- **An e-invoice issued** (`einvoicing.outgoing_einvoice` valid, ADR-0061
+  §9): refused 409 `receivables.invoice_not_reversible`, naming the credit
+  memo that corrects it, whose tax credit note (381) the customer
+  receives. **Decided by default, for the specialist:** a tax invoice
+  issued is corrected by a tax credit note (UAE Federal Decree-Law No. 8
+  of 2017 Art. 60, from memory, not checked against the text in the
+  lane; ADR-0061 As built E3 lists "whether a reversed invoice still needs
+  its e-invoice" as open), so the safer rule refuses the reversal rather
+  than leave a valid e-invoice, perhaps transmitted to Evatra and the FTA,
+  for an invoice the books no longer hold. An invalid e-invoice was never
+  issued: such an invoice is reversed, and rendering it again is refused
+  (`einvoicing.document_not_posted`). Not changed: a credit memo whose tax
+  credit note was issued is still reversed (T75k), a gap listed for the
+  product owner and the specialist. Receivables reads it through a port of
+  its own (`receivables.EInvoices`), which `einvoicing.Documents` answers
+  and `app.Receivables` wires: einvoicing is a leaf and imports neither.
+- **Locks (ADR-0008), no write skew:** the reversal holds the invoice's
+  row `FOR UPDATE`, then the ledger's entry lock. A credit memo's posting
+  locks its own row, then the invoice it names (`creditedInvoice`), and
+  now refuses that invoice once reversed (422
+  `receivables.invalid_reference_invoice` naming `reference_invoice_id`:
+  the memo was entered while it was posted); a down payment's clearing
+  locks the down payment, then the invoice, and refuses one not posted
+  (`receivables.not_the_customers_invoice`, and the clearing table's
+  trigger); so neither commits against an invoice the reversal read as free
+  of them. Rendering an e-invoice reads the document unlocked, keeps the
+  XML in the object store and only then holds the document `FOR SHARE`
+  (`receivables.HoldInvoice`, the new port method `einvoicing.Sales.Hold`)
+  before it writes the e-invoice: no row lock spans the store's call, a
+  reversal that committed first makes the rendering refuse
+  (`einvoicing.document_not_posted`, nothing written), and a reversal
+  that comes second waits for the rendering and then finds the e-invoice
+  issued. No cycle: the reversal locks no e-invoice row and the rendering
+  locks the document last.
+- **Migration 000590** widens `customer_invoice_reversed` to an invoice
+  without a source document (added `NOT VALID`, validated by 000591); its
+  down is refused while an invoice was reversed. The columns, the grant
+  and the trigger are 000381's. Schema tests: `TestCustomerMemoReversal`
+  (an invoice reversed; an invoice another context entered refused),
+  `TestCustomerInvoiceReversalRevert`.
+- **Readers unchanged:** the account statement and the aging read the
+  ledger's items and reversals (T75p); the FTA VAT Audit File lists a
+  reversed document and its reversal whatever its kind
+  (`receivables.PostedInvoices`, `ReversedInvoices`); the e-invoice
+  deadlines list posted documents alone (`IssuedInvoices`). The ledger's
+  `reverseJournalEntry` names this path for every receivables document.
+  An open dispute case on the invoice's item is not a refusal: the
+  collections worklist reads the ledger's open items, so the reversed
+  item leaves it as a paid one does, and the case stays open until it is
+  resolved or withdrawn, as with a payment that clears a disputed item.
+- **Contract:** `reverseCustomerInvoice`'s summary, description, example
+  and codes (`receivables.invoice_has_corrections`,
+  `receivables.down_payments_cleared`); `postCustomerInvoice` adds
+  `receivables.invalid_reference_invoice`; `createOutgoingEInvoice`'s
+  description; CustomerInvoiceReversed's `kind` admits `invoice`. No new
+  operation, permission (`receivables.invoice.post`, as T75k) or agent
+  path (human-only, `x-agent: false`).
+- Tests: `TestReverseInvoice`, `TestReverseInvoiceStoodOn`,
+  `TestReverseInvoiceWithAdvanceCleared`, `TestReverseInvoiceEInvoiced`,
+  `TestIssuedInvoiceNotReversed`, `TestHoldInvoice`,
+  `TestRenderOfADocumentReversedMeanwhile`, `TestDatabaseFailures` (reverse
+  and hold an invoice), `TestOutgoingDatabaseFailures` (issued).
+  Walkthrough `step_invoice_reversal`.

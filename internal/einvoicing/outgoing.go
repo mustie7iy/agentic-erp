@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 // Outgoing e-invoices (ADR-0061 §8, §9, As built E2, V022): a posted
@@ -121,10 +123,14 @@ type Buyer struct {
 // day, Buyer its customer on the day (found false for none), Customers
 // customers' numbers and names by id, Issued a company's posted invoices
 // and credit memos dated in a period (the worklist of documents not
-// transmitted, As built E3). The TRNs are opened from their sealed
-// columns, as a tax invoice prints them.
+// transmitted, As built E3), Hold the document's status held FOR SHARE
+// to the end of the transaction (receivables.HoldInvoice: a reversal
+// waits for the e-invoice written, or the e-invoice for the reversal).
+// The TRNs are opened from their sealed columns, as a tax invoice prints
+// them.
 type Sales interface {
 	Sale(ctx context.Context, id uuid.UUID) (Sale, bool, error)
+	Hold(ctx context.Context, id uuid.UUID) (string, error)
 	Seller(ctx context.Context, company uuid.UUID, day time.Time) (Seller, error)
 	Buyer(ctx context.Context, customer uuid.UUID, day time.Time) (Buyer, bool, error)
 	Customers(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]CustomerName, error)
@@ -202,4 +208,27 @@ func problemsJSON(f []Finding) []byte {
 	}
 	b, _ := json.Marshal(f) // a list of structs of strings always encodes
 	return b
+}
+
+// Documents answers receivables (ADR-0063 As built V001) whether an
+// e-invoice was issued for a customer document: rendered valid, its XML
+// kept, which the customer and the tax authority may hold. Such an
+// invoice is corrected by a credit memo, not reversed. An invalid
+// e-invoice was never issued. Row-level security keeps the read to the
+// tenant's rows (ADR-0003); the caller has read the document under its
+// company access.
+type Documents struct{}
+
+// Issued says whether the customer document's e-invoice is valid.
+func (Documents) Issued(ctx context.Context, customerInvoice uuid.UUID) (bool, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return false, err
+	}
+	var issued bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM einvoicing.outgoing_einvoice WHERE customer_invoice_id = $1 AND status = 'valid')`,
+		customerInvoice).Scan(&issued); err != nil {
+		return false, fmt.Errorf("einvoicing: is the e-invoice of customer document %s issued: %w", customerInvoice, err)
+	}
+	return issued, nil
 }

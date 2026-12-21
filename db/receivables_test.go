@@ -900,12 +900,13 @@ func TestDebitMemoRevert(t *testing.T) {
 	failsWith(t, exec(tx, down), "customer_invoice_kind_check")
 }
 
-// TestCustomerMemoReversal (T75k, migration 000381; ADR-0063 As built): a
-// posted credit or debit memo a person entered moves to reversed once,
-// naming its reversal entry, the date on or after it posted and a reason,
-// all together, and keeping what it posted with; an invoice, a memo
-// another context entered and a draft are not reversed; nothing changes a
-// reversed document; a reversal entry is one document's.
+// TestCustomerMemoReversal (T75k, migration 000381; V001, migration
+// 000590; ADR-0063 As built): a posted credit memo, debit memo or invoice
+// a person entered moves to reversed once, naming its reversal entry, the
+// date on or after it posted and a reason, all together, and keeping what
+// it posted with; an invoice or memo another context entered and a draft
+// are not reversed; nothing changes a reversed document; a reversal entry
+// is one document's.
 func TestCustomerMemoReversal(t *testing.T) {
 	need(t)
 	const doc = `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
@@ -937,7 +938,11 @@ func TestCustomerMemoReversal(t *testing.T) {
 			day := "2026-03-12"
 			return all(tx, posted(s, "debit_memo"), step(reverse, s.doc, &day, &year, &s.entry, &reason))
 		}, ""},
-		{"an invoice reversed", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, "customer_invoice_reversed"},
+		{"an invoice reversed (V001, migration 000590)", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, ""},
+		{"an invoice entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
+			source, number := id(), "BD1"
+			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "invoice", "posted", &source, &number), reversed(s))
+		}, "customer_invoice_reversed"},
 		{"a memo entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
 			source, number := id(), "BC1"
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "credit_memo", "posted", &source, &number), reversed(s))
@@ -1044,6 +1049,28 @@ func TestCustomerMemoReversalRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 	failsWith(t, exec(tx, down), "000381 cannot be reverted")
+}
+
+// TestCustomerInvoiceReversalRevert (V001): 000590's down is refused
+// while an invoice was reversed, which the check it puts back refuses.
+func TestCustomerInvoiceReversalRevert(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000590_customer_invoice_reversal").Down
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant := id()
+	if err := all(tx, step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+			currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, posting_date, payment_term_code, net_due_date,
+			journal_entry_year, journal_entry_id, reversal_date, reversal_entry_year, reversal_entry_id, reversal_reason)
+			VALUES ($1, $1, 'CI1', $1, $1, 'invoice', '2026-03-10', 'EUR', 100, 0, 100, 'reversed', $1, $1, '2026-03-12', 'NT30', '2026-04-09',
+			2026, gen_random_uuid(), '2026-03-12', 2026, gen_random_uuid(), 'Wrong customer')`, tenant)); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, down), "000590 cannot be reverted")
 }
 
 // TestIncomingPaymentTranslationRules (T75n, migration 000398; ADR-0063 §6

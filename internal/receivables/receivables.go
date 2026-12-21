@@ -18,7 +18,9 @@
 // one naming an invoice may not, with the other posted memos naming it,
 // exceed that invoice's gross amount (T75d, ADR-0063 §7; kinds.go). A
 // debit memo charges the customer more and posts as an invoice does, as
-// its own journal document type (T75j). The AR aging is computed on read from the ledger's customer open items
+// its own journal document type (T75j). A posted document is reversed
+// once, an invoice only while no credit memo, down payment clearing or
+// e-invoice stands on it (T75k, V001; reverse.go). The AR aging is computed on read from the ledger's customer open items
 // (T75e, ADR-0063 §10; aging.go). A document's amounts are never
 // negative: the kind gives their direction.
 //
@@ -50,8 +52,8 @@ import (
 )
 
 // The statuses of a customer invoice: entered as a draft, posted once
-// (ADR-0063 §2, §5); a credit memo or debit memo is reversed once
-// (T75k).
+// (ADR-0063 §2, §5); a posted document is reversed once (T75k; an
+// invoice since V001).
 const (
 	Draft    = "draft"
 	Posted   = "posted"
@@ -175,6 +177,15 @@ type Settings interface {
 	Document(ctx context.Context) (*config.Config, int32, error)
 }
 
+// EInvoices says whether an e-invoice was issued for a customer document:
+// rendered valid, its XML kept for the customer and the tax authority
+// (einvoicing context, which receivables does not import: the
+// composition root wires it). Such an invoice is corrected by a credit
+// memo, not reversed (V001).
+type EInvoices interface {
+	Issued(ctx context.Context, customerInvoice uuid.UUID) (bool, error)
+}
+
 // Endpoints implements the receivables part of the generated API.
 type Endpoints struct {
 	Pages         *pagination.Codec
@@ -195,6 +206,7 @@ type Endpoints struct {
 	Settings      Settings
 	WriteOffs     WriteOffs
 	TaxItems      TaxItems
+	EInvoices     EInvoices
 	// Now is the clock a posting without a date is dated by, in the
 	// company's time zone; nil: the wall clock.
 	Now func() time.Time
@@ -256,8 +268,8 @@ type Invoice struct {
 	// sales, T79b); nil for an invoice a person entered.
 	SourceDocumentID     *uuid.UUID
 	SourceDocumentNumber *string
-	// Reversal is the reversal of a credit memo's or debit memo's entry
-	// (T75k), nil until reversed.
+	// Reversal is the reversal of the document's entry (T75k; an
+	// invoice's since V001), nil until reversed.
 	Reversal  *InvoiceReversal
 	Items     []Item
 	Version   int32
@@ -329,6 +341,34 @@ func GetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error) {
 		return Invoice{}, err
 	}
 	return get(ctx, tx, id, false)
+}
+
+// HoldInvoice holds a customer document of a legal entity the caller may
+// act in FOR SHARE to the end of the request's transaction and returns
+// its status: e-invoicing holds the document it renders before it writes
+// the e-invoice, so a reversal (FOR UPDATE) either commits first and the
+// rendering finds the document reversed, or waits and then finds the
+// e-invoice issued (ReverseInvoice, V001). Another company's document is
+// not found.
+func HoldInvoice(ctx context.Context, id uuid.UUID) (string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return "", err
+	}
+	access, err := authz.Companies(ctx)
+	if err != nil {
+		return "", fmt.Errorf("receivables: company access for customer invoice %s: %w", id, err)
+	}
+	var company uuid.UUID
+	var status string
+	err = tx.QueryRow(ctx, `SELECT legal_entity_id, status FROM receivables.customer_invoice WHERE id = $1 FOR SHARE`, id).Scan(&company, &status)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) || (err == nil && !access.Allows(company)):
+		return "", problem.NotFoundOf("customer invoice")
+	case err != nil:
+		return "", fmt.Errorf("receivables: hold customer invoice %s: %w", id, err)
+	}
+	return status, nil
 }
 
 // Invoice is GetInvoice as another context reads it through a port of

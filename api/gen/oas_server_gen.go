@@ -3159,9 +3159,11 @@ type Handler interface {
 	// `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax
 	// specialist). A customer document of a company the caller may not act in, or none, is refused as not
 	// found (422 `request.reference_not_found`); one not posted is refused (409
-	// `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422
-	// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only
-	// (`x-agent: false`).
+	// `einvoicing.document_not_posted`), as is one reversed while it was rendered, no e-invoice written
+	// (the document is held from the moment the XML is kept); an invoice whose e-invoice is valid is no
+	// longer reversed (`reverseCustomerInvoice`, 409 `receivables.invoice_not_reversible`) but credited;
+	// one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503
+	// while the server has no object storage. Human-only (`x-agent: false`).
 	//
 	// POST /v1/outgoing-e-invoices
 	CreateOutgoingEInvoice(ctx context.Context, req *OutgoingEInvoiceRender, params CreateOutgoingEInvoiceParams) (CreateOutgoingEInvoiceRes, error)
@@ -9518,33 +9520,34 @@ type Handler interface {
 	// another scheme does not count): otherwise 422 `receivables.reverse_charge_recipient_unregistered`,
 	// naming the item and the customer. The tax is calculated again on the invoice date: when the codes no
 	// longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and
-	// entered again, since a draft is not changed. An invoice that is not a draft is refused (409
-	// `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A
-	// posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409
-	// `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo
-	// is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind` `credit_memo`, ADR-0063 §7,
-	// T75d) posts the same way with the signs turned: it credits the customer's reconciliation account
-	// with its gross amount and debits each item's account and output tax, at its own date's rates; the
-	// entry has the document type `DG`, and its credit line is the customer's open credit item, which
-	// clears against the invoice (`createClearing`) or nets when a payment is applied
-	// (`createIncomingPayment`). Its item keeps the term entered with the memo, counted from the memo's
-	// date; without one, a memo naming an invoice keeps that invoice's term from that invoice's date, so
-	// it is due when its invoice is, and a memo naming none the customer's term from its own date. A
-	// credit memo naming an invoice (`reference_invoice_id`) posts only while the gross amounts of the
-	// posted credit memos naming that invoice and of the customer down payments cleared against it in
-	// force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not exceed that invoice's
-	// `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's `credit_limit`
-	// giving the invoice, its gross amount, the amount already credited (the clearings included) and the
-	// amount refused; reversing a clearing (`:reverseClearing`) frees its amount. The limit is the
-	// invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed
-	// credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming no invoice has
-	// no such limit. It is checked under a lock on the named invoice, so of two credit memos posted at
-	// once that together exceed it one is refused. A debit memo (`kind` `debit_memo`, T75j) posts as an
-	// invoice does, debiting the customer and crediting its items' accounts and output tax at its own
-	// date's rates, with the entry's document type `DD` (number range `journal_dd`; 422
-	// `config.no_number_range` in a company without it): its debit line is the customer's open item, with
-	// the term entered with it, else the customer's in the company, counted from its own date. Human-only
-	// (`x-agent: false`).
+	// entered again. An invoice that is not a draft is refused (409 `receivables.invalid_status`); a retry
+	// with the same `Idempotency-Key` answers the posted invoice. The ledger's `reverseJournalEntry`
+	// refuses a posted document's entry (409 `ledger.entry_owned_elsewhere`): a customer invoice, credit
+	// memo or debit memo is reversed by `reverseCustomerInvoice` (T75k, V001), and an invoice is otherwise
+	// corrected by a credit memo. A credit memo (`kind` `credit_memo`, ADR-0063 §7, T75d) posts the same
+	// way with the signs turned: it credits the customer's reconciliation account with its gross amount
+	// and debits each item's account and output tax, at its own date's rates; the entry has the document
+	// type `DG`, and its credit line is the customer's open credit item, which clears against the invoice
+	// (`createClearing`) or nets when a payment is applied (`createIncomingPayment`). Its item keeps the
+	// term entered with the memo, counted from the memo's date; without one, a memo naming an invoice
+	// keeps that invoice's term from that invoice's date, so it is due when its invoice is, and a memo
+	// naming none the customer's term from its own date. A credit memo naming an invoice
+	// (`reference_invoice_id`) posts only while that invoice is posted, not reversed since the memo was
+	// entered (422 `receivables.invalid_reference_invoice` naming `reference_invoice_id`), and while the
+	// gross amounts of the posted credit memos naming that invoice and of the customer down payments
+	// cleared against it in force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not
+	// exceed that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the
+	// problem's `credit_limit` giving the invoice, its gross amount, the amount already credited (the
+	// clearings included) and the amount refused; reversing a clearing (`:reverseClearing`) frees its
+	// amount. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is
+	// credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit
+	// memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two
+	// credit memos posted at once that together exceed it one is refused. A debit memo (`kind`
+	// `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items'
+	// accounts and output tax at its own date's rates, with the entry's document type `DD` (number range
+	// `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the
+	// customer's open item, with the term entered with it, else the customer's in the company, counted
+	// from its own date. Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-invoices/{id}:post
 	PostCustomerInvoice(ctx context.Context, req OptCustomerInvoicePost, params PostCustomerInvoiceParams) (PostCustomerInvoiceRes, error)
@@ -11088,29 +11091,39 @@ type Handler interface {
 	ReverseCustomerDownPaymentClearing(ctx context.Context, params ReverseCustomerDownPaymentClearingParams) (ReverseCustomerDownPaymentClearingRes, error)
 	// ReverseCustomerInvoice implements reverseCustomerInvoice operation.
 	//
-	// Reverses a posted customer credit memo or debit memo, once (ADR-0063 As built T75k): the ledger
-	// posts the reversal of its journal entry, the original's lines with the signs turned, its document
-	// type, reference and `source_context` kept, its tax items taken back on the original's tax date, and
-	// clears the memo's open item against the reversal's, so neither is open. The reversal posts on
-	// `posting_date`, else on the memo's own posting date; that date must be in an open period (409
-	// `ledger.period_not_open`, the period's problem: give a date in an open period) and not before the
-	// memo posted (422 `receivables.reversal_before_posting` naming `posting_date`). The document becomes
-	// `reversed` and shows its reversal (`reversal_entry_id`, `reversal_entry_year`,
-	// `reversal_entry_number`, `reversal_posting_date`) and the `reason`; an audit record and
-	// CustomerInvoiceReversed, without the reason, are written with it. A reversed credit memo no longer
-	// counts against the gross amount of the invoice it names (`postCustomerInvoice`, 422
-	// `receivables.credit_exceeds_invoice`): the credit it took is free for another memo. Refused: a
-	// document that is not posted, a draft or one reversed already (409 `receivables.invalid_status`); an
-	// invoice, which is corrected by a credit memo (409 `receivables.invoice_not_reversible`); a credit
-	// memo another context entered from its own document, a billing document's cancellation or a credit
-	// memo request of sales (`source_document_id`; 409 `receivables.entered_from_source`), which is
-	// corrected there, and a debit memo of a dunning notice's charge and interest (T76h; the same code),
-	// which the cancellation of its dunning run reverses (`cancelDunningRun`); a memo whose open item is
-	// cleared, netted when a payment was applied or cleared against its invoice (409
+	// Reverses a posted customer invoice, credit memo or debit memo, once (ADR-0063 As built T75k; an
+	// invoice since V001): the ledger posts the reversal of its journal entry, the original's lines with
+	// the signs turned, its document type (`DR`, `DG`, `DD`), reference and `source_context` kept, its tax
+	// items taken back on the original's tax date, and clears the document's open item against the
+	// reversal's, so neither is open. The reversal posts on `posting_date`, else on the document's own
+	// posting date; that date must be in an open period (409 `ledger.period_not_open`, the period's
+	// problem: give a date in an open period) and not before the document posted (422
+	// `receivables.reversal_before_posting` naming `posting_date`). The document becomes `reversed` and
+	// shows its reversal (`reversal_entry_id`, `reversal_entry_year`, `reversal_entry_number`,
+	// `reversal_posting_date`) and the `reason`; an audit record and CustomerInvoiceReversed, without the
+	// reason, are written with it. A reversed credit memo no longer counts against the gross amount of the
+	// invoice it names (`postCustomerInvoice`, 422 `receivables.credit_exceeds_invoice`): the credit it
+	// took is free for another memo. An invoice is reversed only while nothing stands on it: one that
+	// posted credit memos name is refused, the detail naming each by number and id (409
+	// `receivables.invoice_has_corrections`: reverse them first), one a customer down payment is cleared
+	// against (`clearCustomerDownPayment`) while that clearing is in force, the detail naming each down
+	// payment by number and id (409 `receivables.down_payments_cleared`: reverse the clearings first,
+	// `reverseCustomerDownPaymentClearing`), and one whose e-invoice was issued, rendered valid
+	// (`createOutgoingEInvoice`; 409 `receivables.invoice_not_reversible`), which a credit memo naming it
+	// corrects, so the customer receives its tax credit note; an invoice whose e-invoice is invalid was
+	// never issued and is reversed. A draft credit memo naming an invoice reversed since no longer posts
+	// (`postCustomerInvoice`, 422 `receivables.invalid_reference_invoice`). Refused: a document that is
+	// not posted, a draft or one reversed already (409 `receivables.invalid_status`); an invoice or credit
+	// memo another context entered from its own document, a billing document's invoice or cancellation, an
+	// intercompany billing's invoice or a credit memo request of sales (`source_document_id`; 409
+	// `receivables.entered_from_source`), which is corrected there, and a debit memo of a dunning notice's
+	// charge and interest (T76h; the same code), which the cancellation of its dunning run reverses
+	// (`cancelDunningRun`); a document whose open item is cleared, paid in full or in part, netted when a
+	// payment was applied, written off or cleared against another item (409
 	// `receivables.document_cleared`: undo that clearing first; `ledger.entry_cleared` when the clearing
-	// committed while the request ran). The memo is read under its row lock at the version the client read
-	// (`If-Match`, 412 `request.version_mismatch`); a retry with the same `Idempotency-Key` answers the
-	// reversed document. Human-only (`x-agent: false`).
+	// committed while the request ran). The document is read under its row lock at the version the client
+	// read (`If-Match`, 412 `request.version_mismatch`); a retry with the same `Idempotency-Key` answers
+	// the reversed document. Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-invoices/{id}:reverse
 	ReverseCustomerInvoice(ctx context.Context, req *CustomerInvoiceReverse, params ReverseCustomerInvoiceParams) (ReverseCustomerInvoiceRes, error)
@@ -11216,15 +11229,14 @@ type Handler interface {
 	// `POST /v1/asset-retirements/{id}:reverse`, a transfer with `POST /v1/asset-transfers/{id}:reverse`
 	// (a depreciation run's entries never one by one; an impairment's entry is not reversed: a reversal of
 	// its loss is posted with `POST /v1/assets/{id}:impair`, kind `reversal`); an accounts receivable
-	// entry (`receivables`) is 409 `ledger.entry_owned_elsewhere` naming its paths: a customer credit memo
-	// or debit memo is reversed with `POST /v1/customer-invoices/{id}:reverse` (T75k), a customer invoice
-	// is corrected by a credit memo, an incoming payment's application is undone with
-	// `POST /v1/incoming-payments/{id}:reset`; an inventory entry (`inventory`) is 409
-	// `ledger.entry_owned_elsewhere` naming its path: a material document's entry is reversed with
-	// `POST /v1/material-documents/{id}:reverse`, which posts its own entry, and a price change's
-	// (document type `PR`) is not reversed but corrected by another price change: the detail names the
-	// material by its number, whose plant's valuation (`GET /v1/materials?number=`,
-	// `GET /v1/material-valuations?material_id=`) takes the new price
+	// entry (`receivables`) is 409 `ledger.entry_owned_elsewhere` naming its paths: a customer invoice,
+	// credit memo or debit memo is reversed with `POST /v1/customer-invoices/{id}:reverse` (T75k, V001),
+	// an incoming payment's application is undone with `POST /v1/incoming-payments/{id}:reset`; an
+	// inventory entry (`inventory`) is 409 `ledger.entry_owned_elsewhere` naming its path: a material
+	// document's entry is reversed with `POST /v1/material-documents/{id}:reverse`, which posts its own
+	// entry, and a price change's (document type `PR`) is not reversed but corrected by another price
+	// change: the detail names the material by its number, whose plant's valuation
+	// (`GET /v1/materials?number=`, `GET /v1/material-valuations?material_id=`) takes the new price
 	// (`POST /v1/material-valuations/{id}:changePrice`). Entries of any other context are 409
 	// `ledger.entry_owned_elsewhere` too: no reversal path exists for them yet. Returns the new reversal
 	// entry. Human-only.

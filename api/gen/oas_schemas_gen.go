@@ -46225,10 +46225,10 @@ type CustomerInvoice struct {
 	GrossAmount Money `json:"gross_amount"`
 	// `draft`: entered, not posted. `posted`: posted to the ledger (`postCustomerInvoice`); its line on
 	// the customer's reconciliation account is the customer's open item, a debit for an invoice or a debit
-	// memo and a credit for a credit memo. `reversed`: a credit memo or debit memo whose entry was
-	// reversed (`reverseCustomerInvoice`, T75k); its item is cleared against the reversal's, and neither
-	// is open. Open enumeration: clients must accept and preserve values not listed here; values may be
-	// added within /v1.
+	// memo and a credit for a credit memo. `reversed`: an invoice, credit memo or debit memo whose entry
+	// was reversed (`reverseCustomerInvoice`, T75k, V001); its item is cleared against the reversal's, and
+	// neither is open. Open enumeration: clients must accept and preserve values not listed here; values
+	// may be added within /v1.
 	Status string `json:"status"`
 	// The payment term entered; once posted, the term the invoice posted with (the customer's in the
 	// company when none was entered). Absent on a draft entered without one.
@@ -47181,7 +47181,7 @@ func (s *CustomerInvoicePost) SetPostingDate(val OptDate) {
 	s.PostingDate = val
 }
 
-// Reverse a posted customer credit memo or debit memo.
+// Reverse a posted customer invoice, credit memo or debit memo.
 // Ref: #/components/schemas/CustomerInvoiceReverse
 type CustomerInvoiceReverse struct {
 	// Why the document is reversed: a text, not white space alone (422 `request.validation_failed` naming

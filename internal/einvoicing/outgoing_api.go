@@ -141,7 +141,30 @@ func (e *Endpoints) render(ctx context.Context, tx pgx.Tx, p reqctx.Principal, s
 			return OutgoingEInvoice{}, false, err
 		}
 	}
+	if err := e.stillPosted(ctx, s); err != nil {
+		return OutgoingEInvoice{}, false, err
+	}
 	return e.write(ctx, tx, p, o, seller.Company, buyer.Number)
+}
+
+// stillPosted holds the customer document FOR SHARE once the store has
+// the XML, so no row lock spans the store's call, and refuses it when it
+// was reversed after renderable read it posted (409
+// einvoicing.document_not_posted): a reversal and this write never both
+// commit, as the reversal refuses a document whose e-invoice is issued
+// (receivables, ADR-0063 As built V001). A refused render leaves its XML
+// in the store unreferenced: content-addressed, it is the same object a
+// later render of the same content would put, and no row names it.
+func (e *Endpoints) stillPosted(ctx context.Context, s Sale) error {
+	status, err := e.Sales.Hold(ctx, s.ID)
+	if err != nil {
+		return err
+	}
+	if status != salePosted {
+		return problem.Conflict("einvoicing.document_not_posted", "Customer document "+s.Number+" is "+status+
+			"; only a posted one is rendered as an e-invoice.")
+	}
+	return nil
 }
 
 // keep renders the valid document, parses its XML back and checks it

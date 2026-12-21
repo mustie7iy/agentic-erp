@@ -17,38 +17,47 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// Reversal is what reversing a credit memo or debit memo takes: the
-// reason, required, and the reversal's posting date, nil for the
-// document's own.
+// Reversal is what reversing an invoice, credit memo or debit memo
+// takes: the reason, required, and the reversal's posting date, nil for
+// the document's own.
 type Reversal struct {
 	Reason      string
 	PostingDate *time.Time
 }
 
-// ReverseInvoice reverses a posted credit memo or debit memo once
-// (ADR-0063 As built T75k; SAP's FB08, from memory): the ledger posts the
-// reversal of its entry (ledger.Postings.Reverse), the original's lines
-// with the signs turned, its tax items taken back on the original's tax
-// date, and clears the memo's open item against the reversal's. The
-// reversal posts on the date asked, else on the memo's own posting date,
-// which must be in an open period (the ledger's 409
-// ledger.period_not_open, the period's problem) and not before the memo
-// posted. The memo becomes reversed, so a credit memo no longer counts
-// against its invoice's limit (creditedInvoice counts posted memos alone).
+// ReverseInvoice reverses a posted customer invoice, credit memo or debit
+// memo once (ADR-0063 As built T75k, V001; SAP's FB08, from memory): the
+// ledger posts the reversal of its entry (ledger.Postings.Reverse), the
+// original's lines with the signs turned, its tax items taken back on the
+// original's tax date, and clears the document's open item against the
+// reversal's. The reversal posts on the date asked, else on the
+// document's own posting date, which must be in an open period (the
+// ledger's 409 ledger.period_not_open, the period's problem) and not
+// before the document posted. The document becomes reversed, so a credit
+// memo no longer counts against its invoice's limit (creditedInvoice
+// counts posted memos alone).
 //
-// The memo's row is read FOR UPDATE (ADR-0008) and only a posted one is
-// reversed, at the version the client read: a second reversal waits for
-// the first and then meets another version (412), or, sent at the new
-// version, a reversed memo (409 receivables.invalid_status). An
-// invoice is not reversed (corrected by a credit memo, ADR-0063 §5), nor
-// a memo another context entered from its document (sales'), which that
-// context corrects. Whether the memo's item is cleared is read here only
-// to refuse with this context's problem; the ledger's reversal checks it
-// again under the entry's lock, which an application of the item takes
-// too, so a clearing committed meanwhile refuses the reversal there
-// (ledger.entry_cleared) and nothing changes. Nothing else locks the
-// memo's row: no document names a credit or debit memo by foreign key
-// once it is posted, and an application locks only entries.
+// The document's row is read FOR UPDATE (ADR-0008) and only a posted one
+// is reversed, at the version the client read: a second reversal waits
+// for the first and then meets another version (412), or, sent at the
+// new version, a reversed document (409 receivables.invalid_status). A
+// document another context entered from its own (sales') is corrected by
+// that context. An invoice is reversed only while nothing stands on it
+// (invoiceReversible): no posted credit memo names it, no down payment
+// clearing in force takes from it, and no e-invoice was issued for it.
+// Whether the item is cleared is read here only to refuse with this
+// context's problem; the ledger's reversal checks it again under the
+// entry's lock, which an application of the item takes too, so a
+// clearing committed meanwhile refuses the reversal there
+// (ledger.entry_cleared) and nothing changes.
+//
+// Locks: the document's row, then the entry's lock the ledger takes. A
+// credit memo's posting and a down payment's clearing lock the invoice
+// they name FOR UPDATE and refuse it once reversed, so neither commits
+// against an invoice this reversal has read as free of them; rendering an
+// e-invoice holds the document FOR SHARE before it writes the e-invoice
+// (receivables.HoldInvoice), so it waits for the reversal and then finds
+// the document reversed.
 func (e *Endpoints) ReverseInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in Reversal) (Invoice, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -61,7 +70,19 @@ func (e *Endpoints) ReverseInvoice(ctx context.Context, id uuid.UUID, ifMatch fu
 	if err := ifMatch(v.Version); err != nil {
 		return Invoice{}, err
 	}
-	return e.reverse(ctx, tx, p, v, in, false)
+	date, err := reversible(v, in, false)
+	if err != nil {
+		return Invoice{}, err
+	}
+	if v.Kind == KindInvoice {
+		if err := e.invoiceReversible(ctx, tx, v); err != nil {
+			return Invoice{}, err
+		}
+	}
+	if err := e.notCleared(ctx, v); err != nil {
+		return Invoice{}, err
+	}
+	return e.reverse(ctx, tx, p, v, in, date)
 }
 
 // ReverseSourced reverses a posted debit memo another context entered
@@ -85,18 +106,20 @@ func (e *Endpoints) ReverseSourced(ctx context.Context, id, source uuid.UUID, in
 	if v.Kind != KindDebitMemo || v.SourceDocumentID == nil || *v.SourceDocumentID != source {
 		return Invoice{}, fmt.Errorf("receivables: customer %s %s was not entered from document %s", v.Kind, v.DocumentNumber, source)
 	}
-	return e.reverse(ctx, tx, p, v, in, true)
-}
-
-// reverse reverses the memo, read under its row lock: what is not
-// reversible is refused (reversible; a memo entered from a source only
-// when sourced, its context's), else the ledger's reversal is posted and
-// the memo marked reversed, with its audit record and event.
-func (e *Endpoints) reverse(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Invoice, in Reversal, sourced bool) (Invoice, error) {
-	date, err := e.reversible(ctx, v, in, sourced)
+	date, err := reversible(v, in, true)
 	if err != nil {
 		return Invoice{}, err
 	}
+	if err := e.notCleared(ctx, v); err != nil {
+		return Invoice{}, err
+	}
+	return e.reverse(ctx, tx, p, v, in, date)
+}
+
+// reverse reverses the document, read under its row lock and found
+// reversible on date: the ledger's reversal is posted and the document
+// marked reversed, with its audit record and event.
+func (e *Endpoints) reverse(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Invoice, in Reversal, date time.Time) (Invoice, error) {
 	text := "Reversal of " + strings.ToLower(documentTypes[v.Kind].text) + v.DocumentNumber
 	rev, err := e.Postings.Reverse(ctx, *v.EntryID, &date, &text)
 	if err != nil {
@@ -113,21 +136,16 @@ func (e *Endpoints) reverse(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 }
 
 // reversible refuses what is not reversed and returns the reversal's
-// posting date: only a posted credit memo or debit memo a person entered,
-// or, sourced, its context reversing one it entered (409
-// receivables.invalid_status, receivables.invoice_not_reversible,
+// posting date: only a posted document a person entered, or, sourced,
+// its context reversing one it entered (409 receivables.invalid_status,
 // receivables.entered_from_source), with a reason that is not white
-// space alone, on a date not before the memo posted (422
-// receivables.reversal_before_posting), whose open item is not cleared
-// (409 receivables.document_cleared).
-func (e *Endpoints) reversible(ctx context.Context, v Invoice, in Reversal, sourced bool) (time.Time, error) {
+// space alone, on a date not before the document posted (422
+// receivables.reversal_before_posting).
+func reversible(v Invoice, in Reversal, sourced bool) (time.Time, error) {
 	switch {
 	case v.Status != Posted:
 		return time.Time{}, problem.Conflict("receivables.invalid_status", "Customer document "+v.DocumentNumber+" is "+v.Status+
-			"; only a posted credit memo or debit memo is reversed.")
-	case v.Kind == KindInvoice:
-		return time.Time{}, problem.Conflict("receivables.invoice_not_reversible", "Customer invoice "+v.DocumentNumber+
-			" is not reversed: enter a credit memo naming it (POST /v1/customer-invoices with kind credit_memo).")
+			"; only a posted invoice, credit memo or debit memo is reversed.")
 	case v.SourceDocumentID != nil && !sourced:
 		return time.Time{}, problem.Conflict("receivables.entered_from_source", "Customer "+strings.ReplaceAll(v.Kind, "_", " ")+" "+v.DocumentNumber+
 			" was entered from "+sourceOf(v))
@@ -143,15 +161,70 @@ func (e *Endpoints) reversible(ctx context.Context, v Invoice, in Reversal, sour
 		return time.Time{}, problem.Invalid("receivables.reversal_before_posting", "posting_date",
 			"The reversal posts on or after "+v.PostingDate.Format(time.DateOnly)+", the date "+v.DocumentNumber+" posted on.")
 	}
+	return date, nil
+}
+
+// notCleared refuses a document whose open item is cleared (409
+// receivables.document_cleared). It is read after what stands on an
+// invoice (invoiceReversible), so a memo cleared against the invoice is
+// named as the correction to reverse first.
+func (e *Endpoints) notCleared(ctx context.Context, v Invoice) error {
 	cleared, err := e.Postings.IsCleared(ctx, *v.EntryYear, *v.EntryID) // a posted document names its entry (customer_invoice_posted)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("receivables: is %s %s cleared: %w", v.Kind, v.DocumentNumber, err)
+		return fmt.Errorf("receivables: is %s %s cleared: %w", v.Kind, v.DocumentNumber, err)
 	}
 	if cleared {
-		return time.Time{}, problem.Conflict("receivables.document_cleared", "The open item of "+v.DocumentNumber+
-			" is cleared (netted when a payment was applied, or cleared against its invoice); undo that clearing first.")
+		return problem.Conflict("receivables.document_cleared", "The open item of "+v.DocumentNumber+
+			" is cleared (paid, in part too, netted when a payment was applied, written off, or cleared against another item); undo that clearing first.")
 	}
-	return date, nil
+	return nil
+}
+
+// invoiceReversible refuses an invoice a document still stands on (V001),
+// as payables refuses a supplier invoice's reversal (ADR-0063 As built
+// V001): posted credit memos naming it (409
+// receivables.invoice_has_corrections, each by number and id: reverse
+// them first),
+// down payments cleared against it in force (409
+// receivables.down_payments_cleared: reverse the clearings first), and an
+// e-invoice issued for it (409 receivables.invoice_not_reversible: a
+// credit memo corrects it, whose tax credit note the customer receives).
+// The invoice's row lock, held by the caller, keeps the memos and
+// clearings read here (creditedInvoice and clearedInvoice lock it too).
+func (e *Endpoints) invoiceReversible(ctx context.Context, tx pgx.Tx, v Invoice) error {
+	rows, _ := tx.Query(ctx, `SELECT document_number || ' ' || id FROM receivables.customer_invoice
+		WHERE reference_invoice_id = $1 AND kind = 'credit_memo' AND status = 'posted' ORDER BY document_number`, v.ID)
+	memos, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("receivables: read the credit memos naming invoice %s: %w", v.DocumentNumber, err)
+	}
+	if len(memos) > 0 {
+		return problem.Conflict("receivables.invoice_has_corrections", "Posted credit memos name customer invoice "+v.DocumentNumber+
+			" ("+strings.Join(memos, ", ")+"); reverse them first (POST /v1/customer-invoices/{id}:reverse).")
+	}
+	// A down payment cleared in parts is named once, with its id, which
+	// its clearing's reversal takes.
+	rows, _ = tx.Query(ctx, `SELECT DISTINCT d.document_number || ' ' || d.id FROM receivables.down_payment_clearing c
+		JOIN receivables.down_payment d ON d.tenant_id = c.tenant_id AND d.id = c.down_payment_id
+		WHERE c.invoice_id = $1 AND c.status = 'active' ORDER BY 1`, v.ID)
+	downPayments, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("receivables: read the down payments cleared against invoice %s: %w", v.DocumentNumber, err)
+	}
+	if len(downPayments) > 0 {
+		return problem.Conflict("receivables.down_payments_cleared", "Down payments are cleared against customer invoice "+v.DocumentNumber+
+			" ("+strings.Join(downPayments, ", ")+"); reverse their clearings first (POST /v1/customer-down-payments/{id}:reverseClearing).")
+	}
+	issued, err := e.EInvoices.Issued(ctx, v.ID)
+	if err != nil {
+		return fmt.Errorf("receivables: e-invoice of invoice %s: %w", v.DocumentNumber, err)
+	}
+	if issued {
+		return problem.Conflict("receivables.invoice_not_reversible", "Customer invoice "+v.DocumentNumber+
+			" is not reversed: its e-invoice was issued (GET /v1/outgoing-e-invoices?customer_invoice_id="+v.ID.String()+
+			"). Enter a credit memo naming it (POST /v1/customer-invoices with kind credit_memo).")
+	}
+	return nil
 }
 
 // sourceOf names the kind of document a document entered from another
@@ -168,11 +241,12 @@ func sourceOf(v Invoice) string {
 		" (" + v.SourceDocumentID.String() + "); it is corrected there, not reversed here."
 }
 
-// markReversed moves the memo from posted to reversed with its reversal.
-// ReverseInvoice holds the row's lock and read it as posted; the database
-// refuses any other change of a posted document, and a reversal of an
-// invoice or of a document entered from another context's
-// (customer_invoice_posted_once, customer_invoice_reversed).
+// markReversed moves the document from posted to reversed with its
+// reversal. ReverseInvoice holds the row's lock and read it as posted;
+// the database refuses any other change of a posted document, and a
+// reversal of a document entered from another context's but a dunning
+// notice's debit memo (customer_invoice_posted_once,
+// customer_invoice_reversed).
 func markReversed(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Invoice, rev ledger.Entry, reason string) error {
 	if _, err := tx.Exec(ctx, `UPDATE receivables.customer_invoice SET status = 'reversed', reversal_date = $2, reversal_entry_year = $3,
 			reversal_entry_id = $4, reversal_reason = $5, version = version + 1, updated_by = $6
