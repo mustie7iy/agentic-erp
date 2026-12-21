@@ -2792,3 +2792,58 @@ specialist list).
   are not changed afterwards (changing them on a document stays later);
   (5) header conditions are discounts only in this slice; header
   surcharges and freight are V272's.
+
+### V275 Repricing a sales document (migration 000592)
+The product owner's approved list of 2026-12-02 (V275, reprice a sales
+document), started on 2026-12-20. A change of a quotation
+(`changeQuotation`) or of a sales order (`changeSalesOrder`) with
+`reprice` determines the document's prices again on the company's date
+today, which becomes its pricing date (SAP's "update prices", pricing
+type B on a new pricing date; from memory, for the specialist list).
+- `internal/sales/reprice.go`: `repricedOn` is the pricing date a change
+  leaves (today, never before the document's date, for a repricing; else
+  the one kept); `pricedOn` the day items are priced on (the pricing
+  date, else the document's date); `orderRepriced` and
+  `quotationRepriced` add to the request an unchanged item change for
+  each item priced from the price records that the change may price
+  again and the request does not name, so it is priced exactly as a
+  changed item is (`changedInput`, `itemCheck.item`, `reheaded`).
+  `changeCheck` and `revise` price every change's items on `pricedOn`,
+  which before V275 was the document's own date.
+- Migration 000592: `pricing_date` on `sales.quotation` and
+  `sales.sales_order`, null for the document's date, never before it
+  (`quotation_pricing_date_check`, `sales_order_pricing_date_check`), and
+  changed only with a kept revision or change, also in an update the
+  documents' own rules allow otherwise, as an acceptance or a
+  confirmation (triggers `quotation_pricing_date_kept` and
+  `sales_order_pricing_date_kept`). Schema tests in
+  `db/sales_pricing_date_test.go`.
+- Contract: `reprice` on `QuotationChangeRequest` and
+  `SalesOrderChangeRequest`; `pricing_date` on `Quotation` and
+  `SalesOrder` (the document's date until a repricing). No new
+  operation, problem code, permission or event field. The audit detail
+  of a change or revision that moves the pricing date carries
+  `repriced_on`; the change's items before and after are kept in the
+  change or revision as for any change.
+- **Decided by default:** (1) a repricing re-determines only items priced
+  from the price records: an entered price is the final net price
+  (T80c) and stays; (2) on an order it skips items removed, whose rest is
+  rejected or of which something is billed, which a change refuses to
+  price again, rather than refusing the whole repricing; (3) the new
+  pricing date is the company's date today and every later change prices
+  its items on it, so a later quantity change does not take back what a
+  repricing gave (SAP keeps the pricing date on the document alike); the
+  account, tax code and jurisdiction of an item priced again are checked
+  on that day too, as on the document's date before; (4) an item a
+  repricing prices that is refused (no price on the day, a material
+  blocked) refuses the change naming `reprice`, since the request has no
+  such item; (5) a repricing that moves neither a price nor the pricing
+  date is refused as changing nothing (`sales.nothing_changed`); (6) an
+  item priced again keeps its share of a header amount (V266 decision
+  3); (7) an order made from a quotation keeps a null pricing date: its
+  items as copied stand until a change prices them on the order's date,
+  as before V275; (8) the change or revision a repricing keeps shows its
+  items' prices before and after, and the pricing date it moved to is on
+  the document and in the audit detail (`repriced_on`); the pricing date
+  before and after on the change and revision records themselves stays
+  later.

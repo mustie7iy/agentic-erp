@@ -145,6 +145,9 @@ type Order struct {
 	// Headers are the header conditions entered on the order or on its
 	// quotation (V266).
 	Headers []HeaderCondition
+	// PricingDate is the day a repricing (V275) priced the order's items
+	// on and later changes price them on, nil for the order's date.
+	PricingDate *time.Time
 	// Capture is what order capture read, nil for an order created by
 	// hand (T90a).
 	Capture   *Captured
@@ -193,7 +196,7 @@ func orderQuery(extra string) string {
 				'rejection_withdrawal', CASE WHEN t.rejection_withdrawn_in_change IS NOT NULL THEN json_build_object('in_change', t.rejection_withdrawn_in_change,
 					'at', t.rejection_withdrawn_at, 'by', t.rejection_withdrawn_by, 'by_name', t.rejection_withdrawn_by_name,
 					'reason', t.rejection_withdrawal_reason) END`+extra) + `,
-		o.header_conditions, o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
+		o.header_conditions, o.pricing_date, o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }
 
@@ -207,7 +210,7 @@ func scanOrder(row pgx.Row) (Order, error) {
 	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
 		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt}
-	err := row.Scan(append(header, &o.Items, &o.Headers, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
+	err := row.Scan(append(header, &o.Items, &o.Headers, &o.PricingDate, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
 	return o, errs.Wrapf(err, "scan sales order")
 }
 

@@ -118859,6 +118859,9 @@ type Quotation struct {
 	CustomerName string `json:"customer_name"`
 	// The day the quotation was made: the company's date in its time zone.
 	QuotationDate time.Time `json:"quotation_date"`
+	// The day the quotation's items are priced on (V275): its `quotation_date` until a revision with
+	// `reprice` prices them again on the company's date then; every later revision prices its items on it.
+	PricingDate OptDate `json:"pricing_date"`
 	// The last day the customer may accept it, on the company's date.
 	ValidUntil time.Time `json:"valid_until"`
 	// The quotation's currency (ISO 4217).
@@ -118952,6 +118955,11 @@ func (s *Quotation) GetCustomerName() string {
 // GetQuotationDate returns the value of QuotationDate.
 func (s *Quotation) GetQuotationDate() time.Time {
 	return s.QuotationDate
+}
+
+// GetPricingDate returns the value of PricingDate.
+func (s *Quotation) GetPricingDate() OptDate {
+	return s.PricingDate
 }
 
 // GetValidUntil returns the value of ValidUntil.
@@ -119059,6 +119067,11 @@ func (s *Quotation) SetQuotationDate(val time.Time) {
 	s.QuotationDate = val
 }
 
+// SetPricingDate sets the value of PricingDate.
+func (s *Quotation) SetPricingDate(val OptDate) {
+	s.PricingDate = val
+}
+
 // SetValidUntil sets the value of ValidUntil.
 func (s *Quotation) SetValidUntil(val time.Time) {
 	s.ValidUntil = val
@@ -119103,11 +119116,17 @@ type QuotationChangeRequest struct {
 	// The last day the customer may accept the quotation, on the company's date; not before today (422
 	// `sales.invalid_validity`). Absent: it stays.
 	ValidUntil OptDate `json:"valid_until"`
+	// `true` prices the quotation's items priced from the price records again on the company's date today,
+	// which becomes the quotation's `pricing_date` (V275): those the request does not name or remove take
+	// the record valid on that day, with the pricing procedure's conditions, keeping their quantity; those
+	// it names are priced on that day too. An entered price stays. A refusal of an item the request does
+	// not name names `reprice`. Absent or `false`: the items are priced on the quotation's `pricing_date`.
+	Reprice OptBool `json:"reprice"`
 	// The items whose quantity changes, each named by its number, once.
 	Items []QuotationItemChange `json:"items"`
 	// The items added, each checked and priced as a new quotation's item is (`createQuotation`), on the
-	// quotation's date, and numbered in this order after the quotation's highest item, removed ones
-	// included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422
+	// quotation's `pricing_date`, and numbered in this order after the quotation's highest item, removed
+	// ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422
 	// `sales.too_many_items`).
 	NewItems []SalesItemCreate `json:"new_items"`
 	// The items removed, by number: each an item of the quotation (422 `sales.unknown_quotation_item`
@@ -119125,6 +119144,11 @@ func (s *QuotationChangeRequest) GetReason() OptString {
 // GetValidUntil returns the value of ValidUntil.
 func (s *QuotationChangeRequest) GetValidUntil() OptDate {
 	return s.ValidUntil
+}
+
+// GetReprice returns the value of Reprice.
+func (s *QuotationChangeRequest) GetReprice() OptBool {
+	return s.Reprice
 }
 
 // GetItems returns the value of Items.
@@ -119150,6 +119174,11 @@ func (s *QuotationChangeRequest) SetReason(val OptString) {
 // SetValidUntil sets the value of ValidUntil.
 func (s *QuotationChangeRequest) SetValidUntil(val OptDate) {
 	s.ValidUntil = val
+}
+
+// SetReprice sets the value of Reprice.
+func (s *QuotationChangeRequest) SetReprice(val OptBool) {
+	s.Reprice = val
 }
 
 // SetItems sets the value of Items.
@@ -134377,6 +134406,9 @@ type SalesOrder struct {
 	QuotationNumber OptString `json:"quotation_number"`
 	// The day the order was created: the company's date in its time zone.
 	OrderDate time.Time `json:"order_date"`
+	// The day the order's items are priced on (V275): its `order_date` until a change with `reprice`
+	// prices them again on the company's date then; every later change prices its items on it.
+	PricingDate OptDate `json:"pricing_date"`
 	// The order's currency (ISO 4217).
 	Currency string `json:"currency"`
 	// The payment term the order is billed with: the one given with it, else the customer's in the company
@@ -134522,6 +134554,11 @@ func (s *SalesOrder) GetQuotationNumber() OptString {
 // GetOrderDate returns the value of OrderDate.
 func (s *SalesOrder) GetOrderDate() time.Time {
 	return s.OrderDate
+}
+
+// GetPricingDate returns the value of PricingDate.
+func (s *SalesOrder) GetPricingDate() OptDate {
+	return s.PricingDate
 }
 
 // GetCurrency returns the value of Currency.
@@ -134707,6 +134744,11 @@ func (s *SalesOrder) SetQuotationNumber(val OptString) {
 // SetOrderDate sets the value of OrderDate.
 func (s *SalesOrder) SetOrderDate(val time.Time) {
 	s.OrderDate = val
+}
+
+// SetPricingDate sets the value of PricingDate.
+func (s *SalesOrder) SetPricingDate(val OptDate) {
+	s.PricingDate = val
 }
 
 // SetCurrency sets the value of Currency.
@@ -135445,6 +135487,14 @@ type SalesOrderChangeRequest struct {
 	Reason OptString `json:"reason"`
 	// The day the customer asks to be delivered on: the order's date or later; `null` clears it.
 	RequestedDeliveryDate OptNilDate `json:"requested_delivery_date"`
+	// `true` prices the order's items priced from the price records again on the company's date today,
+	// which becomes the order's `pricing_date` (V275): those that stand, of which nothing is billed and
+	// that the request does not name, remove or reject, take the record valid on that day, with the
+	// pricing procedure's conditions, keeping their quantity; those it changes are priced on that day too.
+	// An entered price stays, and an item of which something is billed keeps its price. A refusal of an
+	// item the request does not name names `reprice`. Absent or `false`: the items are priced on the
+	// order's `pricing_date`.
+	Reprice OptBool `json:"reprice"`
 	// The payment term the order is billed with from now on (T78e): a configured term (422
 	// `sales.unknown_payment_term`), changed only while no billing document of the order stands that is
 	// not cancelled (422 `sales.order_billed`), since a billing document is billed with its order's term.
@@ -135453,7 +135503,7 @@ type SalesOrderChangeRequest struct {
 	// The items that change, each named by its number, once.
 	Items []SalesOrderItemChange `json:"items"`
 	// The items added (T78e), each checked and priced as a new order's item is (`createSalesOrder`), on
-	// the order's date, and numbered in this order after the order's highest item; refusals name
+	// the order's `pricing_date`, and numbered in this order after the order's highest item; refusals name
 	// `new_items[i]`. An order holds at most 999 items, removed ones included (422
 	// `sales.too_many_items`).
 	NewItems []SalesItemCreate `json:"new_items"`
@@ -135479,6 +135529,11 @@ func (s *SalesOrderChangeRequest) GetReason() OptString {
 // GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
 func (s *SalesOrderChangeRequest) GetRequestedDeliveryDate() OptNilDate {
 	return s.RequestedDeliveryDate
+}
+
+// GetReprice returns the value of Reprice.
+func (s *SalesOrderChangeRequest) GetReprice() OptBool {
+	return s.Reprice
 }
 
 // GetPaymentTermCode returns the value of PaymentTermCode.
@@ -135514,6 +135569,11 @@ func (s *SalesOrderChangeRequest) SetReason(val OptString) {
 // SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
 func (s *SalesOrderChangeRequest) SetRequestedDeliveryDate(val OptNilDate) {
 	s.RequestedDeliveryDate = val
+}
+
+// SetReprice sets the value of Reprice.
+func (s *SalesOrderChangeRequest) SetReprice(val OptBool) {
+	s.Reprice = val
 }
 
 // SetPaymentTermCode sets the value of PaymentTermCode.

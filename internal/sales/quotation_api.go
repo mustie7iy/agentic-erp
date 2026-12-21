@@ -177,7 +177,7 @@ func quotationAPI(q Quotation, refs references) gen.Quotation {
 	out := gen.Quotation{ID: q.ID, Version: q.Version, CreatedAt: q.CreatedAt, CreatedBy: q.CreatedBy, UpdatedAt: q.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(q.UpdatedBy), DocumentNumber: q.DocumentNumber, LegalEntityID: q.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: q.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
-		QuotationDate: q.QuotationDate, ValidUntil: q.ValidUntil, Currency: q.Currency, NetAmount: apitypes.Money(q.Net, q.Currency, q.Exponent),
+		QuotationDate: q.QuotationDate, PricingDate: gen.NewOptDate(pricedOn(q.PricingDate, q.QuotationDate)), ValidUntil: q.ValidUntil, Currency: q.Currency, NetAmount: apitypes.Money(q.Net, q.Currency, q.Exponent),
 		Status: q.Status, Revision: q.Revision, Items: make([]gen.SalesItem, len(q.Items)),
 		HeaderConditions: headersAPI(q.Headers, q.Items, q.Currency, q.Exponent)}
 	for i, it := range q.Items {

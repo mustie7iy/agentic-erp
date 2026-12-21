@@ -67,6 +67,11 @@ func TestDatabaseFailures(t *testing.T) {
 	// A posted billing document nothing names, to cancel.
 	_, cancellable, _ := e.postedOrder(t, []string{e.item(line{quantity: "2", code: "A1"})}, "1 2 EA")
 	toCancel := uuid.MustParse(cancellable)
+	// An order priced from the records, whose price rises the day it is made, to reprice (V275).
+	e.priced(t, rec{amount: "10.00"})
+	listed, _ := e.Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", e.unpriced(line{})), "")
+	e.priced(t, rec{amount: "11.00", from: listed["order_date"].(string)})
+	repriceable := uuid.MustParse(listed["id"].(string))
 	calls := map[string]func(ctx context.Context) error{
 		"cancel a posted billing document": func(ctx context.Context) error {
 			_, err := h.CancelBillingDocument(ctx, &gen.BillingDocumentCancel{Reason: "Wrong"}, gen.CancelBillingDocumentParams{ID: toCancel, IfMatch: `"2"`})
@@ -143,6 +148,10 @@ func TestDatabaseFailures(t *testing.T) {
 				NewItems: []gen.SalesItemCreate{{Description: gen.NewOptString("Freight"), Quantity: gen.Quantity{Value: "1", Unit: "EA"},
 					UnitPrice: gen.NewOptMoney(gen.Money{Amount: "5.00", Currency: "EUR"}), AccountID: e.revenue}}},
 				gen.ChangeSalesOrderParams{ID: reshaped, IfMatch: `"2"`})
+			return err
+		},
+		"reprice an order": func(ctx context.Context) error {
+			_, err := h.ChangeSalesOrder(ctx, &gen.SalesOrderChangeRequest{Reprice: gen.NewOptBool(true)}, gen.ChangeSalesOrderParams{ID: repriceable, IfMatch: `"1"`})
 			return err
 		},
 		"cancel an order": func(ctx context.Context) error {

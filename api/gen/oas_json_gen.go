@@ -286531,6 +286531,12 @@ func (s *Quotation) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.QuotationDate)
 	}
 	{
+		if s.PricingDate.Set {
+			e.FieldStart("pricing_date")
+			s.PricingDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
 		e.FieldStart("valid_until")
 		json.EncodeDate(e, s.ValidUntil)
 	}
@@ -286570,7 +286576,7 @@ func (s *Quotation) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfQuotation = [21]string{
+var jsonFieldsNameOfQuotation = [22]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -286585,13 +286591,14 @@ var jsonFieldsNameOfQuotation = [21]string{
 	11: "customer_number",
 	12: "customer_name",
 	13: "quotation_date",
-	14: "valid_until",
-	15: "currency",
-	16: "net_amount",
-	17: "status",
-	18: "revision",
-	19: "items",
-	20: "header_conditions",
+	14: "pricing_date",
+	15: "valid_until",
+	16: "currency",
+	17: "net_amount",
+	18: "status",
+	19: "revision",
+	20: "items",
+	21: "header_conditions",
 }
 
 // Decode decodes Quotation from json.
@@ -286769,8 +286776,18 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"quotation_date\"")
 			}
+		case "pricing_date":
+			if err := func() error {
+				s.PricingDate.Reset()
+				if err := s.PricingDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pricing_date\"")
+			}
 		case "valid_until":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.ValidUntil = v
@@ -286782,7 +286799,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"valid_until\"")
 			}
 		case "currency":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -286794,7 +286811,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -286804,7 +286821,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -286816,7 +286833,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "revision":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := d.Int32()
 				s.Revision = int32(v)
@@ -286828,7 +286845,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"revision\"")
 			}
 		case "items":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				s.Items = make([]SalesItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -286873,8 +286890,8 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11011111,
-		0b11111111,
-		0b00001111,
+		0b10111111,
+		0b00011111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -286942,6 +286959,12 @@ func (s *QuotationChangeRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Reprice.Set {
+			e.FieldStart("reprice")
+			s.Reprice.Encode(e)
+		}
+	}
+	{
 		if s.Items != nil {
 			e.FieldStart("items")
 			e.ArrStart()
@@ -286973,12 +286996,13 @@ func (s *QuotationChangeRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfQuotationChangeRequest = [5]string{
+var jsonFieldsNameOfQuotationChangeRequest = [6]string{
 	0: "reason",
 	1: "valid_until",
-	2: "items",
-	3: "new_items",
-	4: "removed_items",
+	2: "reprice",
+	3: "items",
+	4: "new_items",
+	5: "removed_items",
 }
 
 // Decode decodes QuotationChangeRequest from json.
@@ -287008,6 +287032,16 @@ func (s *QuotationChangeRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"valid_until\"")
+			}
+		case "reprice":
+			if err := func() error {
+				s.Reprice.Reset()
+				if err := s.Reprice.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reprice\"")
 			}
 		case "items":
 			if err := func() error {
@@ -328599,6 +328633,12 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.OrderDate)
 	}
 	{
+		if s.PricingDate.Set {
+			e.FieldStart("pricing_date")
+			s.PricingDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
 		e.FieldStart("currency")
 		e.Str(s.Currency)
 	}
@@ -328718,7 +328758,7 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrder = [37]string{
+var jsonFieldsNameOfSalesOrder = [38]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -328735,27 +328775,28 @@ var jsonFieldsNameOfSalesOrder = [37]string{
 	13: "quotation_id",
 	14: "quotation_number",
 	15: "order_date",
-	16: "currency",
-	17: "payment_term_code",
-	18: "net_amount",
-	19: "status",
-	20: "requested_delivery_date",
-	21: "plant_id",
-	22: "plant_code",
-	23: "plant_name",
-	24: "changes",
-	25: "cancellation_reason",
-	26: "cancelled_by",
-	27: "cancelled_by_name",
-	28: "cancelled_at",
-	29: "credit_block",
-	30: "credit_released_by",
-	31: "credit_released_by_name",
-	32: "credit_released_at",
-	33: "items",
-	34: "header_conditions",
-	35: "capture",
-	36: "complete",
+	16: "pricing_date",
+	17: "currency",
+	18: "payment_term_code",
+	19: "net_amount",
+	20: "status",
+	21: "requested_delivery_date",
+	22: "plant_id",
+	23: "plant_code",
+	24: "plant_name",
+	25: "changes",
+	26: "cancellation_reason",
+	27: "cancelled_by",
+	28: "cancelled_by_name",
+	29: "cancelled_at",
+	30: "credit_block",
+	31: "credit_released_by",
+	32: "credit_released_by_name",
+	33: "credit_released_at",
+	34: "items",
+	35: "header_conditions",
+	36: "capture",
+	37: "complete",
 }
 
 // Decode decodes SalesOrder from json.
@@ -328953,8 +328994,18 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"order_date\"")
 			}
+		case "pricing_date":
+			if err := func() error {
+				s.PricingDate.Reset()
+				if err := s.PricingDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pricing_date\"")
+			}
 		case "currency":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -328966,7 +329017,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "payment_term_code":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.PaymentTermCode = string(v)
@@ -328978,7 +329029,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"payment_term_code\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -328988,7 +329039,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -329040,7 +329091,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"plant_name\"")
 			}
 		case "changes":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int32()
 				s.Changes = int32(v)
@@ -329092,7 +329143,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancelled_at\"")
 			}
 		case "credit_block":
-			requiredBitSet[3] |= 1 << 5
+			requiredBitSet[3] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.CreditBlock = string(v)
@@ -329134,7 +329185,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_released_at\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 1
+			requiredBitSet[4] |= 1 << 2
 			if err := func() error {
 				s.Items = make([]SalesOrderItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -329179,7 +329230,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"capture\"")
 			}
 		case "complete":
-			requiredBitSet[4] |= 1 << 4
+			requiredBitSet[4] |= 1 << 5
 			if err := func() error {
 				v, err := d.Bool()
 				s.Complete = bool(v)
@@ -329202,9 +329253,9 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 	for i, mask := range [5]uint8{
 		0b11011111,
 		0b10011111,
-		0b00001111,
-		0b00100001,
-		0b00010010,
+		0b00011110,
+		0b01000010,
+		0b00100100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -330573,6 +330624,12 @@ func (s *SalesOrderChangeRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Reprice.Set {
+			e.FieldStart("reprice")
+			s.Reprice.Encode(e)
+		}
+	}
+	{
 		if s.PaymentTermCode.Set {
 			e.FieldStart("payment_term_code")
 			s.PaymentTermCode.Encode(e)
@@ -330620,14 +330677,15 @@ func (s *SalesOrderChangeRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderChangeRequest = [7]string{
+var jsonFieldsNameOfSalesOrderChangeRequest = [8]string{
 	0: "reason",
 	1: "requested_delivery_date",
-	2: "payment_term_code",
-	3: "items",
-	4: "new_items",
-	5: "removed_items",
-	6: "rejected_items",
+	2: "reprice",
+	3: "payment_term_code",
+	4: "items",
+	5: "new_items",
+	6: "removed_items",
+	7: "rejected_items",
 }
 
 // Decode decodes SalesOrderChangeRequest from json.
@@ -330657,6 +330715,16 @@ func (s *SalesOrderChangeRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"requested_delivery_date\"")
+			}
+		case "reprice":
+			if err := func() error {
+				s.Reprice.Reset()
+				if err := s.Reprice.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reprice\"")
 			}
 		case "payment_term_code":
 			if err := func() error {

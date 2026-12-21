@@ -52,12 +52,15 @@ type Quotation struct {
 	Revision       int32
 	Items          []Item
 	// Headers are the header conditions entered on the quotation (V266).
-	Headers   []HeaderCondition
-	Version   int32
-	CreatedAt time.Time
-	CreatedBy uuid.UUID
-	UpdatedAt time.Time
-	UpdatedBy uuid.UUID
+	Headers []HeaderCondition
+	// PricingDate is the day a repricing (V275) priced the quotation's
+	// items on and later revisions price them on, nil for its date.
+	PricingDate *time.Time
+	Version     int32
+	CreatedAt   time.Time
+	CreatedBy   uuid.UUID
+	UpdatedAt   time.Time
+	UpdatedBy   uuid.UUID
 }
 
 // QuotationInput is a quotation as a client sends it.
@@ -73,13 +76,13 @@ type QuotationInput struct {
 
 var quotationSelect = `SELECT q.id, q.document_number, q.legal_entity_id, q.customer_id, q.quotation_date, q.valid_until, q.currency, c.exponent,
 		q.net_amount, q.status, q.revision, ` + itemsJSONWhere("quotation_item", "quotation_id", "q", "", standingQuotationItems) + `,
-		q.header_conditions, q.version, q.created_at, q.created_by, q.updated_at, q.updated_by
+		q.header_conditions, q.pricing_date, q.version, q.created_at, q.created_by, q.updated_at, q.updated_by
 	FROM sales.quotation q JOIN ref.currency c ON c.code = q.currency`
 
 func scanQuotation(row pgx.Row) (Quotation, error) {
 	var q Quotation
 	err := row.Scan(&q.ID, &q.DocumentNumber, &q.LegalEntityID, &q.CustomerID, &q.QuotationDate, &q.ValidUntil, &q.Currency, &q.Exponent,
-		&q.Net, &q.Status, &q.Revision, &q.Items, &q.Headers, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
+		&q.Net, &q.Status, &q.Revision, &q.Items, &q.Headers, &q.PricingDate, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
 	return q, errs.Wrapf(err, "scan quotation")
 }
 

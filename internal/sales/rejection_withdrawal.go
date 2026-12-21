@@ -87,7 +87,7 @@ func (e *Endpoints) WithdrawRejection(ctx context.Context, id uuid.UUID, ifMatch
 		return Order{}, fmt.Errorf("sales: name of the person withdrawing a rejection of sales order %s: %w", id, err)
 	}
 	w := RejectionWithdrawal{InChange: o.Changes + 1, At: clock.Now(e.Now), By: p.ID, ByName: people[p.ID], Reason: reason}
-	c := changed{items: slices.Clone(o.Items), delivery: o.DeliveryDate, term: o.PaymentTermCode}
+	c := changed{items: slices.Clone(o.Items), delivery: o.DeliveryDate, term: o.PaymentTermCode, pricing: o.PricingDate}
 	var change ItemChange
 	c.items[at], change = withdrawnItem(it, rejection, w)
 	c.changes = []ItemChange{change}

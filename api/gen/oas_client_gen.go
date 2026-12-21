@@ -837,27 +837,31 @@ type Invoker interface {
 	// `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it),
 	// once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422
 	// `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item
-	// given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an
-	// item priced from the price records takes the record valid on that date again, with the pricing
-	// procedure's discounts and the scale its new quantity reaches; its account, tax code and tax
-	// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
-	// `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`,
-	// `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added
-	// (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and
-	// numbered in their order after the quotation's highest item, removed ones included; refusals name
-	// `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422
-	// `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the
-	// quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items`
-	// (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the
-	// revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming
-	// `removed_items`: decline it instead). `valid_until` is not before the company's date today (422
-	// `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`).
-	// The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2
-	// (the quotation as made is revision 1), with its reason, who made it and when, and its values before
-	// and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An
-	// order created from the quotation once it is accepted copies its items as they stand
-	// (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with
-	// the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`).
+	// given directly is (`createQuotation`), on the quotation's `pricing_date` (its date until a
+	// repricing): an entered price stays entered, an item priced from the price records takes the record
+	// valid on that date again, with the pricing procedure's discounts and the scale its new quantity
+	// reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422
+	// `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`,
+	// `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as
+	// it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items
+	// are, on that day, and numbered in their order after the quotation's highest item, removed ones
+	// included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included
+	// (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one
+	// the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in
+	// `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value,
+	// and the revision keeps what it was. The quotation keeps at least one item (422
+	// `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the
+	// company's date today (422 `sales.invalid_validity`). From V275 `reprice` prices the quotation's
+	// items from the price records again on the company's date today, its new `pricing_date`, as the
+	// request's own items are priced, a refusal of an item the request does not name naming `reprice`. A
+	// request that changes nothing, a repricing that leaves every price and the pricing date as they were
+	// included, is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its
+	// items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its
+	// reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the
+	// quotation's `revision` is the latest's number. An order created from the quotation once it is
+	// accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
+	// published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
+	// quotation. Human-only (`x-agent: false`).
 	//
 	// POST /v1/quotations/{id}:change
 	ChangeQuotation(ctx context.Context, request *QuotationChangeRequest, params ChangeQuotationParams) (ChangeQuotationRes, error)
@@ -870,42 +874,46 @@ type Invoker interface {
 	// `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and
 	// the unit price given, in the order's currency, with its price unit; what is not given stays. A
 	// changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the
-	// order's date: an entered price stays entered, an item priced from the price records takes the record
-	// valid on that date again, with the pricing procedure's discounts; its account, tax code and tax
-	// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
-	// `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`,
-	// `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422
-	// `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something
-	// is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the
-	// billing document first (`cancelBillingDocument`). A confirmed order's revenue contract
-	// (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e).
-	// `requested_delivery_date` is on or after the order's date (422
-	// `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items
-	// (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term
-	// while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422
-	// `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which
-	// something is delivered (`rejected_items`), each with a reason of the configuration
-	// (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is
-	// delivered as its quantity and the value of it as a billing document values a delivered quantity (its
-	// net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves
-	// the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is
-	// delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity
-	// forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed
-	// part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is
-	// rejected once, with something delivered, something open and nothing in an outbound delivery (422
-	// `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason`
-	// naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by
-	// `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not
-	// rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is
-	// refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand
-	// again. A change that raises a confirmed order's net value checks the customer's credit for the
-	// increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the
-	// limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an
-	// earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no
-	// item of a material kept in stock that the change adds or whose quantity it changes (422
-	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-	// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+	// order's `pricing_date` (its date until a repricing): an entered price stays entered, an item priced
+	// from the price records takes the record valid on that date again, with the pricing procedure's
+	// discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date
+	// (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`,
+	// `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never
+	// below what is delivered of it (422 `sales.quantity_below_delivered` naming
+	// `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price
+	// (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first
+	// (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the
+	// change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or
+	// after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a
+	// change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and
+	// changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item
+	// is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the
+	// undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of
+	// the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item
+	// keeps what is delivered as its quantity and the value of it as a billing document values a delivered
+	// quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so
+	// the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed
+	// quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit
+	// exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not;
+	// the delivered and billed part stays as it is, and the item changes no more (422
+	// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
+	// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
+	// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+	// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+	// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). From V275 `reprice`
+	// prices the order's items from the price records again on the company's date today, its new
+	// `pricing_date`: every item that stands, of which nothing is billed, as the request's own items are
+	// priced, a refusal of an item the request does not name naming `reprice`; an entered price stays. A
+	// request that changes nothing, a repricing that leaves every price and the pricing date as they were
+	// included, is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items'
+	// that stand again. A change that raises a confirmed order's net value checks the customer's credit
+	// for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
+	// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
+	// whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a
+	// plant takes no item of a material kept in stock that the change adds or whose quantity it changes
+	// (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not
+	// be checked. A confirmed order with a plant has the items the change adds, and those whose quantity
+	// it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
 	// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
 	// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
 	// later line (its part on the lead time) first; only the rest, the quantity added with what its last
@@ -21472,27 +21480,31 @@ func (c *Client) sendChangeMaterialPrice(ctx context.Context, request *MaterialP
 // `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it),
 // once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422
 // `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item
-// given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an
-// item priced from the price records takes the record valid on that date again, with the pricing
-// procedure's discounts and the scale its new quantity reaches; its account, tax code and tax
-// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
-// `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`,
-// `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added
-// (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and
-// numbered in their order after the quotation's highest item, removed ones included; refusals name
-// `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422
-// `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the
-// quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items`
-// (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the
-// revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming
-// `removed_items`: decline it instead). `valid_until` is not before the company's date today (422
-// `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`).
-// The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2
-// (the quotation as made is revision 1), with its reason, who made it and when, and its values before
-// and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An
-// order created from the quotation once it is accepted copies its items as they stand
-// (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with
-// the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`).
+// given directly is (`createQuotation`), on the quotation's `pricing_date` (its date until a
+// repricing): an entered price stays entered, an item priced from the price records takes the record
+// valid on that date again, with the pricing procedure's discounts and the scale its new quantity
+// reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422
+// `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`,
+// `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as
+// it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items
+// are, on that day, and numbered in their order after the quotation's highest item, removed ones
+// included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included
+// (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one
+// the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in
+// `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value,
+// and the revision keeps what it was. The quotation keeps at least one item (422
+// `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the
+// company's date today (422 `sales.invalid_validity`). From V275 `reprice` prices the quotation's
+// items from the price records again on the company's date today, its new `pricing_date`, as the
+// request's own items are priced, a refusal of an item the request does not name naming `reprice`. A
+// request that changes nothing, a repricing that leaves every price and the pricing date as they were
+// included, is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its
+// items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its
+// reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the
+// quotation's `revision` is the latest's number. An order created from the quotation once it is
+// accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
+// published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
+// quotation. Human-only (`x-agent: false`).
 //
 // POST /v1/quotations/{id}:change
 func (c *Client) ChangeQuotation(ctx context.Context, request *QuotationChangeRequest, params ChangeQuotationParams) (ChangeQuotationRes, error) {
@@ -21659,42 +21671,46 @@ func (c *Client) sendChangeQuotation(ctx context.Context, request *QuotationChan
 // `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and
 // the unit price given, in the order's currency, with its price unit; what is not given stays. A
 // changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the
-// order's date: an entered price stays entered, an item priced from the price records takes the record
-// valid on that date again, with the pricing procedure's discounts; its account, tax code and tax
-// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
-// `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`,
-// `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422
-// `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something
-// is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the
-// billing document first (`cancelBillingDocument`). A confirmed order's revenue contract
-// (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e).
-// `requested_delivery_date` is on or after the order's date (422
-// `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items
-// (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term
-// while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422
-// `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which
-// something is delivered (`rejected_items`), each with a reason of the configuration
-// (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is
-// delivered as its quantity and the value of it as a billing document values a delivered quantity (its
-// net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves
-// the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is
-// delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity
-// forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed
-// part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is
-// rejected once, with something delivered, something open and nothing in an outbound delivery (422
-// `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason`
-// naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by
-// `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not
-// rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is
-// refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand
-// again. A change that raises a confirmed order's net value checks the customer's credit for the
-// increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the
-// limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an
-// earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no
-// item of a material kept in stock that the change adds or whose quantity it changes (422
-// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+// order's `pricing_date` (its date until a repricing): an entered price stays entered, an item priced
+// from the price records takes the record valid on that date again, with the pricing procedure's
+// discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date
+// (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`,
+// `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never
+// below what is delivered of it (422 `sales.quantity_below_delivered` naming
+// `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price
+// (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first
+// (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the
+// change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or
+// after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a
+// change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and
+// changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item
+// is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the
+// undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of
+// the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item
+// keeps what is delivered as its quantity and the value of it as a billing document values a delivered
+// quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so
+// the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed
+// quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit
+// exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not;
+// the delivered and billed part stays as it is, and the item changes no more (422
+// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
+// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
+// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). From V275 `reprice`
+// prices the order's items from the price records again on the company's date today, its new
+// `pricing_date`: every item that stands, of which nothing is billed, as the request's own items are
+// priced, a refusal of an item the request does not name naming `reprice`; an entered price stays. A
+// request that changes nothing, a repricing that leaves every price and the pricing date as they were
+// included, is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items'
+// that stand again. A change that raises a confirmed order's net value checks the customer's credit
+// for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
+// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
+// whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a
+// plant takes no item of a material kept in stock that the change adds or whose quantity it changes
+// (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not
+// be checked. A confirmed order with a plant has the items the change adds, and those whose quantity
+// it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
 // keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
 // confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
 // later line (its part on the lead time) first; only the rest, the quantity added with what its last

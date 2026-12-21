@@ -5885,6 +5885,7 @@ erDiagram
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
     jsonb header_conditions "list, as entered (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   quotation ||--o{ quotation_revision : "is revised by"
@@ -5934,6 +5935,7 @@ erDiagram
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
     jsonb header_conditions "list, as entered or the quotation's (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -6632,6 +6634,12 @@ erDiagram
   order, as entered: `condition_type`, `name`, `kind` and the rate, a
   `percent` or an `amount` in minor units of the document's currency.
   What each took off the items is kept on the items (`conditions`).
+- `pricing_date` on `sales.quotation` and `sales.sales_order` (V275,
+  migration 000592; ADR-0067 As built V275): the day a repricing priced
+  the document's items on and every later change prices them on, null
+  for the document's own date; never before it
+  (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
+  changed only with a kept revision or change (`pricing_date_kept`).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,
   `BillingDocumentChanged`, `BillingDocumentPosted`, `SalesPriceChanged`,
