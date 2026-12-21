@@ -6769,8 +6769,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V432: A wrong return receipt is reversed once, at the returns order's version: what it received is no longer received, and a receipt into stock is reversed by a 654 taking out what its 653 put in at the value it put in, the cost of goods sold debited again; refused while credit memo requests credit beyond what then stays received",
+      "r": "V432 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V432 · db/migrations/000597, 000598 · reverseReturnReceipt · ReturnReceiptReversed · internal/sales/receipt_reversal.go · internal/inventory/reverse.go ReverseForReturn · TestReturnReceiptReversed, TestReturnReceiptReversalRacesACredit, TestReturnReceiptsReversed · walkthrough step_return_into_stock (return_receipt_reversed)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: delivery variants: packing and handling units, shipping points and routes, delivery split and grouping, a proof of delivery reported by a carrier or transport system, billing and revenue recognition held until the proof of delivery (a money rule, for the product owner), a reported difference raising a return, credit memo or claim, proof of delivery required per customer, delivery notes, returns deliveries as a document of their own with its goods receipt, into blocked or quality inspection stock, the 653's reversal, a returned serial number checked against the customer's deliveries, a warehouse system's return receipt (after the plan's slices; product owner 2026-11-17; returns received into stock split off as S2b4, proof of delivery confirmed by a person as S2a2, a receipt naming the delivery it returns at that delivery's cost as V433)",
+      "t": "later: delivery variants: packing and handling units, shipping points and routes, delivery split and grouping, a proof of delivery reported by a carrier or transport system, billing and revenue recognition held until the proof of delivery (a money rule, for the product owner), a reported difference raising a return, credit memo or claim, proof of delivery required per customer, delivery notes, returns deliveries as a document of their own with its goods receipt, into blocked or quality inspection stock, a returned serial number checked against the customer's deliveries, a warehouse system's return receipt (after the plan's slices; product owner 2026-11-17; returns received into stock split off as S2b4, proof of delivery confirmed by a person as S2a2, a receipt naming the delivery it returns at that delivery's cost as V433, the 653's reversal as V432)",
       "r": "docs/design/plan-supply-chain.md §S2a, Later; §S2a2, Later; §S2b4, Later",
       "src": "baseline",
       "c": []

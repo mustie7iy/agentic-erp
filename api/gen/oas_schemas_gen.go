@@ -31955,6 +31955,7 @@ func (*ConflictHeaders) reverseJournalEntryRes()                         {}
 func (*ConflictHeaders) reverseMaterialDocumentRes()                     {}
 func (*ConflictHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*ConflictHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*ConflictHeaders) reverseReturnReceiptRes()                        {}
 func (*ConflictHeaders) reverseSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*ConflictHeaders) runAllocationCycleRes()                          {}
@@ -85611,8 +85612,9 @@ type MaterialDocument struct {
 	// the cost of goods sold; it is not reversed yet (409 `inventory.reverse_stock_transport`). A
 	// customer's return received into stock (653, S2b4): the returns order's `document_number`
 	// (`GET /v1/returns-orders`), whose return receipt names this document (`listReturnReceipts`) and
-	// whose WA entry takes the cost of goods sold back; it is not reversed yet (409
-	// `inventory.reverse_customer_return`). Absent on every other document.
+	// whose WA entry takes the cost of goods sold back; it is reversed by reversing its return receipt
+	// (`reverseReturnReceipt`, V432; 409 `inventory.reverse_customer_return` here). Its reversal (654)
+	// likewise. Absent on every other document.
 	Reference OptString `json:"reference"`
 	// Its lines, in line order.
 	Lines []MaterialDocumentLine `json:"lines"`
@@ -125524,7 +125526,8 @@ func (*RetryOutgoingEInvoiceTaxDataUnprocessableEntity) retryOutgoingEInvoiceTax
 // A return receipt (sales, ADR-0067, As built T85b): quantities of a returns order's items a person
 // confirmed as received on a date. Its items of materials kept in stock are received into stock by one
 // material document (653, ADR-0083 As built S2b4), which it names; its other items move no stock and
-// post nothing. It is written once and never changed.
+// post nothing. It is written once; a wrong one is reversed once (V432, `reverseReturnReceipt`), which
+// names the reversal and never changes the rest.
 // Ref: #/components/schemas/ReturnReceipt
 type ReturnReceipt struct {
 	// Identifier (UUIDv7).
@@ -125545,6 +125548,15 @@ type ReturnReceipt struct {
 	MaterialDocumentID OptUUID `json:"material_document_id"`
 	// That material document's number; absent with it.
 	MaterialDocumentNumber OptString `json:"material_document_number"`
+	// The day the receipt was reversed (V432): its quantities are no longer received; absent while it
+	// stands.
+	ReversalDate OptDate `json:"reversal_date"`
+	// The material document (654, `GET /v1/material-documents/{id}`) that reversed `material_document_id`,
+	// posted on `reversal_date`; absent while the receipt stands and for a receipt of no item kept in
+	// stock.
+	ReversalMaterialDocumentID OptUUID `json:"reversal_material_document_id"`
+	// That material document's number; absent with it.
+	ReversalMaterialDocumentNumber OptString `json:"reversal_material_document_number"`
 	// When the receipt was confirmed.
 	CreatedAt time.Time `json:"created_at"`
 	// The principal who confirmed it.
@@ -125589,6 +125601,21 @@ func (s *ReturnReceipt) GetMaterialDocumentID() OptUUID {
 // GetMaterialDocumentNumber returns the value of MaterialDocumentNumber.
 func (s *ReturnReceipt) GetMaterialDocumentNumber() OptString {
 	return s.MaterialDocumentNumber
+}
+
+// GetReversalDate returns the value of ReversalDate.
+func (s *ReturnReceipt) GetReversalDate() OptDate {
+	return s.ReversalDate
+}
+
+// GetReversalMaterialDocumentID returns the value of ReversalMaterialDocumentID.
+func (s *ReturnReceipt) GetReversalMaterialDocumentID() OptUUID {
+	return s.ReversalMaterialDocumentID
+}
+
+// GetReversalMaterialDocumentNumber returns the value of ReversalMaterialDocumentNumber.
+func (s *ReturnReceipt) GetReversalMaterialDocumentNumber() OptString {
+	return s.ReversalMaterialDocumentNumber
 }
 
 // GetCreatedAt returns the value of CreatedAt.
@@ -125639,6 +125666,21 @@ func (s *ReturnReceipt) SetMaterialDocumentID(val OptUUID) {
 // SetMaterialDocumentNumber sets the value of MaterialDocumentNumber.
 func (s *ReturnReceipt) SetMaterialDocumentNumber(val OptString) {
 	s.MaterialDocumentNumber = val
+}
+
+// SetReversalDate sets the value of ReversalDate.
+func (s *ReturnReceipt) SetReversalDate(val OptDate) {
+	s.ReversalDate = val
+}
+
+// SetReversalMaterialDocumentID sets the value of ReversalMaterialDocumentID.
+func (s *ReturnReceipt) SetReversalMaterialDocumentID(val OptUUID) {
+	s.ReversalMaterialDocumentID = val
+}
+
+// SetReversalMaterialDocumentNumber sets the value of ReversalMaterialDocumentNumber.
+func (s *ReturnReceipt) SetReversalMaterialDocumentNumber(val OptString) {
+	s.ReversalMaterialDocumentNumber = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
@@ -129501,6 +129543,69 @@ type ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity Problem
 
 func (*ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity) reverseOutboundDeliveryPartialGoodsIssueRes() {
 }
+
+type ReverseReturnReceiptBadRequest Problem
+
+func (*ReverseReturnReceiptBadRequest) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptForbidden Problem
+
+func (*ReverseReturnReceiptForbidden) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptNotFound Problem
+
+func (*ReverseReturnReceiptNotFound) reverseReturnReceiptRes() {}
+
+// ReverseReturnReceiptOKHeaders wraps ReturnReceipt with response headers.
+type ReverseReturnReceiptOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ReturnReceipt
+}
+
+// GetETag returns the value of ETag.
+func (s *ReverseReturnReceiptOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReverseReturnReceiptOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReverseReturnReceiptOKHeaders) GetResponse() ReturnReceipt {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReverseReturnReceiptOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReverseReturnReceiptOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReverseReturnReceiptOKHeaders) SetResponse(val ReturnReceipt) {
+	s.Response = val
+}
+
+func (*ReverseReturnReceiptOKHeaders) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptPreconditionFailed Problem
+
+func (*ReverseReturnReceiptPreconditionFailed) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptPreconditionRequired Problem
+
+func (*ReverseReturnReceiptPreconditionRequired) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptUnprocessableEntity Problem
+
+func (*ReverseReturnReceiptUnprocessableEntity) reverseReturnReceiptRes() {}
 
 type ReverseSupplierInvoiceBadRequest Problem
 
@@ -147669,6 +147774,7 @@ func (*TooManyRequestsHeaders) reverseJournalEntryRes()                         
 func (*TooManyRequestsHeaders) reverseMaterialDocumentRes()                     {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*TooManyRequestsHeaders) reverseReturnReceiptRes()                        {}
 func (*TooManyRequestsHeaders) reverseSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*TooManyRequestsHeaders) runAllocationCycleRes()                          {}
@@ -148762,6 +148868,7 @@ func (*UnauthorizedHeaders) reverseJournalEntryRes()                         {}
 func (*UnauthorizedHeaders) reverseMaterialDocumentRes()                     {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*UnauthorizedHeaders) reverseReturnReceiptRes()                        {}
 func (*UnauthorizedHeaders) reverseSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*UnauthorizedHeaders) runAllocationCycleRes()                          {}

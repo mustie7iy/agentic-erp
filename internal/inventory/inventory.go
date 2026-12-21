@@ -144,7 +144,8 @@ type movementType struct {
 // issue, which procurement posts (IssueForIntercompany, S2i1; the
 // receiving company receives it as a purchase order's 101), and a
 // customer's return received into stock, which sales' return receipt
-// posts (ReceiveForReturn, S2b4).
+// posts (ReceiveForReturn, S2b4) and its reversal reverses
+// (ReverseForReturn, V432).
 var movementTypes = map[string]movementType{
 	"101": {name: "Goods receipt for a purchase order", sign: 1, reversal: "102", order: true, tracked: true},
 	"102": {name: "Reversal of a goods receipt for a purchase order", sign: -1, reverses: "101", order: true, tracked: true},
@@ -172,7 +173,8 @@ var movementTypes = map[string]movementType{
 	"601": {name: "Goods issue for a delivery", sign: -1, reversal: "602", delivery: true, tracked: true, expiry: true},
 	"602": {name: "Reversal of a goods issue for a delivery", sign: 1, reverses: "601", delivery: true, tracked: true},
 	"643": {name: "Goods issue for an intercompany stock transport order", sign: -1, intercompany: true, tracked: true, expiry: true},
-	"653": {name: "Customer return into stock", sign: 1, customerReturn: true, tracked: true},
+	"653": {name: "Customer return into stock", sign: 1, reversal: "654", customerReturn: true, tracked: true},
+	"654": {name: "Reversal of a customer return into stock", sign: -1, reverses: "653", customerReturn: true, tracked: true},
 	"701": {name: "Physical inventory surplus", sign: 1, count: true},
 	"702": {name: "Physical inventory shortage", sign: -1, count: true},
 	// Transfer postings between stock types (S1c3), each reversed by the

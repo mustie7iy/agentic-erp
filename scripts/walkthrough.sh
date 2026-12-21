@@ -23608,9 +23608,10 @@ cost_object_order() {
 # valuation their value, and the washers' cost of sales by segment falls by
 # it. The 653 is not reversed by hand. A third washer comes back by a
 # receipt naming the delivery it returns (V433,
-# return_into_stock_of_delivery).
+# return_into_stock_of_delivery), and a fourth's receipt, wrong, is
+# reversed (V432, return_receipt_reversed).
 step_return_into_stock() {
-  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand; a third washer's receipt names the delivery it returns, at that delivery's cost, and its goods issue is not reversed since"
+  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand; a third washer's receipt names the delivery it returns, at that delivery's cost, and its goods issue is not reversed since; a wrong receipt is reversed by a 654 at its 653's value"
   local order delivery doc returns number receipt cost issued md before after stock costs tag
   [ -n "${M10_WASHER:-}" ] && [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's washers and Montreal store are not there"
   accounts
@@ -23687,13 +23688,14 @@ step_return_into_stock() {
     getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
   expect "the cost of sales in cents" "$(cents "$(field .totals.cost_of_sales.amount)")" "$(( $(cents "$costs") - $(cents "$cost") ))"
   as ines
-  say "The 653 is not reversed by hand (a reversal of a return is Later):"
+  say "The 653 is not reversed by hand: reversing its return receipt reverses it (V432):"
   refused 409 inventory.reverse_customer_return reverseMaterialDocument -p "id=$md" -if-match "$tag"
   say "The returns moved the valuations (step 130's 122 in Toronto, this 653 in Montreal): the stock metrics read them"
   say "as the valuations list them, in both plants:"
   stock_analytics
   stock_analytics "$MONTREAL"
   return_into_stock_of_delivery "$order" "$delivery" "$doc" "$issued"
+  return_receipt_reversed "$doc"
   passed
 }
 
@@ -23725,6 +23727,53 @@ return_into_stock_of_delivery() {
   say "Wade cannot reverse that goods issue now: a return receipt names it and took its washer back at its cost:"
   QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
   refused 409 sales.delivery_returned reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+}
+
+# return_receipt_reversed is V432 (ADR-0083 As built V432): a receipt
+# of a fourth washer was confirmed in error (it never arrived); Sally
+# reverses it at the returns order's version: a 654 takes the washer out
+# of Montreal's store at the value its 653 put in, the cost of goods sold
+# debited again, the valuation and the cost of sales by segment are as
+# before, nothing is received any more, and the receipt is reversed once.
+return_receipt_reversed() {
+  local doc=$1 returns number receipt cost before md tag costs
+  as carla
+  QUIET=1 api 200 '' getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  costs=$(field '.totals.cost_of_sales.amount')
+  as sally
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id) number=$(field .document_number)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  before=$(QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"; field '.items[0] | "\(.quantity.value) \(.value.amount)"')
+  say "Sally confirms a fourth washer's receipt into Montreal's store, by mistake: it never arrived:"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number), cost \(.items[0].cost.amount) \(.items[0].cost.currency)"' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  receipt=$(field .id) cost=$(field '.items[0].cost.amount')
+  say "She reverses the receipt at the returns order's version (V432): a 654 takes the washer out at the value its 653 put in:"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  tag=$ETAG
+  api 200 '"receipt \(.receipt_no) reversed on \(.reversal_date) by material document \(.reversal_material_document_number)"' \
+    reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$tag"
+  md=$(field .reversal_material_document_id)
+  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.quantity.value) \(.quantity.unit) worth \(.amount.amount)")' \
+    getMaterialDocument -p "id=$md"
+  expect "the 654" "$(field '"\(.movement_type) \(.reference) \(.lines[0].quantity.value)"')" "654 $number -1"
+  expect "its value in cents, what the 653 put in" "$(cents "$(field '.lines[0].amount.amount')")" "-$(cents "$cost")"
+  say "Its WA entry debits the cost of goods sold again and credits the stock:"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the cost of goods sold, 5016" "$(field "[.lines[] | select(.account_id == \"$(account 5016)\") | .amount.amount] | join(\" \")")" "$cost"
+  QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"
+  expect "the washers' valuation in Montreal, as before the receipt" "$(field '.items[0] | "\(.quantity.value) \(.value.amount)"')" "$before"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  expect "what is received of the returns order" "$(field '.items[0].received_quantity.value')" "0"
+  say "A receipt is reversed once:"
+  refused 409 sales.receipt_reversed reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$ETAG"
+  as carla
+  say "Northwind's cost of sales by segment is as before the wrong receipt: the reversal gave back what it took:"
+  api 200 '"  totals: cost of sales \(.totals.cost_of_sales.amount) \(.totals.cost_of_sales.currency)"' \
+    getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  expect "the cost of sales" "$(field .totals.cost_of_sales.amount)" "$costs"
 }
 
 # one_flow_page fails when the forecast flows just read have a further

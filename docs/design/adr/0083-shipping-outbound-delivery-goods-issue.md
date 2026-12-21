@@ -1063,3 +1063,65 @@ the delivery it returns, at that delivery's cost" of S2b4's Later.
 - **Later:** naming the delivery when the returns order is created; a
   warehouse system's return receipt naming it.
 
+### V432 A return receipt reversed (2026-12-21)
+
+**V432** (lane retval, 2026-12-21; migrations 000597 and 000598; product
+owner's approved variants, 2026-12-02 and 2026-12-20). Closes "the 653's
+reversal" of S2b4's Later.
+
+- **What it adds.** `reverseReturnReceipt` (`POST
+  /v1/returns-orders/{id}/receipts/{receipt_id}:reverse`, permission
+  `sales.return.receive`, human-only) reverses a wrong return receipt,
+  once, at the returns order's version the caller read (`If-Match`): what
+  it received is no longer received of the returns order's items (the
+  database takes it off and moves the returns order's version, 000597's
+  trigger, as 000307's adds it), so a new receipt takes it again. The
+  receipt gives back `reversal_date` and, of one into stock,
+  `reversal_material_document_id` and `_number`; the answer's `ETag` is
+  the returns order's new version. Audited
+  (`sales.return_receipt.reverse`), published as ReturnReceiptReversed
+  (new, not a webhook event) and, for one into stock, MaterialDocumentPosted.
+  The reversal is a row of its own (`sales.return_receipt_reversal`,
+  insert-only); the receipt is never changed.
+- **Valuation (settled by ADR-0082 §7; no new rule).** A receipt into
+  stock is reversed by a material document of movement type `654`
+  reversing its `653` (inventory's `ReverseForReturn`), posted as every
+  reversal is: on the company's date today, its lines the 653's negated,
+  each taking out of stock the value its 653 line put in (at a standard
+  price changed since, the difference on the price difference account;
+  at a moving price the stock gives up that value), in one WA entry
+  debiting the cost of goods sold again; the stock must still hold it
+  (409 `inventory.insufficient_stock`). The 654 is mapped to the cost of
+  goods sold as the 653 is. The cost the receipt took back is then no
+  longer given back of its order item or of the delivery it names
+  (`issueBases`, `deliveryBases` and 000597's version of 000596's trigger
+  leave reversed receipts out), so a later receipt takes it back again
+  and the pools stay as V433 keeps them. SAP reverses a 653 by a 654,
+  from memory (specialist list).
+- **Refusals.** A receipt reversed already is refused (409
+  `sales.receipt_reversed`); one of another returns order is not found.
+  A receipt whose quantities credit memo requests not rejected credit
+  beyond what then stays received is refused (409
+  `sales.receipt_credited`, decided by default: the credit is declined
+  first, as a billed goods issue is cancelled before its reversal, S2b3);
+  so that a request and a reversal never both pass, `RequestCredit` now
+  reads the returns order under its row lock, which the reversal takes
+  too (`TestReturnReceiptReversalRacesACredit`), before the sales
+  order's: receipts take the returns order's lock before inventory's, and
+  goods issues inventory's before the sales order's, so taking it after
+  the sales order's would close a cycle (review round 1).
+  The 654 is no person's to reverse (409
+  `inventory.cannot_reverse_reversal`), and the 653 is reversed only
+  through its receipt (409 `inventory.reverse_customer_return`).
+- **Its delivery.** A goods issue a reversed receipt named is no longer
+  held by it (`notReturned` leaves reversed receipts out), so it may be
+  reversed when nothing else stops it.
+- **Locks.** The returns order's row, then, for a receipt into stock, the
+  sales order's receipts-into-stock lock (`sales.return_stock`), then
+  inventory's, the order a receipt takes them in; the reversal takes no
+  outbound delivery's lock, as it only frees a delivery.
+- **Operations:** one added (`reverseReturnReceipt`). **Walkthrough:**
+  `return_receipt_reversed` in `step_return_into_stock`.
+- **Later:** a reversal of part of a receipt; a reversal dated other than
+  today; a warehouse system's reversal.
+

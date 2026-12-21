@@ -1186,11 +1186,12 @@ memo for the return stays the credit memo request's.
   check sees the stock.
 - **Later:** a returns delivery document of its own (SAP LR, from
   memory) and its goods receipt; returns into blocked or quality
-  inspection stock (651, 655, 657, with stock types); the 653's reversal;
-  a check that a returned serial number was delivered to the customer; a
-  warehouse system reporting a return receipt. (A receipt naming the
-  delivery it returns, at that delivery's cost, built as V433: ADR-0083
-  As built V433.)
+  inspection stock (651, 655, 657, with stock types); a check that a
+  returned serial number was delivered to the customer; a warehouse
+  system reporting a return receipt. (A receipt naming the delivery it
+  returns, at that delivery's cost, built as V433: ADR-0083 As built
+  V433; the 653's reversal, a return receipt reversed by a 654, built as
+  V432: ADR-0083 As built V432.)
 - **As built** (2026-11-27): ADR-0083 As built S2b4, migrations 000504
   and 000505, walkthrough step 166 (`return_into_stock`). Batch 98S's
   integration with S1e2: both lanes' movement types in one schema and one

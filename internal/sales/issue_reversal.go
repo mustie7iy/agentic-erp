@@ -195,7 +195,8 @@ func notReturned(ctx context.Context, tx pgx.Tx, d Delivery, in IssueReversal) e
 		return fmt.Errorf("sales: lock the returns of outbound delivery %s: %w", number, err)
 	}
 	var named bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM sales.return_receipt_item_delivery WHERE delivery_id = $1)`, d.ID).Scan(&named); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM sales.return_receipt_item_delivery n WHERE n.delivery_id = $1
+			AND NOT EXISTS (SELECT FROM sales.return_receipt_reversal v WHERE v.tenant_id = n.tenant_id AND v.receipt_id = n.receipt_id))`, d.ID).Scan(&named); err != nil {
 		return fmt.Errorf("sales: the return receipts of outbound delivery %s: %w", number, err)
 	}
 	if named {

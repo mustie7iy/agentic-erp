@@ -1281,14 +1281,15 @@ type Handler interface {
 	// unit (422 `sales.unit_mismatch`) that is at most the item's open quantity, what is returned less
 	// what earlier receipts confirmed (422 `sales.exceeds_open_quantity` naming `items[i].quantity.value`,
 	// with the item and its open quantity in the message): of two receipts racing for an item's last
-	// quantity, one is recorded. The receipt is numbered within its returns order and written once; it is
-	// not changed or reversed in the first version. Each returns order item's `received_quantity` rises by
-	// what was received, its `open_quantity` falls by it, and the returns order's `version` moves, so
-	// `getReturnsOrder` shows what is received and what is still expected. The sales order is not changed:
-	// its delivered, billed and returned quantities stay. Into stock (S2b4; ADR-0083 As built S2b4): an
-	// item whose sales order item is of a material kept in stock names the `storage_location_id` it is
-	// received into (422 `sales.storage_location_required`), a storage location of the returns order's
-	// company (422 `sales.storage_location_invalid`) at which the material is kept (422
+	// quantity, one is recorded. The receipt is numbered within its returns order and written once; a
+	// wrong one is reversed whole (`reverseReturnReceipt`, V432), which takes its quantities off again.
+	// Each returns order item's `received_quantity` rises by what was received, its `open_quantity` falls
+	// by it, and the returns order's `version` moves, so `getReturnsOrder` shows what is received and what
+	// is still expected. The sales order is not changed: its delivered, billed and returned quantities
+	// stay. Into stock (S2b4; ADR-0083 As built S2b4): an item whose sales order item is of a material
+	// kept in stock names the `storage_location_id` it is received into (422
+	// `sales.storage_location_required`), a storage location of the returns order's company (422
+	// `sales.storage_location_invalid`) at which the material is kept (422
 	// `inventory.storage_location_not_extended`; its plant the location's, active and the material
 	// extended to it, 422 `inventory.plant_invalid`, `inventory.plant_not_extended`, both naming
 	// `items[i].storage_location_id`), with the batch and serial numbers of a tracked material; another
@@ -1311,13 +1312,14 @@ type Handler interface {
 	// account (422 `inventory.no_inventory_account` when the class names none), at a standard price the
 	// rest on its price difference account, so the cost of goods sold falls by each item's `cost`; the
 	// ledger's refusals apply (such as 422 `ledger.period_not_open`), as does a physical inventory count
-	// open on the material there (409 `inventory.posting_blocked`). The 653 is not reversed yet (Later).
-	// The credit memo for the return is unchanged: a credit memo request's. Audited, and published as
-	// ReturnReceived and MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the
-	// receipt recorded. Human-only (`x-agent: false`). A material whose status at a plant the movement
-	// moves it at is in force on the posting date and refuses goods movements is refused, naming the
-	// material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
-	// V330); a reversal and a count's differences are posted whatever the status.
+	// open on the material there (409 `inventory.posting_blocked`). The 653 is reversed by reversing the
+	// receipt (`reverseReturnReceipt`, V432: a 654). The credit memo for the return is unchanged: a credit
+	// memo request's. Audited, and published as ReturnReceived and MaterialDocumentPosted. A retry with
+	// the same `Idempotency-Key` answers the receipt recorded. Human-only (`x-agent: false`). A material
+	// whose status at a plant the movement moves it at is in force on the posting date and refuses goods
+	// movements is refused, naming the material, the plant and the status (422
+	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+	// are posted whatever the status.
 	//
 	// POST /v1/returns-orders/{id}/receipts
 	ConfirmReturnReceipt(ctx context.Context, req *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error)
@@ -2114,13 +2116,15 @@ type Handler interface {
 	// requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
 	// `returns_order_id` for a request for a returns order). The billing document's sales order is read
 	// under a row lock, so two requests against one order's billing documents are judged one after the
-	// other and no amount or quantity is requested twice. The request is created `open`, dated the
-	// company's date today in its time zone, with a document number from the company's
-	// `credit_memo_request` number range of that date's fiscal year. Amounts are net: the tax is the
-	// customer credit memo's, calculated when the request is posted. Nothing is posted, the customer's
-	// open items and credit exposure do not change, and no revenue contract is touched. Audited and
-	// published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the request
-	// created. Human-only (`x-agent: false`).
+	// other and no amount or quantity is requested twice. A request for a returns order reads it under its
+	// row lock first, before the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and
+	// the request are judged one after the other: no quantity is credited that is no longer received. The
+	// request is created `open`, dated the company's date today in its time zone, with a document number
+	// from the company's `credit_memo_request` number range of that date's fiscal year. Amounts are net:
+	// the tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+	// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
+	// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
+	// request created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests
 	CreateCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (CreateCreditMemoRequestRes, error)
@@ -11266,20 +11270,21 @@ type Handler interface {
 	// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
 	// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
 	// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-	// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-	// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-	// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-	// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-	// naming the material, the location and both quantities). It is refused, as a posting is, while an
-	// open count document counts one of its materials at one of its storage locations (409
-	// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-	// posted. Each line is valued at what its original line was, given back: what the stock does not take
-	// of it at its price now is a price difference, and the value is posted through the ledger as the
-	// original's was, reversed. A document of a company the caller may not act in is not found (404). The
-	// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
-	// movement type, from memory): a reason of the reversal's own movement type in the active
-	// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
-	// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+	// `inventory.reverse_stock_transport`), nor a customer's return received into stock (653, S2b4; 409
+	// `inventory.reverse_customer_return`: its return receipt is reversed by `reverseReturnReceipt`, V432,
+	// which posts the 654), nor a count's differences (409 `inventory.reverse_count`: a new count corrects
+	// the stock); two reversals at once post one. The reversal moves the stock back, so it is refused when
+	// the stock the original received has gone (409 `inventory.insufficient_stock`, naming the material,
+	// the location and both quantities). It is refused, as a posting is, while an open count document
+	// counts one of its materials at one of its storage locations (409 `inventory.posting_blocked`). The
+	// material may have been blocked since; the reversal is still posted. Each line is valued at what its
+	// original line was, given back: what the stock does not take of it at its price now is a price
+	// difference, and the value is posted through the ledger as the original's was, reversed. A document
+	// of a company the caller may not act in is not found (404). The reversal may name why it is posted
+	// (`reason_code`, S1c5; SAP's reason for movement of the reversal movement type, from memory): a
+	// reason of the reversal's own movement type in the active configuration
+	// (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`, `312` or `302`,
+	// or of the other of a stock type pair, `322` reversing a `321`; 422
 	// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 	// (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 	// without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
@@ -11347,6 +11352,26 @@ type Handler interface {
 	//
 	// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
 	ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error)
+	// ReverseReturnReceipt implements reverseReturnReceipt operation.
+	//
+	// Reverses a wrong return receipt of the returns order, once (V432; ADR-0083 As built V432), at the
+	// returns order's version the caller read (`If-Match`): what the receipt received is no longer
+	// received of the returns order's items, which take a new receipt of it, and the returns order's
+	// version moves. A receipt that received items into stock is reversed in stock too, on the company's
+	// date today: a material document of movement type `654` reverses its `653`, each line taking out of
+	// stock what its line put in at the value it put in, the cost of goods sold debited again; the stock
+	// must still hold it (409 `inventory.insufficient_stock`), and a standard price changed since puts the
+	// difference on the price difference account, as every reversal does. The cost it took back goes back
+	// into what the sales order's goods issues, and the delivery it names, give back to a later receipt. A
+	// receipt reversed already is refused (409 `sales.receipt_reversed`), as is one whose quantities
+	// credit memo requests not rejected credit beyond what then stays received (409
+	// `sales.receipt_credited`: reject the request first). The returns order is read under its row lock,
+	// the lock a credit memo request for it takes too. The reversal, its audit record and
+	// ReturnReceiptReversed are written in one transaction. The answer is the receipt with its reversal;
+	// its `ETag` is the returns order's new version.
+	//
+	// POST /v1/returns-orders/{id}/receipts/{receipt_id}:reverse
+	ReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (ReverseReturnReceiptRes, error)
 	// ReverseSupplierInvoice implements reverseSupplierInvoice operation.
 	//
 	// Posts a reversal of the invoice's journal entry; the status becomes `reversed` and

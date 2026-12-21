@@ -1,11 +1,9 @@
 package sales
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"math/big"
-	"slices"
 	"strings"
 	"time"
 
@@ -62,12 +60,23 @@ type StockReturned struct {
 	Costs                  []money.Minor
 }
 
+// StockReversed is the material document that reversed a return's: its
+// id, number and date.
+type StockReversed struct {
+	MaterialDocumentID     uuid.UUID
+	MaterialDocumentNumber string
+	Date                   time.Time
+}
+
 // ReturnStock posts a return receipt's stock items into stock (inventory
 // context, through the composition root; S2b4): costs is asked, once the
 // valuations and stock are locked, what each item is worth, nil for one
-// valued as its valuation values a receipt.
+// valued as its valuation values a receipt. ReverseReturn reverses the
+// material document a receipt posted, once (V432), with the returns
+// order's number as its reference.
 type ReturnStock interface {
 	ReceiveReturn(ctx context.Context, in StockReturn, costs func(context.Context) ([]*money.Minor, error)) (StockReturned, error)
+	ReverseReturn(ctx context.Context, materialDocument uuid.UUID, reference string) (StockReversed, error)
 }
 
 // stockLine is a receipt item received into stock: its index in the
@@ -385,7 +394,8 @@ func issueBases(ctx context.Context, tx pgx.Tx, order uuid.UUID, lines []stockLi
 			JOIN sales.returns_order_item ri ON ri.tenant_id = ci.tenant_id AND ri.returns_order_id = ci.returns_order_id AND ri.item_no = ci.item_no
 			JOIN sales.billing_document_item bi ON bi.tenant_id = ri.tenant_id AND bi.billing_document_id = ri.billing_document_id
 				AND bi.item_no = ri.billing_item_no
-			WHERE bi.sales_order_id = $1 AND bi.order_item_no = n.no) b ON true
+			WHERE bi.sales_order_id = $1 AND bi.order_item_no = n.no
+				AND NOT EXISTS (SELECT FROM sales.return_receipt_reversal v WHERE v.tenant_id = k.tenant_id AND v.receipt_id = k.receipt_id)) b ON true
 		ORDER BY n.no`, order, nos)
 	out := map[int32]*issueBasis{}
 	var no int32
@@ -445,7 +455,8 @@ func deliveryBases(ctx context.Context, tx pgx.Tx, r ReturnsOrder, lines []stock
 			JOIN sales.returns_order_item ri ON ri.tenant_id = ci.tenant_id AND ri.returns_order_id = ci.returns_order_id AND ri.item_no = ci.item_no
 			JOIN sales.billing_document_item bi ON bi.tenant_id = ri.tenant_id AND bi.billing_document_id = ri.billing_document_id
 				AND bi.item_no = ri.billing_item_no
-			WHERE n.tenant_id = d.tenant_id AND n.delivery_id = d.id AND bi.order_item_no = k.no) b ON true
+			WHERE n.tenant_id = d.tenant_id AND n.delivery_id = d.id AND bi.order_item_no = k.no
+				AND NOT EXISTS (SELECT FROM sales.return_receipt_reversal v WHERE v.tenant_id = n.tenant_id AND v.receipt_id = n.receipt_id)) b ON true
 		ORDER BY d.id`, r.OrderID, ids, nos)
 	var key deliveryKey
 	var no int32
@@ -500,7 +511,8 @@ func holdNamed(ctx context.Context, tx pgx.Tx, r ReturnsOrder, lines []stockLine
 	if len(named) == 0 {
 		return nil
 	}
-	rows, _ := tx.Query(ctx, `SELECT DISTINCT outbound_delivery_id FROM sales.delivery WHERE id = ANY($1) AND outbound_delivery_id IS NOT NULL`, named)
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT outbound_delivery_id FROM sales.delivery WHERE id = ANY($1) AND outbound_delivery_id IS NOT NULL
+		ORDER BY outbound_delivery_id`, named)
 	outbound, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err == nil {
 		err = lockOutbound(ctx, tx, outbound)
@@ -511,12 +523,12 @@ func holdNamed(ctx context.Context, tx pgx.Tx, r ReturnsOrder, lines []stockLine
 	return nil
 }
 
-// lockOutbound takes the returns' lock of each outbound delivery, in
-// their order as PostgreSQL orders uuids (bytewise), once each.
+// lockOutbound takes the returns' lock of each outbound delivery, each
+// once, in the order given: the callers give them distinct and ordered
+// (holdNamed reads them in PostgreSQL's uuid order; notReturned gives
+// one), so two receipts naming several take them in one order.
 func lockOutbound(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) error {
-	ids = slices.Clone(ids)
-	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-	for _, id := range slices.Compact(ids) {
+	for _, id := range ids {
 		if err := database.LockTenant(ctx, tx, "sales.returned_delivery", id.String()); err != nil {
 			return err
 		}

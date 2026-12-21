@@ -24,7 +24,8 @@ import (
 // reversed. The reversal may name a reason of its own, which its
 // document keeps (S1c5; reversal). A delivery's goods issue is reversed
 // by shipping (ReverseForDelivery), with the order's delivered quantity;
-// a customer's return into stock (653) is not reversed yet (S2b4).
+// a customer's return into stock (653) by sales with its return receipt
+// (ReverseForReturn, V432).
 func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, reason *string, ifMatch func(Document) error) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -72,10 +73,10 @@ func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, reason *string, i
 			*orig.Reference+"; reverse the delivery's goods issue (reverseOutboundDeliveryGoodsIssue) or, when the delivery lists the document in its "+
 			"partial_goods_issues, that partial goods issue by its goods_issue_no (reverseOutboundDeliveryPartialGoodsIssue), which reverses its stock too.")
 	case mt.customerReturn:
-		// The return receipt's cost and its returns order move with it:
-		// Later (As built S2b4).
+		// The return receipt's returns order moves with it: sales reverses
+		// the receipt (V432).
 		return Document{}, problem.Conflict("inventory.reverse_customer_return", "Material document "+orig.Number+" receives a customer's return of "+
-			"returns order "+*orig.Reference+" into stock; it is not reversed yet.")
+			"returns order "+*orig.Reference+" into stock; reverse its return receipt (reverseReturnReceipt), which reverses its stock too.")
 	}
 	// The configuration is read even without a reason: whether the
 	// reversal's type requires one is known only from it.
@@ -118,6 +119,33 @@ func (e *Endpoints) ReverseForDelivery(ctx context.Context, id uuid.UUID, refere
 	if orig.MovementType != "601" || orig.ReversedByID != nil {
 		// shipping reverses a delivery's goods issue once, and only its 601.
 		return Document{}, fmt.Errorf("inventory: material document %s is a %s, reversed by %v: no goods issue of a delivery to reverse", orig.Number,
+			orig.MovementType, orig.ReversedByID)
+	}
+	return e.reversal(ctx, tx, p, orig, &reference, nil)
+}
+
+// ReverseForReturn reverses a customer's return received into stock (653)
+// by a 654 in the request's transaction (V432; ADR-0083 As built V432),
+// once, on the company's date today, with the returns order's number as
+// its reference: each line takes back out of stock what its 653 line put
+// in, at the value it put in, as a reversal is valued (a standard price
+// changed since puts the difference on the price difference account), in
+// one WA entry from the stock account back to the cost of goods sold;
+// the stock must hold it (409 inventory.insufficient_stock), a serial
+// number must be in stock at the location. Sales reverses only a 653 its
+// receipt posted, once, under the returns order's lock.
+func (e *Endpoints) ReverseForReturn(ctx context.Context, id uuid.UUID, reference string) (Document, error) {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	orig, err := original(ctx, tx, id)
+	if err != nil {
+		return Document{}, err
+	}
+	if orig.MovementType != "653" || orig.ReversedByID != nil {
+		// sales reverses a return receipt once, and only its 653.
+		return Document{}, fmt.Errorf("inventory: material document %s is a %s, reversed by %v: no customer's return to reverse", orig.Number,
 			orig.MovementType, orig.ReversedByID)
 	}
 	return e.reversal(ctx, tx, p, orig, &reference, nil)

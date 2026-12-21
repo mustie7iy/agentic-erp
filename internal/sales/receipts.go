@@ -89,13 +89,24 @@ type ReturnReceipt struct {
 	CostExponent           int
 	CreatedAt              time.Time
 	CreatedBy              uuid.UUID
+	Reversal               *ReceiptReversal
+}
+
+// ReceiptReversal is a receipt's reversal (V432): its date and the
+// material document (654) that reversed its stock posting, nil for a
+// receipt of no item kept in stock.
+type ReceiptReversal struct {
+	Date                   time.Time
+	MaterialDocumentID     *uuid.UUID
+	MaterialDocumentNumber *string
 }
 
 // receiptSelect names the returns order and the stock posting by
 // subqueries, not joins, for the reason orderSelect names the quotation
 // by one. An item reads what it names and its unit from the sales order's
 // item its returns order item's billing item billed, and its cost from
-// the receipt's posting (S2b4) and the delivery it names (V433).
+// the receipt's posting (S2b4) and the delivery it names (V433). Its
+// reversal, at most one (V432), is joined.
 const receiptSelect = `SELECT c.id, c.receipt_no, c.returns_order_id,
 		(SELECT r.document_number FROM sales.returns_order r WHERE r.tenant_id = c.tenant_id AND r.id = c.returns_order_id), c.receipt_date,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'billing_item_no', ri.billing_item_no, 'item_key', t.item_key,
@@ -113,13 +124,20 @@ const receiptSelect = `SELECT c.id, c.receipt_no, c.returns_order_id,
 		(SELECT p.material_document_number FROM sales.return_receipt_posting p WHERE p.tenant_id = c.tenant_id AND p.receipt_id = c.id),
 		(SELECT p.currency FROM sales.return_receipt_posting p WHERE p.tenant_id = c.tenant_id AND p.receipt_id = c.id),
 		coalesce((SELECT x.exponent FROM sales.return_receipt_posting p JOIN ref.currency x ON x.code = p.currency
-			WHERE p.tenant_id = c.tenant_id AND p.receipt_id = c.id), 0), c.created_at, c.created_by
-	FROM sales.return_receipt c`
+			WHERE p.tenant_id = c.tenant_id AND p.receipt_id = c.id), 0), c.created_at, c.created_by,
+		v.reversal_date, v.material_document_id, v.material_document_number
+	FROM sales.return_receipt c
+	LEFT JOIN sales.return_receipt_reversal v ON v.tenant_id = c.tenant_id AND v.receipt_id = c.id`
 
 func scanReceipt(row pgx.Row) (ReturnReceipt, error) {
 	var c ReturnReceipt
+	var v ReceiptReversal
+	var reversed *time.Time
 	err := row.Scan(&c.ID, &c.No, &c.ReturnsOrderID, &c.ReturnsOrderNumber, &c.Date, &c.Items, &c.MaterialDocumentID, &c.MaterialDocumentNumber,
-		&c.CostCurrency, &c.CostExponent, &c.CreatedAt, &c.CreatedBy)
+		&c.CostCurrency, &c.CostExponent, &c.CreatedAt, &c.CreatedBy, &reversed, &v.MaterialDocumentID, &v.MaterialDocumentNumber)
+	if reversed != nil {
+		v.Date, c.Reversal = *reversed, &v
+	}
 	return c, errs.Wrapf(err, "scan return receipt")
 }
 

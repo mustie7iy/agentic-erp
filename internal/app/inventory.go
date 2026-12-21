@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
@@ -49,4 +51,13 @@ func (s salesReturns) ReceiveReturn(ctx context.Context, in sales.StockReturn, c
 		out.Costs[l.ItemNo-1] = l.Amount + l.Difference // a 653's item is one line, numbered from 1, valued at what it was asked: an amount
 	}
 	return out, nil
+}
+
+// ReverseReturn reverses a return receipt's 653 by a 654 (V432).
+func (s salesReturns) ReverseReturn(ctx context.Context, materialDocument uuid.UUID, reference string) (sales.StockReversed, error) {
+	d, err := s.inventory.ReverseForReturn(ctx, materialDocument, reference)
+	if err != nil {
+		return sales.StockReversed{}, err
+	}
+	return sales.StockReversed{MaterialDocumentID: d.ID, MaterialDocumentNumber: d.Number, Date: d.PostingDate}, nil
 }

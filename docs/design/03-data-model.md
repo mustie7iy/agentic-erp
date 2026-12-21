@@ -6075,6 +6075,13 @@ erDiagram
     int item_no PK "an item received into stock"
     uuid delivery_id "a goods issue's, not reversed"
   }
+  return_receipt ||--o| return_receipt_reversal : "is reversed by (V432)"
+  return_receipt_reversal { uuid receipt_id PK
+    uuid returns_order_id "the receipt's"
+    date reversal_date "on or after the receipt's"
+    uuid material_document_id "the 654, exactly for a receipt into stock"
+    text material_document_number
+  }
   billing_document ||--o{ credit_memo_request : "is credited by"
   returns_order |o--o{ credit_memo_request : "is credited by"
   credit_memo_request ||--|{ credit_memo_request_item : "has"
@@ -8229,6 +8236,21 @@ erDiagram
   issue not reversed of the sales order and order item the item's returns
   order item bills, and keeps what the receipt items naming it take back
   of that order item within what it delivered. Insert-only
+  (`platform.forbid_mutation`), even for the table's owner.
+- V432 (migrations 000597, 000598; ADR-0083 As built V432): a return
+  receipt reversed. `sales.return_receipt_reversal`: the receipt of its
+  returns order (`return_receipt_reversal_receipt_fkey`) reversed, once
+  (the primary key), dated on or after it
+  (`return_receipt_reversal_after_receipt`), naming the 654 that reversed
+  its stock posting exactly when it has one
+  (`return_receipt_reversal_posted`, `return_receipt_reversal_document`),
+  each 654 once (`return_receipt_reversal_document_once`), its number of
+  1 to 40 characters; its trigger takes the receipt's quantities off the
+  returns order's items and moves the returns order's version. 000596's
+  trigger counts only receipts not reversed. `inventory.material_document`
+  takes movement type 654, the reversal of a 653 referencing its returns
+  order (the movement type, reversal and reference checks, widened NOT
+  VALID by 000597 and validated by 000598). Insert-only
   (`platform.forbid_mutation`), even for the table's owner.
 - S2b5 (migration 000508; ADR-0083 As built S2b5): partial goods issues.
   `shipping.outbound_delivery_partial_issue`: a goods issue of part of a

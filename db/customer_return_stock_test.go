@@ -23,8 +23,9 @@ const (
 )
 
 // TestCustomerReturnDocuments: a customer's return into stock (653)
-// names the returns order as its reference and reverses nothing; no
-// other movement type is added.
+// names the returns order as its reference and reverses nothing, and
+// its reversal, a 654 (V432), reverses a 653 alone; no other movement
+// type is added.
 func TestCustomerReturnDocuments(t *testing.T) {
 	need(t)
 	for _, c := range []struct {
@@ -42,8 +43,20 @@ func TestCustomerReturnDocuments(t *testing.T) {
 			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "601", nil, "OD1"),
 				step(returnStockDocument, s.tenant, id(), s.company, "MD2", "653", s.doc, "RO1")}
 		}, "a reversal is of its original"},
-		{"a 654", func(s inventoryScene) []stmt {
+		// A 654 is a 653's reversal alone (V432, 000597).
+		{"a 654 reversing its 653", func(s inventoryScene) []stmt {
+			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "653", nil, "RO1"),
+				step(returnStockDocument, s.tenant, id(), s.company, "MD2", "654", s.doc, "RO1")}
+		}, ""},
+		{"a 654 reversing nothing", func(s inventoryScene) []stmt {
 			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "654", nil, "RO1")}
+		}, "material_document_reversal_check"},
+		{"a 654 reversing a goods issue", func(s inventoryScene) []stmt {
+			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "601", nil, "OD1"),
+				step(returnStockDocument, s.tenant, id(), s.company, "MD2", "654", s.doc, "RO1")}
+		}, "a reversal is of its original"},
+		{"a 655", func(s inventoryScene) []stmt {
+			return []stmt{step(returnStockDocument, s.tenant, s.doc, s.company, "MD1", "655", nil, "RO1")}
 		}, "material_document_movement_type_check"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

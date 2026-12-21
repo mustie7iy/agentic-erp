@@ -17,8 +17,10 @@ import (
 // inventory_cost_of_goods_sold keys, S2h's 351 (000418 and 000419) and
 // S2i1's 643 (000443 and 000444), S1e2's 122 and 123 (000502 and 000503)
 // and S2b4's 653 (000504 and 000505), which runs after S1e2's and keeps
-// its types, and S1c3's 321 to 350 (000513 and 000514), reverted first,
-// which restores 000505's checks, validated, 321 and 322 refused.
+// its types, and V432's 654 (000597 and 000598), reverted first, which
+// restores 000591's checks, validated, 654 refused, then S1c3's 321 to
+// 350 (000513 and 000514), which restores 000505's checks, validated, 321
+// and 322 refused.
 // Reverting 000508 next (S2b5, which names no movement type)
 // gives sales.delivery back the rule 000410's down drops; 000507 (S1c2's
 // inventory.movement.reason_code) and 000506 (mrp's period lots) stay
@@ -74,7 +76,7 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 	tenant := id()
 	check := func(t *testing.T, stage string, want map[string]string) {
 		t.Helper()
-		issue, ret := id(), id()
+		issue, ret, back := id(), id(), id()
 		for _, c := range []struct {
 			name, sql string
 			args      []any
@@ -83,7 +85,8 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 			{"123", movementTypeDoc, []any{tenant, id(), "123", ret, "GR2"}},
 			{"351", movementTypeDoc, []any{tenant, id(), "351", nil, "TO1"}},
 			{"643", movementTypeDoc, []any{tenant, id(), "643", nil, "PO1"}},
-			{"653", movementTypeDoc, []any{tenant, id(), "653", nil, "RO1"}},
+			{"653", movementTypeDoc, []any{tenant, back, "653", nil, "RO1"}},
+			{"654", movementTypeDoc, []any{tenant, id(), "654", back, "RO1"}},
 			{"321", movementTypeDoc, []any{tenant, id(), "321", nil, nil}},
 			{"322", movementTypeDoc, []any{tenant, id(), "322", nil, nil}},
 			{"601", movementTypeDoc, []any{tenant, issue, "601", nil, "OD1"}},
@@ -104,6 +107,15 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 		}
 	}
 	check(t, "after the last migration", nil)
+	// 000597's down (V432) goes first: it refuses while a return receipt's
+	// reversal or a 654 exists (those other tests committed).
+	if err := all(tx, step("DELETE FROM sales.return_receipt_reversal"), step("DELETE FROM inventory.material_document WHERE movement_type = '654'"),
+		step(migrationNamed(t, "000598_validate_return_receipt_reversal").Down), step(migrationNamed(t, "000597_return_receipt_reversal").Down)); err != nil {
+		t.Fatalf("000598 and 000597's downs: %v", err)
+	}
+	reversals := refusedWith(nil, "654")
+	check(t, "after reverting 000598 and 000597", reversals)
+	validated(t, "000598 and 000597", "material_document_movement_type_check", "material_document_reversal_check", "material_document_reference")
 	// 000513's down (S1c3) goes first: it refuses while a transfer between
 	// stock types or a line of another stock type exists (those other
 	// tests committed), and its check takes no scrapping out of those
@@ -113,7 +125,7 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 		step(migrationNamed(t, "000514_validate_stock_types").Down), step(migrationNamed(t, "000513_stock_types").Down)); err != nil {
 		t.Fatalf("000514 and 000513's downs: %v", err)
 	}
-	stockTypes := refusedWith(nil, "321", "322")
+	stockTypes := refusedWith(reversals, "321", "322")
 	check(t, "after reverting 000514 and 000513", stockTypes)
 	validated(t, "000514 and 000513", "material_document_movement_type_check", "material_document_reversal_check")
 	down := func(t *testing.T, transport bool, names ...string) {

@@ -713,6 +713,7 @@ const (
 	ReverseMaterialDocumentOperation                     OperationName = "ReverseMaterialDocument"
 	ReverseOutboundDeliveryGoodsIssueOperation           OperationName = "ReverseOutboundDeliveryGoodsIssue"
 	ReverseOutboundDeliveryPartialGoodsIssueOperation    OperationName = "ReverseOutboundDeliveryPartialGoodsIssue"
+	ReverseReturnReceiptOperation                        OperationName = "ReverseReturnReceipt"
 	ReverseSupplierInvoiceOperation                      OperationName = "ReverseSupplierInvoice"
 	RotateWebhookSubscriptionSecretOperation             OperationName = "RotateWebhookSubscriptionSecret"
 	RunAllocationCycleOperation                          OperationName = "RunAllocationCycle"
