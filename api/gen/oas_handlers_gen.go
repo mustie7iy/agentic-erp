@@ -152152,6 +152152,236 @@ func (s *Server) handleSendOutgoingEInvoiceRequest(args [1]string, argsEscaped b
 	}
 }
 
+// handleSetPurchaseOrderItemDeliveryCompletedRequest handles setPurchaseOrderItemDeliveryCompleted operation.
+//
+// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+// are still taken in and the supplier's invoices still matched against what was received; nothing is
+// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+// item takes the setting off, so an item added back under its number is a new one; one that raises its
+// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+// `procurement.invalid_status`), an intercompany order is refused (409
+// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+// the order does not have is not found (404), and a setting that changes nothing is refused (409
+// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+//
+// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+func (s *Server) handleSetPurchaseOrderItemDeliveryCompletedRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setPurchaseOrderItemDeliveryCompleted"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), SetPurchaseOrderItemDeliveryCompletedOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: SetPurchaseOrderItemDeliveryCompletedOperation,
+			ID:   "setPurchaseOrderItemDeliveryCompleted",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, SetPurchaseOrderItemDeliveryCompletedOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeSetPurchaseOrderItemDeliveryCompletedParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeSetPurchaseOrderItemDeliveryCompletedRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response SetPurchaseOrderItemDeliveryCompletedRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    SetPurchaseOrderItemDeliveryCompletedOperation,
+			OperationSummary: "Set or take off a purchase order item's delivery-completed indicator by hand",
+			OperationID:      "setPurchaseOrderItemDeliveryCompleted",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "item_no",
+					In:   "path",
+				}: params.ItemNo,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *DeliveryCompletedSetting
+			Params   = SetPurchaseOrderItemDeliveryCompletedParams
+			Response = SetPurchaseOrderItemDeliveryCompletedRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackSetPurchaseOrderItemDeliveryCompletedParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.SetPurchaseOrderItemDeliveryCompleted(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.SetPurchaseOrderItemDeliveryCompleted(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeSetPurchaseOrderItemDeliveryCompletedResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleSettleInternalOrderRequest handles settleInternalOrder operation.
 //
 // Settles a released internal order's actual costs up to a fiscal period to the receiver of its

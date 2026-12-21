@@ -2869,6 +2869,10 @@ type SendOutgoingEInvoiceRes interface {
 	sendOutgoingEInvoiceRes()
 }
 
+type SetPurchaseOrderItemDeliveryCompletedRes interface {
+	setPurchaseOrderItemDeliveryCompletedRes()
+}
+
 type SettleInternalOrderRes interface {
 	settleInternalOrderRes()
 }

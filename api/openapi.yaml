@@ -12551,6 +12551,75 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted":
+    post:
+      operationId: setPurchaseOrderItemDeliveryCompleted
+      tags:
+        - procurement
+      summary: Set or take off a purchase order item's delivery-completed indicator by hand
+      description: "Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was received (the supplier will not deliver the rest), so it is `delivery_completed` with an `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance are still taken in and the supplier's invoices still matched against what was received; nothing is posted, and the order stays `released` until the buyer closes it. An order change that removes the item takes the setting off, so an item added back under its number is a new one; one that raises its quantity keeps it. The order is read under its row lock; one that is not released is refused (409 `procurement.invalid_status`), an intercompany order is refused (409 `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order, and the indicator is not set on one: the buyer closes such an order before its goods issue), an item the order does not have is not found (404), and a setting that changes nothing is refused (409 `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`)."
+      x-permission: procurement.order.release
+      x-agent: false
+      x-problem-codes:
+        - procurement.delivery_completed_unchanged
+        - procurement.intercompany_delivery_completed
+        - procurement.invalid_status
+        - procurement.requisition_ordered
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: item_no
+          in: path
+          required: true
+          description: "The order item's number (`items[].item_no`)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The setting.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryCompletedSetting"
+            examples:
+              set:
+                summary: The supplier will not deliver the rest
+                value:
+                  delivery_completed: true
+      responses:
+        "200":
+          description: The purchase order after the setting.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/purchase-orders/{id}:postIntercompanyGoodsIssue":
     post:
       operationId: postIntercompanyGoodsIssue
@@ -63306,6 +63375,12 @@ components:
                 currency: EUR
               extensions:
                 cost_object_hint: MKT-2026
+    DeliveryCompletedSetting:
+      type: object
+      description: "A purchase order item's delivery-completed indicator set by hand (V381)."
+      required: [delivery_completed]
+      properties:
+        delivery_completed: {type: boolean, description: "True: the item is delivery completed whatever was received; false: the setting is taken off."}
     PurchaseOrderItem:
       type: object
       description: A purchase order item.
@@ -63404,7 +63479,11 @@ components:
           readOnly: true
         delivery_completed:
           type: boolean
-          description: "Derived (S1e3): something of the item is received and at least its ordered quantity less its `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on an order change's items. The supplier's invoices are still matched against `received_quantity`, not the ordered quantity."
+          description: "Derived (S1e3): something of the item is received and at least its ordered quantity less its `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a reversal (102) or a return (122) that takes it below opens it again; or set by hand (`delivery_completed_by_hand`, V381), whatever was received. On an order's read only, not on an order change's items. The supplier's invoices are still matched against `received_quantity`, not the ordered quantity."
+          readOnly: true
+        delivery_completed_by_hand:
+          type: boolean
+          description: "The item's delivery-completed indicator as a buyer last set it (`setPurchaseOrderItemDeliveryCompleted`, V381): true, nothing more of it is expected whatever was received. On an order's read only, not on an order change's items."
           readOnly: true
         open_quantity:
           $ref: "#/components/schemas/Quantity"

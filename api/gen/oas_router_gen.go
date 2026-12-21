@@ -197,7 +197,7 @@ var (
 	rn678AllowedHeaders = map[string]string{
 		"GET": "Authorization",
 	}
-	rn1000AllowedHeaders = map[string]string{
+	rn1003AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key",
 	}
 	rn230AllowedHeaders = map[string]string{
@@ -242,7 +242,7 @@ var (
 	rn912AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn986AllowedHeaders = map[string]string{
+	rn989AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn659AllowedHeaders = map[string]string{
@@ -334,10 +334,10 @@ var (
 	rn84AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn990AllowedHeaders = map[string]string{
+	rn993AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn993AllowedHeaders = map[string]string{
+	rn996AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn690AllowedHeaders = map[string]string{
@@ -401,13 +401,13 @@ var (
 	rn32AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn970AllowedHeaders = map[string]string{
+	rn973AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn975AllowedHeaders = map[string]string{
+	rn978AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn1001AllowedHeaders = map[string]string{
+	rn1004AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn242AllowedHeaders = map[string]string{
@@ -527,7 +527,7 @@ var (
 	rn906AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn984AllowedHeaders = map[string]string{
+	rn987AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn509AllowedHeaders = map[string]string{
@@ -551,7 +551,7 @@ var (
 		"GET":  "Authorization",
 		"POST": "Authorization,Content-Type,Idempotency-Key",
 	}
-	rn1004AllowedHeaders = map[string]string{
+	rn1007AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn255AllowedHeaders = map[string]string{
@@ -853,7 +853,7 @@ var (
 	rn814AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn994AllowedHeaders = map[string]string{
+	rn997AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn723AllowedHeaders = map[string]string{
@@ -994,7 +994,7 @@ var (
 	rn884AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn966AllowedHeaders = map[string]string{
+	rn969AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn738AllowedHeaders = map[string]string{
@@ -1060,7 +1060,7 @@ var (
 	rn81AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn991AllowedHeaders = map[string]string{
+	rn994AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn295AllowedHeaders = map[string]string{
@@ -1162,7 +1162,7 @@ var (
 	rn854AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key",
 	}
-	rn998AllowedHeaders = map[string]string{
+	rn1001AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key",
 	}
 	rn301AllowedHeaders = map[string]string{
@@ -1213,7 +1213,7 @@ var (
 	rn921AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn971AllowedHeaders = map[string]string{
+	rn974AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn304AllowedHeaders = map[string]string{
@@ -1226,7 +1226,7 @@ var (
 	rn862AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn973AllowedHeaders = map[string]string{
+	rn976AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn752AllowedHeaders = map[string]string{
@@ -1268,7 +1268,7 @@ var (
 	rn83AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn992AllowedHeaders = map[string]string{
+	rn995AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn306AllowedHeaders = map[string]string{
@@ -1321,7 +1321,7 @@ var (
 	rn965AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn1005AllowedHeaders = map[string]string{
+	rn1008AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn757AllowedHeaders = map[string]string{
@@ -1363,7 +1363,7 @@ var (
 	rn888AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn977AllowedHeaders = map[string]string{
+	rn980AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn855AllowedHeaders = map[string]string{
@@ -1391,7 +1391,7 @@ var (
 	rn763AllowedHeaders = map[string]string{
 		"GET": "Authorization",
 	}
-	rn967AllowedHeaders = map[string]string{
+	rn970AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn597AllowedHeaders = map[string]string{
@@ -1447,13 +1447,13 @@ var (
 	rn800AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn995AllowedHeaders = map[string]string{
+	rn998AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn765AllowedHeaders = map[string]string{
 		"GET": "Authorization",
 	}
-	rn999AllowedHeaders = map[string]string{
+	rn1002AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key",
 	}
 	rn767AllowedHeaders = map[string]string{
@@ -1473,7 +1473,7 @@ var (
 	rn86AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn988AllowedHeaders = map[string]string{
+	rn991AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn606AllowedHeaders = map[string]string{
@@ -1543,7 +1543,7 @@ var (
 	rn133AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn979AllowedHeaders = map[string]string{
+	rn982AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn613AllowedHeaders = map[string]string{
@@ -1552,6 +1552,9 @@ var (
 	rn281AllowedHeaders = map[string]string{
 		"GET":  "Authorization",
 		"POST": "Authorization,Content-Type,Idempotency-Key",
+	}
+	rn968AllowedHeaders = map[string]string{
+		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn130AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
@@ -1633,7 +1636,7 @@ var (
 	rn963AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn996AllowedHeaders = map[string]string{
+	rn999AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn332AllowedHeaders = map[string]string{
@@ -1647,7 +1650,7 @@ var (
 	rn137AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn981AllowedHeaders = map[string]string{
+	rn984AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn622AllowedHeaders = map[string]string{
@@ -1730,7 +1733,7 @@ var (
 	rn858AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn1006AllowedHeaders = map[string]string{
+	rn1009AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn338AllowedHeaders = map[string]string{
@@ -1811,7 +1814,7 @@ var (
 	rn891AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn1007AllowedHeaders = map[string]string{
+	rn1010AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn155AllowedHeaders = map[string]string{
@@ -1865,7 +1868,7 @@ var (
 	rn429AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
-	rn983AllowedHeaders = map[string]string{
+	rn986AllowedHeaders = map[string]string{
 		"POST": "Authorization,Idempotency-Key,If-Match",
 	}
 	rn353AllowedHeaders = map[string]string{
@@ -1973,7 +1976,7 @@ var (
 	rn424AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn1009AllowedHeaders = map[string]string{
+	rn1012AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn785AllowedHeaders = map[string]string{
@@ -2072,7 +2075,7 @@ var (
 	rn910AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
-	rn968AllowedHeaders = map[string]string{
+	rn971AllowedHeaders = map[string]string{
 		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 )
@@ -4048,7 +4051,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "POST",
-										allowedHeaders: rn1000AllowedHeaders,
+										allowedHeaders: rn1003AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -4539,7 +4542,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn986AllowedHeaders,
+													allowedHeaders: rn989AllowedHeaders,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
@@ -5511,7 +5514,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn990AllowedHeaders,
+											allowedHeaders: rn993AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -5538,7 +5541,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn993AllowedHeaders,
+												allowedHeaders: rn996AllowedHeaders,
 												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
@@ -6235,7 +6238,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn970AllowedHeaders,
+												allowedHeaders: rn973AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -6262,7 +6265,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn975AllowedHeaders,
+												allowedHeaders: rn978AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -6291,7 +6294,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn1001AllowedHeaders,
+											allowedHeaders: rn1004AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -7600,7 +7603,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "POST",
-														allowedHeaders: rn984AllowedHeaders,
+														allowedHeaders: rn987AllowedHeaders,
 														acceptPost:     "application/json",
 														acceptPatch:    "",
 													})
@@ -7878,7 +7881,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															default:
 																s.notAllowed(w, r, notAllowedParams{
 																	allowedMethods: "POST",
-																	allowedHeaders: rn1004AllowedHeaders,
+																	allowedHeaders: rn1007AllowedHeaders,
 																	acceptPost:     "application/json",
 																	acceptPatch:    "",
 																})
@@ -10980,7 +10983,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "POST",
-										allowedHeaders: rn994AllowedHeaders,
+										allowedHeaders: rn997AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -12551,7 +12554,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "POST",
-														allowedHeaders: rn966AllowedHeaders,
+														allowedHeaders: rn969AllowedHeaders,
 														acceptPost:     "application/json",
 														acceptPatch:    "",
 													})
@@ -13233,7 +13236,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn991AllowedHeaders,
+													allowedHeaders: rn994AllowedHeaders,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
@@ -14305,7 +14308,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn998AllowedHeaders,
+											allowedHeaders: rn1001AllowedHeaders,
 											acceptPost:     "multipart/form-data",
 											acceptPatch:    "",
 										})
@@ -14838,7 +14841,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn971AllowedHeaders,
+													allowedHeaders: rn974AllowedHeaders,
 													acceptPost:     "application/json",
 													acceptPatch:    "",
 												})
@@ -14975,7 +14978,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn973AllowedHeaders,
+											allowedHeaders: rn976AllowedHeaders,
 											acceptPost:     "",
 											acceptPatch:    "",
 										})
@@ -15408,7 +15411,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn992AllowedHeaders,
+											allowedHeaders: rn995AllowedHeaders,
 											acceptPost:     "",
 											acceptPatch:    "",
 										})
@@ -15999,7 +16002,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn1005AllowedHeaders,
+												allowedHeaders: rn1008AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -16482,7 +16485,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn977AllowedHeaders,
+												allowedHeaders: rn980AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -16806,7 +16809,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn967AllowedHeaders,
+											allowedHeaders: rn970AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -17419,7 +17422,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn995AllowedHeaders,
+												allowedHeaders: rn998AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -17475,7 +17478,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "POST",
-									allowedHeaders: rn999AllowedHeaders,
+									allowedHeaders: rn1002AllowedHeaders,
 									acceptPost:     "multipart/form-data",
 									acceptPatch:    "",
 								})
@@ -17698,7 +17701,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn988AllowedHeaders,
+													allowedHeaders: rn991AllowedHeaders,
 													acceptPost:     "application/json",
 													acceptPatch:    "",
 												})
@@ -18440,7 +18443,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "POST",
-														allowedHeaders: rn979AllowedHeaders,
+														allowedHeaders: rn982AllowedHeaders,
 														acceptPost:     "",
 														acceptPatch:    "",
 													})
@@ -18511,6 +18514,57 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									}
 
 									return
+								}
+
+							case 'i': // Prefix: "items/"
+
+								if l := len("items/"); len(elem) >= l && elem[0:l] == "items/" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								// Param: "item_no"
+								// Match until ":"
+								idx := strings.IndexByte(elem, ':')
+								if idx < 0 {
+									idx = len(elem)
+								}
+								args[1] = elem[:idx]
+								elem = elem[idx:]
+
+								if len(elem) == 0 {
+									break
+								}
+								switch elem[0] {
+								case ':': // Prefix: ":setDeliveryCompleted"
+
+									if l := len(":setDeliveryCompleted"); len(elem) >= l && elem[0:l] == ":setDeliveryCompleted" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch r.Method {
+										case "POST":
+											s.handleSetPurchaseOrderItemDeliveryCompletedRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "POST",
+												allowedHeaders: rn968AllowedHeaders,
+												acceptPost:     "application/json",
+												acceptPatch:    "",
+											})
+										}
+
+										return
+									}
+
 								}
 
 							}
@@ -19406,7 +19460,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn996AllowedHeaders,
+													allowedHeaders: rn999AllowedHeaders,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
@@ -19545,7 +19599,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn981AllowedHeaders,
+												allowedHeaders: rn984AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -20399,7 +20453,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "POST",
-											allowedHeaders: rn1006AllowedHeaders,
+											allowedHeaders: rn1009AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -21240,7 +21294,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 											default:
 												s.notAllowed(w, r, notAllowedParams{
 													allowedMethods: "POST",
-													allowedHeaders: rn1007AllowedHeaders,
+													allowedHeaders: rn1010AllowedHeaders,
 													acceptPost:     "application/json",
 													acceptPatch:    "",
 												})
@@ -21779,7 +21833,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn983AllowedHeaders,
+												allowedHeaders: rn986AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "",
 											})
@@ -22973,7 +23027,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn1009AllowedHeaders,
+												allowedHeaders: rn1012AllowedHeaders,
 												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
@@ -24049,7 +24103,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "POST",
-									allowedHeaders: rn968AllowedHeaders,
+									allowedHeaders: rn971AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -40608,6 +40662,54 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 									default:
 										return
 									}
+								}
+
+							case 'i': // Prefix: "items/"
+
+								if l := len("items/"); len(elem) >= l && elem[0:l] == "items/" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								// Param: "item_no"
+								// Match until ":"
+								idx := strings.IndexByte(elem, ':')
+								if idx < 0 {
+									idx = len(elem)
+								}
+								args[1] = elem[:idx]
+								elem = elem[idx:]
+
+								if len(elem) == 0 {
+									break
+								}
+								switch elem[0] {
+								case ':': // Prefix: ":setDeliveryCompleted"
+
+									if l := len(":setDeliveryCompleted"); len(elem) >= l && elem[0:l] == ":setDeliveryCompleted" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "POST":
+											r.name = SetPurchaseOrderItemDeliveryCompletedOperation
+											r.summary = "Set or take off a purchase order item's delivery-completed indicator by hand"
+											r.operationID = "setPurchaseOrderItemDeliveryCompleted"
+											r.operationGroup = ""
+											r.pathPattern = "/v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted"
+											r.args = args
+											r.count = 2
+											return r, true
+										default:
+											return
+										}
+									}
+
 								}
 
 							}

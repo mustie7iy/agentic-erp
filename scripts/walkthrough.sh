@@ -17329,6 +17329,7 @@ step_stock_receipt() {
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
   stock_receipt_tolerances
+  stock_receipt_completed_by_hand
   stock_receipt_inspection
   stock_receipt_named_return
   passed
@@ -17530,6 +17531,41 @@ stock_receipt_tolerances() {
   refused 409 procurement.over_delivery postGoodsReceipt -body "$(tape_receipt 1)"
   QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
   expect "the tape received" "$(field '"\(.items[0].received_quantity.value) \(.items[0].open_quantity.value) \(.items[0].delivery_completed)"')" "22 0 true"
+}
+
+# stock_receipt_completed_by_hand is step_stock_receipt's delivery
+# completed indicator set by hand (V381): Tyrell will deliver only 6 of
+# an item's 10 boxes of labels, beyond its tolerance of 0, so Ben sets it
+# delivery completed: nothing of it is open and the order, still
+# released, is delivered completely; taken off, its 4 are open again.
+stock_receipt_completed_by_hand() {
+  local po
+  as ben
+  say "Ben orders 10 boxes of shipping labels at 3.00 CAD from Tyrell (no tolerance), and Tyrell delivers 6:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+      {\"description\": \"Shipping labels, box of 500\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Shipping labels"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number)"' postGoodsReceipt -body "$(printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "6", "unit": "EA"}}]}' \
+    "$LE" "$TODAY" "$TODAY" "$po")"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  expect "the labels after 6" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value)"')" "false 4"
+  say "Tyrell has discontinued the labels: Ben sets the item delivery completed by hand (V381), so nothing more of it is"
+  say "expected and the order, still released for Tyrell's invoice of the 6, is delivered completely:"
+  api 200 '"order \(.document_number): \(.status), delivered completely \(.delivery_completed)", (.items[] | "  item \(.item_no): \(.received_quantity.value) received, \(.open_quantity.value) open, by hand \(.delivery_completed_by_hand)")' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  expect "the labels set by hand" "$(field '"\(.status) \(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "released true 0 true"
+  refused 409 procurement.delivery_completed_unchanged setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  say "Tyrell finds stock after all: Ben takes the setting off, and the 4 are open again:"
+  api 200 '"  item \(.items[0].item_no): \(.items[0].open_quantity.value) open, delivered completely \(.items[0].delivery_completed)"' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": false}'
+  expect "the labels taken off" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "false 4 false"
 }
 
 # supplier_return is a request returning n brackets of the order's item 1

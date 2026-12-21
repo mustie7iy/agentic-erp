@@ -11708,6 +11708,28 @@ type Invoker interface {
 	//
 	// POST /v1/outgoing-e-invoices/{id}:send
 	SendOutgoingEInvoice(ctx context.Context, request *OutgoingEInvoiceSend, params SendOutgoingEInvoiceParams) (SendOutgoingEInvoiceRes, error)
+	// SetPurchaseOrderItemDeliveryCompleted invokes setPurchaseOrderItemDeliveryCompleted operation.
+	//
+	// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+	// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+	// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+	// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+	// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+	// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+	// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+	// are still taken in and the supplier's invoices still matched against what was received; nothing is
+	// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+	// item takes the setting off, so an item added back under its number is a new one; one that raises its
+	// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+	// `procurement.invalid_status`), an intercompany order is refused (409
+	// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+	// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+	// the order does not have is not found (404), and a setting that changes nothing is refused (409
+	// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+	// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+	//
+	// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+	SetPurchaseOrderItemDeliveryCompleted(ctx context.Context, request *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (SetPurchaseOrderItemDeliveryCompletedRes, error)
 	// SettleInternalOrder invokes settleInternalOrder operation.
 	//
 	// Settles a released internal order's actual costs up to a fiscal period to the receiver of its
@@ -142701,6 +142723,201 @@ func (c *Client) sendSendOutgoingEInvoice(ctx context.Context, request *Outgoing
 
 	stage = "DecodeResponse"
 	result, err := decodeSendOutgoingEInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetPurchaseOrderItemDeliveryCompleted invokes setPurchaseOrderItemDeliveryCompleted operation.
+//
+// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+// are still taken in and the supplier's invoices still matched against what was received; nothing is
+// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+// item takes the setting off, so an item added back under its number is a new one; one that raises its
+// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+// `procurement.invalid_status`), an intercompany order is refused (409
+// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+// the order does not have is not found (404), and a setting that changes nothing is refused (409
+// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+//
+// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+func (c *Client) SetPurchaseOrderItemDeliveryCompleted(ctx context.Context, request *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (SetPurchaseOrderItemDeliveryCompletedRes, error) {
+	res, err := c.sendSetPurchaseOrderItemDeliveryCompleted(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetPurchaseOrderItemDeliveryCompleted(ctx context.Context, request *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (res SetPurchaseOrderItemDeliveryCompletedRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setPurchaseOrderItemDeliveryCompleted"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetPurchaseOrderItemDeliveryCompletedOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/purchase-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/items/"
+	{
+		// Encode "item_no" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "item_no",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.Int32ToString(params.ItemNo))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = ":setDeliveryCompleted"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetPurchaseOrderItemDeliveryCompletedRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, SetPurchaseOrderItemDeliveryCompletedOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetPurchaseOrderItemDeliveryCompletedResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

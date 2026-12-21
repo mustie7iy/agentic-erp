@@ -723,6 +723,7 @@ const (
 	RunReportOperation                                   OperationName = "RunReport"
 	ScheduleReportOperation                              OperationName = "ScheduleReport"
 	SendOutgoingEInvoiceOperation                        OperationName = "SendOutgoingEInvoice"
+	SetPurchaseOrderItemDeliveryCompletedOperation       OperationName = "SetPurchaseOrderItemDeliveryCompleted"
 	SettleInternalOrderOperation                         OperationName = "SettleInternalOrder"
 	SignOffPeriodCloseOperation                          OperationName = "SignOffPeriodClose"
 	SignOffYearCloseOperation                            OperationName = "SignOffYearClose"

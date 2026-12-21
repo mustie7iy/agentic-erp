@@ -857,8 +857,9 @@ received.
   under-delivery tolerance reads delivered completely with nothing open,
   and a reversal that takes it below opens it again; an order change
   keeps an item's tolerances unless it gives others.
-- **Later:** an unlimited over-delivery; the delivery completed
-  indicator set by hand; tolerances per material or supplier; the
+- **Later:** an unlimited over-delivery; (the delivery completed
+  indicator set by hand is built as V381, ADR-0082 As built V381);
+  tolerances per material or supplier; the
   liquidity forecast leaving out a completed item's rest (the planning
   run's open receipts leave it out since the batch 103S integration);
   a filter of the order list for orders still to receive; invoice

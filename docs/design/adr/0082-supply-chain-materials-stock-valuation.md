@@ -1159,7 +1159,7 @@ each listed for the product owner).
 - **Not built** (plan §S1e3, Later): an unlimited over-delivery
   (SAP's UEBTK, from memory: it needs the database's receipt check
   rewritten beside procurement's, more than one line); the delivery
-  completed indicator set or taken off by hand; tolerances per material
+  completed indicator set or taken off by hand (built as V381, below); tolerances per material
   or supplier (SAP's purchasing info record, from memory); the liquidity
   forecast's read of a completed item; invoice tolerances.
 
@@ -5781,3 +5781,79 @@ price difference account, which S1e2 listed for the specialist.
   `TestSupplierReturnAtReceiptValueDatabaseFailures`, `TestShare`,
   `TestReturnsNameTheirReceipt` and `TestReturnsNameTheirReceiptDownRefused`
   (db). Walkthrough step 130 (`stock_receipt_named_return`).
+
+### V381 The delivery completed indicator set by hand (2026-12-21)
+
+The approved variant V381 (product owner 2026-12-02, 2026-12-20; S1e3's
+Later): a buyer sets a released order item delivery completed by hand
+when the supplier will not deliver the rest, and may take the setting
+off again. No valuation or price rule is involved: nothing is posted.
+
+- **Operation** `setPurchaseOrderItemDeliveryCompleted`
+  (`POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted`,
+  `{"delivery_completed": true|false}`, If-Match on the order's version;
+  one operation added). Permission `procurement.order.release`, the
+  buyer's who releases and closes the order (decided by default: the
+  setting closes part of what the release committed); `x-agent: false`,
+  as every write of a purchase order.
+- **What it changes**: set, the item is `delivery_completed` whatever was
+  received (SAP's EKPO-ELIKZ set in ME22N, from memory), its
+  `open_quantity` 0, and the planning run's open receipts
+  (`OpenReceipts`) leave its rest out, as an item received within its
+  under-delivery tolerance (S1e3); the order is `delivery_completed` when
+  every item is. Taken off, the item is complete again only as its
+  receipts make it. The item shows the setting
+  (`delivery_completed_by_hand`) beside the derived flag.
+- **What it does not change** (as S1e3, decided by default): receipts
+  are still taken in up to the over-delivery tolerance (SAP warns but
+  takes them, from memory), so a late delivery the buyer accepts is not
+  refused; invoice verification still compares with what was received;
+  the order stays `released` until the buyer closes it; a reversal or a
+  return does not take the setting off (a person's setting stands until a
+  person changes it, unlike the derived completion).
+- **Refusals**: an order not released (409 `procurement.invalid_status`;
+  a draft's item is changed by the draft's update, a closed or cancelled
+  order expects nothing); an item the order does not have (404); a
+  setting that changes nothing (409
+  `procurement.delivery_completed_unchanged`, decided by default so a
+  repeated call is not audited twice; an idempotency key replays); an
+  intercompany order's item (409
+  `procurement.intercompany_delivery_completed`, decided by default,
+  review round 1): the supplying plant's planning counts the whole order
+  as its demand (`IntercompanyDue`) and its goods issue ships it whole, so
+  a setting would plan the rest on both sides before the issue, and leave
+  goods in transit unplanned after it. A released intercompany order is
+  not changed either (`procurement.intercompany_order_change`): before
+  its goods issue the buyer closes it, which leaves it out of both
+  plants' planning; after it, what was issued is received. The indicator
+  on an intercompany order is Later.
+- **An order change** (decided by default, review round 1): one that
+  removes an item takes its setting off (a setting row of its own,
+  written with the change's audit record), so an item added back under
+  its number is a new item, not completed by the old one's setting; one
+  that raises an item's quantity keeps the setting, its open quantity
+  still 0 (the buyer takes it off).
+- **The warehouse system is not told** of a setting: expected receipts
+  are sent at the release only (`queueOrder`), as for an order change
+  (Later).
+- **Database** (migration 000599; 03 §3.9):
+  `procurement.purchase_order_item_completion`, insert-only, each setting
+  numbered after the one before and changing it
+  (`purchase_order_item_completion_changes`); the order's read takes the
+  latest. Its down refuses while a setting exists.
+- **Locks**: the order's row lock (`loadOrder`, FOR UPDATE, ADR-0008),
+  which every change and close of it takes, so settings of one order are
+  serialized and numbered without a gap. A receipt locks the order's
+  items (`lockItems`); the setting's insert takes a key share lock on its
+  item through `purchase_order_item_completion_item_fkey`, so the two are
+  serialized too.
+- **Audit and event**: `procurement.purchase_order.item_delivery_completed`
+  and PurchaseOrderItemDeliveryCompleted (asyncapi, not a webhook event),
+  in the request's transaction (ADR-0007, ADR-0011).
+- Tests: `TestDeliveryCompletedByHand`,
+  `TestDeliveryCompletedByHandFailures`,
+  `TestPlanningRunUnderDeliveryTolerance` (mrp, extended),
+  `TestItemCompletionSettings`, `TestItemCompletionDownRefused` (db).
+  Walkthrough step 130 (`stock_receipt_completed_by_hand`).
+- **Later**: the liquidity forecast leaving out a completed item's rest
+  (as S1e3's Later); a web screen's button.

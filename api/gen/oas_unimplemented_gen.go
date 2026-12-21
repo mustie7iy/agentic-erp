@@ -13843,6 +13843,31 @@ func (UnimplementedHandler) SendOutgoingEInvoice(ctx context.Context, req *Outgo
 	return r, ht.ErrNotImplemented
 }
 
+// SetPurchaseOrderItemDeliveryCompleted implements setPurchaseOrderItemDeliveryCompleted operation.
+//
+// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+// are still taken in and the supplier's invoices still matched against what was received; nothing is
+// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+// item takes the setting off, so an item added back under its number is a new one; one that raises its
+// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+// `procurement.invalid_status`), an intercompany order is refused (409
+// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+// the order does not have is not found (404), and a setting that changes nothing is refused (409
+// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+//
+// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+func (UnimplementedHandler) SetPurchaseOrderItemDeliveryCompleted(ctx context.Context, req *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (r SetPurchaseOrderItemDeliveryCompletedRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // SettleInternalOrder implements settleInternalOrder operation.
 //
 // Settles a released internal order's actual costs up to a fiscal period to the receiver of its

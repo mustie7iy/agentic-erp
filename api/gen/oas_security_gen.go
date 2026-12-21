@@ -769,6 +769,7 @@ var operationRolesOidc = map[string][]string{
 	RunReportOperation:                                   []string{},
 	ScheduleReportOperation:                              []string{},
 	SendOutgoingEInvoiceOperation:                        []string{},
+	SetPurchaseOrderItemDeliveryCompletedOperation:       []string{},
 	SettleInternalOrderOperation:                         []string{},
 	SignOffPeriodCloseOperation:                          []string{},
 	SignOffYearCloseOperation:                            []string{},

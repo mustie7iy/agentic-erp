@@ -35,8 +35,13 @@ func tolerance(pct *string, def, field string) (string, error) {
 // received, never stored, so a reversal or a return that takes the item
 // below opens it again. An item with a value that does not parse is not
 // complete; an item without an under-delivery tolerance (none recorded)
-// is complete once its ordered quantity is received.
+// is complete once its ordered quantity is received. An item a buyer
+// set delivery completed by hand is complete whatever was received
+// (V381).
 func (it Item) deliveryCompleted() bool {
+	if it.CompletedByHand {
+		return true
+	}
 	ordered, received := money.ParseRat(it.Quantity), money.ParseRat(it.Received)
 	under := money.ParseRat(it.UnderDelivery)
 	if it.UnderDelivery == "" {

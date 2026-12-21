@@ -126,6 +126,7 @@ func orderToAPI(o PurchaseOrder) gen.PurchaseOrder {
 		out.Items[i] = orderItemToAPI(it, o.Currency, o.Exponent)
 		out.Items[i].ReceivedQuantity = gen.NewOptQuantity(gen.Quantity{Value: it.Received, Unit: it.Unit})
 		out.Items[i].DeliveryCompleted = gen.NewOptBool(it.deliveryCompleted())
+		out.Items[i].DeliveryCompletedByHand = gen.NewOptBool(it.CompletedByHand)
 		out.Items[i].OpenQuantity = gen.NewOptQuantity(gen.Quantity{Value: it.openQuantity(), Unit: it.Unit})
 		if it.ValuationPrice != nil {
 			out.Items[i].ValuationPrice.SetTo(apitypes.Money(*it.ValuationPrice, o.Currency, o.Exponent))

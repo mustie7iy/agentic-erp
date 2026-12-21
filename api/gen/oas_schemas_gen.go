@@ -31965,6 +31965,7 @@ func (*ConflictHeaders) runBalanceCarryForwardRes()                      {}
 func (*ConflictHeaders) runReportRes()                                   {}
 func (*ConflictHeaders) scheduleReportRes()                              {}
 func (*ConflictHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*ConflictHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*ConflictHeaders) settleInternalOrderRes()                         {}
 func (*ConflictHeaders) signOffPeriodCloseRes()                          {}
 func (*ConflictHeaders) signOffYearCloseRes()                            {}
@@ -50250,6 +50251,23 @@ func (*DeleteWebhookSubscriptionPreconditionRequired) deleteWebhookSubscriptionR
 type DeleteWebhookSubscriptionUnprocessableEntity Problem
 
 func (*DeleteWebhookSubscriptionUnprocessableEntity) deleteWebhookSubscriptionRes() {}
+
+// A purchase order item's delivery-completed indicator set by hand (V381).
+// Ref: #/components/schemas/DeliveryCompletedSetting
+type DeliveryCompletedSetting struct {
+	// True: the item is delivery completed whatever was received; false: the setting is taken off.
+	DeliveryCompleted bool `json:"delivery_completed"`
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *DeliveryCompletedSetting) GetDeliveryCompleted() bool {
+	return s.DeliveryCompleted
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *DeliveryCompletedSetting) SetDeliveryCompleted(val bool) {
+	s.DeliveryCompleted = val
+}
 
 // An asset a depreciation run would post: its planned depreciation through the period, what is booked,
 // and the difference the run posts, on its accounts and centers.
@@ -118561,10 +118579,15 @@ type PurchaseOrderItem struct {
 	ReceivedQuantity OptQuantity `json:"received_quantity"`
 	// Derived (S1e3): something of the item is received and at least its ordered quantity less its
 	// `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a
-	// reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on
-	// an order change's items. The supplier's invoices are still matched against `received_quantity`, not
-	// the ordered quantity.
+	// reversal (102) or a return (122) that takes it below opens it again; or set by hand
+	// (`delivery_completed_by_hand`, V381), whatever was received. On an order's read only, not on an
+	// order change's items. The supplier's invoices are still matched against `received_quantity`, not the
+	// ordered quantity.
 	DeliveryCompleted OptBool `json:"delivery_completed"`
+	// The item's delivery-completed indicator as a buyer last set it
+	// (`setPurchaseOrderItemDeliveryCompleted`, V381): true, nothing more of it is expected whatever was
+	// received. On an order's read only, not on an order change's items.
+	DeliveryCompletedByHand OptBool `json:"delivery_completed_by_hand"`
 	// Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else
 	// `quantity` less `received_quantity`. On an order's read only, not on an order change's items.
 	OpenQuantity OptQuantity `json:"open_quantity"`
@@ -118692,6 +118715,11 @@ func (s *PurchaseOrderItem) GetReceivedQuantity() OptQuantity {
 // GetDeliveryCompleted returns the value of DeliveryCompleted.
 func (s *PurchaseOrderItem) GetDeliveryCompleted() OptBool {
 	return s.DeliveryCompleted
+}
+
+// GetDeliveryCompletedByHand returns the value of DeliveryCompletedByHand.
+func (s *PurchaseOrderItem) GetDeliveryCompletedByHand() OptBool {
+	return s.DeliveryCompletedByHand
 }
 
 // GetOpenQuantity returns the value of OpenQuantity.
@@ -118822,6 +118850,11 @@ func (s *PurchaseOrderItem) SetReceivedQuantity(val OptQuantity) {
 // SetDeliveryCompleted sets the value of DeliveryCompleted.
 func (s *PurchaseOrderItem) SetDeliveryCompleted(val OptBool) {
 	s.DeliveryCompleted = val
+}
+
+// SetDeliveryCompletedByHand sets the value of DeliveryCompletedByHand.
+func (s *PurchaseOrderItem) SetDeliveryCompletedByHand(val OptBool) {
+	s.DeliveryCompletedByHand = val
 }
 
 // SetOpenQuantity sets the value of OpenQuantity.
@@ -138821,6 +138854,33 @@ func (s *SessionEndHeaders) SetResponse(val SessionEnd) {
 
 func (*SessionEndHeaders) endCurrentSessionRes() {}
 
+type SetPurchaseOrderItemDeliveryCompletedBadRequest Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedBadRequest) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedForbidden Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedForbidden) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedNotFound Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedNotFound) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedPreconditionFailed Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
+type SetPurchaseOrderItemDeliveryCompletedPreconditionRequired Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
+type SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
 type SettleInternalOrderBadRequest Problem
 
 func (*SettleInternalOrderBadRequest) settleInternalOrderRes() {}
@@ -147784,6 +147844,7 @@ func (*TooManyRequestsHeaders) runBalanceCarryForwardRes()                      
 func (*TooManyRequestsHeaders) runReportRes()                                   {}
 func (*TooManyRequestsHeaders) scheduleReportRes()                              {}
 func (*TooManyRequestsHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*TooManyRequestsHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*TooManyRequestsHeaders) settleInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) signOffPeriodCloseRes()                          {}
 func (*TooManyRequestsHeaders) signOffYearCloseRes()                            {}
@@ -148878,6 +148939,7 @@ func (*UnauthorizedHeaders) runBalanceCarryForwardRes()                      {}
 func (*UnauthorizedHeaders) runReportRes()                                   {}
 func (*UnauthorizedHeaders) scheduleReportRes()                              {}
 func (*UnauthorizedHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*UnauthorizedHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*UnauthorizedHeaders) settleInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) signOffPeriodCloseRes()                          {}
 func (*UnauthorizedHeaders) signOffYearCloseRes()                            {}
@@ -151039,11 +151101,12 @@ func (s *UpdatePurchaseOrderOKHeaders) SetResponse(val PurchaseOrder) {
 	s.Response = val
 }
 
-func (*UpdatePurchaseOrderOKHeaders) cancelPurchaseOrderRes()        {}
-func (*UpdatePurchaseOrderOKHeaders) closePurchaseOrderRes()         {}
-func (*UpdatePurchaseOrderOKHeaders) postIntercompanyGoodsIssueRes() {}
-func (*UpdatePurchaseOrderOKHeaders) releasePurchaseOrderRes()       {}
-func (*UpdatePurchaseOrderOKHeaders) updatePurchaseOrderRes()        {}
+func (*UpdatePurchaseOrderOKHeaders) cancelPurchaseOrderRes()                   {}
+func (*UpdatePurchaseOrderOKHeaders) closePurchaseOrderRes()                    {}
+func (*UpdatePurchaseOrderOKHeaders) postIntercompanyGoodsIssueRes()            {}
+func (*UpdatePurchaseOrderOKHeaders) releasePurchaseOrderRes()                  {}
+func (*UpdatePurchaseOrderOKHeaders) setPurchaseOrderItemDeliveryCompletedRes() {}
+func (*UpdatePurchaseOrderOKHeaders) updatePurchaseOrderRes()                   {}
 
 type UpdatePurchaseOrderPreconditionFailed Problem
 

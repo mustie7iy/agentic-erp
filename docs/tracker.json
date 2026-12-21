@@ -6420,6 +6420,13 @@
      },
      {
       "s": "D",
+      "t": "V381: A buyer sets a released purchase order item delivery completed by hand, or takes the setting off (If-Match): set, nothing more of it is expected whatever was received, its open quantity 0, the order delivery completed when every item is and the planning run counting no receipt of it; receipts within the over-delivery tolerance and invoice matching unchanged, nothing posted; refused for an order not released, an item it lacks and a setting that changes nothing",
+      "r": "V381 · docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built V381 · db/migrations/000599 · internal/procurement/item_completion.go · TestDeliveryCompletedByHand, TestDeliveryCompletedByHandFailures, TestPlanningRunUnderDeliveryTolerance, TestItemCompletionSettings · walkthrough step_stock_receipt (stock_receipt_completed_by_hand)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "V377: A purchase order's return (122) names the stock type each stock item's goods leave, valued and posted as a return out of unrestricted stock, its reversal (123) putting them back into that type; a serial-managed material's out of unrestricted stock alone",
       "r": "V377 · docs/design/plan-supply-chain.md §S1c4, Later · ADR-0082 As built V377",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
@@ -6427,7 +6434,7 @@
      },
      {
       "s": "T",
-      "t": "later: inventory posting variants: evaluated receipt settlement, returns to the supplier by a returns purchase order item (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, the delivery completed indicator set by hand and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3, a receipt into quality inspection as S1c4, a return out of quality inspection or blocked stock as V377, a return naming its goods receipt at its value as V376)",
+      "t": "later: inventory posting variants: evaluated receipt settlement, returns to the supplier by a returns purchase order item (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3, a receipt into quality inspection as S1c4, a return out of quality inspection or blocked stock as V377, a return naming its goods receipt at its value as V376, the delivery completed indicator set by hand as V381)",
       "r": "docs/design/plan-supply-chain.md §S1e, Later; §S1e2, Later; §S1e3, Later",
       "src": "baseline",
       "c": []

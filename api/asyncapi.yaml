@@ -264,6 +264,7 @@ channels:
       RequisitionRejected: {$ref: '#/components/messages/RequisitionRejected'}
       RequisitionOrdered: {$ref: '#/components/messages/RequisitionOrdered'}
       PurchaseOrderClosed: {$ref: '#/components/messages/PurchaseOrderClosed'}
+      PurchaseOrderItemDeliveryCompleted: {$ref: '#/components/messages/PurchaseOrderItemDeliveryCompleted'}
       GrIrCleared: {$ref: '#/components/messages/GrIrCleared'}
       ContractExpired: {$ref: '#/components/messages/ContractExpired'}
       ContractExpiring: {$ref: '#/components/messages/ContractExpiring'}
@@ -695,6 +696,7 @@ operations:
       - $ref: '#/channels/procurement/messages/RequisitionRejected'
       - $ref: '#/channels/procurement/messages/RequisitionOrdered'
       - $ref: '#/channels/procurement/messages/PurchaseOrderClosed'
+      - $ref: '#/channels/procurement/messages/PurchaseOrderItemDeliveryCompleted'
       - $ref: '#/channels/procurement/messages/GrIrCleared'
       - $ref: '#/channels/procurement/messages/ContractExpired'
       - $ref: '#/channels/procurement/messages/ContractExpiring'
@@ -3199,6 +3201,22 @@ components:
         - name: example
           headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000063", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.purchase_order_closed.v1", "subject": "0192a000-0000-7000-8000-000000000602", "time": "2026-10-08T09:00:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
           payload: {"purchase_order_id": "0192a000-0000-7000-8000-000000000602", "document_number": "4500001234", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "supplier_id": "0192a000-0000-7000-8000-000000000301", "previous_status": "released", "status": "closed"}
+    PurchaseOrderItemDeliveryCompleted:
+      name: PurchaseOrderItemDeliveryCompleted
+      title: Purchase order item delivery completed by hand
+      summary: "A buyer set a released order item delivery completed by hand, or took that setting off."
+      description: "Emitted when a buyer sets a released purchase order item's delivery-completed indicator by hand or takes it off (V381, ADR-0082 As built V381): `delivery_completed_by_hand` is the setting, `delivery_completed` and `open_quantity` what the item is after it. Nothing is posted. It is not offered as a webhook event (none until a consumer asks). `version` is the order's after the setting. Subject is the purchase order id."
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.procurement.purchase_order_item_delivery_completed.v1}
+      payload: {$ref: '#/components/schemas/PurchaseOrderItemDeliveryCompletedV1'}
+      examples:
+        - name: set
+          headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000064", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.purchase_order_item_delivery_completed.v1", "subject": "0192a000-0000-7000-8000-000000000602", "time": "2026-12-21T09:00:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
+          payload: {"purchase_order_id": "0192a000-0000-7000-8000-000000000602", "document_number": "4500001234", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "legal_entity_code": "1000", "supplier_id": "0192a000-0000-7000-8000-000000000301", "supplier_number": "BP100007", "item_no": 1, "delivery_completed_by_hand": true, "delivery_completed": true, "open_quantity": {"value": "0", "unit": "EA"}, "version": 4}
     GrIrCleared:
       name: GrIrCleared
       x-webhook: true
@@ -9644,6 +9662,21 @@ components:
         supplier_number: {"type": "string", "description": "The business partner number of `supplier_id`, as BusinessPartnerCreated gives it; never its name (product owner 2026-11-05). Added within v1 (review:batch28); consumers ignore it if absent."}
         previous_status: {"type": "string", "description": "Open enum; released in v1."}
         status: {"type": "string", "description": "Open enum; closed in v1."}
+    PurchaseOrderItemDeliveryCompletedV1:
+      type: object
+      required: ["purchase_order_id", "document_number", "legal_entity_id", "legal_entity_code", "supplier_id", "supplier_number", "item_no", "delivery_completed_by_hand", "delivery_completed", "open_quantity", "version"]
+      properties:
+        purchase_order_id: {"$ref": "#/components/schemas/Uuid"}
+        document_number: {"type": "string"}
+        legal_entity_id: {"$ref": "#/components/schemas/Uuid"}
+        legal_entity_code: {"type": "string", "description": "The company code of `legal_entity_id`, as LegalEntityCreated gives it."}
+        supplier_id: {"$ref": "#/components/schemas/Uuid"}
+        supplier_number: {"type": "string", "description": "The business partner number of `supplier_id`; never its name (product owner 2026-11-05)."}
+        item_no: {"type": "integer", "description": "The order item's number."}
+        delivery_completed_by_hand: {"type": "boolean", "description": "The setting: true, set; false, taken off."}
+        delivery_completed: {"type": "boolean", "description": "Whether the item is delivery completed after the setting, by hand or by what was received (S1e3)."}
+        open_quantity: {"$ref": "#/components/schemas/Quantity", "description": "What of the item is still expected after the setting, in its unit."}
+        version: {"type": "integer", "description": "The order's version after the setting."}
     GrIrClearedV1:
       type: object
       required: ["gr_ir_clearing_id", "purchase_order_id", "document_number", "legal_entity_id", "posting_date", "journal_entry_id", "journal_entry_year", "journal_entry_number", "items"]

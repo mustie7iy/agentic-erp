@@ -1876,6 +1876,11 @@ erDiagram
     text account_assignment "none | cost_center (T56e)"
     uuid cost_center_id "T56e"
     date delivery_date "T53g" }
+  purchase_order_item ||--o{ purchase_order_item_completion : "is set delivery completed by hand (V381)"
+  purchase_order_item_completion { uuid purchase_order_id PK
+    int item_no PK
+    int setting_no PK
+    boolean completed }
   goods_movement { uuid id PK
     text movement_type "101 | 102 | 122 | 123"
     date posting_date
@@ -8359,6 +8364,16 @@ erDiagram
   item is delivered completely, which the order's read derives from what
   is received and nothing stores. Its down refuses while an item has a
   tolerance other than 0.
+- V381 (migration 000599; ADR-0082 As built V381): the delivery-completed
+  indicator set by hand. `procurement.purchase_order_item_completion`:
+  each setting or taking off of an order item's indicator
+  (`purchase_order_item_completion_item_fkey`), numbered from 1
+  (`purchase_order_item_completion_setting_no_check`, the primary key),
+  the latest the item's; its trigger
+  (`purchase_order_item_completion_changes`) holds each to the next
+  number and to changing what the one before left (none: not set).
+  Insert-only (`platform.forbid_mutation`; the application role may only
+  insert and read). Its down refuses while a setting exists.
 
 ## 3.37 Material requirements planning (`mrp`)
 

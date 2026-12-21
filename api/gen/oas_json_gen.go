@@ -124363,6 +124363,102 @@ func (s *DeleteWebhookSubscriptionUnprocessableEntity) UnmarshalJSON(data []byte
 }
 
 // Encode implements json.Marshaler.
+func (s *DeliveryCompletedSetting) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *DeliveryCompletedSetting) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("delivery_completed")
+		e.Bool(s.DeliveryCompleted)
+	}
+}
+
+var jsonFieldsNameOfDeliveryCompletedSetting = [1]string{
+	0: "delivery_completed",
+}
+
+// Decode decodes DeliveryCompletedSetting from json.
+func (s *DeliveryCompletedSetting) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode DeliveryCompletedSetting to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "delivery_completed":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Bool()
+				s.DeliveryCompleted = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_completed\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode DeliveryCompletedSetting")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfDeliveryCompletedSetting) {
+					name = jsonFieldsNameOfDeliveryCompletedSetting[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *DeliveryCompletedSetting) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *DeliveryCompletedSetting) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *DepreciationPreviewItem) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -285769,6 +285865,12 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.DeliveryCompletedByHand.Set {
+			e.FieldStart("delivery_completed_by_hand")
+			s.DeliveryCompletedByHand.Encode(e)
+		}
+	}
+	{
 		if s.OpenQuantity.Set {
 			e.FieldStart("open_quantity")
 			s.OpenQuantity.Encode(e)
@@ -285798,7 +285900,7 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [26]string{
+var jsonFieldsNameOfPurchaseOrderItem = [27]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -285821,10 +285923,11 @@ var jsonFieldsNameOfPurchaseOrderItem = [26]string{
 	19: "delivery_date",
 	20: "received_quantity",
 	21: "delivery_completed",
-	22: "open_quantity",
-	23: "valuation_price",
-	24: "valuation_price_unit",
-	25: "serial_numbers_in_transit",
+	22: "delivery_completed_by_hand",
+	23: "open_quantity",
+	24: "valuation_price",
+	25: "valuation_price_unit",
+	26: "serial_numbers_in_transit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -286060,6 +286163,16 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"delivery_completed\"")
+			}
+		case "delivery_completed_by_hand":
+			if err := func() error {
+				s.DeliveryCompletedByHand.Reset()
+				if err := s.DeliveryCompletedByHand.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_completed_by_hand\"")
 			}
 		case "open_quantity":
 			if err := func() error {
@@ -336558,6 +336671,234 @@ func (s *SessionEnd) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *SessionEnd) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SetPurchaseOrderItemDeliveryCompletedBadRequest as json.
+func (s *SetPurchaseOrderItemDeliveryCompletedBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SetPurchaseOrderItemDeliveryCompletedBadRequest from json.
+func (s *SetPurchaseOrderItemDeliveryCompletedBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SetPurchaseOrderItemDeliveryCompletedBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SetPurchaseOrderItemDeliveryCompletedBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SetPurchaseOrderItemDeliveryCompletedForbidden as json.
+func (s *SetPurchaseOrderItemDeliveryCompletedForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SetPurchaseOrderItemDeliveryCompletedForbidden from json.
+func (s *SetPurchaseOrderItemDeliveryCompletedForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SetPurchaseOrderItemDeliveryCompletedForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SetPurchaseOrderItemDeliveryCompletedForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SetPurchaseOrderItemDeliveryCompletedNotFound as json.
+func (s *SetPurchaseOrderItemDeliveryCompletedNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SetPurchaseOrderItemDeliveryCompletedNotFound from json.
+func (s *SetPurchaseOrderItemDeliveryCompletedNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SetPurchaseOrderItemDeliveryCompletedNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SetPurchaseOrderItemDeliveryCompletedNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SetPurchaseOrderItemDeliveryCompletedPreconditionFailed as json.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SetPurchaseOrderItemDeliveryCompletedPreconditionFailed from json.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SetPurchaseOrderItemDeliveryCompletedPreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SetPurchaseOrderItemDeliveryCompletedPreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SetPurchaseOrderItemDeliveryCompletedPreconditionRequired as json.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SetPurchaseOrderItemDeliveryCompletedPreconditionRequired from json.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SetPurchaseOrderItemDeliveryCompletedPreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SetPurchaseOrderItemDeliveryCompletedPreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity as json.
+func (s *SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity from json.
+func (s *SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
