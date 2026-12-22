@@ -167,14 +167,17 @@ func sourceOf(v Invoice) string {
 			"(POST /v1/dunning-runs/{id}:cancel), not here."
 	}
 	return "sales document " + *v.SourceDocumentNumber + // named with its id (customer_invoice_source)
-		" (" + v.SourceDocumentID.String() + "); it is corrected there, not reversed here."
+		" (" + v.SourceDocumentID.String() + "); it is reversed by cancelling the credit memo request " +
+		"(POST /v1/credit-memo-requests/{id}:cancel) or the billing document that entered it, not here."
 }
 
 // markReversed moves the memo from posted to reversed with its reversal.
 // ReverseInvoice holds the row's lock and read it as posted; the database
 // refuses any other change of a posted document, and a reversal of an
-// invoice or of a document entered from another context's
-// (customer_invoice_posted_once, customer_invoice_reversed).
+// invoice (customer_invoice_posted_once, customer_invoice_reversed); a
+// memo entered from another context's document is reversed for that
+// context only (ReverseSourced), which the database no longer tells apart
+// since V307 (migration 000595).
 func markReversed(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Invoice, rev ledger.Entry, reason string) error {
 	if _, err := tx.Exec(ctx, `UPDATE receivables.customer_invoice SET status = 'reversed', reversal_date = $2, reversal_entry_year = $3,
 			reversal_entry_id = $4, reversal_reason = $5, version = version + 1, updated_by = $6

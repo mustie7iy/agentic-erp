@@ -2708,7 +2708,10 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   ledger reversal of its entry with the tax taken back on the memo's tax
   date, its open item cleared against the reversal's, on the date given,
   else the memo's own posting date (ADR-0063 As built T75k). Migration
-  000595 widens `customer_invoice_reversed` accordingly.
+  000595 widens `customer_invoice_reversed` accordingly. A refusal of the
+  reversal comes back with the request leading its detail
+  (`problem.Led`) and keeps its field error on `posting_date`, which the
+  cancel's body names the same (`Led`'s new `keep` fields; review round 1).
 - A refunded credit (decided by the existing reversal rules, as the brief
   asks): the reversal is refused while the credit is not open, so a
   cancellation is refused too, with the reversal's code and the request

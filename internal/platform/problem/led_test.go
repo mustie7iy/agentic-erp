@@ -35,6 +35,15 @@ func TestLed(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a field the caller's request has too", func(t *testing.T) {
+		var got *problem.Problem
+		if !errors.As(problem.Led(refused, "Notice of BP1: ", "posting_date", "customer_id"), &got) {
+			t.Fatalf("got %v, want a problem", refused)
+		}
+		if len(got.Errors) != 1 || got.Errors[0] != refused.Errors[0] {
+			t.Errorf("field errors: got %v, want %v kept", got.Errors, refused.Errors)
+		}
+	})
 	plain := errors.New("connection lost")
 	if got := problem.Led(plain, "Notice of BP1: "); !errors.Is(got, plain) || got.Error() != plain.Error() {
 		t.Errorf("an error without a problem: got %v, want it as it is", got)

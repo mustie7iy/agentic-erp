@@ -85,23 +85,15 @@ const segmentsSQL = `WITH parts AS (
 	JOIN sales.billing_cancellation x ON x.billing_document_id = p.id
 	WHERE x.customer_invoice_id IS NOT NULL AND x.cancellation_date BETWEEN $2 AND $3
 ), credited AS (
-	SELECT r.customer_id, oi.item_key, c.net_amount
+	SELECT r.customer_id, oi.item_key, x.net AS net_amount
 	FROM sales.credit_memo_request r
 	JOIN sales.billing_document b ON b.tenant_id = r.tenant_id AND b.id = r.billing_document_id
 	JOIN sales.credit_memo_request_item c ON c.tenant_id = r.tenant_id AND c.request_id = r.id
 	JOIN sales.billing_document_item i ON i.tenant_id = c.tenant_id AND i.billing_document_id = c.billing_document_id AND i.item_no = c.billing_item_no
 	JOIN sales.sales_order_item oi ON oi.tenant_id = i.tenant_id AND oi.sales_order_id = i.sales_order_id AND oi.item_no = i.order_item_no
-	WHERE r.legal_entity_id = $1 AND r.posting_date BETWEEN $2 AND $3 AND b.currency = $4
-		AND ($5::uuid IS NULL OR r.customer_id = $5)
-	UNION ALL
-	SELECT r.customer_id, oi.item_key, -c.net_amount
-	FROM sales.credit_memo_request r
-	JOIN sales.billing_document b ON b.tenant_id = r.tenant_id AND b.id = r.billing_document_id
-	JOIN sales.credit_memo_request_item c ON c.tenant_id = r.tenant_id AND c.request_id = r.id
-	JOIN sales.billing_document_item i ON i.tenant_id = c.tenant_id AND i.billing_document_id = c.billing_document_id AND i.item_no = c.billing_item_no
-	JOIN sales.sales_order_item oi ON oi.tenant_id = i.tenant_id AND oi.sales_order_id = i.sales_order_id AND oi.item_no = i.order_item_no
-	WHERE r.legal_entity_id = $1 AND r.cancellation_date BETWEEN $2 AND $3 AND b.currency = $4
-		AND ($5::uuid IS NULL OR r.customer_id = $5)
+	CROSS JOIN LATERAL (VALUES (r.posting_date, c.net_amount), (r.cancellation_date, -c.net_amount)) x(day, net)
+	WHERE r.legal_entity_id = $1 AND (r.posting_date BETWEEN $2 AND $3 OR r.cancellation_date BETWEEN $2 AND $3) AND x.day BETWEEN $2 AND $3
+		AND b.currency = $4 AND ($5::uuid IS NULL OR r.customer_id = $5)
 ), issued AS (
 	SELECT o.customer_id, oi.item_key, i.cost_amount
 	FROM sales.delivery d
@@ -148,11 +140,9 @@ const foreignSQL = `SELECT
 		WHERE x.legal_entity_id = $1 AND x.customer_invoice_id IS NOT NULL AND x.cancellation_date BETWEEN $2 AND $3 AND b.currency <> $4
 			AND ($5::uuid IS NULL OR b.customer_id = $5))
 	+ (SELECT count(*) FROM sales.credit_memo_request r JOIN sales.billing_document b ON b.tenant_id = r.tenant_id AND b.id = r.billing_document_id
-		WHERE r.legal_entity_id = $1 AND r.posting_date BETWEEN $2 AND $3 AND b.currency <> $4
-			AND ($5::uuid IS NULL OR r.customer_id = $5))
-	+ (SELECT count(*) FROM sales.credit_memo_request r JOIN sales.billing_document b ON b.tenant_id = r.tenant_id AND b.id = r.billing_document_id
-		WHERE r.legal_entity_id = $1 AND r.cancellation_date BETWEEN $2 AND $3 AND b.currency <> $4
-			AND ($5::uuid IS NULL OR r.customer_id = $5))
+		CROSS JOIN LATERAL (VALUES (r.posting_date), (r.cancellation_date)) x(day)
+		WHERE r.legal_entity_id = $1 AND (r.posting_date BETWEEN $2 AND $3 OR r.cancellation_date BETWEEN $2 AND $3) AND x.day BETWEEN $2 AND $3
+			AND b.currency <> $4 AND ($5::uuid IS NULL OR r.customer_id = $5))
 	+ (SELECT count(*) FROM sales.delivery d JOIN sales.sales_order o ON o.tenant_id = d.tenant_id AND o.id = d.sales_order_id
 		WHERE o.legal_entity_id = $1 AND d.outbound_delivery_id IS NOT NULL AND d.delivery_date BETWEEN $2 AND $3 AND o.currency <> $4
 			AND ($5::uuid IS NULL OR o.customer_id = $5))

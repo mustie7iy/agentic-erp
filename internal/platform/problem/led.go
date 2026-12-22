@@ -1,23 +1,34 @@
 package problem
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // Led is the refusal in err as an action of another context answers it,
 // when that action made the refused call itself (collections' dunning
 // run posting a customer debit memo through receivables, T76h): a copy
 // whose detail leads with lead, which names what the caller acted on,
 // and without field errors, which name the refused call's fields that the
-// caller's own request does not have. The code and status stay the
+// caller's own request does not have, but for those of a field in keep,
+// which the caller's request has under the same name (sales' cancel of a
+// credit memo request passes its posting_date to the reversal of its
+// credit memo, V307). The code and status stay the
 // refusing context's, which a consumer branches on. The problem is
 // copied, never changed: its maker may keep it (the package doc). An
 // error that holds no problem is returned as it is.
-func Led(err error, lead string) error {
+func Led(err error, lead string, keep ...string) error {
 	var p *Problem
 	if !errors.As(err, &p) {
 		return err
 	}
 	led := *p
 	led.Detail, led.Errors = lead+p.Detail, nil
+	for _, fe := range p.Errors {
+		if slices.Contains(keep, fe.Field) {
+			led.Errors = append(led.Errors, fe)
+		}
+	}
 	return &led
 }
 

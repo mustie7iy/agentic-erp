@@ -80,7 +80,7 @@ func (e *Endpoints) CancelCredit(ctx context.Context, id uuid.UUID, ifMatch func
 	v, err := e.Invoices.ReverseSourced(ctx, *r.InvoiceID, r.ID, in)
 	if err != nil {
 		return CreditMemoRequest{}, problem.Led(fmt.Errorf("sales: reverse credit memo %s of credit memo request %s: %w", *r.InvoiceNumber, r.DocumentNumber, err),
-			"Credit memo request "+r.DocumentNumber+" cannot be cancelled: ")
+			"Credit memo request "+r.DocumentNumber+" cannot be cancelled: ", "posting_date") // the reversal's date is the request's posting_date
 	}
 	rev := v.Reversal // a reversed memo names its reversal (customer_invoice_reversed)
 	if _, err := tx.Exec(ctx, `UPDATE sales.credit_memo_request SET status = $2, cancellation_reason = $3, cancellation_date = $4, reversal_entry_year = $5,

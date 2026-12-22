@@ -127,6 +127,9 @@ func TestCreditMemoRequestCancelRefusals(t *testing.T) {
 		if d, _ := got["detail"].(string); !strings.HasPrefix(d, lead) {
 			t.Errorf("detail: got %q, want it to lead with %q", d, lead)
 		}
+		if f := field(got); f != "posting_date" {
+			t.Errorf("field: got %v, want posting_date", f)
+		}
 	})
 	t.Run("a credit held by a refund", func(t *testing.T) {
 		refund, _ := e.In(t).Must(201, "POST", creditRequests+"/"+id+":refund", `{}`, `"3"`)

@@ -40,21 +40,15 @@ type ItemCredit struct {
 // one day. The date is written as an instant at midnight UTC, as
 // itemBillings writes one. A request that posted has a posting date,
 // cancelled since or not; a cancelled one's reversal takes it back.
-const itemPostedMemos = `, 'credits', coalesce((SELECT json_agg(json_build_object('credit_memo_request_id', x.id, 'document_number', x.number,
-		'billing_document_id', x.billing, 'posting_date', to_char(x.day, 'YYYY-MM-DD"T00:00:00Z"'), 'net_amount', x.net,
-		'customer_invoice_id', x.invoice, 'journal_entry_id', x.entry) ORDER BY x.day, x.number, x.back)
-	FROM (SELECT r.id, r.document_number AS number, r.billing_document_id AS billing, r.posting_date AS day, c.net_amount AS net,
-			r.customer_invoice_id AS invoice, r.journal_entry_id AS entry, false AS back
-		FROM sales.credit_memo_request_item c
-		JOIN sales.credit_memo_request r ON r.tenant_id = c.tenant_id AND r.id = c.request_id
-		JOIN sales.billing_document_item b ON b.tenant_id = c.tenant_id AND b.billing_document_id = c.billing_document_id AND b.item_no = c.billing_item_no
-		WHERE b.tenant_id = t.tenant_id AND b.sales_order_id = t.sales_order_id AND b.order_item_no = t.item_no AND r.posting_date IS NOT NULL
-		UNION ALL
-		SELECT r.id, r.document_number, r.billing_document_id, r.cancellation_date, -c.net_amount, r.customer_invoice_id, r.reversal_entry_id, true
-		FROM sales.credit_memo_request_item c
-		JOIN sales.credit_memo_request r ON r.tenant_id = c.tenant_id AND r.id = c.request_id
-		JOIN sales.billing_document_item b ON b.tenant_id = c.tenant_id AND b.billing_document_id = c.billing_document_id AND b.item_no = c.billing_item_no
-		WHERE b.tenant_id = t.tenant_id AND b.sales_order_id = t.sales_order_id AND b.order_item_no = t.item_no AND r.cancellation_date IS NOT NULL) x), '[]')`
+const itemPostedMemos = `, 'credits', coalesce((SELECT json_agg(json_build_object('credit_memo_request_id', r.id, 'document_number', r.document_number,
+		'billing_document_id', r.billing_document_id, 'posting_date', to_char(x.day, 'YYYY-MM-DD"T00:00:00Z"'), 'net_amount', x.net,
+		'customer_invoice_id', r.customer_invoice_id, 'journal_entry_id', x.entry) ORDER BY x.day, r.document_number, x.back)
+	FROM sales.credit_memo_request_item c
+	JOIN sales.credit_memo_request r ON r.tenant_id = c.tenant_id AND r.id = c.request_id
+	JOIN sales.billing_document_item b ON b.tenant_id = c.tenant_id AND b.billing_document_id = c.billing_document_id AND b.item_no = c.billing_item_no
+	CROSS JOIN LATERAL (VALUES (r.posting_date, c.net_amount, r.journal_entry_id, false),
+		(r.cancellation_date, -c.net_amount, r.reversal_entry_id, true)) x(day, net, entry, back)
+	WHERE b.tenant_id = t.tenant_id AND b.sales_order_id = t.sales_order_id AND b.order_item_no = t.item_no AND x.day IS NOT NULL), '[]')`
 
 // PostCredit posts an approved credit memo request, once (ADR-0067, As
 // built T85d): it enters a customer credit memo in receivables naming the
