@@ -121,6 +121,9 @@ func TestMassChange(t *testing.T) {
 		t.Errorf("the apply's audit: got %v, want one", got)
 	}
 	steps := e.events(t, "material_change_changed", ids[0])
+	if len(steps) == 0 {
+		t.Fatalf("no material_change_changed for %s", ids[0])
+	}
 	if last := steps[len(steps)-1]; last["status"] != "applied" || last["mass_change_id"] != mc["id"] {
 		t.Errorf("the change's last event: got %v, want applied naming mass change %v", last, mc["id"])
 	}
@@ -148,12 +151,12 @@ func TestMassNoApprovalNeeded(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		var group string
-		if err := tx.QueryRow(ctx, `SELECT material_group FROM materials.material WHERE id = $1`, id).Scan(&group); err != nil {
+		var got string
+		if err := tx.QueryRow(ctx, `SELECT material_group FROM materials.material WHERE id = $1`, id).Scan(&got); err != nil {
 			return err
 		}
-		if group != "SHEETS" {
-			t.Errorf("the material's group: got %s, want SHEETS", group)
+		if got != "SHEETS" {
+			t.Errorf("the material's group: got %s, want SHEETS", got)
 		}
 		return nil
 	})
