@@ -32,10 +32,12 @@ import (
 // nothing at all. Records stay insert-only: the batch adds records, which
 // determination prefers by their later valid_from.
 
-// Origins of a price batch.
+// Origins of a price batch: a mass change, an upload, or a take-over of
+// SAP's condition records by a migration run (V277).
 const (
 	BatchChange = "change"
 	BatchUpload = "upload"
+	BatchSAP    = "sap"
 )
 
 // maxBatchRecords bounds the records of one batch, an upload's rows as
@@ -47,7 +49,8 @@ const (
 )
 
 // PriceBatch is a recorded batch: its company, its origin, the reason it
-// was recorded for and how many records it recorded, which name it.
+// was recorded for and how many records it recorded, which name it, and
+// their ids in the order recorded.
 type PriceBatch struct {
 	ID            uuid.UUID
 	LegalEntityID uuid.UUID
@@ -56,6 +59,7 @@ type PriceBatch struct {
 	Records       int
 	CreatedAt     time.Time
 	CreatedBy     uuid.UUID
+	RecordIDs     []uuid.UUID
 }
 
 // Proposal is a record a batch would record, as a preview shows it: the
@@ -172,9 +176,11 @@ func recordBatch(ctx context.Context, origin, reason string, b planned) (PriceBa
 		return PriceBatch{}, fmt.Errorf("sales: insert price batch %s: %w", batch.ID, err)
 	}
 	for _, c := range b.records {
-		if _, err := insertPrice(ctx, tx, p, b.le, c, &batch.ID); err != nil {
+		recorded, err := insertPrice(ctx, tx, p, b.le, c, &batch.ID)
+		if err != nil {
 			return PriceBatch{}, err
 		}
+		batch.RecordIDs = append(batch.RecordIDs, recorded.ID)
 	}
 	detail := map[string]any{"legal_entity_id": batch.LegalEntityID, "origin": origin, "reason": reason, "records": batch.Records}
 	return batch, auditBatch(ctx, batch.ID, detail) // the caller drops the batch with the error, and the unit of work rolls it back

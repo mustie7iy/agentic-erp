@@ -104,7 +104,8 @@ type sapMaterialPlant struct {
 }
 
 // knownUnits reads the units of measure the extract's materials name
-// (their base and alternative units and their measures' units) that the
+// (their base and alternative units and their measures' units) and its
+// condition items' units (KONP-KMEIN, V277) that the
 // tenant may name, by code: the platform's standard units and the
 // tenant's own (ADR-0082 As built V336), through the lookup every context
 // checks a unit with, each with its kind (mass, volume, length, …; ""
@@ -116,6 +117,9 @@ func knownUnits(ctx context.Context, tx pgx.Tx, e *sap.Extract) (map[string]uom.
 	}
 	for _, r := range e.MARM {
 		codes = append(codes, r.MEINH, r.GEWEI, r.VOLEH, r.MEABM)
+	}
+	for _, r := range e.KONP {
+		codes = append(codes, r.KMEIN)
 	}
 	slices.Sort(codes)
 	out, err := uom.Lookup(ctx, tx, slices.Compact(codes))
