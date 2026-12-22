@@ -3327,3 +3327,85 @@ less than it allows (from memory, for the specialist).
   billed at the item's price beyond the order's value, and (b) does an
   item closed within its under-delivery tolerance leave the credit
   exposure and the open order value at once?
+
+### V287 Billing without a delivery: services and charges billed as ordered (migrations 000642, 000643)
+Approved list item V287 (product owner 2026-12-02, 2026-12-20): "Service
+and charge lines need invoicing". §9 billed only what is delivered, so a
+service or a charge had to be confirmed as delivered by hand
+(`confirmSalesDelivery`) before it could be billed.
+- **The billing basis of an item.** A quotation or sales order item
+  names `billing_basis`: `delivery`, the default and every earlier
+  item's, billed as delivered (§9), or `order`, billed as ordered with no
+  delivery. It is SAP's billing relevance of the item category (`A`
+  delivery-related, `B` order-related, as the service item category TAD
+  carries; from memory, not confirmed in the repository) and Odoo's
+  invoicing policy (ordered or delivered quantities), kept on the item
+  rather than on a configured item category, which the product has not:
+  an item without a material, the usual service or charge, has nothing
+  else to carry it.
+- `internal/sales/items.go` (`ItemInput.BillingBasis`,
+  `Item.BillingBasis`, `itemCheck.billingBasis`, `insertItems`,
+  `itemsJSONWhere`), `billing.go` (`billable`, `billableUpTo`, the
+  document item's `billing_basis` in `billingSelect`), `order_change.go`
+  (`changedInput` keeps it; `taken` words what is billed beyond what is
+  delivered), `rejection.go` (`rejectable`), `quotation_api.go`.
+- Migration 000642: `billing_basis` on `sales.quotation_item` and
+  `sales.sales_order_item` (`delivery` by default; `quotation_item_billing_basis`,
+  `sales_order_item_billing_basis`), no update grant, so it is fixed once
+  written; `sales_order_item_quantities` widened: an item billed as
+  ordered may have more billed than delivered, never more than ordered;
+  the trigger `sales_order_cancelled_unbilled` refuses cancelling an
+  order with anything billed (beside 000355's rule, which it leaves as it
+  is). The rules are added `NOT VALID` and validated by 000643 (06
+  §6.4). The down refuses while an item is billed as ordered. Schema
+  tests `db/sales_billing_basis_test.go`.
+- Contract: `billing_basis` on `SalesItemCreate` (quotations, orders,
+  order changes' new items, revisions' added items) and on `SalesItem`
+  (quotations, orders and billing documents' items, the latter their
+  order item's). `createBillingDocument`'s, `cancelSalesOrder`'s and
+  `rejectSalesOrderCreditBlock`'s descriptions say what changed. No new
+  operation, event or permission.
+- Refusals: another value 422 `request.validation_failed`
+  (`items[i].billing_basis`); `order` for a new item of a material kept
+  in stock 422 `sales.billed_by_delivery` (`items[i].billing_basis`): its
+  delivery is an outbound delivery's goods issue (ADR-0083 §5), so what
+  is billed of it is what that delivers; an order whose credit block
+  holds back an item billed as ordered, with nothing else to bill, 409
+  `sales.order_credit_blocked`. An item with more billed than delivered
+  is not removed (422 `sales.order_item_delivered`), its rest is not
+  rejected (422 `sales.order_item_not_rejectable`) and its order is not
+  cancelled or rejected for credit (409 `sales.order_delivered`), with
+  the quantity billed in the message.
+- Walkthrough `step_billing_without_delivery` (step 197): Sally's order
+  of ten brackets billed as delivered with a site survey and freight
+  billed as ordered; a stocked material's item refused as ordered; Ruth
+  bills the survey and the freight with nothing delivered (releasing the
+  order's credit block first, should Northwind's limit be reached, which
+  refuses the billing until then) and posts them, 330.00 CAD and GST of
+  16.50; the order is not cancelled; the brackets delivered, a second
+  document bills them alone.
+- **Decided by default:** (1) the basis is the item's, entered with it,
+  `delivery` when absent, so every existing item and client keeps §9;
+  (2) `order` is refused only for a material kept in stock: a free-text
+  item and one of a material kept in no stock (a service, a non-stock
+  material) may take it; (3) an item billed as ordered is billed for its
+  whole open quantity by the next document: billing it in parts by date
+  or milestone is a billing plan, not built; (4) only a confirmed order's
+  items billed as ordered are billed: a draft has nothing to bill, as
+  before (`sales.nothing_to_bill`); (5) a credit block holds them back as
+  it holds a delivery (ADR-0066, As built T77b; the confirmation's
+  contract says a blocked order takes "no delivery, and so no billing"),
+  while delivered items of a blocked order bill as before; (6) such an
+  item may still be confirmed as delivered: revenue recognition reads
+  deliveries for an obligation satisfied at a point in time (ADR-0068
+  §8), so billing ahead of the delivery shows as a contract liability
+  until then, as the revenue run already computes from what is billed and
+  recognized; (7) the order's completeness stays by delivery (T78f);
+  (8) the basis is copied from the quotation to the order, kept by an
+  order change and a quotation revision, and taken by an item they add;
+  a captured order's items (T90a) are billed as delivered; (9) what is
+  billed of such an item beyond what is delivered holds it as a delivery
+  does (not removed, not cancelled, its rest not rejected), so no billed
+  quantity is ever left above an item's quantity; (10) tax follows the
+  existing determination: the billing date is the tax date (ADR-0063 §4),
+  nothing new.

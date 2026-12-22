@@ -82,6 +82,7 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 	out := gen.SalesOrderItem{ItemNo: base.ItemNo, ItemKey: base.ItemKey, MaterialID: base.MaterialID, Description: base.Description, Quantity: base.Quantity,
 		UnitPrice: base.UnitPrice, PriceUnit: base.PriceUnit, PriceSource: base.PriceSource, Conditions: base.Conditions, NetAmount: base.NetAmount, AccountID: base.AccountID,
 		AccountNumber: base.AccountNumber, AccountName: base.AccountName, TaxCode: base.TaxCode, TaxJurisdiction: base.TaxJurisdiction, PriceConversion: base.PriceConversion,
+		BillingBasis:      base.BillingBasis,
 		DeliveredQuantity: gen.Quantity{Value: it.Delivered, Unit: it.Unit}, InDeliveryQuantity: gen.Quantity{Value: it.InDelivery, Unit: it.Unit},
 		BilledQuantity:   gen.Quantity{Value: it.Billed, Unit: it.Unit},
 		ReturnedQuantity: gen.Quantity{Value: it.Returned, Unit: it.Unit}, RemovedInChange: apitypes.OptInt32(it.RemovedInChange),

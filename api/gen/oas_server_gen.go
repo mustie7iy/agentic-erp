@@ -739,13 +739,14 @@ type Handler interface {
 	// Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built
 	// T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row
 	// lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already
-	// cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered (409
-	// `sales.order_delivered`): since only what is delivered is billed, nothing of a cancelled order is
-	// billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built
-	// T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's
-	// open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted.
-	// Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the
-	// cancelled order. Human-only (`x-agent: false`).
+	// cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered or billed
+	// (409 `sales.order_delivered`): only what is delivered is billed, but for an item billed as ordered
+	// (V287), whose billing holds the order as a delivery does, so nothing of a cancelled order is billed.
+	// A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A
+	// cancelled order takes no change, delivery or billing document, and leaves the customer's open orders
+	// (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and
+	// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:cancel
 	CancelSalesOrder(ctx context.Context, req *ReasonInput, params CancelSalesOrderParams) (CancelSalesOrderRes, error)
@@ -949,7 +950,10 @@ type Handler interface {
 	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
 	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). `delivery_block_code`
+	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
+	// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
+	// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
+	// `sales.order_item_not_rejectable`) until its billing documents are cancelled. `delivery_block_code`
 	// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
 	// null, removes the order's block (V259); the change keeps the block before and after. Of an order
 	// delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
@@ -1871,27 +1875,31 @@ type Handler interface {
 	//
 	// Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the
 	// quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of
-	// the order billed, at the order's price. The order is one of a company the caller may act in (422
+	// the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a
+	// service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier
+	// documents billed, with no delivery. The order is one of a company the caller may act in (422
 	// `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests
 	// for one order wait for one another and no quantity is billed twice. An item's amount is the order
 	// item's net value × the quantity billed so far, this document included, ÷ the quantity ordered,
 	// rounded half away from zero to the currency's minor unit, less what earlier documents billed of it:
 	// the documents of an item billed in full add up to its net value to the minor unit, the last taking
 	// the remainder. A quantity whose amount would round to zero is left for a later document. An order
-	// with nothing to bill, because nothing is delivered that is not billed, is refused (422
-	// `sales.nothing_to_bill`). The document is dated `billing_date`, else the company's date today in its
-	// time zone, and numbered from the company's `billing_document` number range of that date's fiscal
-	// year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company
-	// without the range). An order's items are not changed in the first version, so an order one of whose
-	// billed items names an account that can no longer be posted in the company, or a tax code that is no
-	// output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does
-	// not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate,
-	// or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable`
-	// naming `sales_order_id`, with the item in the message). The document is created `created`; each
-	// order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are
-	// net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published
-	// as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created.
-	// Human-only (`x-agent: false`).
+	// with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that
+	// is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item
+	// billed as ordered, with nothing else to bill, is refused as its delivery would be (409
+	// `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today
+	// in its time zone, and numbered from the company's `billing_document` number range of that date's
+	// fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a
+	// company without the range). An order's items are not changed in the first version, so an order one
+	// of whose billed items names an account that can no longer be posted in the company, or a tax code
+	// that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its
+	// code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5
+	// each emirate, or one the code does not levy), cannot be billed on that date (422
+	// `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document
+	// is created `created`; each order item's `billed_quantity` rises by what was billed and the order's
+	// `version` moves. Amounts are net; nothing is posted until the document is posted
+	// (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same
+	// `Idempotency-Key` answers the document created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/billing-documents
 	CreateBillingDocument(ctx context.Context, req *BillingDocumentCreate, params CreateBillingDocumentParams) (CreateBillingDocumentRes, error)
@@ -10916,12 +10924,13 @@ type Handler interface {
 	// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
 	// blocked again by a change after something of it was delivered, or while an outbound delivery holds
 	// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
-	// stays, and only what is delivered is billed. A blocked order counts in no exposure
-	// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
-	// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
-	// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
-	// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
-	// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+	// stays, and what is billed, which is delivered but for an item billed as ordered (V287). A blocked
+	// order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's
+	// exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068,
+	// As built T81e), as a cancelled order's does. Rejecting is by the release's permission,
+	// `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with
+	// the order's final state. A retry with the same `Idempotency-Key` answers the rejected order.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:rejectCreditBlock
 	RejectSalesOrderCreditBlock(ctx context.Context, req *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error)

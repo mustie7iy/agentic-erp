@@ -6044,6 +6044,7 @@ erDiagram
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
     text tax_jurisdiction "ISO 3166-2, with a code levying it (000420)"
+    text billing_basis "delivery or order (V287, 000642); fixed once written"
     int removed_in_revision "the revision that removed it (T78a2)"
   }
   quotation ||--o| sales_order : "gives one"
@@ -6081,7 +6082,7 @@ erDiagram
     int item_no PK
     numeric quantity "ordered; with the quotation item's other columns"
     numeric delivered_quantity "at most quantity"
-    numeric billed_quantity "at most delivered_quantity"
+    numeric billed_quantity "at most delivered_quantity, or quantity when billed as ordered (V287)"
     numeric returned_quantity "at most billed_quantity (T85a)"
     numeric confirmed_quantity "optional, the availability check's (S2j)"
     numeric lead_time_quantity "optional, of it on the lead time (S2j2)"
@@ -6396,7 +6397,17 @@ erDiagram
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
-  (`sales_order_item_quantities`). The application may not change or
+  (`sales_order_item_quantities`). From V287 (migrations 000642 and
+  000643) an item names its `billing_basis`, `delivery` by default or
+  `order` (`quotation_item_billing_basis`,
+  `sales_order_item_billing_basis`), which the application may not
+  update: an item billed as ordered may have `billed_quantity` above
+  `delivered_quantity`, never above `quantity`, so the rule reads
+  `0 <= billed_quantity`, `delivered_quantity <= quantity` and
+  `billed_quantity <= delivered_quantity` or, billed as ordered,
+  `billed_quantity <= quantity`; an order with anything billed is not
+  cancelled (`sales_order_cancelled_unbilled`, a trigger of its own).
+  The application may not change or
   delete an item: `delivered_quantity` is moved by the delivery's
   trigger alone (T78c) and `billed_quantity` by the billing document's
   (T79a). T85a (migration 000306) adds `returned_quantity`, 0 by

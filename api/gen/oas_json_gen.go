@@ -43440,6 +43440,10 @@ func (s *BillingDocumentItem) encodeFields(e *jx.Encoder) {
 		e.Int32(s.PriceUnit)
 	}
 	{
+		e.FieldStart("billing_basis")
+		e.Str(s.BillingBasis)
+	}
+	{
 		e.FieldStart("price_source")
 		e.Str(s.PriceSource)
 	}
@@ -43495,7 +43499,7 @@ func (s *BillingDocumentItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfBillingDocumentItem = [18]string{
+var jsonFieldsNameOfBillingDocumentItem = [19]string{
 	0:  "item_no",
 	1:  "item_key",
 	2:  "material_id",
@@ -43503,17 +43507,18 @@ var jsonFieldsNameOfBillingDocumentItem = [18]string{
 	4:  "quantity",
 	5:  "unit_price",
 	6:  "price_unit",
-	7:  "price_source",
-	8:  "conditions",
-	9:  "net_amount",
-	10: "account_id",
-	11: "account_number",
-	12: "account_name",
-	13: "tax_code",
-	14: "tax_jurisdiction",
-	15: "price_conversion",
-	16: "order_item_no",
-	17: "credited_amount",
+	7:  "billing_basis",
+	8:  "price_source",
+	9:  "conditions",
+	10: "net_amount",
+	11: "account_id",
+	12: "account_number",
+	13: "account_name",
+	14: "tax_code",
+	15: "tax_jurisdiction",
+	16: "price_conversion",
+	17: "order_item_no",
+	18: "credited_amount",
 }
 
 // Decode decodes BillingDocumentItem from json.
@@ -43601,8 +43606,20 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_unit\"")
 			}
-		case "price_source":
+		case "billing_basis":
 			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.BillingBasis = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"billing_basis\"")
+			}
+		case "price_source":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.PriceSource = string(v)
@@ -43614,7 +43631,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_source\"")
 			}
 		case "conditions":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				s.Conditions = make([]SalesCondition, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -43632,7 +43649,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"conditions\"")
 			}
 		case "net_amount":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -43642,7 +43659,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "account_id":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.AccountID = v
@@ -43654,7 +43671,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_id\"")
 			}
 		case "account_number":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountNumber = string(v)
@@ -43666,7 +43683,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_number\"")
 			}
 		case "account_name":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountName = string(v)
@@ -43708,7 +43725,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_conversion\"")
 			}
 		case "order_item_no":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int32()
 				s.OrderItemNo = int32(v)
@@ -43720,7 +43737,7 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"order_item_no\"")
 			}
 		case "credited_amount":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				if err := s.CreditedAmount.Decode(d); err != nil {
 					return err
@@ -43740,8 +43757,8 @@ func (s *BillingDocumentItem) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11111001,
-		0b00011111,
-		0b00000011,
+		0b00111111,
+		0b00000110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -338103,6 +338120,10 @@ func (s *SalesItem) encodeFields(e *jx.Encoder) {
 		e.Int32(s.PriceUnit)
 	}
 	{
+		e.FieldStart("billing_basis")
+		e.Str(s.BillingBasis)
+	}
+	{
 		e.FieldStart("price_source")
 		e.Str(s.PriceSource)
 	}
@@ -338150,7 +338171,7 @@ func (s *SalesItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesItem = [16]string{
+var jsonFieldsNameOfSalesItem = [17]string{
 	0:  "item_no",
 	1:  "item_key",
 	2:  "material_id",
@@ -338158,15 +338179,16 @@ var jsonFieldsNameOfSalesItem = [16]string{
 	4:  "quantity",
 	5:  "unit_price",
 	6:  "price_unit",
-	7:  "price_source",
-	8:  "conditions",
-	9:  "net_amount",
-	10: "account_id",
-	11: "account_number",
-	12: "account_name",
-	13: "tax_code",
-	14: "tax_jurisdiction",
-	15: "price_conversion",
+	7:  "billing_basis",
+	8:  "price_source",
+	9:  "conditions",
+	10: "net_amount",
+	11: "account_id",
+	12: "account_number",
+	13: "account_name",
+	14: "tax_code",
+	15: "tax_jurisdiction",
+	16: "price_conversion",
 }
 
 // Decode decodes SalesItem from json.
@@ -338174,7 +338196,7 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SalesItem to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -338254,8 +338276,20 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_unit\"")
 			}
-		case "price_source":
+		case "billing_basis":
 			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.BillingBasis = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"billing_basis\"")
+			}
+		case "price_source":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.PriceSource = string(v)
@@ -338267,7 +338301,7 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_source\"")
 			}
 		case "conditions":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				s.Conditions = make([]SalesCondition, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -338285,7 +338319,7 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"conditions\"")
 			}
 		case "net_amount":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -338295,7 +338329,7 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "account_id":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.AccountID = v
@@ -338307,7 +338341,7 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_id\"")
 			}
 		case "account_number":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountNumber = string(v)
@@ -338319,7 +338353,7 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_number\"")
 			}
 		case "account_name":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountName = string(v)
@@ -338369,9 +338403,10 @@ func (s *SalesItem) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11111001,
-		0b00011111,
+		0b00111111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -338476,9 +338511,15 @@ func (s *SalesItemCreate) encodeFields(e *jx.Encoder) {
 			s.TaxJurisdiction.Encode(e)
 		}
 	}
+	{
+		if s.BillingBasis.Set {
+			e.FieldStart("billing_basis")
+			s.BillingBasis.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesItemCreate = [9]string{
+var jsonFieldsNameOfSalesItemCreate = [10]string{
 	0: "item_key",
 	1: "material_id",
 	2: "description",
@@ -338488,6 +338529,7 @@ var jsonFieldsNameOfSalesItemCreate = [9]string{
 	6: "account_id",
 	7: "tax_code",
 	8: "tax_jurisdiction",
+	9: "billing_basis",
 }
 
 // Decode decodes SalesItemCreate from json.
@@ -338590,6 +338632,16 @@ func (s *SalesItemCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_jurisdiction\"")
+			}
+		case "billing_basis":
+			if err := func() error {
+				s.BillingBasis.Reset()
+				if err := s.BillingBasis.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"billing_basis\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -341360,6 +341412,10 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 		e.Int32(s.PriceUnit)
 	}
 	{
+		e.FieldStart("billing_basis")
+		e.Str(s.BillingBasis)
+	}
+	{
 		e.FieldStart("price_source")
 		e.Str(s.PriceSource)
 	}
@@ -341511,7 +341567,7 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderItem = [34]string{
+var jsonFieldsNameOfSalesOrderItem = [35]string{
 	0:  "item_no",
 	1:  "item_key",
 	2:  "material_id",
@@ -341519,33 +341575,34 @@ var jsonFieldsNameOfSalesOrderItem = [34]string{
 	4:  "quantity",
 	5:  "unit_price",
 	6:  "price_unit",
-	7:  "price_source",
-	8:  "conditions",
-	9:  "net_amount",
-	10: "account_id",
-	11: "account_number",
-	12: "account_name",
-	13: "tax_code",
-	14: "tax_jurisdiction",
-	15: "price_conversion",
-	16: "delivered_quantity",
-	17: "in_delivery_quantity",
-	18: "confirmed_quantity",
-	19: "lead_time_quantity",
-	20: "lead_time_date",
-	21: "schedule_lines",
-	22: "billed_quantity",
-	23: "returned_quantity",
-	24: "removed_in_change",
-	25: "rejected_in_change",
-	26: "rejected_quantity",
-	27: "rejection_reason_code",
-	28: "rejection_reason",
-	29: "rejection_withdrawn_in_change",
-	30: "rejection_withdrawn_by",
-	31: "rejection_withdrawn_by_name",
-	32: "rejection_withdrawn_at",
-	33: "rejection_withdrawal_reason",
+	7:  "billing_basis",
+	8:  "price_source",
+	9:  "conditions",
+	10: "net_amount",
+	11: "account_id",
+	12: "account_number",
+	13: "account_name",
+	14: "tax_code",
+	15: "tax_jurisdiction",
+	16: "price_conversion",
+	17: "delivered_quantity",
+	18: "in_delivery_quantity",
+	19: "confirmed_quantity",
+	20: "lead_time_quantity",
+	21: "lead_time_date",
+	22: "schedule_lines",
+	23: "billed_quantity",
+	24: "returned_quantity",
+	25: "removed_in_change",
+	26: "rejected_in_change",
+	27: "rejected_quantity",
+	28: "rejection_reason_code",
+	29: "rejection_reason",
+	30: "rejection_withdrawn_in_change",
+	31: "rejection_withdrawn_by",
+	32: "rejection_withdrawn_by_name",
+	33: "rejection_withdrawn_at",
+	34: "rejection_withdrawal_reason",
 }
 
 // Decode decodes SalesOrderItem from json.
@@ -341633,8 +341690,20 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_unit\"")
 			}
-		case "price_source":
+		case "billing_basis":
 			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.BillingBasis = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"billing_basis\"")
+			}
+		case "price_source":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.PriceSource = string(v)
@@ -341646,7 +341715,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_source\"")
 			}
 		case "conditions":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				s.Conditions = make([]SalesCondition, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -341664,7 +341733,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"conditions\"")
 			}
 		case "net_amount":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -341674,7 +341743,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "account_id":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.AccountID = v
@@ -341686,7 +341755,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_id\"")
 			}
 		case "account_number":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountNumber = string(v)
@@ -341698,7 +341767,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_number\"")
 			}
 		case "account_name":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountName = string(v)
@@ -341740,7 +341809,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_conversion\"")
 			}
 		case "delivered_quantity":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				if err := s.DeliveredQuantity.Decode(d); err != nil {
 					return err
@@ -341750,7 +341819,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"delivered_quantity\"")
 			}
 		case "in_delivery_quantity":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				if err := s.InDeliveryQuantity.Decode(d); err != nil {
 					return err
@@ -341807,7 +341876,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"schedule_lines\"")
 			}
 		case "billed_quantity":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				if err := s.BilledQuantity.Decode(d); err != nil {
 					return err
@@ -341817,7 +341886,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"billed_quantity\"")
 			}
 		case "returned_quantity":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				if err := s.ReturnedQuantity.Decode(d); err != nil {
 					return err
@@ -341937,9 +342006,9 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [5]uint8{
 		0b11111001,
-		0b00011111,
-		0b11000011,
-		0b00000000,
+		0b00111111,
+		0b10000110,
+		0b00000001,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
