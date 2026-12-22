@@ -3509,6 +3509,8 @@
   "spend.delivery.share": "On-time share",
   "spend.delivery.planned": "Planned lead time in days",
   "spend.delivery.observed": "Observed lead time in days",
+  "spend.delivery.chart": "Lead time against plan",
+  "spend.delivery.chart.sub": "Observed lead time in days, the planned one marked across",
   "spend.delivery.last": "Last receipt",
   "spend.delivery.history": "History",
   "spend.delivery.totals": "All suppliers",

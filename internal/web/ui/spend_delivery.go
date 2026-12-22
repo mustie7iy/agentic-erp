@@ -91,8 +91,29 @@ func deliveryPage(dp DeliveryPage) ds.ListPage {
 		{Label: ds.M(i18n.SpendDeliveryMaterial), Value: ds.Group(ds.Code(perf.Material), ds.Value(" "), ds.Data(perf.MaterialDescription))},
 		{Label: ds.M(i18n.SpendDeliveryFrom), Value: ds.Date(perf.From)}, {Label: ds.M(i18n.SpendDeliveryTo), Value: ds.Date(perf.To)},
 		{Label: ds.M(i18n.SpendDeliveryMinReceipts), Value: number(perf.MinReceipts)}}}
+	p.Notice = ds.Group(p.Notice, deliveryLeadTimes(perf))
 	p.Table = deliveryTable(perf)
 	return p
+}
+
+// deliveryLeadTimes are the suppliers' observed lead times against the
+// planned ones as a bullet chart (PO 11 Dec 2026, the design system's
+// complex charts): a bar per supplier in the API's order for the
+// observed days, the planned days a mark across it, so a supplier slower
+// than planned shows at a glance; one without a dated receipt has no
+// planned lead time and its bar stands alone. Whole days, as the API
+// gives them.
+func deliveryLeadTimes(perf DeliveryPerformance) ds.Bullet {
+	c := ds.Bullet{Title: ds.M(i18n.SpendDeliveryChart), Sub: ds.M(i18n.SpendDeliveryChartSub), Category: ds.M(i18n.SpendVendor),
+		Series: ds.M(i18n.SpendDeliveryObserved), Target: ds.M(i18n.SpendDeliveryPlanned), Span: 12}
+	for _, r := range perf.Rows {
+		row := ds.BulletRow{Label: r.Number + " " + r.Name, Value: int64(r.Observed), NoTarget: r.Planned == nil}
+		if r.Planned != nil {
+			row.Target = int64(*r.Planned)
+		}
+		c.Rows = append(c.Rows, row)
+	}
+	return c
 }
 
 // deliveryNotice is the material's suggestions, which show nothing by

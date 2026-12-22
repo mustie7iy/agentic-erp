@@ -3509,6 +3509,8 @@
   "spend.delivery.share": "Part à temps",
   "spend.delivery.planned": "Délai prévu en jours",
   "spend.delivery.observed": "Délai observé en jours",
+  "spend.delivery.chart": "Délai par rapport au délai prévu",
+  "spend.delivery.chart.sub": "Délai observé en jours, le délai prévu marqué en travers",
   "spend.delivery.last": "Dernière réception",
   "spend.delivery.history": "Historique",
   "spend.delivery.totals": "Tous les fournisseurs",

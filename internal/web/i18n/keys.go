@@ -3605,6 +3605,8 @@ const (
 	SpendDeliveryShare           Key = "spend.delivery.share"
 	SpendDeliveryPlanned         Key = "spend.delivery.planned"
 	SpendDeliveryObserved        Key = "spend.delivery.observed"
+	SpendDeliveryChart           Key = "spend.delivery.chart"
+	SpendDeliveryChartSub        Key = "spend.delivery.chart.sub"
 	SpendDeliveryLast            Key = "spend.delivery.last"
 	SpendDeliveryHistory         Key = "spend.delivery.history"
 	SpendDeliveryTotals          Key = "spend.delivery.totals"
