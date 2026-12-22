@@ -99,6 +99,9 @@ func TestPriceChangeStubbed(t *testing.T) {
 		t.Errorf("the change previewed, item keys: got %s, want [M-1 M-2 M-3]", got)
 	}
 	record := formValues(formByID(t, r.page(t), "price-batch-record"))
+	if got := record.Get(ui.FieldOrderEntryCustomer); got != o.customer.String() {
+		t.Errorf("the record's customer: got %q, want the id the preview resolved %s", got, o.customer)
+	}
 	record.Set("csrf_token", token)
 	r = b.do(http.MethodPost, ui.SalesPriceChangePath, record)
 	if r.status != http.StatusSeeOther || !strings.Contains(r.location(), "batch_id="+batch.String()) || !strings.Contains(r.location(), "done=changed") {

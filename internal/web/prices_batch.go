@@ -178,6 +178,12 @@ func (s *Server) previewPriceChange(w http.ResponseWriter, r *http.Request, p *p
 		for _, name := range priceChangeNames {
 			f.Record = append(f.Record, ds.Hidden{Name: name, Value: t.v[name]})
 		}
+		// The customer goes on as the id the preview resolved, not as typed:
+		// a number or a name looked up again could find another customer
+		// than the one previewed (typedPartner takes an id as it is).
+		if id, ok := t.change.CustomerID.Get(); ok {
+			f.Record = recordCustomer(f.Record, id.String())
+		}
 		return status
 	}
 	prob, show := s.refusal(w, r, p, "previewSalesPriceChange", res, err)
@@ -192,6 +198,17 @@ func (s *Server) previewPriceChange(w http.ResponseWriter, r *http.Request, p *p
 		status = int(prob.Status)
 	}
 	return status
+}
+
+// recordCustomer is the record form's fields with the customer's set to
+// id.
+func recordCustomer(fields []ds.Hidden, id string) []ds.Hidden {
+	for i := range fields {
+		if fields[i].Name == ui.FieldOrderEntryCustomer {
+			fields[i].Value = id
+		}
+	}
+	return fields
 }
 
 // checkChange checks the change's shapes before the API is called, in
