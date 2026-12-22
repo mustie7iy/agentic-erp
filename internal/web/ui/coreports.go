@@ -94,6 +94,8 @@ type CoReportFilters struct {
 	Customers     bool // a customer is offered, by its number
 	Customer      string
 	CustomerError i18n.Key
+	ItemKeys      bool // an item key is offered
+	ItemKey       string
 	Keep          url.Values
 }
 
@@ -181,6 +183,9 @@ func coReportFilterBar(f CoReportFilters) ds.FilterBar {
 	if f.Customers {
 		bar.Fields = append(bar.Fields, reportField("co-customer", FieldCoReportCustomer, i18n.CoReportCustomer, i18n.CoReportCustomerHint, f.Customer,
 			f.CustomerError))
+	}
+	if f.ItemKeys {
+		bar.Fields = append(bar.Fields, reportField("co-itemkey", FieldCoReportItemKey, i18n.CoReportItemKey, i18n.CoReportSegItemKeyHint, f.ItemKey, ""))
 	}
 	return bar
 }

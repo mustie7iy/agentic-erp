@@ -24,7 +24,7 @@ An operation without a screen is in one of four categories:
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
-| controlling | 52 | 50 | 0 | 0 | 0 | 2 |
+| controlling | 52 | 52 | 0 | 0 | 0 | 0 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 800 | 598 | 22 | 5 | 20 | 155 |
+| **All** | 800 | 600 | 22 | 5 | 20 | 153 |
 
 ## agents
 
@@ -348,7 +348,7 @@ An operation without a screen is in one of four categories:
 
 ## controlling
 
-### With a screen (50)
+### With a screen (52)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -384,6 +384,7 @@ An operation without a screen is in one of four categories:
 | `closeInternalOrder` | Close an internal order | `POST /internal-orders/{id}/close` |
 | `releaseInternalOrder` | Release an internal order | `POST /internal-orders/{id}/release` |
 | `settleInternalOrder` | Settle an internal order | `POST /internal-orders/{id}/settle` |
+| `getMarginLevelReport` | Read a company's margin levels | `GET /margin-levels` |
 | `getMarginReport` | Read a company's margin report | `GET /margin-report` |
 | `applyPlanBatch` | Upload a batch of plan lines | `POST /plan-lines/new` |
 | `listPlanCategories` | List plan categories | `GET /plan-actual`, `GET /plan-actual/profit-centers`, `GET /plan-categories`, and 10 more |
@@ -397,18 +398,12 @@ An operation without a screen is in one of four categories:
 | `listProfitCenterPlanActual` | List plan against actual by profit center | `GET /plan-actual/profit-centers` |
 | `listProfitCenterPlanComparison` | Compare two planning versions by profit center | `GET /plan-comparison/profit-centers` |
 | `getProfitabilityReport` | Read a company's net revenue by profitability segment | `GET /profitability` |
+| `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | `GET /segment-margin` |
 | `listStatisticalKeyFigures` | List statistical key figures | `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, `GET /key-figures` |
 | `createStatisticalKeyFigure` | Create a statistical key figure | `POST /key-figures/new` |
 | `getStatisticalKeyFigure` | Get a statistical key figure | `GET /key-figures/{id}`, `GET /key-figures/{id}/post`, `POST /key-figures/{id}/post` |
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
-
-### Without a screen (2)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `getMarginLevelReport` | Read a company's margin levels | undecided | No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163). |
-| `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | undecided | No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157). |
 
 ## credit
 
@@ -494,7 +489,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 676 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 678 more |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 148 more |
 | `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
@@ -771,7 +766,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 40 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 41 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -1171,11 +1166,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 258 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 260 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 85 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 87 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
