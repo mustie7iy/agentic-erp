@@ -6362,7 +6362,15 @@ erDiagram
   company's confirmed blocked orders by `sales_order_credit_blocked`
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
-  update the record's three columns.
+  update the record's three columns. V063 (migration 000636; ADR-0066
+  As built V063) adds two moves of the block: the change rule admits a
+  confirmed order not blocked set to `blocked` without a change (the
+  credit check at an outbound delivery's creation), and a kept change
+  lifting a confirmed order's block from `blocked` to `none` (a blocked
+  order checked again within the limit); the record's trigger clears the
+  record when a block is lifted, as a release does, and lets a kept change
+  that keeps an order blocked give its record a new value, never a new
+  time.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`

@@ -12,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
@@ -74,7 +75,10 @@ type ShipInput struct {
 // with nothing open of them is refused (422 sales.nothing_to_deliver
 // naming sales_order_id). Each quantity is an assignment, which adds it
 // to the item's quantity in delivery and moves the order's version, and
-// the audit record names the delivery.
+// the audit record names the delivery. The order's credit is checked
+// again (deliveryCheck, V063): a customer over its limit blocks the order,
+// whose goods issue then waits for a credit manager's release (Issue), and
+// the block is audited and published as a confirmation's is.
 func (e *Endpoints) Ship(ctx context.Context, in ShipInput) (Shipped, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -105,23 +109,39 @@ func (e *Endpoints) Ship(ctx context.Context, in ShipInput) (Shipped, error) {
 	if err != nil {
 		return Shipped{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
+	credit, err := e.deliveryCheck(ctx, tx, o)
+	if err != nil {
+		return Shipped{}, err
+	}
+	if err := credit.block(ctx, tx, p, o, clock.Now(e.Now)); err != nil {
+		return Shipped{}, err
+	}
 	if err := assign(ctx, tx, p, held{order: o.ID, delivery: in.DeliveryID, number: in.DeliveryNumber, plant: in.PlantID}, items, false); err != nil {
 		return Shipped{}, err
 	}
+	delivery := map[string]any{"outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber}
 	detail := map[string]any{"document_number": o.DocumentNumber, "outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber,
 		"items": shippedDetail(o, items)}
+	if c := credit.detail(); c != nil {
+		detail["credit_check"] = c
+	}
 	if err := audit.Record(ctx, "sales.sales_order.ship", "sales.sales_order", o.ID, detail); err != nil {
 		return Shipped{}, fmt.Errorf("sales: record the shipping of sales order %s: %w", o.ID, err)
 	}
-	return Shipped{Order: o, CustomerNumber: names[o.CustomerID].Number, Items: items}, nil
+	if err := credit.record(ctx, tx, o, names[o.CustomerID].Number, delivery); err != nil {
+		return Shipped{}, err
+	}
+	return Shipped{Order: o, CustomerNumber: names[o.CustomerID].Number, Items: items, CreditBlocked: credit.blocked()}, nil
 }
 
 // Shipped is what Ship took: the order as read under its lock, its
-// customer's number and the quantities taken, by item number.
+// customer's number and the quantities taken, by item number, and
+// whether the delivery's credit check blocked the order (V063).
 type Shipped struct {
 	Order          Order
 	CustomerNumber string
 	Items          []ItemQuantity
+	CreditBlocked  bool
 }
 
 // shippable refuses an order that takes no delivery: one not confirmed,

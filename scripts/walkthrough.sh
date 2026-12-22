@@ -26767,6 +26767,92 @@ step_recognition_reversal() {
   passed
 }
 
+# step_credit_recheck is V063 (ADR-0066 and ADR-0067, As built V063): an
+# order's credit is checked again when an outbound delivery of it is
+# created and when a change moves the value of an order blocked for
+# credit. Ruth gives Northwind's limit 300.00 CAD of room above its
+# exposure, and Sally's order of 2 boxes at 100.00 (210.00 with GST) is
+# confirmed within it. Ruth then lowers the limit to 150.00 above the
+# exposure the order left (a lowering holds at once). Wade's delivery of 1
+# box is created and the order blocked: on Ruth's worklist at 210.00, its
+# goods issue refused. Sally raises the order to 3 boxes: checked again,
+# still over the limit, it stays blocked, the block keeping its day and
+# taking the new value, 315.00. She cuts it to 1 box, 105.00: checked
+# again it fits, and the block is lifted, which the order's change says.
+# The delivery and the order are then cancelled and the limit put back,
+# with Carla's approval.
+step_credit_recheck() {
+  heading "Step 193 — Credit checked again: an order confirmed within Northwind's limit is blocked when its outbound delivery is created after the limit was lowered, its goods issue refused; a raise keeps the block with the new value, a cut within the limit lifts it"
+  local customer=$CUSTOMER limit amount exposure sales order number delivery dtag blocked_at
+  [ -n "$customer" ] && [ -n "$MATERIAL" ] && [ -n "$MAIN_STORE" ] && [ -n "$PLANT" ] || fail "the customer, material and plant of steps 47 and 122 are not there"
+  accounts
+  sales=$(account 4000)
+  as ruth
+  QUIET=1 api 200 '' listCreditLimits -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  limit=$(field '.items[0].id') amount=$(field '.items[0].limit.amount')
+  [ -n "$limit" ] && [ "$limit" != null ] || fail "step 59's limit of Northwind is not there"
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  exposure=$(field .exposure.amount)
+  say "Northwind's exposure is $exposure CAD and its limit $amount. Ruth sets the limit 300.00 above the exposure:"
+  change_credit_limit "$limit" "$(awk -v a="$exposure" 'BEGIN { printf "%.2f", a + 300 }')"
+  as wade
+  say "Wade counts one more box of the bracket in the main store (561), which the order takes:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"header_text\": \"A box found in the main store\", \"items\": [{\"material_id\": \"$MATERIAL\",
+    \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"BOX\"}}]}"
+  as sally
+  say "Sally sells Northwind 2 boxes at 100.00, 210.00 with GST, and confirms the order within the limit:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\", \"items\": [
+      {\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"2\", \"unit\": \"BOX\"}, \"unit_price\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id) number=$(field .document_number)
+  api 200 '"sales order \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+    confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  expect "the order within the limit" "$(field '"\(.status) \(.credit_block)"')" "confirmed none"
+  say "Northwind falls behind; Ruth lowers its limit to 150.00 above the exposure without the order, which holds at once:"
+  change_credit_limit "$limit" "$(awk -v a="$exposure" 'BEGIN { printf "%.2f", a + 150 }')"
+  as wade
+  say "Wade creates the delivery of 1 box. Creating it checks Northwind's credit again: the exposure with the order's"
+  say "210.00 is over the limit, so the delivery is created and the order blocked; its goods issue waits for Ruth:"
+  api 201 '"outbound delivery \(.number) of \(.sales_order_number): \(.status), its order blocked for credit: \(.sales_order_credit_blocked)"' \
+    createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"BOX\"}}]}"
+  expect "the answer says the order was blocked" "$(field .sales_order_credit_blocked)" true
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "1", "unit": "BOX"}}]}'
+  dtag=$ETAG
+  refused 409 sales.order_credit_blocked postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$dtag"
+  as ruth
+  api 200 '.items[] | select(.document_number == "'"$number"'") | "  \(.document_number): \(.gross_amount.amount) \(.gross_amount.currency), blocked on \(.blocked_on)"' \
+    getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the order on the worklist at its gross value" "$(field '[.items[] | select(.document_number == "'"$number"'") | .gross_amount.amount] | join(" ")')" "210.00"
+  blocked_at=$(field '[.items[] | select(.document_number == "'"$number"'") | .blocked_at] | join(" ")')
+  as sally
+  say "Northwind asks for a third box. The change checks the blocked order again, whole: 315.00 is still over the limit,"
+  say "so the order stays blocked, its block dated as before and valued at what was checked:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): net \(.net_amount.amount), credit block \(.credit_block)"' changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"reason": "Northwind takes 3 boxes", "items": [{"item_no": 1, "quantity": {"value": "3", "unit": "BOX"}}]}'
+  expect "the raised order still blocked" "$(field '"\(.net_amount.amount) \(.credit_block)"')" "300.00 blocked"
+  as ruth
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the block valued again, dated as before" "$(field '[.items[] | select(.document_number == "'"$number"'") | "\(.gross_amount.amount) \(.blocked_at)"] | join(" ")')" "315.00 $blocked_at"
+  as sally
+  say "Then it settles for the box on the delivery: 105.00 fits within the limit, and the block is lifted:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): net \(.net_amount.amount), credit block \(.credit_block)"' changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"reason": "Northwind takes the box on the delivery", "items": [{"item_no": 1, "quantity": {"value": "1", "unit": "BOX"}}]}'
+  expect "the cut order no longer blocked" "$(field '"\(.net_amount.amount) \(.credit_block)"')" "100.00 none"
+  api 200 '.items[-1] | "  change \(.change_no): credit block \(.credit_block_before) → \(.credit_block_after)"' listSalesOrderChanges -p "id=$order"
+  expect "the lift in the order's last change" "$(field '.items[-1] | "\(.credit_block_before) \(.credit_block_after)"')" "blocked none"
+  as wade
+  say "Northwind will collect the box itself: Wade cancels the delivery and Sally the order, and Ruth puts the limit back:"
+  QUIET=1 api 200 '' cancelOutboundDelivery -p "id=$delivery" -if-match "$dtag" -body '{"reason": "Collected by the customer"}'
+  as sally
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  QUIET=1 api 200 '' cancelSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Collected by the customer"}'
+  change_credit_limit "$limit" "$amount"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -28978,7 +29064,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_close'
 
 main() {
   stop_unseen

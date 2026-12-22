@@ -918,11 +918,15 @@ type Handler interface {
 	// that stand again. A change that raises a confirmed order's net value checks the customer's credit
 	// for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
 	// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
-	// whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a
-	// plant takes no item of a material kept in stock that the change adds or whose quantity it changes
-	// (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not
-	// be checked. A confirmed order with a plant has the items the change adds, and those whose quantity
-	// it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+	// whatever an earlier release; a lower value leaves the block as it is. A change that moves the value
+	// of an order blocked for credit, up or down, checks the order again whole, as its confirmation did
+	// (V063): within the limit the block is lifted (`credit_block` `none`, the change kept with
+	// `credit_block_before` `blocked`), over it the order stays blocked, its block keeping the day it
+	// began and taking the value checked (`getCreditBlockWorklist`). A confirmed order without a plant
+	// takes no item of a material kept in stock that the change adds or whose quantity it changes (422
+	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
+	// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
+	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
 	// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
 	// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
 	// later line (its part on the lead time) first; only the rest, the quantity added with what its last
@@ -3272,12 +3276,21 @@ type Handler interface {
 	// delivery is created `created`, `not_picked`, dated and numbered from its company's
 	// `outbound_delivery` range of the fiscal year of the company's date today (422
 	// `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as
-	// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery created.
-	// Human-only (`x-agent: false`). An item of a batch-managed or serial-managed material is delivered as
-	// any (S2f2, S2g2): its goods issue names its batches and serial numbers
-	// (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
-	// with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-	// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+	// OutboundDeliveryChanged. The order's credit is checked again (V063; ADR-0066, As built V063) unless
+	// a credit manager released its block: when the customer's exposure, which holds what is open of the
+	// order, is more than its credit limit in effect, the delivery is created all the same and the order
+	// is blocked for credit (`credit_block` `blocked`, its audit record `sales.sales_order.check_credit`,
+	// SalesOrderChanged and SalesOrderCreditBlocked with `occasion` `delivery`; the answer's
+	// `sales_order_credit_blocked` true), so its goods issue is refused (409 `sales.order_credit_blocked`)
+	// until a credit manager releases the block (`releaseSalesOrderCreditBlock`) or rejects the order once
+	// the delivery is cancelled. An order of the customer whose value cannot be calculated for the
+	// exposure is refused as a confirmation is (422 `sales.unknown_tax_code`, `ledger.no_exchange_rate`).
+	// A retry with the same `Idempotency-Key` answers the delivery created. Human-only (`x-agent: false`).
+	// An item of a batch-managed or serial-managed material is delivered as any (S2f2, S2g2): its goods
+	// issue names its batches and serial numbers (`postOutboundDeliveryGoodsIssue`). A delivery at a plant
+	// an active `gts` connector names is created with its `trade_compliance` `pending` (S2s): a trade
+	// compliance service screens it (`listGTSMessages`), and its goods issue waits for the service's
+	// release, or a person's.
 	//
 	// POST /v1/outbound-deliveries
 	CreateOutboundDelivery(ctx context.Context, req *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (CreateOutboundDeliveryRes, error)
@@ -5458,16 +5471,18 @@ type Handler interface {
 	// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
 	// latest first). Each shows its number, version and date, its customer's id, number and name, its
 	// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
-	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
-	// change that blocked it checked it; absent for an order blocked before the block's value was
-	// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
-	// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
-	// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
-	// change that blocked the order until its release or rejection; an order released and blocked again by
-	// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
-	// order; a page token is bound to the company, the customer filter and the order. A legal entity the
-	// caller cannot act in is 404; without an active configuration to read the company's time zone from,
-	// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the
+	// change or the outbound delivery's creation that blocked it valued it, or the latest change that kept
+	// it blocked (V063); absent for an order blocked before the block's value was recorded), when it was
+	// blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the
+	// company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone
+	// (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound
+	// delivery's creation that blocked the order until its release or rejection, or until a change brings
+	// the order within the limit (V063); a change that keeps it blocked keeps its `blocked_at`; an order
+	// released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged
+	// by cursor in the worklist's order; a page token is bound to the company, the customer filter and the
+	// order. A legal entity the caller cannot act in is 404; without an active configuration to read the
+	// company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 	//
 	// GET /v1/credit-block-worklist
 	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)

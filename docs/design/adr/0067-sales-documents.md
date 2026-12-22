@@ -1841,7 +1841,9 @@ delivered, are the reference.
   value checks the increase of its gross value against the limit, the
   exposure already holding the order as it was, and blocks the order
   again over it, clearing an earlier release (the audit trail keeps
-  it); a blocked order is not checked again; (6) `:change` and `:cancel`
+  it); a blocked order is not checked again (lifted by V063, ADR-0066
+  As built V063: a change moving a blocked order's value checks it again
+  whole, lifting the block within the limit); (6) `:change` and `:cancel`
   take `sales.order.write` (no new permission); (7) a cancelled order's
   quotation stays ordered; (8) a confirmed order with a revenue contract
   keeps its items' values and is not cancelled (above); a contract that

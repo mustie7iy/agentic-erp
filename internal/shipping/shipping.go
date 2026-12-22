@@ -238,10 +238,14 @@ type Delivery struct {
 	TradeCompliance *TradeCompliance
 	// Proof is the customer's receipt of it as confirmed (S2a2); nil
 	// until one is recorded.
-	Proof     *ProofOfDelivery
-	Version   int32
-	CreatedAt time.Time
-	CreatedBy uuid.UUID
-	UpdatedAt time.Time
-	UpdatedBy uuid.UUID
+	Proof *ProofOfDelivery
+	// OrderCreditBlocked is true for the delivery as its creation made it
+	// when the credit check of its creation blocked its order (V063); not
+	// stored, so false on every later read.
+	OrderCreditBlocked bool
+	Version            int32
+	CreatedAt          time.Time
+	CreatedBy          uuid.UUID
+	UpdatedAt          time.Time
+	UpdatedBy          uuid.UUID
 }

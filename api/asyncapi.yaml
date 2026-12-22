@@ -5140,7 +5140,12 @@ components:
         released (SalesOrderCreditReleased). It is emitted too when a
         change raises a confirmed order's value beyond the limit (T78d):
         the order is blocked again, and the amount checked is the
-        increase of its gross value.
+        increase of its gross value; and when the creation of an outbound
+        delivery checks a confirmed order not blocked or released again
+        and finds the customer over the limit (V063): the order is
+        blocked, and the amount checked is what is open of it, not yet
+        billed. `occasion` says which. An order a change checks again
+        while it is blocked stays blocked without a second event.
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -5153,7 +5158,7 @@ components:
       examples:
         - name: blocked
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001104, source: /erp/eu-1/sales, type: com.example.erp.sales.sales_order_credit_blocked.v1, subject: 0192a000-0000-7000-8000-000000001112, time: '2026-11-21T09:12:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {sales_order_id: 0192a000-0000-7000-8000-000000001112, document_number: SO100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, gross_amount: {amount: '5250.00', currency: CAD}, checked_amount: {amount: '5250.00', currency: CAD}, limit: {amount: '5000.00', currency: CAD}, exposure: {amount: '3045.00', currency: CAD}, version: 2}
+          payload: {sales_order_id: 0192a000-0000-7000-8000-000000001112, document_number: SO100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, occasion: confirmation, gross_amount: {amount: '5250.00', currency: CAD}, checked_amount: {amount: '5250.00', currency: CAD}, limit: {amount: '5000.00', currency: CAD}, exposure: {amount: '3045.00', currency: CAD}, version: 2}
     SalesOrderCreditReleased:
       name: SalesOrderCreditReleased
       x-webhook: true
@@ -6997,11 +7002,12 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
-        checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked: `gross_amount` in the company's currency, converted at the average rate valid on the order's date when the order is in another."}
+        checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
         limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
-        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order: its open items and its other confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
-        version: {type: integer, description: "The order's version after the confirmation."}
+        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
+        version: {type: integer, description: "The order's version after what checked it."}
     SalesOrderCreditReleasedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, released_by, released_at, version]
