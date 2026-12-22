@@ -949,7 +949,11 @@ type Handler interface {
 	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
 	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). `delivery_block_code`
+	// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+	// null, removes the order's block (V259); the change keeps the block before and after. Of an order
+	// delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
+	// (422 `sales.partial_delivery_not_allowed`).
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, req *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)
@@ -1434,7 +1438,10 @@ type Handler interface {
 	// `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 	// shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 	// with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-	// `listSalesDeliveries`. Human-only (`x-agent: false`).
+	// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+	// `sales.order_delivery_blocked`, V259) until a change removes its block. Of an order delivered
+	// `complete_item` (V260) a delivery takes all of an item at once, none of it delivered or held before
+	// (422 `sales.partial_delivery_not_allowed` naming the item's quantity).
 	//
 	// POST /v1/sales-orders/{id}/deliveries
 	ConfirmSalesDelivery(ctx context.Context, req *SalesDeliveryCreate, params ConfirmSalesDeliveryParams) (ConfirmSalesDeliveryRes, error)
@@ -2321,22 +2328,24 @@ type Handler interface {
 	//
 	// Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a
 	// customer, from memory): what selling to the customer there needs beyond its company data, now its
-	// customer price group. A quotation or sales order item of the customer in the company that is priced
-	// from the price records takes the customer's own record first, then the one for its price group, then
-	// the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business
-	// partner with the customer role that is not blocked for posting in the company (422
-	// `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable`
-	// otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422
-	// `sales.unknown_price_group` naming `price_group`); without one the customer takes the general
-	// records. A customer has one sales data per company: a second is refused (409
-	// `sales.customer_sales_data_exists`), and the first is found with
+	// customer price group and its partial delivery rule. A quotation or sales order item of the customer
+	// in the company that is priced from the price records takes the customer's own record first, then the
+	// one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The
+	// customer is an active business partner with the customer role that is not blocked for posting in the
+	// company (422 `request.reference_not_found` naming `customer_id` for an unknown one,
+	// `sales.customer_not_usable` otherwise). A price group is one of the active configuration's
+	// (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the
+	// customer takes the general records. A customer has one sales data per company: a second is refused
+	// (409 `sales.customer_sales_data_exists`), and the first is found with
 	// `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 	// `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
 	// data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so
 	// maintaining prices and assigning customers to price groups can be held by different roles
 	// (segregation of duties, product owner 2026-11-18). Audited, and published as
 	// CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created.
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). `partial_delivery` (V260) is the customer's partial delivery rule in
+	// the company, `allowed` or `complete_item` (422 `sales.unknown_partial_delivery` otherwise),
+	// `allowed` when absent; each order of the customer there takes it when it is created and keeps it.
 	//
 	// POST /v1/customer-sales-data
 	CreateCustomerSalesData(ctx context.Context, req *CustomerSalesDataCreate, params CreateCustomerSalesDataParams) (CreateCustomerSalesDataRes, error)
@@ -3290,7 +3299,11 @@ type Handler interface {
 	// issue names its batches and serial numbers (`postOutboundDeliveryGoodsIssue`). A delivery at a plant
 	// an active `gts` connector names is created with its `trade_compliance` `pending` (S2s): a trade
 	// compliance service screens it (`listGTSMessages`), and its goods issue waits for the service's
-	// release, or a person's.
+	// release, or a person's. An order blocked for delivery is refused (409
+	// `sales.order_delivery_blocked`, V259). Of an order delivered `complete_item` (V260) a delivery takes
+	// all of an item at once, none of it delivered or held before (422
+	// `sales.partial_delivery_not_allowed`); without items it takes the items open in full and leaves the
+	// others.
 	//
 	// POST /v1/outbound-deliveries
 	CreateOutboundDelivery(ctx context.Context, req *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (CreateOutboundDeliveryRes, error)
@@ -3906,7 +3919,10 @@ type Handler interface {
 	// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
 	// to its items priced from the price records, each item keeping its part as a condition marked
 	// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
-	// answers the order created. Human-only (`x-agent: false`).
+	// answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the
+	// configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that
+	// field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is,
+	// but takes no delivery until a change removes the block.
 	//
 	// POST /v1/sales-orders
 	CreateSalesOrder(ctx context.Context, req *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error)
@@ -9195,6 +9211,8 @@ type Handler interface {
 	// quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 	// billed and returned quantities. Filtered by company, customer, status, credit block, document
 	// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+	// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+	// (false) (V259).
 	//
 	// GET /v1/sales-orders
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)
@@ -10162,7 +10180,10 @@ type Handler interface {
 	// material whose status at a plant the movement moves it at is in force on the posting date and
 	// refuses goods movements is refused, naming the material, the plant and the status (422
 	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-	// are posted whatever the status.
+	// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+	// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block. Of an order
+	// delivered `complete_item` (V260) the goods issue issues all the delivery holds of each item: one
+	// picked short is refused (409 `sales.partial_delivery_not_allowed`).
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, req OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
@@ -10198,7 +10219,9 @@ type Handler interface {
 	// the goods issue's permission. A material whose status at a plant the movement moves it at is in
 	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
 	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-	// count's differences are posted whatever the status.
+	// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+	// after it was created is refused (409 `sales.order_delivery_blocked`, V259). An order delivered
+	// `complete_item` takes no partial goods issue (409 `sales.partial_delivery_not_allowed`, V260).
 	//
 	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
@@ -12816,7 +12839,9 @@ type Handler interface {
 	// is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit
 	// record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of
 	// the one field that changes. Sales data of a company the caller may not act in is not found (404).
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). It changes the price group, the partial delivery rule
+	// (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it
+	// is. A new rule holds for the orders created from then on; those created before keep theirs.
 	//
 	// PATCH /v1/customer-sales-data/{id}
 	UpdateCustomerSalesData(ctx context.Context, req *CustomerSalesDataUpdate, params UpdateCustomerSalesDataParams) (UpdateCustomerSalesDataRes, error)

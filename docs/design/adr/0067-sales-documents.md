@@ -3164,3 +3164,166 @@ reconciliation (docs/migration.md, Sales prices).
   released and A, B, C are blocked or simulation only (leanx.eu's table
   pages, read 2026-12-21); which other access tables (A304, A007 by
   price group) a pilot uses.
+
+### V259 Delivery blocks on sales orders (migration 000637)
+
+Approved list V259 (product owner 2026-12-02, 2026-12-20; "later:
+order-to-delivery variants", delivery blocks). SAP's VA01 and VA02 set
+an order's header delivery block (VBAK-LIFSK) from the blocks configured
+in TVLS, which keeps the order out of delivery until a person removes it
+(from memory, for the specialist).
+
+- `internal/sales/delivery_block.go` (`heldBlock`, `blockOf`,
+  `deliveryBlock`, `notDeliveryBlocked`); `orders.go` (`Order`'s
+  `DeliveryBlockCode` and `DeliveryBlock`, `OrderInput.DeliveryBlockCode`,
+  `makeOrder` writes the block, `recordOrder` publishes it);
+  `order_change.go` (`OrderChangeInput.DeliveryBlockSet` and
+  `DeliveryBlockCode`, `changedBlock`, `writeChange` keeps the block
+  before and after, `changeDetail` audits the block before);
+  `deliveries.go` (`ConfirmDelivery`), `shipments.go` (`shippable` for
+  `Ship`, and `Issue`) refuse a blocked order; `rejection.go`'s settings
+  reader is `salesSettings`, shared. Configuration: `sales.delivery_blocks`
+  (`internal/config/sales.go`, a code once with a description of 1 to 80
+  characters, at most 100, never removed once activated, tier 2, a
+  description tier 3, as `sales.rejection_reasons`).
+- Migration 000637: `sales.sales_order.delivery_block_code` and
+  `delivery_block`; `sales.sales_order_change.delivery_block_changed` and
+  the block's code and description before and after; the trigger
+  `sales_order_delivery_block_changed` (a block changes only with a kept
+  change); `sales.record_delivery` refuses a blocked order's delivery as
+  it refuses one blocked for credit; the index
+  `sales_order_delivery_blocked` (03-data-model §3.29). Schema tests in
+  `db/sales_delivery_block_test.go`; the down refuses while an order is
+  blocked or a change changed a block.
+- Contract, additive, no new operation: `delivery_block_code` on
+  `createSalesOrder` and (nullable, `null` removes it) on
+  `changeSalesOrder`; `SalesOrder.delivery_block_code` and
+  `delivery_block`; `SalesOrderChange.delivery_block_changed` and the
+  block before and after; `listSalesOrders?delivery_blocked=`;
+  `SalesOrderChanged.delivery_block_code` (not required, ADR-0041).
+  Refusals: 409 `sales.order_delivery_blocked` on
+  `confirmSalesDelivery`, `createOutboundDelivery`,
+  `postOutboundDeliveryGoodsIssue` and
+  `postOutboundDeliveryPartialGoodsIssue`, naming the block; 422
+  `sales.unknown_delivery_block` naming `delivery_block_code` on
+  `createSalesOrder` and `changeSalesOrder`.
+- Walkthrough `step_order_delivery_block`: Ada configures the blocks
+  (tier 2, Priya approves); Sally takes an order awaiting prepayment
+  blocked; its delivery is refused naming the block; the list finds it;
+  Sally removes the block when the prepayment is in, the change keeping
+  the block before; the delivery is confirmed.
+- **Decided by default:** (1) a block on the order's header alone, as
+  the item named ("delivery blocks on sales orders"); a block per item
+  or schedule line (SAP's VBEP-LIFSP) is remainder; (2) set when the
+  order is created or by a change, and removed by a change
+  (`changeSalesOrder`), each kept as a numbered change with the block
+  before and after, rather than operations of their own: the order's
+  change is where its requested date and payment term change, and the
+  item adds no operation; (3) under `sales.order.write`, the change's
+  permission, with no permission of its own (see the question below);
+  (4) what a block stops is what a credit block stops (T77b, S2a, S2b1):
+  a delivery confirmed by hand, an outbound delivery, and the goods issue
+  of an outbound delivery made before the block; not the order's
+  confirmation, its credit or availability check, its change or
+  cancellation, the picking of a delivery already made, nor billing what
+  was delivered before (a billing block is another variant); (5) the
+  blocks are configured, never removed once activated, since orders and
+  their changes keep a block's code, and the order keeps the block's
+  description as it was when set, as a rejection keeps its reason's
+  (T78f); (6) a change naming the block the order already has, or none
+  on an order without one, changes nothing (422 `sales.nothing_changed`
+  when it is all the change does); (7) a draft may carry a block, and an
+  order from a quotation may be created with one; order capture (T90a)
+  sets none; (8) the database holds the rule for a delivery (the
+  delivery's trigger) as it does for a credit block; an outbound
+  delivery's assignment is refused by the application under the order's
+  lock, as a credit block's is; (9) `SalesOrderChanged` carries the
+  block after each change, so a warehouse or a shop following the event
+  sees an order blocked or released without a new event type.
+- **For the product owner:** whether removing a delivery block, in
+  particular one set awaiting prepayment, needs a permission of its own
+  apart from changing the order (as releasing a credit block does,
+  `sales.order.credit_release`): a security posture question, built
+  without one.
+
+### V260 Partial delivery rules per customer (migration 000638)
+
+Approved list V260 (product owner 2026-12-02, 2026-12-20; "later:
+order-to-delivery variants", partial delivery rules and tolerances). SAP
+keeps a customer's partial delivery rule per item in its sales area data
+(KNVV-KZTLF), copied into the order's items, and the delivery takes no
+less than it allows (from memory, for the specialist).
+
+- `internal/sales/partial_delivery.go` (`PartialAllowed`, `PartialItem`,
+  `partialRule`, `whole`, `wholeOpen`, `wholeIssue`, `wholeChange`);
+  `sales_data.go` (`SalesData.Partial`, `SetUpSalesData` takes a rule,
+  `SalesDataChange` and `salesDataAfter` for `ChangeSalesData`,
+  `recordSalesData` audits and publishes the rule before and after);
+  `orders.go` (`Order.Partial`; `makeOrder` writes the customer's rule
+  in the company, `allowed` without sales data); `deliveries.go`
+  (`ConfirmDelivery`), `shipments.go` (`Ship`, `Issue`) and
+  `order_change.go` (one call of `wholeChange`) refuse what the rule
+  does not allow; `sales_data_migration.go` sets up migrated sales data
+  `allowed`.
+- Migration 000638: `sales.customer_sales_data.partial_delivery` (granted
+  to the application) and `sales.sales_order.partial_delivery` (not
+  granted: an order keeps the rule it was created with), each `allowed`
+  or `complete_item`, `allowed` by default (03-data-model §3.29). Schema
+  tests in `db/sales_partial_delivery_test.go`; the down refuses while a
+  rule other than `allowed` is held.
+- Contract, additive, no new operation: `partial_delivery` on
+  `createCustomerSalesData` and `updateCustomerSalesData` (whose
+  `price_group` is no longer required: a merge patch changes either or
+  both), on `CustomerSalesData` and on `SalesOrder`;
+  `CustomerSalesDataChanged.partial_delivery` and
+  `partial_delivery_before` (not required, ADR-0041). Refusals: 422
+  `sales.unknown_partial_delivery` naming `partial_delivery`; 422
+  `sales.partial_delivery_not_allowed` naming `items[i].quantity.value`
+  on `confirmSalesDelivery`, `createOutboundDelivery` and
+  `changeSalesOrder`; 409 `sales.partial_delivery_not_allowed` on
+  `postOutboundDeliveryGoodsIssue` and
+  `postOutboundDeliveryPartialGoodsIssue`.
+- Walkthrough `step_order_partial_delivery`: Sally sets Contoso's rule to
+  `complete_item` (an unknown rule refused); Contoso's order of an
+  installation and two days of training takes it; a delivery of one day
+  is refused, the installation alone is delivered, then both days; Sally
+  sets the rule back to `allowed`, and the order keeps `complete_item`.
+- **Decided by default:** (1) two rules, `allowed` (as before V260) and
+  `complete_item` (each item in full in one delivery, items apart);
+  SAP's complete delivery of the whole order (VBAK-AUTLF) is not built:
+  here a service is delivered by a confirmation by hand and a stock item
+  by an outbound delivery from one storage location, so no one document
+  takes every item of a mixed order, and such an order could never be
+  delivered (round 1 of the review); it is remainder with SAP's "one
+  delivery, the rest closed" (KZTLF B); (2) the rule is the customer's in
+  a company, on its sales data (ADR-0067 §13), and an order takes it when
+  it is created and keeps it: a change of the customer's rule holds for
+  its later orders; an order's own rule set when it is taken is
+  remainder; (3) the rule is checked where a delivery is made: a
+  delivery confirmed by hand and an outbound delivery take all of an
+  item, none of it delivered or held before; an outbound delivery of
+  what is open takes the items open in full and leaves the others; a
+  goods issue issues all its delivery holds of each item at once (no
+  partial goods issue, nothing picked short); an outbound delivery
+  closed short or cancelled gives back what it held, as before, so the
+  item is delivered whole later; (4) an item that cannot be delivered in
+  full yet, because its availability check confirmed less or confirmed a
+  part for a later day, waits: no delivery takes part of it; (5) a
+  change does not alter the quantity of an item something of which is
+  delivered or held, whose rest would be a second delivery; an added
+  item is delivered on its own; (6) a draft and the order's confirmation
+  are not checked; (7) the rule is held by the application under the
+  order's lock: the database keeps the rule on the order fixed, not each
+  delivery's quantities; (8) migrated sales data (V235) take `allowed`;
+  SAP's rule is not read yet.
+- **Not built, for the product owner:** the delivery tolerances (SAP's
+  under- and over-delivery tolerances, KNVV-UNTTO and UEBTO). An
+  over-delivery delivers and bills more than the order's quantity and
+  net value, and an under-delivery within tolerance closes the item's
+  rest, which the order's open value, the customer's credit exposure
+  (credit `OpenOrders`) and its revenue contract count today: both are
+  money rules (what is billed, what counts as exposure), so they wait
+  for the product owner's answer: (a) is an over-delivered quantity
+  billed at the item's price beyond the order's value, and (b) does an
+  item closed within its under-delivery tolerance leave the credit
+  exposure and the open order value at once?

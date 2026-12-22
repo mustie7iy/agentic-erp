@@ -6060,6 +6060,8 @@ erDiagram
     text status "draft, confirmed, cancelled"
     date requested_delivery_date "optional, on order_date or later (T78d)"
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
+    text delivery_block_code "optional, a configured block: no delivery while set (V259)"
+    text partial_delivery "allowed, complete_item: the customer's rule when created (V260)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
     jsonb header_conditions "list, as entered or the quotation's (V266)"
@@ -6371,6 +6373,26 @@ erDiagram
   record when a block is lifted, as a release does, and lets a kept change
   that keeps an order blocked give its record a new value, never a new
   time.
+  V259 (migration 000637; ADR-0067 As
+  built V259) adds the delivery block: `delivery_block_code`, a code of
+  the configuration's `sales.delivery_blocks`, and `delivery_block`, its
+  description as it was when set, both or neither, the code of 1 to 10
+  capitals, digits or underscores and the description of 1 to 80
+  characters (`sales_order_delivery_block`); written with the order and
+  changed only with its `changes` moved to a kept change
+  (`sales_order_delivery_block_changed`, a trigger, for the tables' owner
+  too), never with a confirmation, a credit release, a cancellation or
+  from a trigger. While it is set the delivery's trigger refuses the
+  order's delivery as it refuses one blocked for credit
+  (`delivery_order_confirmed`, 000292, 000300). The list finds a
+  company's blocked orders by `sales_order_delivery_blocked`
+  (`tenant_id, legal_entity_id, order_date, id` where
+  `delivery_block_code IS NOT NULL`). The application may also update the
+  two columns. V260 (migration 000638; ADR-0067 As built V260) adds
+  `partial_delivery`, the order's partial delivery rule (`allowed` or
+  `complete_item`, `sales_order_partial_delivery_check`,
+  `allowed` by default): the customer's sales data's rule in the company
+  when the order was created. The application does not update it.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
@@ -6491,7 +6513,13 @@ erDiagram
   `rejected` with its `rejection_reason_code` and `rejection_reason`, the
   description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
-  after, both or neither (`sales_order_change_payment_term`).
+  after, both or neither (`sales_order_change_payment_term`). V259
+  (migration 000637) adds `delivery_block_changed`, false by default,
+  and the delivery block before and after (`delivery_block_code_before`,
+  `delivery_block_before`, `delivery_block_code_after`,
+  `delivery_block_after`): each side a code with its description or
+  neither, named only by a change that changed the block, and then to
+  another block or none (`sales_order_change_delivery_block`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.quotation_revision` (T78a2, migration 000551): a revision of an
@@ -6787,6 +6815,10 @@ erDiagram
   (`customer_sales_data_version_check`). The application may change the
   group, the version and `updated_by` alone and deletes nothing. The list
   reads it by customer number (`customer_sales_data_by_customer_number`).
+  V260 (migration 000638) adds `partial_delivery`, the customer's partial
+  delivery rule in the company (`allowed` or `complete_item`,
+  `customer_sales_data_partial_delivery_check`,
+  `allowed` by default), which the application may change too.
 - `conditions` on `sales.quotation_item` and `sales.sales_order_item`
   (T80b): a JSON array (`quotation_item_conditions_array`,
   `sales_order_item_conditions_array`), empty by default, of the

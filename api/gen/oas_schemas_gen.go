@@ -48106,6 +48106,15 @@ type CustomerSalesData struct {
 	PriceGroup OptString `json:"price_group"`
 	// The price group's name in the active configuration; absent without a group.
 	PriceGroupName OptString `json:"price_group_name"`
+	// The customer's partial delivery rule in the company (V260), which its sales orders there take when
+	// they are created. `allowed`: an item is delivered in as many deliveries as it takes;
+	// `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery
+	// per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is
+	// refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its
+	// delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	PartialDelivery string `json:"partial_delivery"`
 }
 
 // GetID returns the value of ID.
@@ -48178,6 +48187,11 @@ func (s *CustomerSalesData) GetPriceGroupName() OptString {
 	return s.PriceGroupName
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesData) GetPartialDelivery() string {
+	return s.PartialDelivery
+}
+
 // SetID sets the value of ID.
 func (s *CustomerSalesData) SetID(val uuid.UUID) {
 	s.ID = val
@@ -48248,6 +48262,11 @@ func (s *CustomerSalesData) SetPriceGroupName(val OptString) {
 	s.PriceGroupName = val
 }
 
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesData) SetPartialDelivery(val string) {
+	s.PartialDelivery = val
+}
+
 // Set up a customer's sales data in a company.
 // Ref: #/components/schemas/CustomerSalesDataCreate
 type CustomerSalesDataCreate struct {
@@ -48259,6 +48278,15 @@ type CustomerSalesDataCreate struct {
 	// The customer's price group, one of the active configuration's (`pricing.price_groups`); absent:
 	// none, and the customer takes the general price records.
 	PriceGroup OptString `json:"price_group"`
+	// The customer's partial delivery rule in the company (V260), which each of its sales orders there
+	// takes when it is created; absent: `allowed`. `allowed`: an item is delivered in as many deliveries
+	// as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's
+	// partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking
+	// part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing
+	// part of what its delivery holds (409), and an item something of which is delivered or held keeps its
+	// quantity. Open enumeration: a value not listed here is refused (422
+	// `sales.unknown_partial_delivery`).
+	PartialDelivery OptString `json:"partial_delivery"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -48276,6 +48304,11 @@ func (s *CustomerSalesDataCreate) GetPriceGroup() OptString {
 	return s.PriceGroup
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesDataCreate) GetPartialDelivery() OptString {
+	return s.PartialDelivery
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CustomerSalesDataCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -48289,6 +48322,11 @@ func (s *CustomerSalesDataCreate) SetCustomerID(val uuid.UUID) {
 // SetPriceGroup sets the value of PriceGroup.
 func (s *CustomerSalesDataCreate) SetPriceGroup(val OptString) {
 	s.PriceGroup = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesDataCreate) SetPartialDelivery(val OptString) {
+	s.PartialDelivery = val
 }
 
 // CustomerSalesDataHeaders wraps CustomerSalesData with response headers.
@@ -48372,21 +48410,36 @@ func (s *CustomerSalesDataPage) SetNextPageToken(val OptString) {
 
 func (*CustomerSalesDataPage) listCustomerSalesDataRes() {}
 
-// Merge patch of a customer's sales data: its price group.
+// Merge patch of a customer's sales data: its price group, its partial delivery rule or both; what is
+// absent stays as it is.
 // Ref: #/components/schemas/CustomerSalesDataUpdate
 type CustomerSalesDataUpdate struct {
 	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none.
-	PriceGroup NilString `json:"price_group"`
+	PriceGroup OptNilString `json:"price_group"`
+	// The new partial delivery rule (V260); the customer's orders created from now on take it, those
+	// created before keep theirs. Open enumeration: a value not listed here is refused (422
+	// `sales.unknown_partial_delivery`).
+	PartialDelivery OptString `json:"partial_delivery"`
 }
 
 // GetPriceGroup returns the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) GetPriceGroup() NilString {
+func (s *CustomerSalesDataUpdate) GetPriceGroup() OptNilString {
 	return s.PriceGroup
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesDataUpdate) GetPartialDelivery() OptString {
+	return s.PartialDelivery
+}
+
 // SetPriceGroup sets the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) SetPriceGroup(val NilString) {
+func (s *CustomerSalesDataUpdate) SetPriceGroup(val OptNilString) {
 	s.PriceGroup = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesDataUpdate) SetPartialDelivery(val OptString) {
+	s.PartialDelivery = val
 }
 
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3).
@@ -138637,6 +138690,23 @@ type SalesOrder struct {
 	// The day the customer asks to be delivered on; absent when none is asked for. Changed by
 	// `changeSalesOrder`.
 	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
+	// The order's delivery block (V259), a code of the configuration's `sales.delivery_blocks`, set when
+	// the order was created or by a change (`changeSalesOrder`): while it stands, no delivery is confirmed
+	// (`confirmSalesDelivery`), no outbound delivery is created (`createOutboundDelivery`) and no goods
+	// issue is posted (409 `sales.order_delivery_blocked`). Absent when the order has none.
+	DeliveryBlockCode OptString `json:"delivery_block_code"`
+	// That block's description as the configuration gave it when it was set; absent, as
+	// `delivery_block_code` is, when the order has none.
+	DeliveryBlock OptString `json:"delivery_block"`
+	// The order's partial delivery rule (V260), the one the customer's sales data in the company had when
+	// the order was created (`allowed` without sales data); it stays as it was. `allowed`: an item is
+	// delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one
+	// delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or
+	// an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`),
+	// as is a goods issue issuing part of what its delivery holds (409), and an item something of which is
+	// delivered or held keeps its quantity. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	PartialDelivery string `json:"partial_delivery"`
 	// The plant the order delivers from (`plant_id` of `createSalesOrder`, S2j): where its items of a
 	// material kept in stock are checked for availability and shipped from. Absent when it names none.
 	PlantID OptUUID `json:"plant_id"`
@@ -138800,6 +138870,21 @@ func (s *SalesOrder) GetStatus() string {
 // GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
 func (s *SalesOrder) GetRequestedDeliveryDate() OptDate {
 	return s.RequestedDeliveryDate
+}
+
+// GetDeliveryBlockCode returns the value of DeliveryBlockCode.
+func (s *SalesOrder) GetDeliveryBlockCode() OptString {
+	return s.DeliveryBlockCode
+}
+
+// GetDeliveryBlock returns the value of DeliveryBlock.
+func (s *SalesOrder) GetDeliveryBlock() OptString {
+	return s.DeliveryBlock
+}
+
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *SalesOrder) GetPartialDelivery() string {
+	return s.PartialDelivery
 }
 
 // GetPlantID returns the value of PlantID.
@@ -138990,6 +139075,21 @@ func (s *SalesOrder) SetStatus(val string) {
 // SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
 func (s *SalesOrder) SetRequestedDeliveryDate(val OptDate) {
 	s.RequestedDeliveryDate = val
+}
+
+// SetDeliveryBlockCode sets the value of DeliveryBlockCode.
+func (s *SalesOrder) SetDeliveryBlockCode(val OptString) {
+	s.DeliveryBlockCode = val
+}
+
+// SetDeliveryBlock sets the value of DeliveryBlock.
+func (s *SalesOrder) SetDeliveryBlock(val OptString) {
+	s.DeliveryBlock = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *SalesOrder) SetPartialDelivery(val string) {
+	s.PartialDelivery = val
 }
 
 // SetPlantID sets the value of PlantID.
@@ -139330,6 +139430,18 @@ type SalesOrderChange struct {
 	PaymentTermCodeBefore OptString `json:"payment_term_code_before"`
 	// The payment term after it; absent when the change kept it.
 	PaymentTermCodeAfter OptString `json:"payment_term_code_after"`
+	// Whether the change set, removed or replaced the order's delivery block (V259); the block before and
+	// after it are then given, each absent for none.
+	DeliveryBlockChanged bool `json:"delivery_block_changed"`
+	// The order's delivery block before the change, a code of the configuration's `sales.delivery_blocks`;
+	// absent when it had none or the change kept it.
+	DeliveryBlockCodeBefore OptString `json:"delivery_block_code_before"`
+	// That block's description as it was set; absent with `delivery_block_code_before`.
+	DeliveryBlockBefore OptString `json:"delivery_block_before"`
+	// The order's delivery block after the change; absent when it has none or the change kept it.
+	DeliveryBlockCodeAfter OptString `json:"delivery_block_code_after"`
+	// That block's description as the configuration gave it then; absent with `delivery_block_code_after`.
+	DeliveryBlockAfter OptString `json:"delivery_block_after"`
 	// The order's credit block before the change. Open enumeration: clients must accept and preserve
 	// values not listed here; values may be added within /v1.
 	CreditBlockBefore string `json:"credit_block_before"`
@@ -139399,6 +139511,31 @@ func (s *SalesOrderChange) GetPaymentTermCodeBefore() OptString {
 // GetPaymentTermCodeAfter returns the value of PaymentTermCodeAfter.
 func (s *SalesOrderChange) GetPaymentTermCodeAfter() OptString {
 	return s.PaymentTermCodeAfter
+}
+
+// GetDeliveryBlockChanged returns the value of DeliveryBlockChanged.
+func (s *SalesOrderChange) GetDeliveryBlockChanged() bool {
+	return s.DeliveryBlockChanged
+}
+
+// GetDeliveryBlockCodeBefore returns the value of DeliveryBlockCodeBefore.
+func (s *SalesOrderChange) GetDeliveryBlockCodeBefore() OptString {
+	return s.DeliveryBlockCodeBefore
+}
+
+// GetDeliveryBlockBefore returns the value of DeliveryBlockBefore.
+func (s *SalesOrderChange) GetDeliveryBlockBefore() OptString {
+	return s.DeliveryBlockBefore
+}
+
+// GetDeliveryBlockCodeAfter returns the value of DeliveryBlockCodeAfter.
+func (s *SalesOrderChange) GetDeliveryBlockCodeAfter() OptString {
+	return s.DeliveryBlockCodeAfter
+}
+
+// GetDeliveryBlockAfter returns the value of DeliveryBlockAfter.
+func (s *SalesOrderChange) GetDeliveryBlockAfter() OptString {
+	return s.DeliveryBlockAfter
 }
 
 // GetCreditBlockBefore returns the value of CreditBlockBefore.
@@ -139479,6 +139616,31 @@ func (s *SalesOrderChange) SetPaymentTermCodeBefore(val OptString) {
 // SetPaymentTermCodeAfter sets the value of PaymentTermCodeAfter.
 func (s *SalesOrderChange) SetPaymentTermCodeAfter(val OptString) {
 	s.PaymentTermCodeAfter = val
+}
+
+// SetDeliveryBlockChanged sets the value of DeliveryBlockChanged.
+func (s *SalesOrderChange) SetDeliveryBlockChanged(val bool) {
+	s.DeliveryBlockChanged = val
+}
+
+// SetDeliveryBlockCodeBefore sets the value of DeliveryBlockCodeBefore.
+func (s *SalesOrderChange) SetDeliveryBlockCodeBefore(val OptString) {
+	s.DeliveryBlockCodeBefore = val
+}
+
+// SetDeliveryBlockBefore sets the value of DeliveryBlockBefore.
+func (s *SalesOrderChange) SetDeliveryBlockBefore(val OptString) {
+	s.DeliveryBlockBefore = val
+}
+
+// SetDeliveryBlockCodeAfter sets the value of DeliveryBlockCodeAfter.
+func (s *SalesOrderChange) SetDeliveryBlockCodeAfter(val OptString) {
+	s.DeliveryBlockCodeAfter = val
+}
+
+// SetDeliveryBlockAfter sets the value of DeliveryBlockAfter.
+func (s *SalesOrderChange) SetDeliveryBlockAfter(val OptString) {
+	s.DeliveryBlockAfter = val
 }
 
 // SetCreditBlockBefore sets the value of CreditBlockBefore.
@@ -139711,6 +139873,11 @@ type SalesOrderChangeRequest struct {
 	// item the request does not name names `reprice`. Absent or `false`: the items are priced on the
 	// order's `pricing_date`.
 	Reprice OptBool `json:"reprice"`
+	// The order's delivery block from now on (V259): the code of one of the active configuration's
+	// delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block`), which keeps the order
+	// from being delivered; `null` removes the block, and the order is delivered again. The change keeps
+	// the block before and after it. A cancelled order is not changed.
+	DeliveryBlockCode OptNilString `json:"delivery_block_code"`
 	// The payment term the order is billed with from now on (T78e): a configured term (422
 	// `sales.unknown_payment_term`), changed only while no billing document of the order stands that is
 	// not cancelled (422 `sales.order_billed`), since a billing document is billed with its order's term.
@@ -139752,6 +139919,11 @@ func (s *SalesOrderChangeRequest) GetReprice() OptBool {
 	return s.Reprice
 }
 
+// GetDeliveryBlockCode returns the value of DeliveryBlockCode.
+func (s *SalesOrderChangeRequest) GetDeliveryBlockCode() OptNilString {
+	return s.DeliveryBlockCode
+}
+
 // GetPaymentTermCode returns the value of PaymentTermCode.
 func (s *SalesOrderChangeRequest) GetPaymentTermCode() OptString {
 	return s.PaymentTermCode
@@ -139790,6 +139962,11 @@ func (s *SalesOrderChangeRequest) SetRequestedDeliveryDate(val OptNilDate) {
 // SetReprice sets the value of Reprice.
 func (s *SalesOrderChangeRequest) SetReprice(val OptBool) {
 	s.Reprice = val
+}
+
+// SetDeliveryBlockCode sets the value of DeliveryBlockCode.
+func (s *SalesOrderChangeRequest) SetDeliveryBlockCode(val OptNilString) {
+	s.DeliveryBlockCode = val
 }
 
 // SetPaymentTermCode sets the value of PaymentTermCode.
@@ -139839,6 +140016,12 @@ type SalesOrderCreate struct {
 	// The day the customer asks to be delivered on: the order's date, the company's date today, or later
 	// (422 `sales.invalid_requested_delivery_date`). Absent: none is asked for.
 	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
+	// A delivery block the order is created with (V259; SAP's delivery block, from memory): the code of
+	// one of the active configuration's delivery blocks (`sales.delivery_blocks`,
+	// `GET /v1/config-versions`; 422 `sales.unknown_delivery_block`). While it stands the order takes no
+	// delivery (409 `sales.order_delivery_blocked`); a change removes it (`changeSalesOrder`). Absent:
+	// none.
+	DeliveryBlockCode OptString `json:"delivery_block_code"`
 	// The plant the order delivers from (S2j): an active org unit of kind `plant` of the order's company
 	// (`GET /v1/org-units/{id}`; 422 `sales.plant_invalid`), with or without `quotation_id`. Its
 	// confirmation checks the availability of the items of a material kept in stock there, and its
@@ -139897,6 +140080,11 @@ func (s *SalesOrderCreate) GetRequestedDeliveryDate() OptDate {
 	return s.RequestedDeliveryDate
 }
 
+// GetDeliveryBlockCode returns the value of DeliveryBlockCode.
+func (s *SalesOrderCreate) GetDeliveryBlockCode() OptString {
+	return s.DeliveryBlockCode
+}
+
 // GetPlantID returns the value of PlantID.
 func (s *SalesOrderCreate) GetPlantID() OptUUID {
 	return s.PlantID
@@ -139940,6 +140128,11 @@ func (s *SalesOrderCreate) SetPaymentTermCode(val OptString) {
 // SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
 func (s *SalesOrderCreate) SetRequestedDeliveryDate(val OptDate) {
 	s.RequestedDeliveryDate = val
+}
+
+// SetDeliveryBlockCode sets the value of DeliveryBlockCode.
+func (s *SalesOrderCreate) SetDeliveryBlockCode(val OptString) {
+	s.DeliveryBlockCode = val
 }
 
 // SetPlantID sets the value of PlantID.

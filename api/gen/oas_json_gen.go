@@ -120250,9 +120250,13 @@ func (s *CustomerSalesData) encodeFields(e *jx.Encoder) {
 			s.PriceGroupName.Encode(e)
 		}
 	}
+	{
+		e.FieldStart("partial_delivery")
+		e.Str(s.PartialDelivery)
+	}
 }
 
-var jsonFieldsNameOfCustomerSalesData = [14]string{
+var jsonFieldsNameOfCustomerSalesData = [15]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -120267,6 +120271,7 @@ var jsonFieldsNameOfCustomerSalesData = [14]string{
 	11: "customer_name",
 	12: "price_group",
 	13: "price_group_name",
+	14: "partial_delivery",
 }
 
 // Decode decodes CustomerSalesData from json.
@@ -120440,6 +120445,18 @@ func (s *CustomerSalesData) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_group_name\"")
 			}
+		case "partial_delivery":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.PartialDelivery = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partial_delivery\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -120451,7 +120468,7 @@ func (s *CustomerSalesData) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11011111,
-		0b00001111,
+		0b01001111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -120520,12 +120537,19 @@ func (s *CustomerSalesDataCreate) encodeFields(e *jx.Encoder) {
 			s.PriceGroup.Encode(e)
 		}
 	}
+	{
+		if s.PartialDelivery.Set {
+			e.FieldStart("partial_delivery")
+			s.PartialDelivery.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfCustomerSalesDataCreate = [3]string{
+var jsonFieldsNameOfCustomerSalesDataCreate = [4]string{
 	0: "legal_entity_id",
 	1: "customer_id",
 	2: "price_group",
+	3: "partial_delivery",
 }
 
 // Decode decodes CustomerSalesDataCreate from json.
@@ -120570,6 +120594,16 @@ func (s *CustomerSalesDataCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_group\"")
+			}
+		case "partial_delivery":
+			if err := func() error {
+				s.PartialDelivery.Reset()
+				if err := s.PartialDelivery.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partial_delivery\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -120760,13 +120794,22 @@ func (s *CustomerSalesDataUpdate) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *CustomerSalesDataUpdate) encodeFields(e *jx.Encoder) {
 	{
-		e.FieldStart("price_group")
-		s.PriceGroup.Encode(e)
+		if s.PriceGroup.Set {
+			e.FieldStart("price_group")
+			s.PriceGroup.Encode(e)
+		}
+	}
+	{
+		if s.PartialDelivery.Set {
+			e.FieldStart("partial_delivery")
+			s.PartialDelivery.Encode(e)
+		}
 	}
 }
 
-var jsonFieldsNameOfCustomerSalesDataUpdate = [1]string{
+var jsonFieldsNameOfCustomerSalesDataUpdate = [2]string{
 	0: "price_group",
+	1: "partial_delivery",
 }
 
 // Decode decodes CustomerSalesDataUpdate from json.
@@ -120774,13 +120817,12 @@ func (s *CustomerSalesDataUpdate) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode CustomerSalesDataUpdate to nil")
 	}
-	var requiredBitSet [1]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
 		case "price_group":
-			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
+				s.PriceGroup.Reset()
 				if err := s.PriceGroup.Decode(d); err != nil {
 					return err
 				}
@@ -120788,44 +120830,22 @@ func (s *CustomerSalesDataUpdate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_group\"")
 			}
+		case "partial_delivery":
+			if err := func() error {
+				s.PartialDelivery.Reset()
+				if err := s.PartialDelivery.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partial_delivery\"")
+			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode CustomerSalesDataUpdate")
-	}
-	// Validate required fields.
-	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00000001,
-	} {
-		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
-			// Mask only required fields and check equality to mask using XOR.
-			//
-			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
-			// Bits of fields which would be set are actually bits of missed fields.
-			missed := bits.OnesCount8(result)
-			for bitN := 0; bitN < missed; bitN++ {
-				bitIdx := bits.TrailingZeros8(result)
-				fieldIdx := i*8 + bitIdx
-				var name string
-				if fieldIdx < len(jsonFieldsNameOfCustomerSalesDataUpdate) {
-					name = jsonFieldsNameOfCustomerSalesDataUpdate[fieldIdx]
-				} else {
-					name = strconv.Itoa(fieldIdx)
-				}
-				failures = append(failures, validate.FieldError{
-					Name:  name,
-					Error: validate.ErrFieldRequired,
-				})
-				// Reset bit.
-				result &^= 1 << bitIdx
-			}
-		}
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
 	}
 
 	return nil
@@ -338364,6 +338384,22 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.DeliveryBlockCode.Set {
+			e.FieldStart("delivery_block_code")
+			s.DeliveryBlockCode.Encode(e)
+		}
+	}
+	{
+		if s.DeliveryBlock.Set {
+			e.FieldStart("delivery_block")
+			s.DeliveryBlock.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("partial_delivery")
+		e.Str(s.PartialDelivery)
+	}
+	{
 		if s.PlantID.Set {
 			e.FieldStart("plant_id")
 			s.PlantID.Encode(e)
@@ -338461,7 +338497,7 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrder = [38]string{
+var jsonFieldsNameOfSalesOrder = [41]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -338484,22 +338520,25 @@ var jsonFieldsNameOfSalesOrder = [38]string{
 	19: "net_amount",
 	20: "status",
 	21: "requested_delivery_date",
-	22: "plant_id",
-	23: "plant_code",
-	24: "plant_name",
-	25: "changes",
-	26: "cancellation_reason",
-	27: "cancelled_by",
-	28: "cancelled_by_name",
-	29: "cancelled_at",
-	30: "credit_block",
-	31: "credit_released_by",
-	32: "credit_released_by_name",
-	33: "credit_released_at",
-	34: "items",
-	35: "header_conditions",
-	36: "capture",
-	37: "complete",
+	22: "delivery_block_code",
+	23: "delivery_block",
+	24: "partial_delivery",
+	25: "plant_id",
+	26: "plant_code",
+	27: "plant_name",
+	28: "changes",
+	29: "cancellation_reason",
+	30: "cancelled_by",
+	31: "cancelled_by_name",
+	32: "cancelled_at",
+	33: "credit_block",
+	34: "credit_released_by",
+	35: "credit_released_by_name",
+	36: "credit_released_at",
+	37: "items",
+	38: "header_conditions",
+	39: "capture",
+	40: "complete",
 }
 
 // Decode decodes SalesOrder from json.
@@ -338507,7 +338546,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SalesOrder to nil")
 	}
-	var requiredBitSet [5]uint8
+	var requiredBitSet [6]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -338763,6 +338802,38 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"requested_delivery_date\"")
 			}
+		case "delivery_block_code":
+			if err := func() error {
+				s.DeliveryBlockCode.Reset()
+				if err := s.DeliveryBlockCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_code\"")
+			}
+		case "delivery_block":
+			if err := func() error {
+				s.DeliveryBlock.Reset()
+				if err := s.DeliveryBlock.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block\"")
+			}
+		case "partial_delivery":
+			requiredBitSet[3] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.PartialDelivery = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partial_delivery\"")
+			}
 		case "plant_id":
 			if err := func() error {
 				s.PlantID.Reset()
@@ -338794,7 +338865,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"plant_name\"")
 			}
 		case "changes":
-			requiredBitSet[3] |= 1 << 1
+			requiredBitSet[3] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.Changes = int32(v)
@@ -338846,7 +338917,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancelled_at\"")
 			}
 		case "credit_block":
-			requiredBitSet[3] |= 1 << 6
+			requiredBitSet[4] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.CreditBlock = string(v)
@@ -338888,7 +338959,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_released_at\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 2
+			requiredBitSet[4] |= 1 << 5
 			if err := func() error {
 				s.Items = make([]SalesOrderItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -338933,7 +339004,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"capture\"")
 			}
 		case "complete":
-			requiredBitSet[4] |= 1 << 5
+			requiredBitSet[5] |= 1 << 0
 			if err := func() error {
 				v, err := d.Bool()
 				s.Complete = bool(v)
@@ -338953,12 +339024,13 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [5]uint8{
+	for i, mask := range [6]uint8{
 		0b11011111,
 		0b10011111,
 		0b00011110,
-		0b01000010,
-		0b00100100,
+		0b00010001,
+		0b00100010,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -339616,6 +339688,34 @@ func (s *SalesOrderChange) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		e.FieldStart("delivery_block_changed")
+		e.Bool(s.DeliveryBlockChanged)
+	}
+	{
+		if s.DeliveryBlockCodeBefore.Set {
+			e.FieldStart("delivery_block_code_before")
+			s.DeliveryBlockCodeBefore.Encode(e)
+		}
+	}
+	{
+		if s.DeliveryBlockBefore.Set {
+			e.FieldStart("delivery_block_before")
+			s.DeliveryBlockBefore.Encode(e)
+		}
+	}
+	{
+		if s.DeliveryBlockCodeAfter.Set {
+			e.FieldStart("delivery_block_code_after")
+			s.DeliveryBlockCodeAfter.Encode(e)
+		}
+	}
+	{
+		if s.DeliveryBlockAfter.Set {
+			e.FieldStart("delivery_block_after")
+			s.DeliveryBlockAfter.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("credit_block_before")
 		e.Str(s.CreditBlockBefore)
 	}
@@ -339641,7 +339741,7 @@ func (s *SalesOrderChange) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderChange = [16]string{
+var jsonFieldsNameOfSalesOrderChange = [21]string{
 	0:  "id",
 	1:  "change_no",
 	2:  "sales_order_id",
@@ -339653,11 +339753,16 @@ var jsonFieldsNameOfSalesOrderChange = [16]string{
 	8:  "requested_delivery_date_after",
 	9:  "payment_term_code_before",
 	10: "payment_term_code_after",
-	11: "credit_block_before",
-	12: "credit_block_after",
-	13: "items",
-	14: "created_at",
-	15: "created_by",
+	11: "delivery_block_changed",
+	12: "delivery_block_code_before",
+	13: "delivery_block_before",
+	14: "delivery_block_code_after",
+	15: "delivery_block_after",
+	16: "credit_block_before",
+	17: "credit_block_after",
+	18: "items",
+	19: "created_at",
+	20: "created_by",
 }
 
 // Decode decodes SalesOrderChange from json.
@@ -339665,7 +339770,7 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SalesOrderChange to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -339787,8 +339892,60 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"payment_term_code_after\"")
 			}
-		case "credit_block_before":
+		case "delivery_block_changed":
 			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				v, err := d.Bool()
+				s.DeliveryBlockChanged = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_changed\"")
+			}
+		case "delivery_block_code_before":
+			if err := func() error {
+				s.DeliveryBlockCodeBefore.Reset()
+				if err := s.DeliveryBlockCodeBefore.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_code_before\"")
+			}
+		case "delivery_block_before":
+			if err := func() error {
+				s.DeliveryBlockBefore.Reset()
+				if err := s.DeliveryBlockBefore.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_before\"")
+			}
+		case "delivery_block_code_after":
+			if err := func() error {
+				s.DeliveryBlockCodeAfter.Reset()
+				if err := s.DeliveryBlockCodeAfter.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_code_after\"")
+			}
+		case "delivery_block_after":
+			if err := func() error {
+				s.DeliveryBlockAfter.Reset()
+				if err := s.DeliveryBlockAfter.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_after\"")
+			}
+		case "credit_block_before":
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.CreditBlockBefore = string(v)
@@ -339800,7 +339957,7 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_block_before\"")
 			}
 		case "credit_block_after":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.CreditBlockAfter = string(v)
@@ -339812,7 +339969,7 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_block_after\"")
 			}
 		case "items":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				s.Items = make([]SalesOrderChangeItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -339830,7 +339987,7 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -339842,7 +339999,7 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "created_by":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CreatedBy = v
@@ -339862,9 +340019,10 @@ func (s *SalesOrderChange) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b01101111,
-		0b11111000,
+		0b00001000,
+		0b00011111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -340333,6 +340491,12 @@ func (s *SalesOrderChangeRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.DeliveryBlockCode.Set {
+			e.FieldStart("delivery_block_code")
+			s.DeliveryBlockCode.Encode(e)
+		}
+	}
+	{
 		if s.PaymentTermCode.Set {
 			e.FieldStart("payment_term_code")
 			s.PaymentTermCode.Encode(e)
@@ -340380,15 +340544,16 @@ func (s *SalesOrderChangeRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderChangeRequest = [8]string{
+var jsonFieldsNameOfSalesOrderChangeRequest = [9]string{
 	0: "reason",
 	1: "requested_delivery_date",
 	2: "reprice",
-	3: "payment_term_code",
-	4: "items",
-	5: "new_items",
-	6: "removed_items",
-	7: "rejected_items",
+	3: "delivery_block_code",
+	4: "payment_term_code",
+	5: "items",
+	6: "new_items",
+	7: "removed_items",
+	8: "rejected_items",
 }
 
 // Decode decodes SalesOrderChangeRequest from json.
@@ -340428,6 +340593,16 @@ func (s *SalesOrderChangeRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"reprice\"")
+			}
+		case "delivery_block_code":
+			if err := func() error {
+				s.DeliveryBlockCode.Reset()
+				if err := s.DeliveryBlockCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_code\"")
 			}
 		case "payment_term_code":
 			if err := func() error {
@@ -340579,6 +340754,12 @@ func (s *SalesOrderCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.DeliveryBlockCode.Set {
+			e.FieldStart("delivery_block_code")
+			s.DeliveryBlockCode.Encode(e)
+		}
+	}
+	{
 		if s.PlantID.Set {
 			e.FieldStart("plant_id")
 			s.PlantID.Encode(e)
@@ -340606,16 +340787,17 @@ func (s *SalesOrderCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderCreate = [9]string{
+var jsonFieldsNameOfSalesOrderCreate = [10]string{
 	0: "quotation_id",
 	1: "legal_entity_id",
 	2: "customer_id",
 	3: "currency",
 	4: "payment_term_code",
 	5: "requested_delivery_date",
-	6: "plant_id",
-	7: "items",
-	8: "header_conditions",
+	6: "delivery_block_code",
+	7: "plant_id",
+	8: "items",
+	9: "header_conditions",
 }
 
 // Decode decodes SalesOrderCreate from json.
@@ -340685,6 +340867,16 @@ func (s *SalesOrderCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"requested_delivery_date\"")
+			}
+		case "delivery_block_code":
+			if err := func() error {
+				s.DeliveryBlockCode.Reset()
+				if err := s.DeliveryBlockCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_block_code\"")
 			}
 		case "plant_id":
 			if err := func() error {

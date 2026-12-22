@@ -135680,6 +135680,9 @@ type ListSalesOrdersParams struct {
 	// `plant`): the plant's demand, which the demand forecasting agent reads (S2m). An order that names no
 	// plant matches none.
 	PlantID OptUUID `json:",omitempty,omitzero"`
+	// `true`: only orders with a delivery block (`delivery_block_code`, V259), which take no delivery
+	// until it is removed; `false`: only orders without one. Absent: both.
+	DeliveryBlocked OptBool `json:",omitempty,omitzero"`
 	// Only orders with an item of this material (`GET /v1/materials/{id}`) that is not removed
 	// (`removed_in_change`): the material's sales demand, which the demand forecasting agent reads (S2m).
 	// Each order is answered whole, all its items with it.
@@ -135756,6 +135759,15 @@ func unpackListSalesOrdersParams(packed middleware.Parameters) (params ListSales
 		}
 		if v, ok := packed[key]; ok {
 			params.PlantID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "delivery_blocked",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.DeliveryBlocked = v.(OptBool)
 		}
 	}
 	{
@@ -136109,6 +136121,47 @@ func decodeListSalesOrdersParams(args [0]string, argsEscaped bool, r *http.Reque
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "plant_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: delivery_blocked.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "delivery_blocked",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotDeliveryBlockedVal bool
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToBool(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotDeliveryBlockedVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.DeliveryBlocked.SetTo(paramsDotDeliveryBlockedVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "delivery_blocked",
 			In:   "query",
 			Err:  err,
 		}

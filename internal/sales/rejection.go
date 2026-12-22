@@ -41,12 +41,13 @@ type ItemRejectionInput struct {
 	ReasonCode string
 }
 
-// rejectionReasons are the active configuration's sales settings, whose
-// rejection reasons a rejection names.
-func (e *Endpoints) rejectionReasons(ctx context.Context) (config.Sales, error) {
+// salesSettings are the active configuration's sales settings: the
+// rejection reasons a rejection names (T78f) and the delivery blocks an
+// order is blocked with (V259).
+func (e *Endpoints) salesSettings(ctx context.Context) (config.Sales, error) {
 	cfg, _, err := e.Settings.Document(ctx)
 	if err != nil {
-		return config.Sales{}, fmt.Errorf("sales: rejection reasons: %w", err)
+		return config.Sales{}, fmt.Errorf("sales: sales settings: %w", err)
 	}
 	return cfg.Sales, nil
 }
@@ -64,7 +65,7 @@ func (e *Endpoints) rejectItems(ctx context.Context, o Order, items []OrderItem,
 	if len(in.Rejected) == 0 {
 		return items, changes, nil
 	}
-	reasons, err := e.rejectionReasons(ctx)
+	reasons, err := e.salesSettings(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

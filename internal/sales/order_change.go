@@ -28,17 +28,20 @@ import (
 // and the payment term (nil: it stays); from T78f the items whose
 // undelivered rest is rejected; from V275 whether its items priced from
 // the price records are priced again on the company's date today
-// (Reprice).
+// (Reprice); from V259 the delivery block when DeliveryBlockSet
+// (DeliveryBlockCode nil removes it).
 type OrderChangeInput struct {
-	Reason          *string
-	DeliveryDateSet bool
-	DeliveryDate    *time.Time
-	Items           []ItemChangeInput
-	NewItems        []ItemInput
-	Removed         []int32
-	PaymentTerm     *string
-	Rejected        []ItemRejectionInput
-	Reprice         bool
+	Reason            *string
+	DeliveryDateSet   bool
+	DeliveryDate      *time.Time
+	DeliveryBlockSet  bool
+	DeliveryBlockCode *string
+	Items             []ItemChangeInput
+	NewItems          []ItemInput
+	Removed           []int32
+	PaymentTerm       *string
+	Rejected          []ItemRejectionInput
+	Reprice           bool
 }
 
 // ItemChangeInput is a change of one item of a sales order: its new
@@ -85,6 +88,9 @@ type ItemChange struct {
 // changed before and after. Amounts are minor units of Currency, whose
 // minor-unit digits are Exponent. TermBefore and TermAfter are the payment
 // term a change changed (T78e), nil for one that kept it.
+// DeliveryBlockChanged says whether it set, removed or replaced the
+// order's delivery block (V259), with the block's code and description
+// before and after, nil for none and for a change that kept it.
 type OrderChange struct {
 	ID                            uuid.UUID
 	No                            int32
@@ -97,6 +103,11 @@ type OrderChange struct {
 	DeliveryBefore, DeliveryAfter *time.Time
 	BlockBefore, BlockAfter       string
 	TermBefore, TermAfter         *string
+	DeliveryBlockChanged          bool
+	DeliveryBlockCodeBefore       *string
+	DeliveryBlockBefore           *string
+	DeliveryBlockCodeAfter        *string
+	DeliveryBlockAfter            *string
 	Items                         []ItemChange
 	CreatedAt                     time.Time
 	CreatedBy                     uuid.UUID
@@ -108,14 +119,16 @@ type OrderChange struct {
 // unqualified id.
 const changeSelect = `SELECT h.id, h.change_no, h.sales_order_id, h.order_version, h.reason, x.currency, x.exponent, h.net_amount_before,
 		h.net_amount_after, h.requested_delivery_date_before, h.requested_delivery_date_after, h.credit_block_before, h.credit_block_after,
-		h.payment_term_code_before, h.payment_term_code_after, h.items, h.created_at, h.created_by
+		h.payment_term_code_before, h.payment_term_code_after, h.delivery_block_changed, h.delivery_block_code_before, h.delivery_block_before,
+		h.delivery_block_code_after, h.delivery_block_after, h.items, h.created_at, h.created_by
 	FROM sales.sales_order_change h CROSS JOIN LATERAL (SELECT o.currency, c.exponent FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency
 		WHERE o.tenant_id = h.tenant_id AND o.id = h.sales_order_id) x`
 
 func scanChange(row pgx.Row) (OrderChange, error) {
 	var h OrderChange
 	err := row.Scan(&h.ID, &h.No, &h.OrderID, &h.Version, &h.Reason, &h.Currency, &h.Exponent, &h.NetBefore, &h.NetAfter, &h.DeliveryBefore,
-		&h.DeliveryAfter, &h.BlockBefore, &h.BlockAfter, &h.TermBefore, &h.TermAfter, &h.Items, &h.CreatedAt, &h.CreatedBy)
+		&h.DeliveryAfter, &h.BlockBefore, &h.BlockAfter, &h.TermBefore, &h.TermAfter, &h.DeliveryBlockChanged, &h.DeliveryBlockCodeBefore,
+		&h.DeliveryBlockBefore, &h.DeliveryBlockCodeAfter, &h.DeliveryBlockAfter, &h.Items, &h.CreatedAt, &h.CreatedBy)
 	for i := range h.Items {
 		if h.Items[i].Kind == "" {
 			h.Items[i].Kind = ItemChanged // kept before T78e, which changed items alone
@@ -156,7 +169,8 @@ func changeableOrder(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(
 // removed one marked, an added one numbered after the highest), the
 // changes of those that changed, its net value, requested delivery date
 // and payment term after it, its pricing date (V275; nil: the order's
-// date) and the credit check of an increase (nil when none was made).
+// date), the delivery block after it (V259; nil when the change keeps the
+// order's) and the credit check of an increase (nil when none was made).
 type changed struct {
 	items    []OrderItem
 	changes  []ItemChange
@@ -164,6 +178,7 @@ type changed struct {
 	delivery *time.Time
 	term     string
 	pricing  *time.Time
+	block    *heldBlock
 	check    *checked
 }
 
@@ -248,8 +263,8 @@ func (e *Endpoints) keep(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o O
 // changeDetail is the audit detail a change of the order adds: its
 // number and reason, how many items it changed, the net value before,
 // the availability it checked, the rest of items it rejected (T78f), the
-// rejections it withdrew (T78g) and the default jurisdictions of the
-// items it added.
+// rejections it withdrew (T78g), the delivery block before a change of it
+// (V259) and the default jurisdictions of the items it added.
 func changeDetail(o Order, c changed, no int32, reason *string, promises []promise) map[string]any {
 	extra := map[string]any{"change_no": no, "reason": reason, "items_changed": len(c.changes), "net_amount_before": money.EventAmount(o.Net, o.Currency, o.Exponent)}
 	if checked := promised(promises, o.PlantID); checked != nil {
@@ -263,6 +278,9 @@ func changeDetail(o Order, c changed, no int32, reason *string, promises []promi
 	}
 	if !clock.SameDay(c.pricing, o.PricingDate) {
 		extra["repriced_on"] = c.pricing.Format(time.DateOnly) // only a repricing moves it, to a day
+	}
+	if c.block != nil { // the record's delivery_block_code is the block after it (V259)
+		extra["delivery_block_code_before"] = o.DeliveryBlockCode
 	}
 	added := make([]Item, len(c.items))
 	for i, it := range c.items {
@@ -320,8 +338,8 @@ func quantityChanged(changes []ItemChange) func(OrderItem) bool {
 // change works out what the request makes of the order: its pricing
 // date (repricedOn), its items (changeItems) priced on it, its net value,
 // the items that stand added up, its requested delivery date, its payment
-// term (changedTerm) and, for a confirmed order whose value rises, the
-// credit check of the increase.
+// term (changedTerm), its delivery block (changedBlock) and, for a
+// confirmed order whose value rises, the credit check of the increase.
 func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, in OrderChangeInput) (changed, error) {
 	c := changed{delivery: o.DeliveryDate, pricing: o.PricingDate}
 	if in.Reprice {
@@ -347,13 +365,31 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if c.items, c.changes, err = e.rejectItems(ctx, o, c.items, c.changes, in); err != nil {
 		return changed{}, err
 	}
-	if len(c.changes) == 0 && clock.SameDay(c.delivery, o.DeliveryDate) && c.term == o.PaymentTermCode && clock.SameDay(c.pricing, o.PricingDate) {
+	if c.block, err = e.changedBlock(ctx, o, in); err != nil {
+		return changed{}, err
+	}
+	if len(c.changes) == 0 && clock.SameDay(c.delivery, o.DeliveryDate) && c.term == o.PaymentTermCode && clock.SameDay(c.pricing, o.PricingDate) &&
+		c.block == nil {
 		return changed{}, problem.Unprocessable("sales.nothing_changed", "The request changes nothing of sales order "+o.DocumentNumber+".")
 	}
 	if err := e.valued(ctx, tx, o, le, &c); err != nil {
 		return changed{}, err
 	}
 	return c, nil
+}
+
+// changedBlock is the delivery block the request gives the order (V259),
+// a configured one or none (deliveryBlock), or nil when it keeps the
+// order's: one the request does not name, or names as the order has it.
+func (e *Endpoints) changedBlock(ctx context.Context, o Order, in OrderChangeInput) (*heldBlock, error) {
+	if !in.DeliveryBlockSet {
+		return nil, nil
+	}
+	after, err := e.deliveryBlock(ctx, in.DeliveryBlockCode)
+	if err != nil || after.same(blockOf(o)) {
+		return nil, err
+	}
+	return &after, nil
 }
 
 // valued sets the order's net value after the change c, its items' that
@@ -445,7 +481,11 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := notBelowDelivered(o, plan.item, after.Quantity, fmt.Sprintf("items[%d].quantity.value", plan.i)); err != nil {
+		field := fmt.Sprintf("items[%d].quantity.value", plan.i)
+		if err := notBelowDelivered(o, plan.item, after.Quantity, field); err != nil {
+			return nil, nil, err
+		}
+		if err := wholeChange(o, plan.item, after.Quantity, field); err != nil {
 			return nil, nil, err
 		}
 		after.ItemNo = plan.item.ItemNo
@@ -539,11 +579,11 @@ func conditionsOf(it Item) []Condition {
 
 // writeChange keeps the change as the order's next and writes the
 // changed, removed and added items and the order's net value, requested
-// delivery date, payment term, pricing date (nil: it stays), change
-// count, credit block, the record of a block the change gives (rec; what
-// it does not give is left as it is, and a lifted block's record is
-// cleared by sales_order_credit_block_kept) and version. The change is
-// written first: the order's change rule finds it
+// delivery date, payment term, delivery block, pricing date (nil: it
+// stays), change count, credit block, the record of a block the change
+// gives (rec; what it does not give is left as it is, and a lifted block's
+// record is cleared by sales_order_credit_block_kept) and version. The
+// change is written first: the order's change rule finds it
 // (sales_order_confirmed_once). It returns the change's number.
 func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c changed, block string, reason *string, rec blockRecord) (int32, error) {
 	no := o.Changes + 1
@@ -554,12 +594,17 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 	if c.term != o.PaymentTermCode {
 		termBefore, termAfter = &o.PaymentTermCode, &c.term
 	}
+	deliveryAfter, was, now := blockOf(o), heldBlock{}, heldBlock{} // a change that keeps the block names none (000637)
+	if c.block != nil {
+		deliveryAfter, was, now = *c.block, blockOf(o), *c.block
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.sales_order_change (tenant_id, id, sales_order_id, change_no, order_version, reason, net_amount_before,
 			net_amount_after, requested_delivery_date_before, requested_delivery_date_after, credit_block_before, credit_block_after,
-			payment_term_code_before, payment_term_code_after, items, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+			payment_term_code_before, payment_term_code_after, items, created_by, delivery_block_changed, delivery_block_code_before,
+			delivery_block_before, delivery_block_code_after, delivery_block_after)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
 		p.TenantID, uuid.Must(uuid.NewV7()), o.ID, no, o.Version+1, reason, o.Net, c.net, o.DeliveryDate, c.delivery, o.CreditBlock, block,
-		termBefore, termAfter, c.changes, p.ID); err != nil {
+		termBefore, termAfter, c.changes, p.ID, c.block != nil, was.code, was.description, now.code, now.description); err != nil {
 		return 0, fmt.Errorf("sales: keep change %d of sales order %s: %w", no, o.ID, err)
 	}
 	if err := updateItems(ctx, tx, o, c); err != nil {
@@ -580,8 +625,10 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 			credit_released_at = CASE WHEN $5 = 'released' THEN credit_released_at END,
 			credit_blocked_at = coalesce($9, credit_blocked_at), credit_block_gross = coalesce($10, credit_block_gross),
 			credit_block_gross_local = coalesce($11, credit_block_gross_local),
-			payment_term_code = $8, pricing_date = coalesce($12, pricing_date), version = version + 1, updated_by = $6
-		WHERE id = $1 AND changes = $7`, o.ID, c.net, c.delivery, no, block, p.ID, o.Changes, c.term, rec.at, rec.gross, rec.local, c.pricing); err != nil {
+			payment_term_code = $8, pricing_date = coalesce($12, pricing_date), delivery_block_code = $13, delivery_block = $14,
+			version = version + 1, updated_by = $6
+		WHERE id = $1 AND changes = $7`, o.ID, c.net, c.delivery, no, block, p.ID, o.Changes, c.term, rec.at, rec.gross, rec.local, c.pricing,
+		deliveryAfter.code, deliveryAfter.description); err != nil {
 		return 0, fmt.Errorf("sales: write change %d of sales order %s: %w", no, o.ID, err)
 	}
 	return no, nil

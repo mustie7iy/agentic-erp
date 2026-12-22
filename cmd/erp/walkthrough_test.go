@@ -84,7 +84,9 @@ func TestWalkthrough(t *testing.T) {
 		"Step 167 — The FTA VAT Audit File", "GOI-1003,2000.00,100.00,RC,XXX", "Office chairs within the designated zone,1500.00,0.00,OS", "Step 169 — Open orders and backlog", "Step 171 — A person bound to the tenant's identity provider", "principal Bea Newhire: subject 00u-bea at http://", "refused: 403 identity.bind_approver", "Step 170 — Work in progress for the screens", "order change: draft, 1250.00 -> 1562.50 CAD", "  TRAINING-KIT  62.50 CAD  -", "the nut's dating: planned delivery 8 days, order by ",
 		"ordered, the promise kept, lines ", "(701): line 1 reason FOUND Found in another bin",
 		"refused: 409 tenancy.legal_hold: The tenant has 1 active legal hold; it is not offboarded while any legal hold stands.",
-		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed."} {
+		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed.",
+		"Step 194 — Delivery blocks on sales orders", "change 1: Prepayment received, delivery block PREPAY > none",
+		"Step 195 — Partial delivery rules per customer", "partial delivery complete_item, complete true"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}
