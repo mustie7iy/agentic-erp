@@ -21402,6 +21402,72 @@ type CancelContractUnprocessableEntity Problem
 
 func (*CancelContractUnprocessableEntity) cancelContractRes() {}
 
+type CancelCreditMemoRequestBadRequest Problem
+
+func (*CancelCreditMemoRequestBadRequest) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestForbidden Problem
+
+func (*CancelCreditMemoRequestForbidden) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestNotFound Problem
+
+func (*CancelCreditMemoRequestNotFound) cancelCreditMemoRequestRes() {}
+
+// CancelCreditMemoRequestOKHeaders wraps CreditMemoRequest with response headers.
+type CancelCreditMemoRequestOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CreditMemoRequest
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCreditMemoRequestOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCreditMemoRequestOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCreditMemoRequestOKHeaders) GetResponse() CreditMemoRequest {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCreditMemoRequestOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCreditMemoRequestOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCreditMemoRequestOKHeaders) SetResponse(val CreditMemoRequest) {
+	s.Response = val
+}
+
+func (*CancelCreditMemoRequestOKHeaders) cancelCreditMemoRequestRes()  {}
+func (*CancelCreditMemoRequestOKHeaders) declineCreditMemoRequestRes() {}
+func (*CancelCreditMemoRequestOKHeaders) postCreditMemoRequestRes()    {}
+func (*CancelCreditMemoRequestOKHeaders) releaseCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestPreconditionFailed Problem
+
+func (*CancelCreditMemoRequestPreconditionFailed) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestPreconditionRequired Problem
+
+func (*CancelCreditMemoRequestPreconditionRequired) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestUnprocessableEntity Problem
+
+func (*CancelCreditMemoRequestUnprocessableEntity) cancelCreditMemoRequestRes() {}
+
 type CancelCustomerDownPaymentBadRequest Problem
 
 func (*CancelCustomerDownPaymentBadRequest) cancelCustomerDownPaymentRes() {}
@@ -31650,6 +31716,7 @@ func (*ConflictHeaders) cancelApprovalRequestRes()                       {}
 func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
+func (*ConflictHeaders) cancelCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) cancelCustomerRefundRes()                        {}
 func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
@@ -42936,8 +43003,9 @@ type CreditMemoRequest struct {
 	Reason OptString `json:"reason"`
 	// `open`: created, not decided; `approved`: approved, once (`:release`); `rejected`: rejected, once
 	// (`:decline`), with `rejection_reason`; `posted`: an approved request posted as a customer credit
-	// memo (`:post`). Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// memo (`:post`); `cancelled`: a posted request cancelled, once (`:cancel`, V307), its credit memo
+	// reversed, with `cancellation_reason`. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// Why the request was rejected. Absent unless it is `rejected`.
 	RejectionReason OptString `json:"rejection_reason"`
@@ -42954,6 +43022,18 @@ type CreditMemoRequest struct {
 	JournalEntryYear OptInt32 `json:"journal_entry_year"`
 	// The entry's document number. Absent until posted.
 	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// Why the posted request was cancelled (V307). Absent unless it is `cancelled`.
+	CancellationReason OptString `json:"cancellation_reason"`
+	// The date the reversal of its credit memo posted on: the date the credit is taken back. Absent unless
+	// it is `cancelled`.
+	CancellationDate OptDate `json:"cancellation_date"`
+	// The journal entry that reversed its credit memo's entry (`GET /v1/journal-entries/{id}`). Absent
+	// unless it is `cancelled`.
+	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
+	// That entry's fiscal year. Absent unless it is `cancelled`.
+	ReversalJournalEntryYear OptInt32 `json:"reversal_journal_entry_year"`
+	// That entry's document number. Absent unless it is `cancelled`.
+	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
 	// The request's currency (ISO 4217), the billing document's.
 	Currency string `json:"currency"`
 	// The sum of the items' amounts.
@@ -43105,6 +43185,31 @@ func (s *CreditMemoRequest) GetJournalEntryYear() OptInt32 {
 // GetJournalEntryNumber returns the value of JournalEntryNumber.
 func (s *CreditMemoRequest) GetJournalEntryNumber() OptString {
 	return s.JournalEntryNumber
+}
+
+// GetCancellationReason returns the value of CancellationReason.
+func (s *CreditMemoRequest) GetCancellationReason() OptString {
+	return s.CancellationReason
+}
+
+// GetCancellationDate returns the value of CancellationDate.
+func (s *CreditMemoRequest) GetCancellationDate() OptDate {
+	return s.CancellationDate
+}
+
+// GetReversalJournalEntryID returns the value of ReversalJournalEntryID.
+func (s *CreditMemoRequest) GetReversalJournalEntryID() OptUUID {
+	return s.ReversalJournalEntryID
+}
+
+// GetReversalJournalEntryYear returns the value of ReversalJournalEntryYear.
+func (s *CreditMemoRequest) GetReversalJournalEntryYear() OptInt32 {
+	return s.ReversalJournalEntryYear
+}
+
+// GetReversalJournalEntryNumber returns the value of ReversalJournalEntryNumber.
+func (s *CreditMemoRequest) GetReversalJournalEntryNumber() OptString {
+	return s.ReversalJournalEntryNumber
 }
 
 // GetCurrency returns the value of Currency.
@@ -43267,6 +43372,31 @@ func (s *CreditMemoRequest) SetJournalEntryNumber(val OptString) {
 	s.JournalEntryNumber = val
 }
 
+// SetCancellationReason sets the value of CancellationReason.
+func (s *CreditMemoRequest) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
+}
+
+// SetCancellationDate sets the value of CancellationDate.
+func (s *CreditMemoRequest) SetCancellationDate(val OptDate) {
+	s.CancellationDate = val
+}
+
+// SetReversalJournalEntryID sets the value of ReversalJournalEntryID.
+func (s *CreditMemoRequest) SetReversalJournalEntryID(val OptUUID) {
+	s.ReversalJournalEntryID = val
+}
+
+// SetReversalJournalEntryYear sets the value of ReversalJournalEntryYear.
+func (s *CreditMemoRequest) SetReversalJournalEntryYear(val OptInt32) {
+	s.ReversalJournalEntryYear = val
+}
+
+// SetReversalJournalEntryNumber sets the value of ReversalJournalEntryNumber.
+func (s *CreditMemoRequest) SetReversalJournalEntryNumber(val OptString) {
+	s.ReversalJournalEntryNumber = val
+}
+
 // SetCurrency sets the value of Currency.
 func (s *CreditMemoRequest) SetCurrency(val string) {
 	s.Currency = val
@@ -43280,6 +43410,36 @@ func (s *CreditMemoRequest) SetNetAmount(val Money) {
 // SetItems sets the value of Items.
 func (s *CreditMemoRequest) SetItems(val []CreditMemoRequestItem) {
 	s.Items = val
+}
+
+// Cancel a posted credit memo request, reversing its credit memo (V307).
+// Ref: #/components/schemas/CreditMemoRequestCancel
+type CreditMemoRequestCancel struct {
+	// Why the request is cancelled; never white space alone. The credit memo's reversal keeps it too.
+	Reason string `json:"reason"`
+	// The date the credit memo's reversal posts on: not before the credit memo posted, in an open period;
+	// absent: the credit memo's own posting date.
+	PostingDate OptDate `json:"posting_date"`
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditMemoRequestCancel) GetReason() string {
+	return s.Reason
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CreditMemoRequestCancel) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditMemoRequestCancel) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CreditMemoRequestCancel) SetPostingDate(val OptDate) {
+	s.PostingDate = val
 }
 
 // Create a credit memo request against a posted billing document: either for a returns order's
@@ -50843,47 +51003,6 @@ func (*DeclineCreditMemoRequestForbidden) declineCreditMemoRequestRes() {}
 type DeclineCreditMemoRequestNotFound Problem
 
 func (*DeclineCreditMemoRequestNotFound) declineCreditMemoRequestRes() {}
-
-// DeclineCreditMemoRequestOKHeaders wraps CreditMemoRequest with response headers.
-type DeclineCreditMemoRequestOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           CreditMemoRequest
-}
-
-// GetETag returns the value of ETag.
-func (s *DeclineCreditMemoRequestOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *DeclineCreditMemoRequestOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *DeclineCreditMemoRequestOKHeaders) GetResponse() CreditMemoRequest {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *DeclineCreditMemoRequestOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *DeclineCreditMemoRequestOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *DeclineCreditMemoRequestOKHeaders) SetResponse(val CreditMemoRequest) {
-	s.Response = val
-}
-
-func (*DeclineCreditMemoRequestOKHeaders) declineCreditMemoRequestRes() {}
-func (*DeclineCreditMemoRequestOKHeaders) postCreditMemoRequestRes()    {}
-func (*DeclineCreditMemoRequestOKHeaders) releaseCreditMemoRequestRes() {}
 
 type DeclineCreditMemoRequestPreconditionFailed Problem
 
@@ -147584,6 +147703,7 @@ func (*TooManyRequestsHeaders) cancelApprovalRequestRes()                       
 func (*TooManyRequestsHeaders) cancelAssetRes()                                 {}
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
+func (*TooManyRequestsHeaders) cancelCreditMemoRequestRes()                     {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) cancelCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    {}
@@ -148683,6 +148803,7 @@ func (*UnauthorizedHeaders) cancelApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
+func (*UnauthorizedHeaders) cancelCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) cancelCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}

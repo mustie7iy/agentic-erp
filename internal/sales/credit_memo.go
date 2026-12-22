@@ -83,11 +83,14 @@ type CreditMemoRequest struct {
 	InvoiceNumber *string
 	EntryYear     *int16
 	EntryID       *uuid.UUID
-	Version       int32
-	CreatedAt     time.Time
-	CreatedBy     uuid.UUID
-	UpdatedAt     time.Time
-	UpdatedBy     uuid.UUID
+	// Cancellation is how a posted request was cancelled, its credit memo
+	// reversed (V307); nil unless it is cancelled.
+	Cancellation *CreditCancellation
+	Version      int32
+	CreatedAt    time.Time
+	CreatedBy    uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    uuid.UUID
 }
 
 // CreditAmount is an amount credited of one item of a billing document as
@@ -128,6 +131,9 @@ const requestSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.cust
 		 JOIN sales.sales_order_item t ON t.tenant_id = d.tenant_id AND t.sales_order_id = d.sales_order_id AND t.item_no = d.order_item_no
 		 WHERE i.tenant_id = r.tenant_id AND i.request_id = r.id),
 		r.posting_date, r.customer_invoice_id, r.customer_invoice_number, r.journal_entry_year, r.journal_entry_id,
+		CASE WHEN r.status = 'cancelled' THEN json_build_object('reason', r.cancellation_reason,
+			'cancellation_date', to_char(r.cancellation_date, 'YYYY-MM-DD"T00:00:00Z"'), 'journal_entry_year', r.reversal_entry_year,
+			'journal_entry_id', r.reversal_entry_id) END,
 		r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
 	FROM sales.credit_memo_request r,
 		LATERAL (SELECT c.code, c.exponent FROM sales.billing_document b JOIN ref.currency c ON c.code = b.currency
@@ -137,7 +143,7 @@ const requestSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.cust
 func (r *CreditMemoRequest) columns() []any {
 	return []any{&r.ID, &r.DocumentNumber, &r.LegalEntityID, &r.CustomerID, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
 		&r.OrderNumber, &r.ReturnsOrderID, &r.ReturnsOrderNumber, &r.RequestDate, &r.Reason, &r.Status, &r.RejectionReason, &r.Currency,
-		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}
+		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Cancellation, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}
 }
 
 func scanCredit(row pgx.Row) (CreditMemoRequest, error) {
@@ -175,7 +181,7 @@ func creditRequest(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool)
 // are created and billing counts quantities, so two requests against one
 // order's billing documents wait for one another and the second is
 // judged on what the first asked for: per billing item the requests not
-// rejected never exceed its billed amount, and no received quantity is
+// rejected or cancelled never exceed its billed amount, and no received quantity is
 // requested twice. The request is open, dated the company's date today,
 // numbered from the company's credit_memo_request range of that date's
 // fiscal year. The audit record and CreditMemoRequestChanged are written
@@ -283,7 +289,7 @@ func creditLines(ctx context.Context, tx pgx.Tx, b BillingDocument, in CreditInp
 }
 
 // credited is what the requests of a billing document that are not
-// rejected ask for of one of its items: all is the amount they ask for
+// rejected or cancelled (freed) ask for of one of its items: all is the amount they ask for
 // together; byQuantity and quantity are the amount and the quantity of
 // those that credit quantities, of every returns order; received is the
 // quantity those of the returns order in hand credit.
@@ -292,14 +298,19 @@ type credited struct {
 	quantity, received *big.Rat
 }
 
+// freed are the statuses of requests that no longer count against their
+// billing items' amounts or their returns orders' received quantities: a
+// rejected one and a cancelled one (V307), whose credit memo is reversed.
+var freed = []string{Rejected, CreditCancelled}
+
 // creditedSoFar reads what the billing document's requests that are not
-// rejected ask for, by the billing item's number (credited); returns is
-// the returns order a new request is for, nil for a request by amount.
+// freed ask for, by the billing item's number (credited); returns is the
+// returns order a new request is for, nil for a request by amount.
 func creditedSoFar(ctx context.Context, tx pgx.Tx, billingDocument uuid.UUID, returns *uuid.UUID) (map[int32]credited, error) {
 	rows, _ := tx.Query(ctx, `SELECT i.billing_item_no, sum(i.net_amount)::bigint, coalesce(sum(i.net_amount) FILTER (WHERE i.quantity IS NOT NULL), 0)::bigint,
 			coalesce(sum(i.quantity), 0)::text, coalesce(sum(i.quantity) FILTER (WHERE i.returns_order_id = $2), 0)::text
 		FROM sales.credit_memo_request_item i JOIN sales.credit_memo_request r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-		WHERE i.billing_document_id = $1 AND r.status <> $3 GROUP BY i.billing_item_no ORDER BY i.billing_item_no`, billingDocument, returns, Rejected)
+		WHERE i.billing_document_id = $1 AND r.status <> ALL($3) GROUP BY i.billing_item_no ORDER BY i.billing_item_no`, billingDocument, returns, freed)
 	out := map[int32]credited{}
 	var no int32
 	var c credited

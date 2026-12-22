@@ -7140,6 +7140,246 @@ func (s *Server) handleCancelContractRequest(args [1]string, argsEscaped bool, w
 	}
 }
 
+// handleCancelCreditMemoRequestRequest handles cancelCreditMemoRequest operation.
+//
+// Cancels a `posted` credit memo request, once (V307; ADR-0067 As built V307), at the version the
+// caller read (`If-Match`; 412 `request.version_mismatch`): its customer credit memo
+// (`customer_invoice_id`) is reversed in accounts receivable in the same transaction, as
+// `reverseCustomerInvoice` reverses a credit memo a person entered, so either all of it happens or
+// none. The ledger posts the reversal of the credit memo's entry, its lines with the signs turned and
+// its tax items taken back on the credit memo's tax date, and clears the credit memo's open item
+// against the reversal's: the customer owes again what the credit took off, and the credit memo
+// becomes `reversed` with the `reason`. The reversal posts on `posting_date`, else on the credit
+// memo's own posting date, in an open period (409 `ledger.period_not_open`: give a date in an open
+// period) and not before the credit memo posted (422 `receivables.reversal_before_posting` naming
+// `posting_date`). The request becomes `cancelled` and names the `reason` (`cancellation_reason`), the
+// date the reversal posted on (`cancellation_date`) and the reversal's entry
+// (`reversal_journal_entry_id`, `reversal_journal_entry_year`, `reversal_journal_entry_number`); it
+// keeps its posting, its credit memo and its entry. A cancelled request no longer counts against its
+// billing items' amounts nor against its returns order's received quantities, which a new request may
+// take, nor does it hold its billing document from being cancelled, and the billing items'
+// `credited_amount` no longer counts it. Net revenue by profitability segment counts its credit on its
+// posting date and the reversal, taken back, on `cancellation_date`, as it counts a billing document's
+// cancellation. A credit that has left the customer's open items is not cancelled, by the reversal's
+// own rules: a credit memo whose open item is cleared, netted when a payment was applied, cleared
+// against its invoice or paid out by a refund (409 `receivables.document_cleared`;
+// `ledger.entry_cleared` when the clearing committed while the request ran), or held by a refund
+// requested and not yet paid or by a payment run (409 `ledger.item_reserved`: cancel the refund,
+// `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409
+// `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming
+// `reason`). The request's row is read under a lock, then its billing document's sales order's, under
+// which the credits of one order are counted, then the credit memo's. An audit record, with the
+// reason, and CreditMemoRequestCancelled are written with it, beside the credit memo's own
+// CustomerInvoiceReversed. Revenue contracts are not touched. Cancelling takes the permission that
+// posts, `sales.billing.post`. A retry with the same `Idempotency-Key` answers the cancelled request.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/credit-memo-requests/{id}:cancel
+func (s *Server) handleCancelCreditMemoRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelCreditMemoRequest"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/credit-memo-requests/{id}:cancel"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CancelCreditMemoRequestOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CancelCreditMemoRequestOperation,
+			ID:   "cancelCreditMemoRequest",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CancelCreditMemoRequestOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCancelCreditMemoRequestParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCancelCreditMemoRequestRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CancelCreditMemoRequestRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CancelCreditMemoRequestOperation,
+			OperationSummary: "Cancel a posted credit memo request, reversing its credit memo",
+			OperationID:      "cancelCreditMemoRequest",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *CreditMemoRequestCancel
+			Params   = CancelCreditMemoRequestParams
+			Response = CancelCreditMemoRequestRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCancelCreditMemoRequestParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CancelCreditMemoRequest(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CancelCreditMemoRequest(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCancelCreditMemoRequestResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCancelCustomerDownPaymentRequest handles cancelCustomerDownPayment operation.
 //
 // Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested`
@@ -130549,9 +130789,9 @@ func (s *Server) handlePostBillingDocumentRequest(args [1]string, argsEscaped bo
 // longer an output tax code of the company with a rate on the date (422
 // `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's
 // gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
-// `config.no_number_range`). Revenue contracts are not touched. A posted request is not reversed or
-// cancelled in the first version. Posting takes the billing clerk's permission, `sales.billing.post`;
-// no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+// `config.no_number_range`). Revenue contracts are not touched. A posted request is cancelled by
+// `:cancel` (V307), which reverses its credit memo. Posting takes the billing clerk's permission,
+// `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:post
 func (s *Server) handlePostCreditMemoRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -149287,13 +149527,13 @@ func (s *Server) handleReverseCustomerDownPaymentClearingRequest(args [1]string,
 // invoice, which is corrected by a credit memo (409 `receivables.invoice_not_reversible`); a credit
 // memo another context entered from its own document, a billing document's cancellation or a credit
 // memo request of sales (`source_document_id`; 409 `receivables.entered_from_source`), which is
-// corrected there, and a debit memo of a dunning notice's charge and interest (T76h; the same code),
-// which the cancellation of its dunning run reverses (`cancelDunningRun`); a memo whose open item is
-// cleared, netted when a payment was applied or cleared against its invoice (409
-// `receivables.document_cleared`: undo that clearing first; `ledger.entry_cleared` when the clearing
-// committed while the request ran). The memo is read under its row lock at the version the client read
-// (`If-Match`, 412 `request.version_mismatch`); a retry with the same `Idempotency-Key` answers the
-// reversed document. Human-only (`x-agent: false`).
+// corrected there (a credit memo request by `cancelCreditMemoRequest`), and a debit memo of a dunning
+// notice's charge and interest (T76h; the same code), which the cancellation of its dunning run
+// reverses (`cancelDunningRun`); a memo whose open item is cleared, netted when a payment was applied
+// or cleared against its invoice (409 `receivables.document_cleared`: undo that clearing first;
+// `ledger.entry_cleared` when the clearing committed while the request ran). The memo is read under
+// its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`); a retry
+// with the same `Idempotency-Key` answers the reversed document. Human-only (`x-agent: false`).
 //
 // POST /v1/customer-invoices/{id}:reverse
 func (s *Server) handleReverseCustomerInvoiceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

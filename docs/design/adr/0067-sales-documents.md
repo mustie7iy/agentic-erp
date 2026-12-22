@@ -2682,3 +2682,77 @@ once answered.
 - Tests: sales' `TestCreditMemoRequestRefund`,
   `TestCreditMemoRequestRefundFailures`. Walkthrough step 177
   (`step_credit_memo_request_refund`).
+
+### As built V307: a posted credit memo request cancelled (migrations 000595, 000596; po:2026-12-02 · po:2026-12-20)
+
+T85d's "a posted request is not reversed or cancelled in the first
+version" is lifted. SAP cancels the credit memo (VF11 on the billing
+document of type G2, from memory), whose accounting document reverses the
+credit; here the request itself is cancelled and receivables reverses its
+credit memo, as T79c cancels a billing document and reverses its invoice.
+
+- `POST /v1/credit-memo-requests/{id}:cancel` (`cancelCreditMemoRequest`,
+  `sales.billing.post`, `If-Match`, idempotent, human-only; `reason` of 1
+  to 200 characters, optional `posting_date`). `internal/sales/credit_cancel.go`
+  (`CancelCredit`, `recordCreditCancelled`). The request moves from
+  `posted` to `cancelled` once and names `cancellation_reason`,
+  `cancellation_date` (the reversal's posting date) and the reversal's
+  entry (`reversal_journal_entry_id`, `_year`, `_number`); it keeps its
+  posting, credit memo and entry. Audited (`sales.credit_memo_request.cancel`,
+  with the reason) and published as CreditMemoRequestCancelled (without
+  the reason, ADR-0079), beside the memo's CustomerInvoiceReversed.
+- The credit memo is reversed through the `Invoices` port's new
+  `ReverseSourced`, receivables' published reversal for the context that
+  entered a memo from its document (T76i), widened from a dunning
+  notice's debit memo to any memo whose source the caller names: the
+  ledger reversal of its entry with the tax taken back on the memo's tax
+  date, its open item cleared against the reversal's, on the date given,
+  else the memo's own posting date (ADR-0063 As built T75k). Migration
+  000595 widens `customer_invoice_reversed` accordingly.
+- A refunded credit (decided by the existing reversal rules, as the brief
+  asks): the reversal is refused while the credit is not open, so a
+  cancellation is refused too, with the reversal's code and the request
+  leading the detail. A refund requested and not yet paid (V015, V306)
+  holds the memo's credit items, so the ledger refuses with 409
+  `ledger.item_reserved`; cancelling the refund (`cancelCustomerRefund`)
+  frees them, and the request can then be cancelled. A refund paid, a
+  payment applied that netted the credit or a clearing against the
+  invoice clears the memo's item: 409 `receivables.document_cleared`
+  (undo that clearing first). No refund is reversed or reclaimed by the
+  cancellation: money paid out stays paid, as a supplier credit memo's
+  reversal leaves a payment alone.
+- Locks: the request FOR UPDATE, then its sales order FOR UPDATE (the
+  lock under which PostCredit counts an order's posted credits for
+  creditTax), then receivables takes the memo's row and the ledger the
+  entry's lock. A refund locks the memo and its items in the same order,
+  and nothing locks a memo before its request, so no cycle forms.
+  `TestCreditMemoRequestCancelsRacing`.
+- A cancelled request is freed as a rejected one is (`freed` in
+  `credit_memo.go`): it no longer counts against its billing items'
+  amounts (`creditedSoFar`, migration 000595's
+  `check_credit_memo_request_item`) or its returns order's received
+  quantities, it no longer holds its billing document from cancellation
+  (`cancellable`), and the billing items' `credited_amount` and
+  `creditTax`'s earlier credits count posted requests alone. Decided by
+  default: the published order item credits (`itemPostedMemos`) and net
+  revenue by profitability segment (`segments.go`) keep the credit on its
+  posting date and take it back on `cancellation_date`, as T79c's
+  cancellation is shown, so a report of a closed period does not change.
+- Migration 000595 (expand): the status `cancelled`, four nullable
+  columns, `credit_memo_request_posted` widened to a cancelled request and
+  `credit_memo_request_cancelled` added, both NOT VALID, the change
+  trigger admitting posted → cancelled keeping what posted, the grants;
+  000596 validates. The down is refused while a request is cancelled or a
+  sales credit memo reversed. Schema tests `db/sales_credit_cancel_test.go`
+  (`TestCreditMemoRequestCancellation`, `TestCreditMemoRequestCancellationRevert`),
+  `db/receivables_test.go`'s `TestCustomerMemoReversal`.
+- Tax: the reversal takes back the output tax the credit memo gave back,
+  on the memo's own tax date, as every memo reversal does; no tax document
+  of its own is issued. Whether a cancelled tax credit note needs a
+  document of its own (for example a UAE tax credit note's cancellation,
+  or its e-invoice) is a question for the tax specialist, not built.
+- Tests: sales' `TestCreditMemoRequestCancelled`,
+  `TestCreditMemoRequestCancelRefusals`, `TestCreditMemoRequestCancelInClosedPeriod`,
+  `TestCancelledCreditFreesItsDocument`, `TestCreditMemoRequestCancelsRacing`,
+  `TestCreditMemoRequestCancelFailures`; receivables' `TestReverseSourced`.
+  Walkthrough step 179 (`step_credit_memo_request_cancel`).

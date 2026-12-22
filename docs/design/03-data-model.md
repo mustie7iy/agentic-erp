@@ -5198,9 +5198,11 @@ erDiagram
   reversed credit or debit memo (T75k, migration 000381) names the
   reversal of its entry by year and id, the date it posted on and a
   reason of 1 to 200 characters, all together exactly when reversed; only
-  a credit or debit memo without a source document, or a debit memo with
-  one (a dunning notice's, reversed for collections, T76i, migration
-  000401), is reversed, on or after its posting date
+  a credit or debit memo without a source document, or one with a source
+  document reversed for the context that entered it (a dunning notice's
+  debit memo for collections, T76i, migration 000401; a credit memo
+  request's credit memo for sales, V307, migration 000595), is reversed,
+  on or after its posting date
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what
@@ -6108,9 +6110,10 @@ erDiagram
     uuid returns_order_id "optional: a returns order of that document"
     date request_date "the company's date when created"
     text reason "required without a returns order"
-    text status "open, approved, rejected, posted"
+    text status "open, approved, rejected, posted, cancelled"
     text rejection_reason "only when rejected"
     uuid customer_invoice_id "receivables: the credit memo, once posted (T85d)"
+    uuid reversal_entry_id "ledger: its credit memo's reversal, once cancelled (V307)"
     int version
   }
   credit_memo_request_item { uuid request_id PK
@@ -6562,7 +6565,15 @@ erDiagram
   `customer_invoice_number`, `journal_entry_year` and `journal_entry_id`,
   all of them once posted and none before (`credit_memo_request_posted`),
   a credit memo one request's (`credit_memo_request_invoice_once`), and
-  the change rule admits an approved request posted once.
+  the change rule admits an approved request posted once. V307
+  (migrations 000595, 000596) adds the status `cancelled`: a posted
+  request cancelled once, keeping what it posted with, its credit memo
+  reversed, with `cancellation_reason` (1 to 200 characters, not white
+  space alone), `cancellation_date` (not before `posting_date`),
+  `reversal_entry_year` and `reversal_entry_id`, all of them when
+  cancelled and none otherwise (`credit_memo_request_cancelled`;
+  `credit_memo_request_posted` holds for a cancelled request too); a
+  cancelled request never changes.
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,
@@ -6573,7 +6584,8 @@ erDiagram
   with a quantity above zero, else without a quantity
   (`credit_memo_request_item_quantity`, and the trigger
   `credit_memo_request_item_amounts`: the item names its request's
-  returns order; the requests of the billing document not rejected never
+  returns order; the requests of the billing document not rejected or
+  cancelled (V307) never
   ask for more of an item than it billed, nor credit more of a returns
   order's item than was received). Insert-only
   (`platform.forbid_mutation`).

@@ -13,18 +13,19 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/receivables"
 )
 
-// TestReverseSourced (T76i): the context that entered a debit memo from
-// its document reverses it, naming that document, on the memo's posting
-// date, the memo then reversed with the reason, once; another document
-// named, a credit memo so entered or a memo a person entered is an
-// error, not a refusal; one that does not exist is not found; outside a
-// unit of work it fails.
+// TestReverseSourced (T76i, V307): the context that entered a debit memo
+// or a credit memo from its document reverses it, naming that document,
+// on the memo's posting date, the memo then reversed with the reason,
+// once; another document named or a memo a person entered is an error,
+// not a refusal; one that does not exist is not found; outside a unit of
+// work it fails.
 func TestReverseSourced(t *testing.T) {
 	e := setup(t)
 	h := endpoints(t)
 	notice := uuid.Must(uuid.NewV7())
 	memo := e.sourced(t, receivables.KindDebitMemo, notice, notice.String())
-	fromSales := uuid.MustParse(e.salesMemo(t))
+	request := uuid.Must(uuid.NewV7())
+	fromSales := e.sourced(t, receivables.KindCreditMemo, request, "CR100001")
 	byHand := uuid.MustParse(e.post(t, e.entered(t, e.debitMemo(e.customer, "2026-03-10", e.item("10.00", ""))), "2026-03-12")["id"].(string))
 	reverse := func(id, source uuid.UUID) (receivables.Invoice, error) {
 		var v receivables.Invoice
@@ -39,7 +40,7 @@ func TestReverseSourced(t *testing.T) {
 		id, source uuid.UUID
 	}{
 		{"another document named", memo, uuid.Must(uuid.NewV7())},
-		{"a credit memo another context entered", fromSales, fromSales},
+		{"another document named for a credit memo", fromSales, notice},
 		{"a memo a person entered", byHand, byHand},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -64,5 +65,8 @@ func TestReverseSourced(t *testing.T) {
 	}
 	if _, err := reverse(memo, notice); problem.From(err).Code != "receivables.invalid_status" {
 		t.Errorf("reversed again: got %v, want receivables.invalid_status", err)
+	}
+	if v, err := reverse(fromSales, request); err != nil || v.Status != receivables.Reversed || v.Kind != receivables.KindCreditMemo {
+		t.Errorf("the credit memo request's credit memo: got %v, %v, want it reversed", v.Status, err)
 	}
 }

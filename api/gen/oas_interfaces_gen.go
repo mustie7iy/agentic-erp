@@ -133,6 +133,10 @@ type CancelContractRes interface {
 	cancelContractRes()
 }
 
+type CancelCreditMemoRequestRes interface {
+	cancelCreditMemoRequestRes()
+}
+
 type CancelCustomerDownPaymentRes interface {
 	cancelCustomerDownPaymentRes()
 }

@@ -903,8 +903,9 @@ func TestDebitMemoRevert(t *testing.T) {
 // TestCustomerMemoReversal (T75k, migration 000381; ADR-0063 As built): a
 // posted credit or debit memo a person entered moves to reversed once,
 // naming its reversal entry, the date on or after it posted and a reason,
-// all together, and keeping what it posted with; an invoice, a memo
-// another context entered and a draft are not reversed; nothing changes a
+// all together, and keeping what it posted with; an invoice and a draft
+// are not reversed, a memo another context entered is since T76i (a debit
+// memo) and V307 (a credit memo, migration 000595); nothing changes a
 // reversed document; a reversal entry is one document's.
 func TestCustomerMemoReversal(t *testing.T) {
 	need(t)
@@ -938,10 +939,10 @@ func TestCustomerMemoReversal(t *testing.T) {
 			return all(tx, posted(s, "debit_memo"), step(reverse, s.doc, &day, &year, &s.entry, &reason))
 		}, ""},
 		{"an invoice reversed", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, "customer_invoice_reversed"},
-		{"a memo entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
-			source, number := id(), "BC1"
+		{"a credit memo entered from another context's document reversed (V307, migration 000595)", func(tx pgx.Tx, s scene) error {
+			source, number := id(), "CR1"
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "credit_memo", "posted", &source, &number), reversed(s))
-		}, "customer_invoice_reversed"},
+		}, ""},
 		{"reversed before it posted", func(tx pgx.Tx, s scene) error {
 			return all(tx, posted(s, "debit_memo"), step(reverse, s.doc, &before, &year, &s.entry, &reason))
 		}, "customer_invoice_reversed"},

@@ -44,12 +44,12 @@ An operation without a screen is in one of four categories:
 | receivables | 30 | 13 | 0 | 0 | 3 | 14 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 9 | 9 | 0 | 0 | 0 | 0 |
-| sales | 51 | 27 | 2 | 0 | 0 | 22 |
+| sales | 52 | 27 | 2 | 0 | 0 | 23 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 795 | 598 | 22 | 5 | 18 | 152 |
+| **All** | 796 | 598 | 22 | 5 | 18 | 153 |
 
 ## agents
 
@@ -1077,13 +1077,14 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (24)
+### Without a screen (25)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `listCreditMemoRequests` | List credit memo requests | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `createCreditMemoRequest` | Create a credit memo request against a posted billing document | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
+| `cancelCreditMemoRequest` | Cancel a posted credit memo request, reversing its credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |

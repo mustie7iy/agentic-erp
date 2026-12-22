@@ -71,7 +71,8 @@ type cancelling struct {
 // status (409 sales.invalid_status), and a returns order or credit memo
 // request for the document, made under the order's lock, is seen here or
 // refused there. A document a returns order or a credit memo request that
-// is not rejected names is refused (409 sales.billing_document_referenced).
+// is not rejected or cancelled names is refused (409
+// sales.billing_document_referenced).
 // A refusal by receivables or the ledger leaves everything as it was. The
 // audit record and BillingDocumentCancelled are written with the rest.
 func (e *Endpoints) CancelBilling(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in CancellationInput) (BillingDocument, error) {
@@ -108,7 +109,7 @@ func (e *Endpoints) CancelBilling(ctx context.Context, id uuid.UUID, ifMatch fun
 // cancellable reads the document and then its order under their row
 // locks, at the version the caller read, and refuses one already
 // cancelled or named by a returns order or a credit memo request that is
-// not rejected.
+// not rejected or cancelled.
 func cancellable(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (BillingDocument, error) {
 	b, err := billing(ctx, tx, id, true)
 	if err != nil {
@@ -125,12 +126,12 @@ func cancellable(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int3
 	}
 	var returns, requests int
 	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM sales.returns_order WHERE billing_document_id = $1),
-			(SELECT count(*) FROM sales.credit_memo_request WHERE billing_document_id = $1 AND status <> $2)`, id, Rejected).Scan(&returns, &requests); err != nil {
+			(SELECT count(*) FROM sales.credit_memo_request WHERE billing_document_id = $1 AND status <> ALL($2))`, id, freed).Scan(&returns, &requests); err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: documents that name billing document %s: %w", id, err)
 	}
 	if returns+requests > 0 {
 		return BillingDocument{}, problem.Conflict("sales.billing_document_referenced", fmt.Sprintf(
-			"Billing document %s is named by %d returns order(s) and %d credit memo request(s) not rejected; it is cancelled once none names it.",
+			"Billing document %s is named by %d returns order(s) and %d credit memo request(s) not rejected or cancelled; it is cancelled once none names it.",
 			b.DocumentNumber, returns, requests))
 	}
 	return b, nil

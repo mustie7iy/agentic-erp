@@ -6068,8 +6068,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A billing clerk cancels a posted credit memo request: its credit memo is reversed in receivables on its posting date or a date given, the customer owes again what the credit took off, and the request is freed as a rejected one; a credit held by a refund or cleared is refused by the reversal's own rules",
+        "r": "V307 · POST /v1/credit-memo-requests/{id}:cancel · migrations 000595, 000596 · internal/sales/credit_cancel.go, receivables ReverseSourced widened to a credit memo · TestCreditMemoRequestCancelled, TestCreditMemoRequestCancelRefusals, TestCancelledCreditFreesItsDocument, TestCreditMemoRequestCancellation · walkthrough step 179 (step_credit_memo_request_cancel) · ADR-0067 As built V307",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []

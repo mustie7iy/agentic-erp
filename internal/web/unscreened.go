@@ -288,6 +288,7 @@ var unscreened = map[string]noScreen{
 	"declineCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
 	"postCreditMemoRequest":           {catUndecided, uMemoRequests, ""},
 	"releaseCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
+	"cancelCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
 	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},

@@ -39,6 +39,7 @@ const (
 	CancelAssetOperation                                 OperationName = "CancelAsset"
 	CancelBillingDocumentOperation                       OperationName = "CancelBillingDocument"
 	CancelContractOperation                              OperationName = "CancelContract"
+	CancelCreditMemoRequestOperation                     OperationName = "CancelCreditMemoRequest"
 	CancelCustomerDownPaymentOperation                   OperationName = "CancelCustomerDownPayment"
 	CancelCustomerRefundOperation                        OperationName = "CancelCustomerRefund"
 	CancelDownPaymentRequestOperation                    OperationName = "CancelDownPaymentRequest"

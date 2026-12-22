@@ -64,15 +64,17 @@ func (e *Endpoints) ReverseInvoice(ctx context.Context, id uuid.UUID, ifMatch fu
 	return e.reverse(ctx, tx, p, v, in, false)
 }
 
-// ReverseSourced reverses a posted debit memo another context entered
-// from its document, for that context (T76i): collections, cancelling the
-// dunning run whose notice the memo charged. It is ReverseInvoice without
-// the version check, which the caller makes on its own document, and
-// without the refusal of a memo entered from a source: source must be
+// ReverseSourced reverses a posted memo another context entered from its
+// document, for that context: collections, cancelling the dunning run
+// whose notice the debit memo charged (T76i), and sales, cancelling the
+// credit memo request the credit memo posted (V307). It is ReverseInvoice
+// without the version check, which the caller makes on its own document,
+// and without the refusal of a memo entered from a source: source must be
 // the memo's source document, or it is an error, not a refusal (the
 // caller holds the pair it recorded). The memo's row is read FOR UPDATE,
 // and what ReverseInvoice refuses is refused alike: a memo that is not
-// posted, one whose item is cleared, a date in a period not open.
+// posted, one whose item is cleared or reserved (a refund requested of a
+// credit memo, V015), a date before it posted or in a period not open.
 func (e *Endpoints) ReverseSourced(ctx context.Context, id, source uuid.UUID, in Reversal) (Invoice, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -82,7 +84,7 @@ func (e *Endpoints) ReverseSourced(ctx context.Context, id, source uuid.UUID, in
 	if err != nil {
 		return Invoice{}, err
 	}
-	if v.Kind != KindDebitMemo || v.SourceDocumentID == nil || *v.SourceDocumentID != source {
+	if v.SourceDocumentID == nil || *v.SourceDocumentID != source {
 		return Invoice{}, fmt.Errorf("receivables: customer %s %s was not entered from document %s", v.Kind, v.DocumentNumber, source)
 	}
 	return e.reverse(ctx, tx, p, v, in, true)

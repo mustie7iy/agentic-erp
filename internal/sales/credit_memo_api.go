@@ -19,7 +19,8 @@ import (
 
 // creditRefs reads what the credit memo requests name by id: their
 // companies, their customers, their items' accounts and, for the posted
-// ones, their credit memos' journal entries by number.
+// ones, their credit memos' journal entries by number, and for the
+// cancelled ones their reversals' entries too.
 func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest) (references, error) {
 	docs := make([]named, len(requests))
 	var entries []uuid.UUID
@@ -31,6 +32,9 @@ func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest
 		docs[i] = named{legalEntity: r.LegalEntityID, customer: r.CustomerID, items: items}
 		if r.EntryID != nil {
 			entries = append(entries, *r.EntryID)
+		}
+		if r.Cancellation != nil {
+			entries = append(entries, r.Cancellation.EntryID)
 		}
 	}
 	refs, err := e.references(ctx, docs)
@@ -59,6 +63,13 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	if r.EntryID != nil { // posted: its credit memo's entry's year and number are known with it
 		out.JournalEntryYear.SetTo(int32(*r.EntryYear))
 		out.JournalEntryNumber.SetTo(refs.entries[*r.EntryID])
+	}
+	if c := r.Cancellation; c != nil { // cancelled: its reversal's entry is known with it
+		out.CancellationReason.SetTo(c.Reason)
+		out.CancellationDate.SetTo(c.Date)
+		out.ReversalJournalEntryID.SetTo(c.EntryID)
+		out.ReversalJournalEntryYear.SetTo(int32(c.EntryYear))
+		out.ReversalJournalEntryNumber.SetTo(refs.entries[c.EntryID])
 	}
 	for i, it := range r.Items {
 		account := refs.accounts[it.AccountID]
@@ -118,7 +129,7 @@ func (e *Endpoints) GetCreditMemoRequest(ctx context.Context, params gen.GetCred
 // ReleaseCreditMemoRequest implements POST
 // /v1/credit-memo-requests/{id}:release, the approval. Its 200 answer is
 // the type ogen generates once for every operation that answers a
-// CreditMemoRequest with an ETag (DeclineCreditMemoRequestOKHeaders).
+// CreditMemoRequest with an ETag (CancelCreditMemoRequestOKHeaders).
 func (e *Endpoints) ReleaseCreditMemoRequest(ctx context.Context, params gen.ReleaseCreditMemoRequestParams) (gen.ReleaseCreditMemoRequestRes, error) {
 	r, err := e.ApproveCredit(ctx, params.ID, etag.IfMatch(params.IfMatch))
 	if err != nil {
@@ -128,7 +139,7 @@ func (e *Endpoints) ReleaseCreditMemoRequest(ctx context.Context, params gen.Rel
 	if err != nil {
 		return nil, err
 	}
-	return &gen.DeclineCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+	return &gen.CancelCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }
 
 // DeclineCreditMemoRequest implements POST
@@ -142,7 +153,7 @@ func (e *Endpoints) DeclineCreditMemoRequest(ctx context.Context, req *gen.Credi
 	if err != nil {
 		return nil, err
 	}
-	return &gen.DeclineCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+	return &gen.CancelCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }
 
 var creditSort = pagination.Sort{Default: "request_date", Fields: []pagination.Field{
@@ -199,5 +210,5 @@ func (e *Endpoints) PostCreditMemoRequest(ctx context.Context, req gen.OptCredit
 	if err != nil {
 		return nil, err
 	}
-	return &gen.DeclineCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+	return &gen.CancelCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }

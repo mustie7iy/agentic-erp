@@ -207,7 +207,7 @@ func TestCreditMemoRequestRules(t *testing.T) {
 			return all(tx, s.received(s.byAmount(), s.header(id(), "CR1", nil, "x", "open", nil))...)
 		}, "credit_memo_request_number_once"},
 		{"an unknown status", func(tx pgx.Tx, s creditScene) error {
-			return all(tx, s.received(s.header(s.request, "CR1", nil, "x", "cancelled", nil))...)
+			return all(tx, s.received(s.header(s.request, "CR1", nil, "x", "voided", nil))...)
 		}, "credit_memo_request_status_check"},
 		{"an open request with a rejection reason", func(tx pgx.Tx, s creditScene) error {
 			return all(tx, s.received(s.header(s.request, "CR1", nil, "x", "open", "No"))...)

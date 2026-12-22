@@ -656,6 +656,45 @@ func (UnimplementedHandler) CancelContract(ctx context.Context, params CancelCon
 	return r, ht.ErrNotImplemented
 }
 
+// CancelCreditMemoRequest implements cancelCreditMemoRequest operation.
+//
+// Cancels a `posted` credit memo request, once (V307; ADR-0067 As built V307), at the version the
+// caller read (`If-Match`; 412 `request.version_mismatch`): its customer credit memo
+// (`customer_invoice_id`) is reversed in accounts receivable in the same transaction, as
+// `reverseCustomerInvoice` reverses a credit memo a person entered, so either all of it happens or
+// none. The ledger posts the reversal of the credit memo's entry, its lines with the signs turned and
+// its tax items taken back on the credit memo's tax date, and clears the credit memo's open item
+// against the reversal's: the customer owes again what the credit took off, and the credit memo
+// becomes `reversed` with the `reason`. The reversal posts on `posting_date`, else on the credit
+// memo's own posting date, in an open period (409 `ledger.period_not_open`: give a date in an open
+// period) and not before the credit memo posted (422 `receivables.reversal_before_posting` naming
+// `posting_date`). The request becomes `cancelled` and names the `reason` (`cancellation_reason`), the
+// date the reversal posted on (`cancellation_date`) and the reversal's entry
+// (`reversal_journal_entry_id`, `reversal_journal_entry_year`, `reversal_journal_entry_number`); it
+// keeps its posting, its credit memo and its entry. A cancelled request no longer counts against its
+// billing items' amounts nor against its returns order's received quantities, which a new request may
+// take, nor does it hold its billing document from being cancelled, and the billing items'
+// `credited_amount` no longer counts it. Net revenue by profitability segment counts its credit on its
+// posting date and the reversal, taken back, on `cancellation_date`, as it counts a billing document's
+// cancellation. A credit that has left the customer's open items is not cancelled, by the reversal's
+// own rules: a credit memo whose open item is cleared, netted when a payment was applied, cleared
+// against its invoice or paid out by a refund (409 `receivables.document_cleared`;
+// `ledger.entry_cleared` when the clearing committed while the request ran), or held by a refund
+// requested and not yet paid or by a payment run (409 `ledger.item_reserved`: cancel the refund,
+// `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409
+// `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming
+// `reason`). The request's row is read under a lock, then its billing document's sales order's, under
+// which the credits of one order are counted, then the credit memo's. An audit record, with the
+// reason, and CreditMemoRequestCancelled are written with it, beside the credit memo's own
+// CustomerInvoiceReversed. Revenue contracts are not touched. Cancelling takes the permission that
+// posts, `sales.billing.post`. A retry with the same `Idempotency-Key` answers the cancelled request.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/credit-memo-requests/{id}:cancel
+func (UnimplementedHandler) CancelCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCancel, params CancelCreditMemoRequestParams) (r CancelCreditMemoRequestRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelCustomerDownPayment implements cancelCustomerDownPayment operation.
 //
 // Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested`
@@ -11413,9 +11452,9 @@ func (UnimplementedHandler) PostBillingDocument(ctx context.Context, req OptBill
 // longer an output tax code of the company with a rate on the date (422
 // `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's
 // gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
-// `config.no_number_range`). Revenue contracts are not touched. A posted request is not reversed or
-// cancelled in the first version. Posting takes the billing clerk's permission, `sales.billing.post`;
-// no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+// `config.no_number_range`). Revenue contracts are not touched. A posted request is cancelled by
+// `:cancel` (V307), which reverses its credit memo. Posting takes the billing clerk's permission,
+// `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:post
 func (UnimplementedHandler) PostCreditMemoRequest(ctx context.Context, req OptCreditMemoRequestPost, params PostCreditMemoRequestParams) (r PostCreditMemoRequestRes, _ error) {
@@ -13322,13 +13361,13 @@ func (UnimplementedHandler) ReverseCustomerDownPaymentClearing(ctx context.Conte
 // invoice, which is corrected by a credit memo (409 `receivables.invoice_not_reversible`); a credit
 // memo another context entered from its own document, a billing document's cancellation or a credit
 // memo request of sales (`source_document_id`; 409 `receivables.entered_from_source`), which is
-// corrected there, and a debit memo of a dunning notice's charge and interest (T76h; the same code),
-// which the cancellation of its dunning run reverses (`cancelDunningRun`); a memo whose open item is
-// cleared, netted when a payment was applied or cleared against its invoice (409
-// `receivables.document_cleared`: undo that clearing first; `ledger.entry_cleared` when the clearing
-// committed while the request ran). The memo is read under its row lock at the version the client read
-// (`If-Match`, 412 `request.version_mismatch`); a retry with the same `Idempotency-Key` answers the
-// reversed document. Human-only (`x-agent: false`).
+// corrected there (a credit memo request by `cancelCreditMemoRequest`), and a debit memo of a dunning
+// notice's charge and interest (T76h; the same code), which the cancellation of its dunning run
+// reverses (`cancelDunningRun`); a memo whose open item is cleared, netted when a payment was applied
+// or cleared against its invoice (409 `receivables.document_cleared`: undo that clearing first;
+// `ledger.entry_cleared` when the clearing committed while the request ran). The memo is read under
+// its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`); a retry
+// with the same `Idempotency-Key` answers the reversed document. Human-only (`x-agent: false`).
 //
 // POST /v1/customer-invoices/{id}:reverse
 func (UnimplementedHandler) ReverseCustomerInvoice(ctx context.Context, req *CustomerInvoiceReverse, params ReverseCustomerInvoiceParams) (r ReverseCustomerInvoiceRes, _ error) {
