@@ -119,8 +119,9 @@ func commentTone(l Label) string {
 		return ds.Success
 	case i18n.ClosingCommentStatusProposed:
 		return ds.Warning
+	default:
+		return ds.Neutral
 	}
-	return ds.Neutral
 }
 
 // commentState is a comment's status in words, and whether its figures

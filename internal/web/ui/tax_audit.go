@@ -87,8 +87,9 @@ func auditTone(l Label) string {
 		return ds.Danger
 	case i18n.TaxAuditQueued:
 		return ds.Info
+	default:
+		return ds.Neutral
 	}
-	return ds.Neutral
 }
 
 // auditCrumbs are the way back to the registration, named by its code
