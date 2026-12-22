@@ -160572,9 +160572,9 @@ func (s *Server) handleUpdateCreditLimitRequest(args [1]string, argsEscaped bool
 // and hold for the sales orders taken from now on; an empty list leaves each function to the customer
 // itself. A change that leaves the sales data as it is, the empty patch included, is refused (422
 // `sales.nothing_to_change`). The customer and the company do not change. The audit record and
-// CustomerSalesDataChanged carry the group before and after and the partner functions after. JSON
-// Merge Patch (RFC 7396) of the fields that change. Sales data of a company the caller may not act in
-// is not found (404). Human-only (`x-agent: false`).
+// CustomerSalesDataChanged carry the group before and after and the partner functions after; the audit
+// record also the partner functions before. JSON Merge Patch (RFC 7396) of the fields that change.
+// Sales data of a company the caller may not act in is not found (404). Human-only (`x-agent: false`).
 //
 // PATCH /v1/customer-sales-data/{id}
 func (s *Server) handleUpdateCustomerSalesDataRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

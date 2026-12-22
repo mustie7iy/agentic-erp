@@ -157,7 +157,9 @@ func TestPartnerFunctionRefusals(t *testing.T) {
 	}{
 		{"an unknown function", []string{party("sold_to", other, false)}, invalid, "partner_functions[0].function", "unsupported"},
 		{"a party twice", []string{party("ship_to", other, true), party("ship_to", other, false)}, invalid, "partner_functions[1]", "duplicate"},
-		{"a second payer", []string{party("payer", e.customer, false), party("payer", e.customer, false)}, invalid, "partner_functions[1]", "duplicate"},
+		{"a party twice as payer", []string{party("payer", e.customer, false), party("payer", e.customer, false)}, invalid, "partner_functions[1]",
+			"duplicate"},
+		{"a second payer", []string{party("payer", e.customer, false), party("payer", other, false)}, invalid, "partner_functions[1]", "one_at_most"},
 		{"a second bill-to party", []string{party("bill_to", e.customer, false), party("bill_to", other, false)}, invalid, "partner_functions[1]",
 			"one_at_most"},
 		{"two default ship-to parties", []string{party("ship_to", e.customer, true), party("ship_to", other, true)}, invalid, "partner_functions[1]",
@@ -178,6 +180,9 @@ func TestPartnerFunctionRefusals(t *testing.T) {
 				t.Errorf("field: got %v, want %v", f, c.field)
 			}
 			errs, _ := got["errors"].([]any)
+			if len(errs) == 0 {
+				t.Fatalf("field errors: got none, want one coded %s", c.why)
+			}
 			first, _ := errs[0].(map[string]any)
 			if first["code"] != c.why {
 				t.Errorf("field error code: got %v, want %v", first["code"], c.why)

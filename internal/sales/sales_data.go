@@ -127,7 +127,8 @@ type SalesDataChanges struct {
 // ChangeSalesData changes a customer's price group or partner functions
 // with the caller's version of its sales data (ADR-0008): the row is
 // locked, the version compared, the changes checked (salesDataChange) and
-// recorded with the group before and after and the functions after. A
+// recorded with the group and the functions before and after
+// (recordSalesData; the event carries the functions after alone). A
 // change that leaves the sales data as it is is refused (422
 // sales.nothing_to_change).
 func (e *Endpoints) ChangeSalesData(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, ch SalesDataChanges) (SalesData, error) {
