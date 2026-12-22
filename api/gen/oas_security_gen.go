@@ -337,6 +337,7 @@ var operationRolesOidc = map[string][]string{
 	GetDisputeCaseOperation:                              []string{},
 	GetDownPaymentRequestOperation:                       []string{},
 	GetDunningBlockOperation:                             []string{},
+	GetDunningLetterOperation:                            []string{},
 	GetDunningRunOperation:                               []string{},
 	GetEInvoiceOperation:                                 []string{},
 	GetEInvoiceContentOperation:                          []string{},

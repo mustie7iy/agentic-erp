@@ -6454,6 +6454,28 @@ func (UnimplementedHandler) GetDunningBlock(ctx context.Context, params GetDunni
 	return r, ht.ErrNotImplemented
 }
 
+// GetDunningLetter implements getDunningLetter operation.
+//
+// A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071,
+// ADR-0065 As built V071): a subject and a body in the company's text for the notice's level
+// (`companies[].dunning.letters` of the configuration) in the customer's language (the business
+// partner's `language`); where the company has none in that language, its first letter of the level as
+// configured; where it has none for the level, the product's shipped English text (`source` says
+// which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and
+// `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`),
+// `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as
+// the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by
+// item number: its document number, reference (`-` for none), net due date, days overdue and amount in
+// its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's
+// status. The name of a customer whose personal data is blocked is masked to a caller who may not read
+// it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that
+// does not exist, and so is a notice of another run.
+//
+// GET /v1/dunning-runs/{id}/notices/{notice_id}/letter
+func (UnimplementedHandler) GetDunningLetter(ctx context.Context, params GetDunningLetterParams) (r GetDunningLetterRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetDunningRun implements getDunningRun operation.
 //
 // One dunning run (ADR-0065 §3, T76a) with its company's code and name, its key date, its status and

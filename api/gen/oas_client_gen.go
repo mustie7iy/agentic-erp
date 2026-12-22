@@ -5615,6 +5615,25 @@ type Invoker interface {
 	//
 	// GET /v1/dunning-blocks/{id}
 	GetDunningBlock(ctx context.Context, params GetDunningBlockParams) (GetDunningBlockRes, error)
+	// GetDunningLetter invokes getDunningLetter operation.
+	//
+	// A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071,
+	// ADR-0065 As built V071): a subject and a body in the company's text for the notice's level
+	// (`companies[].dunning.letters` of the configuration) in the customer's language (the business
+	// partner's `language`); where the company has none in that language, its first letter of the level as
+	// configured; where it has none for the level, the product's shipped English text (`source` says
+	// which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and
+	// `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`),
+	// `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as
+	// the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by
+	// item number: its document number, reference (`-` for none), net due date, days overdue and amount in
+	// its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's
+	// status. The name of a customer whose personal data is blocked is masked to a caller who may not read
+	// it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that
+	// does not exist, and so is a notice of another run.
+	//
+	// GET /v1/dunning-runs/{id}/notices/{notice_id}/letter
+	GetDunningLetter(ctx context.Context, params GetDunningLetterParams) (GetDunningLetterRes, error)
 	// GetDunningRun invokes getDunningRun operation.
 	//
 	// One dunning run (ADR-0065 §3, T76a) with its company's code and name, its key date, its status and
@@ -58338,6 +58357,170 @@ func (c *Client) sendGetDunningBlock(ctx context.Context, params GetDunningBlock
 
 	stage = "DecodeResponse"
 	result, err := decodeGetDunningBlockResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetDunningLetter invokes getDunningLetter operation.
+//
+// A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071,
+// ADR-0065 As built V071): a subject and a body in the company's text for the notice's level
+// (`companies[].dunning.letters` of the configuration) in the customer's language (the business
+// partner's `language`); where the company has none in that language, its first letter of the level as
+// configured; where it has none for the level, the product's shipped English text (`source` says
+// which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and
+// `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`),
+// `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as
+// the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by
+// item number: its document number, reference (`-` for none), net due date, days overdue and amount in
+// its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's
+// status. The name of a customer whose personal data is blocked is masked to a caller who may not read
+// it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that
+// does not exist, and so is a notice of another run.
+//
+// GET /v1/dunning-runs/{id}/notices/{notice_id}/letter
+func (c *Client) GetDunningLetter(ctx context.Context, params GetDunningLetterParams) (GetDunningLetterRes, error) {
+	res, err := c.sendGetDunningLetter(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetDunningLetter(ctx context.Context, params GetDunningLetterParams) (res GetDunningLetterRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getDunningLetter"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/dunning-runs/{id}/notices/{notice_id}/letter"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetDunningLetterOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/dunning-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/notices/"
+	{
+		// Encode "notice_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "notice_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.NoticeID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/letter"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetDunningLetterOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetDunningLetterResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

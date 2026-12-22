@@ -373,16 +373,22 @@ func (s Suppliers) CollectionAccounts(ctx context.Context, partners []uuid.UUID)
 // id: what a migration reads to plan no sales data for a customer
 // joining a supplier that is not active (V235).
 func (Suppliers) Statuses(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]string, error) {
+	return texts(ctx, `SELECT id, status FROM partner.business_partner WHERE id = ANY($1)`, partners, "statuses")
+}
+
+// texts reads a text of each partner query finds among ids, keyed by
+// id: query selects the id and the text, of the partners its $1 names.
+func texts(ctx context.Context, query string, ids []uuid.UUID, what string) (map[uuid.UUID]string, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT id, status FROM partner.business_partner WHERE id = ANY($1)`, partners)
+	rows, _ := tx.Query(ctx, query, ids)
 	out := map[uuid.UUID]string{}
 	var id uuid.UUID
-	var status string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &status}, func() error { out[id] = status; return nil }); err != nil {
-		return out, fmt.Errorf("partner: read the statuses of %d partners: %w", len(partners), err)
+	var text string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &text}, func() error { out[id] = text; return nil }); err != nil {
+		return nil, fmt.Errorf("partner: read the %s of %d partners: %w", what, len(ids), err)
 	}
 	return out, nil
 }

@@ -26069,6 +26069,95 @@ step_recognition_reversal() {
   passed
 }
 
+# step_dunning_letters is V071 (ADR-0065 As built V071): a dunning
+# notice written out as the letter its customer is sent, in the company's
+# text for its level and the customer's language. Ada proposes Maple's
+# letters of level 1 through a tier 2 change: one naming a placeholder
+# the product does not know is refused when submitted; English and French
+# letters are approved and activated. Ruth creates two customers, Côte
+# Marine, written to in French, and Harbour Tools, with no language, and
+# posts each an invoice on net 30 days; a run ten days past their due
+# date proposes a level 1 notice for each. Côte Marine's reads in the
+# French letter, Harbour Tools' in the English one, the level's first,
+# each with the notice's values and an item line per invoice. Reading a
+# letter changes nothing and sends nothing.
+step_dunning_letters() {
+  heading "Step 189 — Dunning letters: the company's letters per dunning level and language through a governed change, one with an unknown placeholder refused; a proposed notice written out in its customer's language, another in the level's first letter, the notice's values in place of the placeholders"
+  local due key base cr request cote harbour run notice
+  due=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 30 * 86400 | strftime("%Y-%m-%d")')
+  key=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 40 * 86400 | strftime("%Y-%m-%d")')
+  as ada
+  say "Maple's dunning notices have had no text of their own: a notice was a list of items. Ada writes Maple's letter of"
+  say "level 1, in English and in French (V071). A letter is the company's configuration, tier 2 as the levels are; its"
+  say "subject and body hold placeholders, {customer_name}, {items} and the like, which each notice's values replace."
+  say "A letter naming a placeholder the product does not know is refused when the change is submitted:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  cp "$WORK/last.json" "$WORK/letters-base.json"
+  jq "{title: \"Dunning letters\", rationale: \"Maple's letters of level 1 (V071)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \"$CC\" then .dunning.letters = [
+      {level: 1, language: \"en\", subject: \"Payment reminder: account {customer}\", body: \"Dear {customer_name}\"}] else . end))}" \
+    "$WORK/letters-base.json" >"$WORK/letters.json"
+  QUIET=1 api 201 '' createChangeRequest -body @letters.json
+  refused 422 config.validation_failed submitChangeRequest -p "id=$(field .id)" -if-match "$ETAG"
+  expect "the field refused" "$(field '[.errors[].field] | join(" ")')" "proposed.companies[$CC].dunning.letters[1/en].subject"
+  jq "{title: \"Dunning letters\", rationale: \"Maple's letters of level 1 (V071)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \"$CC\" then .dunning.letters = [
+      {level: 1, language: \"en\", subject: \"Payment reminder: account {customer_number}\",
+       body: \"Dear {customer_name},\n\nThe following items were overdue on {key_date}:\n{items}\n\nTotal due: {total_amount}\n\n{company_name}\"},
+      {level: 1, language: \"fr\", subject: \"Rappel de paiement : compte {customer_number}\",
+       body: \"Madame, Monsieur,\n\nLes postes suivants de {customer_name} étaient échus au {key_date} :\n{items}\n\nTotal dû : {total_amount}\n\n{company_name}\"}]
+      else . end))}" "$WORK/letters-base.json" >"$WORK/letters.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @letters.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  request=$(field .workflow_request_id)
+  approve priya "$request" "The letters, as agreed with the controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ruth
+  say "Two new customers buy from Maple: Côte Marine, which is written to in French, and Harbour Tools, which has no"
+  say "language on file. Ruth creates both on net 30 days, Carla approves them, and Ruth posts each an invoice:"
+  api 201 '"business partner \(.number) \(.name): \(.status), language \(.language)"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Côte Marine\", \"country_code\": \"CA\", \"language\": \"fr\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Buys marine fittings from Maple\"}"
+  cote=$(field .id)
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$cote" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  api 201 '"business partner \(.number) \(.name): \(.status), language \(.language // "none")"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Harbour Tools\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Buys hand tools from Maple\"}"
+  harbour=$(field .id)
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$harbour" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  for customer in "$cote" "$harbour"; do
+    QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+      \"items\": [{\"description\": \"Deck fittings\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"250.00\", \"currency\": \"CAD\"}}]}"
+    api 200 '"customer invoice \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency), due \(.net_due_date)"' \
+      postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  done
+  say "A run on $key, ten days past their due date $due, proposes a level 1 notice for each. Côte Marine's is written"
+  say "out in French, the notice's values in place of the placeholders; nothing is sent:"
+  QUIET=1 api 201 '' createDunningRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$key\"}"
+  run=$(field .id)
+  QUIET=1 api 200 '' listDunningNotices -p "id=$run" -p "customer_id=$cote"
+  notice=$(field '.items[0].id')
+  api 200 '"letter of level \(.level) in \(.language) (\(.source)): \(.subject)", (.body | split("\n")[] | "  \(.)")' getDunningLetter -p "id=$run" -p "notice_id=$notice"
+  expect "Côte Marine's letter" "$(field '"\(.language) \(.source) \(.subject)"')" "fr configured Rappel de paiement : compte $(field .customer_number)"
+  expect "its total due" "$(field '.body | split("\n") | map(select(startswith("Total"))) | join("")')" "Total dû : 250.00 CAD"
+  say "Maple has no letter in a language for Harbour Tools: its notice is written out in the level's first letter, English:"
+  QUIET=1 api 200 '' listDunningNotices -p "id=$run" -p "customer_id=$harbour"
+  notice=$(field '.items[0].id')
+  api 200 '"letter of level \(.level) in \(.language) (\(.source)): \(.subject)", (.body | split("\n")[] | "  \(.)")' getDunningLetter -p "id=$run" -p "notice_id=$notice"
+  expect "Harbour Tools' letter" "$(field '"\(.language) \(.source) \(.body | split("\n")[0])"')" "en configured Dear Harbour Tools,"
+  expect "its item line" "$(field '.body | split("\n")[3] | split("  ") | "\(.[2]) \(.[3]) \(.[4])"')" "$due 10 250.00 CAD"
+  QUIET=1 api 200 '' getDunningRun -p "id=$run"
+  expect "the run, still a proposal" "$(field .status)" proposed
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -28280,7 +28369,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_dunning_letters step_close'
 
 main() {
   stop_unseen

@@ -291,6 +291,7 @@ const (
 	GetDisputeCaseOperation                              OperationName = "GetDisputeCase"
 	GetDownPaymentRequestOperation                       OperationName = "GetDownPaymentRequest"
 	GetDunningBlockOperation                             OperationName = "GetDunningBlock"
+	GetDunningLetterOperation                            OperationName = "GetDunningLetter"
 	GetDunningRunOperation                               OperationName = "GetDunningRun"
 	GetEInvoiceOperation                                 OperationName = "GetEInvoice"
 	GetEInvoiceContentOperation                          OperationName = "GetEInvoiceContent"

@@ -22205,6 +22205,38 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}/notices/{notice_id}/letter":
+    get:
+      operationId: getDunningLetter
+      tags:
+        - collections
+      summary: Read a dunning notice written out as its letter
+      description: "A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071, ADR-0065 As built V071): a subject and a body in the company's text for the notice's level (`companies[].dunning.letters` of the configuration) in the customer's language (the business partner's `language`); where the company has none in that language, its first letter of the level as configured; where it has none for the level, the product's shipped English text (`source` says which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`), `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by item number: its document number, reference (`-` for none), net due date, days overdue and amount in its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's status. The name of a customer whose personal data is blocked is masked to a caller who may not read it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that does not exist, and so is a notice of another run."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - config.not_bootstrapped
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/NoticeId"
+      responses:
+        "200":
+          description: The notice written out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningLetter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/control-matrix:
     get:
       operationId: getControlMatrix
@@ -48657,6 +48689,15 @@ components:
         type: string
         format: uuid
       example: "0192a000-0000-7000-8000-000000000d01"
+    NoticeId:
+      name: notice_id
+      in: path
+      required: true
+      description: Dunning notice identifier (UUIDv7).
+      schema:
+        type: string
+        format: uuid
+      example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
     BankAccountId:
       name: bank_account_id
       in: path
@@ -74866,6 +74907,34 @@ components:
               previous_level: 0
               level: 1
               interest_amount: {amount: "0.00", currency: CAD}
+    DunningLetter:
+      type: object
+      description: "A dunning notice written out as the letter the customer is sent (collections, V071)."
+      required: [dunning_notice_id, dunning_run_id, customer_id, customer_number, level, language, source, subject, body]
+      properties:
+        dunning_notice_id: {type: string, format: uuid, description: "The notice (`GET /v1/dunning-runs/{id}/notices`).", readOnly: true}
+        dunning_run_id: {type: string, format: uuid, description: "The run that proposed it (`GET /v1/dunning-runs/{id}`).", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        level: {type: integer, format: int32, minimum: 1, maximum: 9, description: "The notice's dunning level, which the letter is chosen by.", readOnly: true}
+        language: {type: string, pattern: "^[a-z]{2}$", description: "The language of the letter's text (ISO 639-1): the customer's where the company has a letter of the level in it.", readOnly: true}
+        source:
+          type: string
+          x-extensible-enum: [configured, shipped]
+          description: "Where the text came from: `configured`, the company's letter (`companies[].dunning.letters`); `shipped`, the product's English text, where the company has no letter for the level. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        subject: {type: string, minLength: 1, description: "The subject, the notice's values in place of its placeholders.", readOnly: true}
+        body: {type: string, minLength: 1, description: "The plain-text body, lines separated by line feeds, the notice's values in place of its placeholders.", readOnly: true}
+      examples:
+        - dunning_notice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+          dunning_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          level: 1
+          language: en
+          source: shipped
+          subject: "Payment reminder from Maple Manufacturing Ltd. (level 1)"
+          body: "Dear Northwind Traders,\n\nAccording to our records, the following items of your account BP100042 were overdue on 2026-12-20:\n\nDocument  Reference  Due date  Days overdue  Amount\n1800000001  CI100001  2026-12-10  10  1050.00 CAD\n..."
     DunningChargeDocument:
       type: object
       description: "The customer debit memo a confirmed dunning run posted a notice's charge and interest with (T76h): absent from a notice charged nothing, from one of a run not confirmed and from one of a company that names neither dunning account. Its gross amount is the notice's `charge_amount` and `interest_amount` together, in the company's currency."

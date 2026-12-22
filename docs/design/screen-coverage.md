@@ -21,7 +21,7 @@ An operation without a screen is in one of four categories:
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 3 | 2 | 0 | 0 | 26 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
-| collections | 27 | 11 | 0 | 0 | 1 | 15 |
+| collections | 28 | 11 | 0 | 0 | 1 | 16 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
 | controlling | 52 | 50 | 0 | 0 | 0 | 2 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 800 | 598 | 22 | 5 | 20 | 155 |
+| **All** | 801 | 598 | 22 | 5 | 20 | 156 |
 
 ## agents
 
@@ -269,26 +269,27 @@ An operation without a screen is in one of four categories:
 | `cancelDunningRun` | Cancel a confirmed dunning run | `POST /dunning/{id}/cancel` |
 | `confirmDunningRun` | Confirm a dunning run | `POST /dunning/{id}/confirm` |
 
-### Without a screen (16)
+### Without a screen (17)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `createDisputeCase` | Open a dispute case on a customer's open items | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getDunningLetter` | Read a dunning notice written out as its letter | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## configuration
 

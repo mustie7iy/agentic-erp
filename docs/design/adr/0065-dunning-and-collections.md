@@ -1441,3 +1441,78 @@ else SAP's key in a fixed text, a warning. `collections.Migration.Blocks`
 reads the unreleased customer-level blocks ending on `LastKeyDate` for
 the run's reconciliation. A dunning run leaves the blocked customer's
 items out as `blocked_items` (§T76e), with nothing new in the run.
+
+### As built V071: dunning letters (po:2026-12-02 · po:2026-12-20 · PO 2026-12-21)
+
+The product owner decided V071 on 2026-12-21: dunning notices go out by
+e-mail over the tenant's own SMTP submission server, its credentials
+tenant-scoped secrets and its connection through the egress path, as
+connector secrets are (ADR-0017 As built, PO 2026-11-16); plain body
+text, no PDF and no attachment; one template per dunning level and
+language, tenant-editable, with a shipped default; sending through the
+outbox, idempotent; a failed send recorded and retried, never silently
+dropped; every send audited; no personal data in events beyond what the
+dunning events carry. Two slices: the letters and a notice written out
+(slice 1, read only), then the server, sending, status and retry (slice
+2). Decided by default within that decision, each listed for the product
+owner's digest:
+
+- **Letters are configuration** (slice 1). `companies[].dunning.letters`:
+  per level the company duns by and language (ISO 639-1, two lower-case
+  letters, as a business partner's `language` is kept), a `subject` (1-200
+  characters) and a plain-text `body` (1-8,000), tier 2 with the levels
+  (§2: they post nothing), compared by level and language in a change's
+  diff (`letters[<level>/<language>]`). Configuration, not a table of the
+  context, because the levels they belong to are configuration and a
+  governed change already gives a tenant's text its review, approval and
+  history (03 §3.5).
+- **Placeholders, no template language.** A text holds `{name}`
+  placeholders from a closed list, `config.LetterPlaceholders`: the
+  customer's name and number, the company's name, the run's key date, the
+  notice's level, overdue amount, charge, interest and total, and
+  `{items}`, one line per item (document number, reference or `-`, net due
+  date, days overdue, amount in its own currency, two spaces apart), in the
+  body alone. A `{` always opens a placeholder: an unknown or unclosed one
+  is refused when the change is submitted, so a typing mistake never
+  reaches a customer; a literal brace cannot be written. No conditions,
+  loops or functions: a tenant's text cannot run logic in the server
+  (security posture: the smaller surface). Neither text may hold a control
+  character, a line or paragraph separator or a bidirectional control but
+  the body's line feeds and tabs: the subject becomes a mail header line,
+  where a line break would start another header. The values put in place
+  of the placeholders are kept to their line the same way
+  (`platform/plaintext`, moved there from procurement's order document,
+  ADR-0054): a customer's name or an item's reference a user entered
+  cannot forge a header, an item line or the order of the amounts.
+- **Which letter.** The company's letter of the notice's level in the
+  customer's language; else the level's first letter as configured (a
+  customer whose language the company writes no letter in is written to
+  in one it does); else the product's shipped text (`shippedLetter`), in
+  English, one for every level, naming the level in its subject. A
+  customer without a language takes the level's first letter. Only
+  English is shipped: a French or Arabic text is the tenant's to write
+  (for the product owner: whether a shipped French text is wanted for
+  Canada, or an Arabic one for the UAE).
+- **Values.** Amounts are written as the API writes them, without
+  thousands separators, followed by their currency code (`160.00 EUR`),
+  dates as `YYYY-MM-DD`, so no language's way of grouping digits or
+  writing dates is assumed. The customer's and the company's names are as
+  they are now; the rest is the notice's as its run proposed it.
+- **Read.** `GET /v1/dunning-runs/{id}/notices/{notice_id}/letter`
+  (`getDunningLetter`, `collections.dunning.read`, an agent may read it as
+  it reads notices): the notice's level, the letter's language, `source`
+  (`configured`, `shipped`; open enumeration), subject and body, written
+  out at the read from the active configuration, whatever the run's
+  status. It changes and sends nothing. A notice of another run, or a run
+  of a company the caller may not act in, is not found. The customer's
+  name is masked as the notice's is (ADR-0079 §11). `partner.Payees`
+  gains `Languages`, read through collections' `Partners` port.
+- **No migration, no event, no audit record** in slice 1: nothing is
+  stored or changed.
+- **Walkthrough.** `step_dunning_letters` (step 189): Ada's letters of
+  level 1 in English and French through a tier 2 change, one naming an
+  unknown placeholder refused when submitted; Côte Marine (French) and
+  Harbour Tools (no language) each invoiced; a run ten days past their
+  due date proposes a notice for each, Côte Marine's written out in
+  French and Harbour Tools' in the level's first letter, English, with
+  its item line.

@@ -3626,8 +3626,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V071 (1/2): a credit controller reads a dunning notice written out as the letter its customer is sent: the company's text for the notice's level in the customer's language, else the level's first, else the shipped English text, with the notice's values in place of the placeholders; the letters are the tenant's configuration per level and language, tier 2",
+        "r": "V071 · ADR-0065 As built V071 · 03-data-model §3.5 (dunning.letters) · companies[].dunning.letters (config.DunningLetter, LetterPlaceholders, ParseLetter) · GET /v1/dunning-runs/{id}/notices/{notice_id}/letter (getDunningLetter, DunningLetter) · partner.Payees.Languages · TestDunningLettersValid, TestParseLetter, TestDunningLetterChosen, TestDunningLettersTier, TestDunningLetterWritten, TestDunningLetterShipped, TestDunningLetterNotFound, TestDunningLetterOfABlockedCustomer, TestDunningLetterWrittenAroundValidation, TestLetterValuesKeptToTheirLine · platform/plaintext (TestLine) · walkthrough step_dunning_letters (step 189)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0065",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: dunning variants: letters and e-mails, procedures per customer, charges and minimum amounts per currency, blocks in the collection worklist, scheduled and large runs as a workflow, a cancellation's reversal on a date of its own, tax on dunning charges (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: dunning variants: dunning letters sent by e-mail (V071 slice 2), procedures per customer, charges and minimum amounts per currency, blocks in the collection worklist, scheduled and large runs as a workflow, a cancellation's reversal on a date of its own, tax on dunning charges (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T76b, Later · docs/design/plan-depth-1.md §T76e, Later · docs/design/plan-depth-3.md §dun, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

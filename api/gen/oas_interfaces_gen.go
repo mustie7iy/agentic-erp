@@ -1141,6 +1141,10 @@ type GetDunningBlockRes interface {
 	getDunningBlockRes()
 }
 
+type GetDunningLetterRes interface {
+	getDunningLetterRes()
+}
+
 type GetDunningRunRes interface {
 	getDunningRunRes()
 }

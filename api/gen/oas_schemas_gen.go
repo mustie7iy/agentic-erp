@@ -31800,6 +31800,7 @@ func (*ConflictHeaders) getCreditExposureRes()                           {}
 func (*ConflictHeaders) getCustomerSalesDataRes()                        {}
 func (*ConflictHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
+func (*ConflictHeaders) getDunningLetterRes()                            {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
@@ -53900,6 +53901,126 @@ func (s *DunningChargeDocument) SetReversalDate(val OptDate) {
 	s.ReversalDate = val
 }
 
+// A dunning notice written out as the letter the customer is sent (collections, V071).
+// Ref: #/components/schemas/DunningLetter
+type DunningLetter struct {
+	// The notice (`GET /v1/dunning-runs/{id}/notices`).
+	DunningNoticeID uuid.UUID `json:"dunning_notice_id"`
+	// The run that proposed it (`GET /v1/dunning-runs/{id}`).
+	DunningRunID uuid.UUID `json:"dunning_run_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The notice's dunning level, which the letter is chosen by.
+	Level int32 `json:"level"`
+	// The language of the letter's text (ISO 639-1): the customer's where the company has a letter of the
+	// level in it.
+	Language string `json:"language"`
+	// Where the text came from: `configured`, the company's letter (`companies[].dunning.letters`);
+	// `shipped`, the product's English text, where the company has no letter for the level. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	Source string `json:"source"`
+	// The subject, the notice's values in place of its placeholders.
+	Subject string `json:"subject"`
+	// The plain-text body, lines separated by line feeds, the notice's values in place of its
+	// placeholders.
+	Body string `json:"body"`
+}
+
+// GetDunningNoticeID returns the value of DunningNoticeID.
+func (s *DunningLetter) GetDunningNoticeID() uuid.UUID {
+	return s.DunningNoticeID
+}
+
+// GetDunningRunID returns the value of DunningRunID.
+func (s *DunningLetter) GetDunningRunID() uuid.UUID {
+	return s.DunningRunID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningLetter) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *DunningLetter) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetLevel returns the value of Level.
+func (s *DunningLetter) GetLevel() int32 {
+	return s.Level
+}
+
+// GetLanguage returns the value of Language.
+func (s *DunningLetter) GetLanguage() string {
+	return s.Language
+}
+
+// GetSource returns the value of Source.
+func (s *DunningLetter) GetSource() string {
+	return s.Source
+}
+
+// GetSubject returns the value of Subject.
+func (s *DunningLetter) GetSubject() string {
+	return s.Subject
+}
+
+// GetBody returns the value of Body.
+func (s *DunningLetter) GetBody() string {
+	return s.Body
+}
+
+// SetDunningNoticeID sets the value of DunningNoticeID.
+func (s *DunningLetter) SetDunningNoticeID(val uuid.UUID) {
+	s.DunningNoticeID = val
+}
+
+// SetDunningRunID sets the value of DunningRunID.
+func (s *DunningLetter) SetDunningRunID(val uuid.UUID) {
+	s.DunningRunID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningLetter) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *DunningLetter) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetLevel sets the value of Level.
+func (s *DunningLetter) SetLevel(val int32) {
+	s.Level = val
+}
+
+// SetLanguage sets the value of Language.
+func (s *DunningLetter) SetLanguage(val string) {
+	s.Language = val
+}
+
+// SetSource sets the value of Source.
+func (s *DunningLetter) SetSource(val string) {
+	s.Source = val
+}
+
+// SetSubject sets the value of Subject.
+func (s *DunningLetter) SetSubject(val string) {
+	s.Subject = val
+}
+
+// SetBody sets the value of Body.
+func (s *DunningLetter) SetBody(val string) {
+	s.Body = val
+}
+
+func (*DunningLetter) getDunningLetterRes() {}
+
 // A dunning notice (collections, ADR-0065 §3): what a dunning run proposes for one customer.
 // Ref: #/components/schemas/DunningNotice
 type DunningNotice struct {
@@ -62400,6 +62521,18 @@ func (s *GetDunningBlockOKHeaders) SetResponse(val DunningBlock) {
 }
 
 func (*GetDunningBlockOKHeaders) getDunningBlockRes() {}
+
+type GetDunningLetterBadRequest Problem
+
+func (*GetDunningLetterBadRequest) getDunningLetterRes() {}
+
+type GetDunningLetterForbidden Problem
+
+func (*GetDunningLetterForbidden) getDunningLetterRes() {}
+
+type GetDunningLetterNotFound Problem
+
+func (*GetDunningLetterNotFound) getDunningLetterRes() {}
 
 type GetDunningRunBadRequest Problem
 
@@ -149601,6 +149734,7 @@ func (*TooManyRequestsHeaders) getDepreciationRunRes()                          
 func (*TooManyRequestsHeaders) getDisputeCaseRes()                              {}
 func (*TooManyRequestsHeaders) getDownPaymentRequestRes()                       {}
 func (*TooManyRequestsHeaders) getDunningBlockRes()                             {}
+func (*TooManyRequestsHeaders) getDunningLetterRes()                            {}
 func (*TooManyRequestsHeaders) getDunningRunRes()                               {}
 func (*TooManyRequestsHeaders) getEInvoiceContentRes()                          {}
 func (*TooManyRequestsHeaders) getEInvoiceRes()                                 {}
@@ -150705,6 +150839,7 @@ func (*UnauthorizedHeaders) getDepreciationRunRes()                          {}
 func (*UnauthorizedHeaders) getDisputeCaseRes()                              {}
 func (*UnauthorizedHeaders) getDownPaymentRequestRes()                       {}
 func (*UnauthorizedHeaders) getDunningBlockRes()                             {}
+func (*UnauthorizedHeaders) getDunningLetterRes()                            {}
 func (*UnauthorizedHeaders) getDunningRunRes()                               {}
 func (*UnauthorizedHeaders) getEInvoiceContentRes()                          {}
 func (*UnauthorizedHeaders) getEInvoiceRes()                                 {}

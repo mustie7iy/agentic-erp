@@ -99,9 +99,12 @@ type OpenItems interface {
 	Closed(ctx context.Context, refs []ledger.ItemRef) (map[ledger.ItemRef]bool, error)
 }
 
-// Partners names business partners by number and name (partner context).
+// Partners names business partners by number and name, and tells the
+// languages they are written to in, which a dunning letter is chosen by
+// (partner context, V071).
 type Partners interface {
 	Names(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.Named, error)
+	Languages(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // Settings reads the active configuration: a company's dunning levels

@@ -571,7 +571,13 @@ places, needed when a level charges interest, T76d; operational, tier 2;
 a company without levels has no dunning, §3.27; and `dunning.block_reasons`,
 optional, A008: each a former system's dunning block key `code` (one
 letter or digit, once) and the `reason`, up to 200 characters, a customer
-a migration run blocks from dunning for that key is blocked with; the revenue accounts a
+a migration run blocks from dunning for that key is blocked with; `dunning.letters`, optional, V071:
+the text a notice of a `level` the company duns by is written in, in a `language` of two lower-case letters
+(ISO 639-1), once per level and language, a `subject` of up to 200 and a plain-text `body` of up to 8,000
+characters, neither white space alone nor holding a control character, a line or paragraph separator or a
+bidirectional control but the body's line feeds and tabs,
+their `{placeholders}` those `config.LetterPlaceholders` names, `{items}` in the body alone; operational,
+tier 2; a level without a letter is written in the product's shipped English text; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
