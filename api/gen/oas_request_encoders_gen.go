@@ -381,6 +381,20 @@ func encodeCancelCustomerInvoiceRequest(
 	return nil
 }
 
+func encodeCancelCustomerRefundRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCancelDownPaymentRequestRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -1252,6 +1266,20 @@ func encodeCreateCustomerInvoiceRequest(
 	return nil
 }
 
+func encodeCreateCustomerRefundRequest(
+	req *CustomerRefundCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateCustomerSalesDataRequest(
 	req *CustomerSalesDataCreate,
 	r *http.Request,
@@ -1520,6 +1548,20 @@ func encodeCreateInternalOrderBudgetTransferRequest(
 
 func encodeCreateLeaseContractRequest(
 	req *LeaseContractCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateLeaseModificationRequest(
+	req *LeaseModificationCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -3364,6 +3406,34 @@ func encodeRedateProfitCenterRequest(
 	return nil
 }
 
+func encodeRefundCreditMemoRequestRequest(
+	req *CustomerCreditMemoRefund,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeRefundCustomerCreditMemoRequest(
+	req *CustomerCreditMemoRefund,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeRejectAccrualProposalRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -3956,6 +4026,20 @@ func encodeScheduleReportRequest(
 
 func encodeSendOutgoingEInvoiceRequest(
 	req *OutgoingEInvoiceSend,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetPurchaseOrderItemDeliveryCompletedRequest(
+	req *DeliveryCompletedSetting,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

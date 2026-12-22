@@ -26,7 +26,9 @@ import (
 // leaves outstanding then: the right-of-use amount its activation
 // credited (the liability at commencement and a payment due on the
 // commencement date), plus the interest of the lines whose interval ended
-// by the day, less the payments due by the day. The liability at the key
+// by the day, less the payments due by the day, plus what the
+// modifications effective by the day remeasured it by (ADR-0073 §12); the
+// lines and payments are those of the version the contract reads. The liability at the key
 // date is split by the schedule: the part still outstanding twelve months
 // later is non-current, the rest, the principal of the payments due within
 // the twelve months, is current; interest of intervals ending after the
@@ -178,7 +180,7 @@ func (e *Endpoints) splitLines(ctx context.Context, tx pgx.Tx, co tenancy.Entity
 	}
 	rows, _ := tx.Query(ctx, `SELECT k.id, k.document_number, k.lessor_id, k.cost_center_id, k.commencement_date, k.term_months,
 			k.payment_frequency, k.payment_timing, k.right_of_use_amount,
-			interest.by_key, interest.by_until, interest.not_posted, paid.by_key, paid.by_until
+			interest.by_key, interest.by_until, interest.not_posted, paid.by_key, paid.by_until, remeasured.by_key, remeasured.by_until
 		FROM leases.contract k
 		CROSS JOIN LATERAL (SELECT max(rp.last_line_no) AS last_line_no FROM leases.run_posting rp
 			JOIN leases.run r ON r.tenant_id = rp.tenant_id AND r.id = rp.run_id
@@ -186,10 +188,13 @@ func (e *Endpoints) splitLines(ctx context.Context, tx pgx.Tx, co tenancy.Entity
 		CROSS JOIN LATERAL (SELECT coalesce(sum(s.interest) FILTER (WHERE s.period_end <= $3), 0)::bigint AS by_key,
 				coalesce(sum(s.interest) FILTER (WHERE s.period_end <= $4), 0)::bigint AS by_until,
 				coalesce(sum(s.interest) FILTER (WHERE s.period_end <= $3 AND s.line_no > coalesce(posted.last_line_no, 0)), 0)::bigint AS not_posted
-			FROM leases.schedule_line s WHERE s.tenant_id = k.tenant_id AND s.contract_id = k.id) interest
+			FROM leases.schedule_line s WHERE s.tenant_id = k.tenant_id AND s.contract_id = k.id AND s.schedule_version = k.schedule_version) interest
 		CROSS JOIN LATERAL (SELECT coalesce(sum(p.amount) FILTER (WHERE p.due_date <= $3), 0)::bigint AS by_key,
 				coalesce(sum(p.amount) FILTER (WHERE p.due_date <= $4), 0)::bigint AS by_until
 			FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision) paid
+		CROSS JOIN LATERAL (SELECT coalesce(sum(m.liability_after - m.liability_before) FILTER (WHERE m.effective_date <= $3), 0)::bigint AS by_key,
+				coalesce(sum(m.liability_after - m.liability_before) FILTER (WHERE m.effective_date <= $4), 0)::bigint AS by_until
+			FROM leases.modification m WHERE m.tenant_id = k.tenant_id AND m.contract_id = k.id) remeasured
 		WHERE k.legal_entity_id = $1 AND k.status = $2 AND k.commencement_date <= $3
 		ORDER BY k.document_number, k.id LIMIT $5`, co.ID, Active, keyDate, until, limit+1)
 	var out []SplitLine
@@ -201,16 +206,20 @@ func (e *Endpoints) splitLines(ctx context.Context, tx pgx.Tx, co tenancy.Entity
 		frequency, timing                              string
 		rightOfUse                                     money.Minor
 		interestKey, interestUntil, paidKey, paidUntil money.Minor
+		remeasuredKey, remeasuredUntil                 money.Minor
 	}
 	_, err := pgx.ForEachRow(rows, []any{&row.l.ContractID, &row.l.DocumentNumber, &row.l.LessorID, &row.l.CostCenterID, &row.commencement, &row.term,
-		&row.frequency, &row.timing, &row.rightOfUse, &row.interestKey, &row.interestUntil, &row.l.InterestNotPosted, &row.paidKey, &row.paidUntil}, func() error {
+		&row.frequency, &row.timing, &row.rightOfUse, &row.interestKey, &row.interestUntil, &row.l.InterestNotPosted, &row.paidKey, &row.paidUntil, &row.remeasuredKey,
+		&row.remeasuredUntil}, func() error {
 		count++
 		l := row.l
 		l.Terms = Terms{Commencement: row.commencement, TermMonths: row.term, Interval: frequencies[row.frequency], Timing: row.timing}
 		// Each is a liability the stored schedule leaves outstanding on a
-		// day, between zero and the payments' sum, which is an amount.
-		l.Liability = row.rightOfUse + row.interestKey - row.paidKey
-		l.NonCurrent = row.rightOfUse + row.interestUntil - row.paidUntil
+		// day, between zero and the payments' sum, which is an amount: what
+		// the activation credited, moved by the interest, the payments and
+		// the remeasurements of the modifications effective by then.
+		l.Liability = row.rightOfUse + row.interestKey - row.paidKey + row.remeasuredKey
+		l.NonCurrent = row.rightOfUse + row.interestUntil - row.paidUntil + row.remeasuredUntil
 		l.Current = l.Liability - l.NonCurrent
 		if l.Liability != 0 || l.InterestNotPosted != 0 {
 			out = append(out, l)

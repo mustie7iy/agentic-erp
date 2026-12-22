@@ -871,7 +871,7 @@ job_roles() {
     ledger.cost_center.read inventory.valuation.read receivables.invoice.read sales.billing.read collections.worklist.read \
     collections.worklist.write config.change.read config.version.read audit.event.read agents.session.read agents.recommendation.decide
   job ar_accountant "Accounts receivable accountant" receivables.invoice.read receivables.invoice.write receivables.invoice.post \
-    receivables.payment.apply receivables.down_payment.request collections.worklist.read collections.worklist.write \
+    receivables.payment.apply receivables.down_payment.request receivables.refund.request collections.worklist.read collections.worklist.write \
     collections.dunning.read collections.dunning.run collections.dunning.block collections.dispute.read collections.dispute.write \
     collections.dispute.resolve credit.limit.read credit.limit.write sales.order.read sales.customer_sales_data.read \
     sales.billing.read sales.billing.write \
@@ -920,7 +920,7 @@ job_roles() {
     sales.quotation.read materials.material.read analytics.query.run
   job revenue_accountant "Revenue accountant" revenue.contract.read revenue.contract.write revenue.contract.activate \
     revenue.recognition.run ledger.entry.read sales.order.read sales.billing.read
-  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.run.post \
+  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.contract.modify leases.run.post \
     assets.asset.read ledger.entry.read ledger.cost_center.read audit.event.read
   job financial_analyst "Financial analyst" analytics.query.run analytics.report.read analytics.report.write analytics.alert.read \
     analytics.watcher.read ledger.entry.read ledger.cost_center.read sales.order.read sales.billing.read controlling.plan.read \
@@ -13972,9 +13972,12 @@ month_first() {
 # entered with the offer's payment and is corrected before activation;
 # the active contract's cost center is corrected after the run, and a
 # correction of its payment is refused (V092, lease_draft_corrected and
-# lease_active_corrected).
+# lease_active_corrected). The contract's payments are posted by the lease
+# run (V102, ADR-0073 §13): the run posts the payment due on the
+# commencement date as Tyrell's open item, due that day, which the payment
+# run of step 101, for what is due within 30 days, pays.
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation and the first payment as Tyrell's open item; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account; a market rent review from the next interval reassessed, the liability remeasured, the asset adjusted and the schedule's version 2 read"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -13988,16 +13991,17 @@ step_lease() {
   start=$(month_first "$TODAY" 0)
   say "Maple leases a floor of office space from Tyrell for three years from $start, at 5,000.00 CAD a month,"
   say "paid at the start of each month. Lena decides that the contract is a lease, its term and its discount rate,"
-  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). She types the payment"
-  say "from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
+  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). Tyrell sends no invoice"
+  say "for the rent, so the lease run posts each payment due to Tyrell's account (payment_posting run, ADR-0073 §13)."
+  say "She types the payment from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
   body="{\"legal_entity_id\": \"$LE\", \"lessor_id\": \"$supplier\", \"commencement_date\": \"$start\", \"term_months\": 36,
     \"payment_amount\": {\"amount\": \"5500.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
-    \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\"}"
+    \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\", \"payment_posting\": \"run\"}"
   api 201 '"lease contract \(.document_number) of \(.company_code) \(.company_name) with \(.lessor_number) \(.lessor_name): \(.status), from \(.commencement_date) to \(.end_date), \(.term_months) months, \(.payment_amount.amount) \(.payment_amount.currency) \(.payment_frequency) in \(.payment_timing), \(.annual_discount_rate_percent) percent, cost center \(.cost_center_code); \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
     createLeaseContract -body "$body"
   contract=$(field .id)
   number=$(field .document_number)
-  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount)"')" "draft 1 198000.00"
+  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount) \(.payment_posting)"')" "draft 1 198000.00 run"
   lease_draft_corrected "$contract"
   expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 2 $supplier CC-1100"
   expect "the term's last day" "$(field .end_date)" "$(date_add "$(month_first "$TODAY" 36)" -1)"
@@ -14039,7 +14043,7 @@ step_lease() {
     "$(field "[(.totals.depreciation | $cents) == (.right_of_use_asset | $cents), (.totals.interest | $cents) == (.totals.payments | $cents) - (.right_of_use_asset | $cents)] | map(tostring) | join(\" \")")" "true true"
   say "Lena activates the contract at the version she read. One entry dated the commencement date debits the"
   say "right-of-use asset (1660) and credits the lease liability (2650) with $rou CAD: the liability and the payment due"
-  say "that day, which the liability holds until Tyrell's invoice for it is posted (ADR-0073 §7)."
+  say "that day, which the liability holds until the lease run posts it to Tyrell's account (ADR-0073 §7, §13)."
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   api 200 '"lease contract \(.document_number): \(.status), version \(.version), lease liability \(.lease_liability.amount), right-of-use asset \(.right_of_use_asset.amount) \(.right_of_use_asset.currency), journal entry \(.journal_entry_number)"' \
     activateLeaseContract -p "id=$contract" -if-match "$ETAG"
@@ -14065,6 +14069,7 @@ step_lease() {
   lease_run "$contract" "$number" "$year" "$period"
   lease_active_corrected "$contract"
   lease_split "$contract" "$number"
+  lease_modified "$contract" "$number"
   LEASE_CONTRACT=$contract
   passed
 }
@@ -14119,10 +14124,10 @@ lease_active_corrected() {
 # non-current. The contract's liability is its schedule's first closing
 # liability, its non-current part the closing liability twelve months
 # later (line 13), its current part the rest, exactly. It reconciles to
-# the lease liability account 2650: the activation's and the run's
-# credits are the account's balance, and the difference is the payment
-# due on the commencement date, whose invoice from Tyrell is not posted
-# against the account in the story.
+# the lease liability account 2650 without a difference: the activation's
+# and the run's credits less the payment due on the commencement date,
+# which the run debited as Tyrell's open item (V102), are the account's
+# balance.
 lease_split() {
   local contract=$1 number=$2 key cents='(.amount | sub("\\."; "") | tonumber)' credit
   QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
@@ -14130,7 +14135,7 @@ lease_split() {
   local liability non_current
   liability=$(field .lines[0].closing_liability.amount)
   non_current=$(field .lines[12].closing_liability.amount)
-  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents)")
+  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents) - (.lines[0].payment | $cents)")
   say "At the period's end, $key, Lena reads Maple's lease liability split for the balance sheet (ADR-0073 §11): what is"
   say "due within twelve months is current (IAS 1.69(c)), the rest non-current; lease liabilities stand apart from other"
   say "liabilities (IFRS 16.47(b)). Nothing is posted; the split is read from the stored schedule and reconciled to 2650:"
@@ -14142,13 +14147,75 @@ lease_split() {
     "$(field "[(.items[0], .totals) | (.current | $cents) + (.non_current | $cents) == (.liability | $cents)] | map(tostring) | join(\" \")")" "true true"
   expect "the totals: the one contract's" "$(field '"\(.totals.liability.amount) \(.totals.non_current.amount) \(.totals.interest_not_posted.amount)"')" \
     "$liability $non_current 0.00"
-  say "The account holds the activation's and the run's credits; it differs from the split by the 5,000.00 due on the"
-  say "commencement date, which the liability holds until Tyrell's invoice for it is posted against 2650:"
-  expect "the account's balance: the right-of-use amount and the first interest, to the cent" \
+  say "The account holds the activation's and the run's credits less the 5,000.00 due on the commencement date, which the"
+  say "run posted to Tyrell's account; it agrees with the split:"
+  expect "the account's balance: the right-of-use amount and the first interest less the first payment, to the cent" \
     "$(field "[.reconciliation.account_number, (.reconciliation.account_balance | $cents)] | map(tostring) | join(\" \")")" "2650 $credit"
   expect "the reconciliation: balance less the split as posted is the payment due" \
     "$(field "[(.reconciliation.account_balance | $cents) - (.reconciliation.posted_liability | $cents) == (.reconciliation.difference | $cents), .reconciliation.difference.amount] | map(tostring) | join(\" \")")" \
-    "true 5000.00"
+    "true 0.00"
+}
+
+# lease_modified CONTRACT NUMBER is V093's and V105's part of step_lease
+# (ADR-0073 §12; IFRS 16.42(b), 43, 39): the lease has a market rent
+# review; today Tyrell's review raises the rent to 5,250.00 CAD from the
+# next payment interval, the second. Lena enters it as a reassessment of
+# the payments at the unchanged 6 percent. The liability at the start of
+# line 2 is remeasured from the revised payments, the right-of-use asset
+# takes the difference, and one entry dated today (the agreement's day)
+# posts it; the schedule's version 2 keeps line 1, which the run posted, as
+# it was. A change from mid-interval and another rate on a reassessment of
+# the payments are refused naming their fields. The split at the period's
+# end then reads the remeasured liability.
+lease_modified() {
+  local contract=$1 number=$2 from key old_opening liability delta entry body cents='(.amount | sub("\\."; "") | tonumber)'
+  QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
+  from=$(field .lines[1].period_start)
+  key=$(field .lines[0].period_end)
+  old_opening=$(field .lines[1].opening_liability.amount)
+  say "Tyrell's market rent review raises the rent to 5,250.00 CAD a month from $from, the second payment. Lena enters it"
+  say "today as a reassessment of the payments (IFRS 16.42(b)): the discount rate stays 6 percent (IFRS 16.43). A change"
+  say "applies from the first day of an interval no run posted, and a reassessment of the payments keeps the rate:"
+  body="{\"kind\": \"reassessment\", \"effective_date\": \"$TODAY\", \"changes_from\": \"$from\",
+    \"payment_amount\": {\"amount\": \"5250.00\", \"currency\": \"CAD\"}, \"reason\": \"Market rent review under clause 4 of the lease.\"}"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  refused 422 leases.changes_not_from_interval_start createLeaseModification -p "id=$contract" -if-match "$ETAG" \
+    -body "$(jq -c --arg d "$(date_add "$from" 1)" '.changes_from = $d' <<<"$body")"
+  expect "the field refused" "$(field '.errors[0].field')" changes_from
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  refused 422 leases.rate_unchanged_on_reassessment createLeaseModification -p "id=$contract" -if-match "$ETAG" \
+    -body "$(jq -c '.annual_discount_rate_percent = "7"' <<<"$body")"
+  expect "the field refused" "$(field '.errors[0].field')" annual_discount_rate_percent
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  say "Entered as it is, the liability at $from is remeasured from the revised payments and the right-of-use asset"
+  say "takes the difference (IFRS 16.39); one entry dated today posts it, and the schedule gets its version 2:"
+  api 201 '"lease contract \(.document_number) \(.kind) agreed \(.effective_date), from line \(.first_line_no) (\(.changes_from)): payment \(.payment_before.amount) to \(.payment_after.amount), liability \(.liability_before.amount) to \(.liability_after.amount), right-of-use \(.right_of_use_before.amount) to \(.right_of_use_after.amount), profit or loss \(.profit_or_loss.amount) \(.currency); schedule version \(.schedule_version), journal entry \(.journal_entry_number)"' \
+    createLeaseModification -p "id=$contract" -if-match "$ETAG" -body "$body"
+  expect "the modification" "$(field '"\(.kind) \(.first_line_no) \(.schedule_version) \(.contract_version) \(.liability_before.amount) \(.profit_or_loss.amount)"')" \
+    "reassessment 2 2 5 $old_opening 0.00"
+  liability=$(field .liability_after.amount)
+  delta=$(field "(.liability_after | $cents) - (.liability_before | $cents)")
+  expect "the asset moved by the liability's change" "$(field "[(.right_of_use_after | $cents) - (.right_of_use_before | $cents) == $delta, $delta > 0] | map(tostring) | join(\" \")")" "true true"
+  entry=$(field .journal_entry_id)
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  expect "the entry: dated today, 1660 debited and 2650 credited by the change" \
+    "$(field "[.posting_date, .source_context, ([.lines[] | select(.account_id == \"$(account 1660)\") | .amount | $cents] | add), ([.lines[] | select(.account_id == \"$(account 2650)\") | .amount | $cents] | add)] | map(tostring) | join(\" \")")" \
+    "$TODAY leases $delta -$delta"
+  say "The schedule's version 2 keeps the posted first line and starts the second from the remeasured liability:"
+  api 200 '"schedule of \(.document_number), version \(.schedule_version)", (.lines[0, 1, 35] | "  line \(.line_no) from \(.period_start): opening \(.opening_liability.amount), payment \(.payment.amount), interest \(.interest.amount), closing \(.closing_liability.amount)")' \
+    getLeaseSchedule -p "id=$contract"
+  expect "the new version: line 2's opening and payment, the last line closing at zero" \
+    "$(field '"\(.schedule_version) \(.lines[1].opening_liability.amount) \(.lines[1].payment.amount) \(.lines[35].closing_liability.amount) \(.lines[35].right_of_use_closing.amount)"')" \
+    "2 $liability 5250.00 0.00 0.00"
+  QUIET=1 api 200 '' listLeaseModifications -p "id=$contract"
+  expect "the contract's modifications" "$(field '[.items[] | "\(.schedule_version) \(.kind) \(.changes_from)"] | join(", ")')" "2 reassessment $from"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract: version, schedule version, payment from line 2" "$(field '"\(.version) \(.schedule_version) \(.payment_amount.amount) \(.payments[1].amount.amount)"')" \
+    "5 2 5250.00 5250.00"
+  say "At the period's end the split reads the remeasured liability, still reconciled to 2650:"
+  QUIET=1 api 200 '' getLeaseLiabilitySplit -p "legal_entity_id=$LE" -p "key_date=$key"
+  expect "the split's liability: the remeasured one, and no difference in the reconciliation" \
+    "$(field '"\([.items[] | select(.document_number == "'"$number"'") | .liability.amount] | join(" ")) \(.reconciliation.difference.amount)"')" "$liability 0.00"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease
@@ -14158,19 +14225,23 @@ lease_split() {
 # one entry dated that day, its interest debited to 6720 and credited to
 # the lease liability (2650), its depreciation debited to 6730 and
 # credited to accumulated depreciation (1669), the expenses on the
-# contract's cost center. The lease payment is not posted by the run. A
-# second run of the period is refused.
+# contract's cost center. The contract's payments are posted by the run
+# (V102, ADR-0073 §13): the payment due on the commencement date is posted
+# as Tyrell's open item, one entry of type KR dated that day debiting the
+# liability, due that day; the contract's payment 1 names the run and the
+# entry. A second run of the period is refused.
 lease_run() {
   local contract=$1 number=$2 year=$3 period=$4 run interest depreciation entry body
   say "At the end of the period Lena runs lease accounting for Maple and period $period of $year (ADR-0073 §9). For each active"
   say "contract the run posts the stored schedule lines whose interval ends by the period's last day, here the first:"
   say "its interest against the lease liability (2650) and its depreciation against accumulated depreciation (1669), the"
-  say "expenses (6720, 6730) on the contract's cost center. Tyrell's invoice for the payment is posted by a person:"
+  say "expenses (6720, 6730) on the contract's cost center. The contract's payments are posted by the run: the payment due"
+  say "on the commencement date is posted to Tyrell's account as an open item due that day, the liability debited (ADR-0073 §13):"
   QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
   interest=$(field .lines[0].interest.amount)
   depreciation=$(field .lines[0].depreciation.amount)
   body="{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $year, \"fiscal_period\": $period}"
-  api 201 '"lease run of \(.company_code) \(.company_name) for \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.contract_count) contracts read, \(.posting_count) posted; interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount) \(.currency)", (.postings[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name) on \(.cost_center_code): lines \(.first_line_no) to \(.last_line_no), interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), journal entry \(.journal_entry_number)")' \
+  api 201 '"lease run of \(.company_code) \(.company_name) for \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.contract_count) contracts read, \(.posting_count) posted; interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), payments \(.payment_amount.amount) \(.currency)", (.postings[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name) on \(.cost_center_code): lines \(.first_line_no) to \(.last_line_no), interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), journal entry \(.journal_entry_number)"), (.payments[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name): payments \(.first_payment_no) to \(.last_payment_no), \(.payment_amount.amount) \(.payment_amount.currency) dated \(.posting_date), journal entry \(.journal_entry_number)")' \
     createLeaseRun -body "$body"
   run=$(field .id)
   expect "the run's period, contracts read and posted" "$(field '"\(.fiscal_year)/\(.fiscal_period) \(.contract_count) \(.posting_count) \(.currency)"')" "$year/$period 1 1 CAD"
@@ -14187,12 +14258,41 @@ lease_run() {
     "$(field "[.lines[] | select(.account_id == \"$(account 6730)\" or .account_id == \"$(account 1669)\") | .amount.amount] | sort | join(\" \")")" \
     "$(printf '%s\n' "$depreciation" "-$depreciation" | sort | paste -sd' ' -)"
   expect "the entry's four lines" "$(field '.lines | length')" 4
+  lease_run_payment "$contract" "$number" "$run"
   say "The run is read back and listed; one run per company and period, so a second is refused:"
   QUIET=1 api 200 '' getLeaseRun -p "id=$run"
-  expect "the run read back" "$(field '"\(.id) \(.posting_count) \(.postings | length)"')" "$run 1 1"
+  expect "the run read back" "$(field '"\(.id) \(.posting_count) \(.postings | length) \(.payment_count) \(.payments | length)"')" "$run 1 1 1 1"
   api 200 '.items[] | "  \(.company_code) \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.posting_count) of \(.contract_count) contracts posted"' \
     listLeaseRuns -p "legal_entity_id=$LE"
   refused 409 leases.run_exists createLeaseRun -body "$body"
+}
+
+# lease_run_payment CONTRACT NUMBER RUN is V102's part of step_lease
+# (ADR-0073 §13), read from the run's answer in last.json: the run posted
+# the contract's first payment, due on the commencement date, as one entry
+# of type KR dated that day, 5,000.00 debited to the lease liability (2650)
+# and credited to Tyrell's account; Tyrell's open item is due that day, and
+# the contract's payment 1 names the run and the entry, payment 2 nothing.
+lease_run_payment() {
+  local contract=$1 number=$2 run=$3 start entry
+  QUIET=1 api 200 '' getLeaseRun -p "id=$run"
+  expect "the run's payments: one contract's, the first payment" \
+    "$(field '"\(.payment_count) \(.payment_amount.amount) \(.payments[0].document_number) \(.payments[0].first_payment_no) \(.payments[0].last_payment_no)"')" "1 5000.00 $number 1 1"
+  start=$(field '.payments[0].posting_date')
+  entry=$(field '.payments[0].journal_entry_id')
+  api 200 '"journal entry \(.document_number), \(.document_type), source \(.source_context), posted \(.posting_date), reference \(.reference)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
+    getJournalEntry -p "id=$entry"
+  expect "the payment entry: type, source, reference and date" "$(field '"\(.document_type) \(.source_context) \(.reference) \(.posting_date)"')" "KR leases $number $start"
+  expect "the lease liability debited by the payment" "$(field "[.lines[] | select(.account_id == \"$(account 2650)\") | .amount.amount] | join(\" \")")" "5000.00"
+  say "Tyrell's open item from the run is due on the payment's date, so a payment run takes it as any supplier's item"
+  say "(step 101's run, for what is due within 30 days, pays it with the cleaning invoice):"
+  api 200 ".items[] | select(.journal_entry_id == \"$entry\") | \"  open item of Tyrell: \\(.amount.amount) \\(.amount.currency), due \\(.payment_terms.net_due_date)\"" \
+    listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$SUPPLIER" -p "due_date_to=$start" -p page_size=500
+  expect "Tyrell's item from the run and its due date" \
+    "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | \"\\(.amount.amount) \\(.payment_terms.net_due_date)\"] | join(\", \")")" "-5000.00 $start"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract's payments 1 and 2: posted by the run, not yet" \
+    "$(field '"\(.payments[0].posting.lease_run_id) \(.payments[0].posting.journal_entry_id) \(.payments[1].posting // "none")"')" "$run $entry none"
 }
 
 # step_expense_report is T87a (ADR-0074): Ada gives Maple two expense
@@ -17431,8 +17531,10 @@ as_at_query() {
 # is received naming a new batch, which the receipt creates with its
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
+# Last (V376), ten brackets bought above the moving price go back naming
+# their goods receipt, at its value (stock_receipt_named_return).
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377); ten brackets bought above the moving price returned naming their goods receipt, at its value, the valuation as it was after (V376)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17507,8 +17609,60 @@ step_stock_receipt() {
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
   stock_receipt_tolerances
+  stock_receipt_completed_by_hand
   stock_receipt_inspection
+  stock_receipt_named_return
   passed
+}
+
+# stock_receipt_named_return is step_stock_receipt's return naming its
+# goods receipt (V376, ADR-0082 As built V376): Ben orders ten brackets
+# from Tyrell at 3.00, above the bracket's moving price; four go back
+# naming the receipt, out of the main store at the receipt's 12.00 rather
+# than at the stock's moving price, GR/IR debited the same, no price
+# difference; the receipt is not reversed while they are out; the other
+# six go back too, the two returns taking back exactly the receipt's
+# 30.00, so the bracket's valuation is as it was before the order.
+stock_receipt_named_return() {
+  local po gr before
+  as ben
+  before=$(valuation "$MATERIAL")
+  say "Ben orders ten brackets from Tyrell's new shop at 3.00 CAD, above the bracket's moving price, and receives them:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\",
+      \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [{\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\",
+      \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets from the new shop"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number)"' postGoodsReceipt \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  gr=$(field .id)
+  named_return() { # quantity: a return of the order's item naming the receipt's item 1
+    printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "movement_type": "122", "reason": "Out of tolerance", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "%s", "unit": "EA"}, "returned_receipt": {"goods_receipt_id": "%s", "item_no": 1}}]}' \
+      "$LE" "$TODAY" "$TODAY" "$po" "$1" "$gr"
+  }
+  say "Four are out of tolerance. Ben returns them naming the goods receipt they came in on (V376): they leave the main"
+  say "store at what that receipt valued them at, 3.00 each, not at the moving price, so GR/IR's debit at the order"
+  say "price leaves no price difference and the moving price follows:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) of goods receipt \(.returned_receipt.document_number) item \(.returned_receipt.item_no)")' \
+    postGoodsReceipt -body "$(named_return 4)"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.quantity.value) worth \(.amount.amount), price difference \(.price_difference.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-4/-12.00/0.00"
+  say "The receipt is not reversed while goods that went back against it are out:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$gr"
+  refused 409 procurement.goods_receipt_returned reverseGoodsReceipt -p "id=$gr" -if-match "$ETAG" -body '{}'
+  say "The other six fail too and go back the same way: the two returns take back exactly the receipt's 30.00, so the"
+  say "bracket's valuation is what it was before the order:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)"' postGoodsReceipt -body "$(named_return 6)"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the second named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-6/-18.00/0.00"
+  expect "the bracket's valuation after both" "$(valuation "$MATERIAL")" "$before"
 }
 
 # stock_receipt_quality_return is stock_receipt_inspection's return out of
@@ -17657,6 +17811,41 @@ stock_receipt_tolerances() {
   refused 409 procurement.over_delivery postGoodsReceipt -body "$(tape_receipt 1)"
   QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
   expect "the tape received" "$(field '"\(.items[0].received_quantity.value) \(.items[0].open_quantity.value) \(.items[0].delivery_completed)"')" "22 0 true"
+}
+
+# stock_receipt_completed_by_hand is step_stock_receipt's delivery
+# completed indicator set by hand (V381): Tyrell will deliver only 6 of
+# an item's 10 boxes of labels, beyond its tolerance of 0, so Ben sets it
+# delivery completed: nothing of it is open and the order, still
+# released, is delivered completely; taken off, its 4 are open again.
+stock_receipt_completed_by_hand() {
+  local po
+  as ben
+  say "Ben orders 10 boxes of shipping labels at 3.00 CAD from Tyrell (no tolerance), and Tyrell delivers 6:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+      {\"description\": \"Shipping labels, box of 500\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Shipping labels"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number)"' postGoodsReceipt -body "$(printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "6", "unit": "EA"}}]}' \
+    "$LE" "$TODAY" "$TODAY" "$po")"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  expect "the labels after 6" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value)"')" "false 4"
+  say "Tyrell has discontinued the labels: Ben sets the item delivery completed by hand (V381), so nothing more of it is"
+  say "expected and the order, still released for Tyrell's invoice of the 6, is delivered completely:"
+  api 200 '"order \(.document_number): \(.status), delivered completely \(.delivery_completed)", (.items[] | "  item \(.item_no): \(.received_quantity.value) received, \(.open_quantity.value) open, by hand \(.delivery_completed_by_hand)")' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  expect "the labels set by hand" "$(field '"\(.status) \(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "released true 0 true"
+  refused 409 procurement.delivery_completed_unchanged setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  say "Tyrell finds stock after all: Ben takes the setting off, and the 4 are open again:"
+  api 200 '"  item \(.items[0].item_no): \(.items[0].open_quantity.value) open, delivered completely \(.items[0].delivery_completed)"' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": false}'
+  expect "the labels taken off" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "false 4 false"
 }
 
 # supplier_return is a request returning n brackets of the order's item 1
@@ -24012,9 +24201,12 @@ cost_object_order() {
 # cost their goods issue took, its WA entry crediting the cost of goods
 # sold 5016 and debiting the stock 1416; the store holds 2 more, the
 # valuation their value, and the washers' cost of sales by segment falls by
-# it. The 653 is not reversed by hand.
+# it. The 653 is not reversed by hand. A third washer comes back by a
+# receipt naming the delivery it returns (V433,
+# return_into_stock_of_delivery), and a fourth's receipt, wrong, is
+# reversed (V432, return_receipt_reversed).
 step_return_into_stock() {
-  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand"
+  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand; a third washer's receipt names the delivery it returns, at that delivery's cost, and its goods issue is not reversed since; a wrong receipt is reversed by a 654 at its 653's value"
   local order delivery doc returns number receipt cost issued md before after stock costs tag
   [ -n "${M10_WASHER:-}" ] && [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's washers and Montreal store are not there"
   accounts
@@ -24091,13 +24283,92 @@ step_return_into_stock() {
     getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
   expect "the cost of sales in cents" "$(cents "$(field .totals.cost_of_sales.amount)")" "$(( $(cents "$costs") - $(cents "$cost") ))"
   as ines
-  say "The 653 is not reversed by hand (a reversal of a return is Later):"
+  say "The 653 is not reversed by hand: reversing its return receipt reverses it (V432):"
   refused 409 inventory.reverse_customer_return reverseMaterialDocument -p "id=$md" -if-match "$tag"
   say "The returns moved the valuations (step 130's 122 in Toronto, this 653 in Montreal): the stock metrics read them"
   say "as the valuations list them, in both plants:"
   stock_analytics
   stock_analytics "$MONTREAL"
+  return_into_stock_of_delivery "$order" "$delivery" "$doc" "$issued"
+  return_receipt_reversed "$doc"
   passed
+}
+
+# return_into_stock_of_delivery is V433 (ADR-0083 As built V433): of the
+# washers step_return_into_stock delivered, billed and took 2 back of,
+# Sally takes one more back by a returns order whose receipt names the
+# delivery it returns. It goes back at its share of that delivery's goods
+# issue's cost: 1 of the 3 it delivered that are not back, of what the 2
+# back did not take. Wade's reversal of that goods issue is refused while the
+# receipt names it.
+return_into_stock_of_delivery() {
+  local order=$1 delivery=$2 doc=$3 issued=$4 returns sales cost
+  as sally
+  say "Northwind sends a third washer back. Its receipt names the delivery it returns (V433), so it goes back at its"
+  say "share of that delivery's goods issue's cost: 1 of the 3 not back, of what the 2 back did not take:"
+  QUIET=1 api 200 '' listSalesDeliveries -p "id=$order"
+  sales=$(field "[.items[] | select(.outbound_delivery_id == \"$delivery\") | .id][0]")
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of delivery \(.delivery_no), cost \(.cost.amount) \(.cost.currency)")' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\", \"delivery_id\": \"$sales\"}]}"
+  cost=$(field '.items[0].cost.amount')
+  expect "the delivery the item names" "$(field '.items[0].delivery_id')" "$sales"
+  expect "the washer's cost in cents, its share of what the 2 back left of the $issued the delivery's goods issue took" "$(cents "$cost")" \
+    "$(jq -rn --argjson c "$(cents "$issued")" '($c - ($c * 2 / 5 | round)) / 3 | round')"
+  as wade
+  say "Wade cannot reverse that goods issue now: a return receipt names it and took its washer back at its cost:"
+  QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
+  refused 409 sales.delivery_returned reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+}
+
+# return_receipt_reversed is V432 (ADR-0083 As built V432): a receipt
+# of a fourth washer was confirmed in error (it never arrived); Sally
+# reverses it at the returns order's version: a 654 takes the washer out
+# of Montreal's store at the value its 653 put in, the cost of goods sold
+# debited again, the valuation and the cost of sales by segment are as
+# before, nothing is received any more, and the receipt is reversed once.
+return_receipt_reversed() {
+  local doc=$1 returns number receipt cost before md tag costs
+  as carla
+  QUIET=1 api 200 '' getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  costs=$(field '.totals.cost_of_sales.amount')
+  as sally
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id) number=$(field .document_number)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  before=$(QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"; field '.items[0] | "\(.quantity.value) \(.value.amount)"')
+  say "Sally confirms a fourth washer's receipt into Montreal's store, by mistake: it never arrived:"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number), cost \(.items[0].cost.amount) \(.items[0].cost.currency)"' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  receipt=$(field .id) cost=$(field '.items[0].cost.amount')
+  say "She reverses the receipt at the returns order's version (V432): a 654 takes the washer out at the value its 653 put in:"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  tag=$ETAG
+  api 200 '"receipt \(.receipt_no) reversed on \(.reversal_date) by material document \(.reversal_material_document_number)"' \
+    reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$tag"
+  md=$(field .reversal_material_document_id)
+  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.quantity.value) \(.quantity.unit) worth \(.amount.amount)")' \
+    getMaterialDocument -p "id=$md"
+  expect "the 654" "$(field '"\(.movement_type) \(.reference) \(.lines[0].quantity.value)"')" "654 $number -1"
+  expect "its value in cents, what the 653 put in" "$(cents "$(field '.lines[0].amount.amount')")" "-$(cents "$cost")"
+  say "Its WA entry debits the cost of goods sold again and credits the stock:"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the cost of goods sold, 5016" "$(field "[.lines[] | select(.account_id == \"$(account 5016)\") | .amount.amount] | join(\" \")")" "$cost"
+  QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"
+  expect "the washers' valuation in Montreal, as before the receipt" "$(field '.items[0] | "\(.quantity.value) \(.value.amount)"')" "$before"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  expect "what is received of the returns order" "$(field '.items[0].received_quantity.value')" "0"
+  say "A receipt is reversed once:"
+  refused 409 sales.receipt_reversed reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$ETAG"
+  as carla
+  say "Northwind's cost of sales by segment is as before the wrong receipt: the reversal gave back what it took:"
+  api 200 '"  totals: cost of sales \(.totals.cost_of_sales.amount) \(.totals.cost_of_sales.currency)"' \
+    getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  expect "the cost of sales" "$(field .totals.cost_of_sales.amount)" "$costs"
 }
 
 # one_flow_page fails when the forecast flows just read have a further
@@ -25183,6 +25454,250 @@ screens_sales() {
   expect "the order in Ruth's worklist" "$(field "[.items[] | select(.document_number == \"$number\")] | length")" 1
 }
 
+# refund_paid_by_run is the payment of customer refund $1 (number $2) of
+# customer $3 for CAD $4 (V011): Tom's run from RBC pays it as a payment
+# of its own to the customer's bank account, Tara releases the run with
+# comment $5 (Fiona approving above the dual limit), and the refund is paid
+# naming the run, its number and the entry clearing the customer's credit,
+# leaving it nothing open. With $6 cancel, Ruth's cancellation is refused
+# while the run holds the refund.
+refund_paid_by_run() {
+  local run run_number etag total pay entry day
+  day=$(company_day)
+  as tom
+  say "Tom proposes a run from RBC for what is due today; it pays the refund as a payment of its own to Harbour:"
+  api 202 '"\(.kind) \(.status)"' proposePaymentRun \
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$day\", \"due_by\": \"$day\"}"
+  wait_op
+  run=$(field .resource | sed 's|.*/||')
+  QUIET=1 api 200 '' listPayments -p "id=$run" -p page_size=100
+  api 200 '.items[] | select(.kind == "refund") | "payment to \(.supplier_name): \(.kind) \(.customer_refund_number), \(.amount.amount) \(.amount.currency), method source \(.payment_method_source // "the run'"'"'s bank")"' \
+    listPayments -p "id=$run" -p page_size=100
+  pay=$(field "[.items[] | select(.customer_refund_id == \"$1\") | .id][0] // \"\"")
+  [ -n "$pay" ] || fail "the run pays no refund $2"
+  expect "the refund's payment" "$(field "[.items[] | select(.customer_refund_id == \"$1\") | \"\(.kind) \(.amount.amount) \(.supplier_id)\"][0]")" "refund $4 $3"
+  if [ "${6:-}" = cancel ]; then
+    as ruth
+    say "While the run holds the refund, Ruth cannot cancel it:"
+    QUIET=1 api 200 '' getCustomerRefund -p "id=$1"
+    refused 409 receivables.refund_in_payment_run cancelCustomerRefund -p "id=$1" -if-match "$ETAG" -body '{"reason": "Harbour changed its mind"}'
+  fi
+  as tom
+  api 200 '"run \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)"' getPaymentRun -p "id=$run"
+  etag=$ETAG total=$(field .total_amount.amount) run_number=$(field .document_number)
+  if [ "$(cents "$total")" -gt 400000 ]; then
+    as tara
+    api 200 '"run \(.document_number): release approval \(.release_approval.status)"' submitPaymentRun -p "id=$run" -if-match "$etag"
+    approve fiona "$(field .release_approval.request_id)" "Within the cash plan"
+    QUIET=1 api 200 '' getPaymentRun -p "id=$run"
+    etag=$ETAG
+  fi
+  as tara
+  say "Tara, not the proposer, releases the run; its posting clears Harbour's credit against RBC:"
+  api 202 '"\(.kind) \(.status)"' releasePaymentRun -p "id=$run" -if-match "$etag" -body "{\"comment\": \"$5\"}"
+  wait_op
+  api 200 '"run \(.document_number): \(.status)"' getPaymentRun -p "id=$run"
+  expect "the run" "$(field .status)" released
+  as ruth
+  api 200 '"customer refund \(.document_number): \(.status) on \(.paid_on), journal entry \(.journal_entry_number)"' getCustomerRefund -p "id=$1"
+  expect "the refund paid by the run" "$(field '"\(.status) \(.payment_run_id) \(.payment_id) \(.version)"')" "paid $run $pay 2"
+  expect "the run's number on the refund" "$(field .payment_run_number)" "$run_number"
+  entry=$(field .journal_entry_id)
+  api 200 '"journal entry \(.document_number) (\(.document_type)): \([.lines[] | "\(.amount.amount)"] | join(" / "))"' getJournalEntry -p "id=$entry"
+  expect "Harbour debited, clearing its credit" "$(field "[.lines[] | select(.partner_id == \"$3\") | .amount.amount] | join(\" \")")" "$4"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$3" -p page_size=100
+  expect "Harbour's open items" "$(field '.items | length')" 0
+}
+
+# step_customer_refund is V011 (ADR-0063 and ADR-0038 As built V011): a
+# customer's credit balance paid back by a payment run. Ada gives Maple
+# the customer_refund number range (RF) through a tier-1 change. Ruth
+# creates Harbour Outfitters, a customer with a bank account, and credits
+# it CAD 120.00 for returned goods; Harbour asks for its money back. She
+# requests a refund of the credit: a payment method Maple does not have is
+# refused, the refund holds the credit, and a second refund of it is
+# refused. Tom's run from RBC pays the refund as a payment of its own to
+# Harbour's bank account; Ruth cannot cancel the refund while the run
+# holds it. Tara releases the run (with Fiona's approval above the dual
+# limit): its posting clears the credit against the bank, the refund is
+# paid naming the run and the entry, and Harbour has nothing open.
+step_customer_refund() {
+  heading "Step 189 — Refund of a customer's credit balance: requested from the customer's credit, held for the refund, paid by a payment run to the customer's bank account through the run's release, the credit cleared against the bank"
+  local ar base cr customer day memo credit refund number
+  ar=$(account 1200)
+  day=$(company_day)
+  as ada
+  say "Ada gives Maple the number range of customer refunds, RF (V011), a number range like any other change (tier 1):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Customer refunds\", rationale: \"Maple pays customers' credit balances back (V011)\", base_version: $base,
+    proposed: (.items[0].document
+      | .number_ranges += [{company: \"$CC\", document_type: \"customer_refund\", fiscal_year: $YEAR, prefix: \"RF\", first: 1, last: 99999}])}" \
+    "$WORK/last.json" >"$WORK/refunds.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @refunds.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change" "$(field '"\(.tier) \([.items[].path] | join(" "))"')" "1 number_ranges[$CC/customer_refund/$YEAR]"
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as ruth
+  say "Harbour Outfitters buys from Maple. Ruth creates it as a customer, with its bank account, and Carla approves it:"
+  api 201 '"business partner \(.number) \(.name): \(.status), \(.roles | join(", "))"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Harbour Outfitters\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$ar\", \"payment_term_code\": \"NT30\"}], \"bank_accounts\": [{\"purpose\": \"payments\", \"account_scheme\": \"ca\", \"institution_number\": \"003\", \"transit_number\": \"00002\", \"account_number\": \"7000789\", \"bank_country_code\": \"CA\", \"holder_name\": \"Harbour Outfitters\", \"valid_from\": \"$day\"}], \"reason\": \"Outdoor retailer, buys tents\"}"
+  customer=$(field .id)
+  echo "$customer" >"$WORK/harbour.id" # step_credit_memo_refund credits Harbour again
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$customer" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  say "Harbour returned goods it had paid for. Ruth credits it CAD 120.00; the credit is Harbour's open item:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"invoice_date\": \"$day\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Returned tents\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"120.00\", \"currency\": \"CAD\"}}]}"
+  api 200 '"credit memo \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$day\"}"
+  memo=$(field .journal_entry_id)
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
+  expect "Harbour's open credit" "$(field '[.items[] | "\(.amount.amount)"] | join(" ")')" -120.00
+  credit="{\"fiscal_year\": $(field '.items[0].fiscal_year'), \"journal_entry_id\": \"$memo\", \"line_no\": $(field '.items[0].line_no')}"
+  say "Harbour buys nothing more this season and asks for its money back. A refund names a payment method Maple has,"
+  say "or none:"
+  refused 422 receivables.unknown_payment_method createCustomerRefund \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit], \"payment_method\": \"Z\"}"
+  say "Ruth requests the refund of the credit; it holds the credit for itself, posting nothing yet:"
+  api 201 '"customer refund \(.document_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency), items \([.items[] | .journal_entry_number] | join(", "))"' \
+    createCustomerRefund -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit], \"reference\": \"Returned tents\"}"
+  refund=$(field .id) number=$(field .document_number)
+  expect "the refund" "$(field '"\(.status) \(.amount.amount) \(.version)"')" "requested 120.00 1"
+  expect "its number, from range RF" "${number:0:2}" RF
+  say "A second refund of the same credit is refused: the first holds it."
+  refused 409 ledger.item_reserved createCustomerRefund -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit]}"
+  refund_paid_by_run "$refund" "$number" "$customer" 120.00 "Harbour refund and what is due" cancel
+  passed
+}
+
+# step_credit_memo_refund is V015 (ADR-0063 As built V015): a posted credit
+# memo paid out. Ruth credits Harbour Outfitters (step 189's customer) CAD
+# 45.00 for a late delivery; Harbour asks for the money rather than a
+# deduction from its next order. A draft memo is refused: only a posted
+# one is paid out. Ruth pays the posted memo out with :refund: the refund
+# names the memo, takes its number as its reference and holds its credit,
+# so a second :refund of it is refused. The next run pays it as step 189's
+# was.
+step_credit_memo_refund() {
+  heading "Step 190 — A posted credit memo paid out: :refund requests the refund of the memo's open credit, naming the memo, which the next payment run pays to the customer's bank account"
+  local customer day draft etag memo number refund refund_number
+  customer=$(cat "$WORK/harbour.id")
+  day=$(company_day)
+  as ruth
+  say "Harbour's delivery came a week late. Ruth enters a credit memo of CAD 45.00; a draft is not paid out:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"invoice_date\": \"$day\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Late delivery\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}}]}"
+  draft=$(field .id) etag=$ETAG
+  refused 409 receivables.invalid_status refundCustomerCreditMemo -p "id=$draft" -if-match "$etag" -body '{}'
+  api 200 '"credit memo \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postCustomerInvoice -p "id=$draft" -if-match "$etag" -body "{\"posting_date\": \"$day\"}"
+  memo=$draft number=$(field .document_number) etag=$ETAG
+  say "Harbour wants the money, not a deduction from its next order. Ruth pays the memo out; the refund names it"
+  say "and takes its number as its reference:"
+  api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number): \(.status), \(.amount.amount) \(.amount.currency), reference \(.reference)"' \
+    refundCustomerCreditMemo -p "id=$memo" -if-match "$etag" -body '{}'
+  refund=$(field .id) refund_number=$(field .document_number)
+  expect "the refund of the memo" "$(field '"\(.status) \(.amount.amount) \(.customer_invoice_id) \(.reference)"')" "requested 45.00 $memo $number"
+  say "The refund holds the memo's credit: paying it out again is refused."
+  refused 409 ledger.item_reserved refundCustomerCreditMemo -p "id=$memo" -if-match "$etag" -body '{}'
+  refund_paid_by_run "$refund" "$refund_number" "$customer" 45.00 "Harbour's late-delivery credit"
+  passed
+}
+
+# step_credit_memo_request_refund is V306 (ADR-0067 As built V306): a
+# posted credit memo request's credit paid out instead of cleared. Sally
+# asks a goodwill credit of CAD 5.00 on step 64's billing document for
+# Northwind, Carla approves it and Ruth posts it as a credit memo. An
+# approved request has nothing to pay out yet. Northwind asks for the
+# money: Ruth pays the request's credit out with :refund, which requests
+# the refund of its credit memo (V015), naming the memo; the request stays
+# posted. A second payout is refused, the credit being held. Northwind
+# then takes the credit against its next order after all, and Ruth
+# cancels the refund, which frees the credit; how a run pays a refund is
+# steps 189 and 190.
+step_credit_memo_request_refund() {
+  heading "Step 191 — A credit memo request's credit paid out: the posted request's credit memo refunded to the customer instead of cleared, the request unchanged"
+  local doc=$BILLING_DOCUMENT request tag memo number refund
+  [ -n "$doc" ] || fail "step 64's billing document is not there"
+  as sally
+  say "Sally asks a goodwill credit of CAD 5.00 for Northwind on step 64's billing document; Carla approves it:"
+  api 201 '"credit memo request \(.document_number): \(.status), \(.net_amount.amount) \(.net_amount.currency)"' createCreditMemoRequest \
+    -body "{\"billing_document_id\": \"$doc\", \"reason\": \"Goodwill: late delivery\", \"items\": [{\"billing_item_no\": 1, \"net_amount\": {\"amount\": \"5.00\", \"currency\": \"CAD\"}}]}"
+  request=$(field .id)
+  as carla
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  api 200 '"credit memo request \(.document_number): \(.status)"' releaseCreditMemoRequest -p "id=$request" -if-match "$ETAG"
+  tag=$ETAG
+  as ruth
+  say "An approved request has no credit memo yet, so nothing to pay out:"
+  refused 409 sales.invalid_status refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  say "Ruth posts it; the credit memo is Northwind's open credit:"
+  api 200 '"credit memo request \(.document_number): \(.status) as \(.customer_invoice_number)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
+  tag=$ETAG memo=$(field .customer_invoice_id) number=$(field .customer_invoice_number)
+  say "Northwind wants the money rather than a deduction. Ruth pays the request's credit out; the refund names the credit"
+  say "memo and takes its number as its reference, and the next payment run would pay it as steps 189 and 190's:"
+  api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency)"' \
+    refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  refund=$(field .id)
+  expect "the refund of the request's memo" "$(field '"\(.status) \(.customer_invoice_id) \(.reference)"')" "requested $memo $number"
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  expect "the request, unchanged" "$(field '"\(.status) \(.version)"')" "posted 3"
+  say "The refund holds the credit: paying it out again is refused."
+  refused 409 ledger.item_reserved refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  say "Northwind takes the credit against its next order after all; Ruth cancels the refund, freeing the credit:"
+  QUIET=1 api 200 '' getCustomerRefund -p "id=$refund"
+  api 200 '"customer refund \(.document_number): \(.status), \(.cancel_reason)"' cancelCustomerRefund -p "id=$refund" -if-match "$ETAG" \
+    -body '{"reason": "Northwind deducts it from its next order"}'
+  expect "the refund" "$(field .status)" cancelled
+  passed
+}
+
+# step_short_payment_dispute is V078 (ADR-0065 As built V078): a dispute
+# case opened from a customer's short payment. Maple invoices Northwind
+# CAD 300.00; Northwind pays 250.00, its remittance saying the freight was
+# not agreed. Ruth applies the receipt, leaving CAD 50.00 open as a
+# residual item, reason short_payment, then opens a dispute case from the
+# payment: it takes the residual in full and names the payment. A second
+# case from it is refused, the residual being in the first, and a payment
+# that paid its invoice in full has nothing short to dispute.
+step_short_payment_dispute() {
+  heading "Step 192 — A dispute case opened from a short payment: the residual item the payment left, disputed in full, the case naming the payment"
+  local item payment number clearing full
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  say "Maple invoices Northwind CAD 300.00; Northwind pays 250.00, its remittance saying the freight was not agreed:"
+  northwind_invoice 300.00
+  northwind_receipt 250.00
+  as ruth
+  say "Ruth applies the receipt and leaves the CAD 50.00 short open as a residual item, reason short_payment:"
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}, \"reason\": \"short_payment\", \"reason_text\": \"Freight not agreed\"}}"
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), residual \(.items[0].residual.amount.amount) (\(.items[0].residual.reason))"' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  payment=$(field .id) number=$(field .document_number) clearing=$(field .journal_entry_id)
+  say "Ruth opens a dispute case from the payment (V078): it takes the residual the payment left, in full, and names"
+  say "the payment:"
+  api 201 '"dispute case on \(.customer_name): \(.status), \(.disputed_amount.amount) \(.disputed_amount.currency), from payment \(.incoming_payment_number), items \([.items[] | "\(.document_number) line \(.line_no) \(.disputed_amount.amount)"] | join(", "))"' \
+    createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Northwind disputes the freight it was charged\"}"
+  expect "the case" "$(field '"\(.status) \(.disputed_amount.amount) \(.incoming_payment_id) \(.incoming_payment_number) \(.journal_entry_id) \(.line_no)"')" \
+    "open 50.00 $payment $number $clearing 3"
+  say "A second case from the payment is refused: its residual is in the first."
+  refused 409 collections.dispute_exists createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Again\"}"
+  say "A payment that paid its invoice in full has nothing short to dispute:"
+  northwind_invoice 120.00
+  northwind_receipt 120.00
+  as ruth
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1}"
+  QUIET=1 api 201 '' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  full=$(field .id)
+  refused 422 collections.no_short_payment createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$full\", \"reason\": \"Nothing short\"}"
+  passed
+}
+
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
 # ADR-0086, S1): Ada asks for a run of the risk agent through the API,
 # which queues it with its Operation for the operator-run runner (S3) to
@@ -25672,9 +26187,11 @@ step_uae_advance_invoice() {
 # Carla reads the contribution margin by segment (V157,
 # profitability_segment_margin), each segment with its region, sales
 # organization and product group (V159, profitability_sales_org), and
-# Maple's margin by levels (V163, profitability_margin_levels).
+# Maple's margin by levels (V163, profitability_margin_levels), by segment
+# and by hierarchy node (V164, profitability_margin_layouts), and compared
+# with the year before and the budget (V165, profitability_margin_compared).
 step_profitability_segments() {
-  heading "Step 180 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163)"
+  heading "Step 180 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163), by segment and by hierarchy node (V164), compared with the year before and the budget (V165)"
   local base cr request sales bank order doc entry tag je number
   local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-"), region \(.profitability_segment.region // "-"), sales organization \(.profitability_segment.sales_organization_code // "-"), product group \(.profitability_segment.product_group // "-")" else "" end)"'
   local further='[.lines[] | select(.profitability_segment) | "\(.profitability_segment.region // "-") \(.profitability_segment.sales_organization_code // "-") \(.profitability_segment.product_group // "-")"] | join(", ")'
@@ -25779,6 +26296,8 @@ step_profitability_segments() {
   expect "an earlier billing document's lines carrying a segment" "$(field "$carried")" ""
   profitability_segment_margin
   profitability_margin_levels
+  profitability_margin_layouts
+  profitability_margin_compared
   passed
 }
 
@@ -25866,6 +26385,95 @@ profitability_margin_levels() {
     "$(field "$cents"' .lines[4].amount.amount | cents')"
   expect "every income statement account in a group" "$(field .not_grouped.amount)" "0.00"
   expect "the operating result, the period's result" "$(field '.lines[4].amount.amount')" "$(field .period_result.amount)"
+}
+
+# profitability_margin_layouts is V164 (ADR-0075 As built V164): Carla
+# reads Maple's margin levels by profitability segment, Northwind's
+# BRACKET-M8 with the revenue the segment margin report gives it, the rows
+# adding up to the company's levels; and by node of the standard profit
+# center hierarchy, the root and every node below it in tree order, the
+# root and what it does not hold adding up to the company's levels.
+profitability_margin_layouts() {
+  local revenue hierarchy
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  local row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-")" end): \([.lines[] | "\(.code) \(.amount.amount)"] | join(", ")); result \(.period_result.amount) \(.period_result.currency)"'
+  local node='"  \([range(1; .level)] | map("  ") | join(""))\(.code) \(.name): \([.lines[] | "\(.code) \(.amount.amount)"] | join(", ")); result \(.period_result.amount) \(.period_result.currency)"'
+  as carla
+  QUIET=1 api 200 '' getSegmentMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p item_key=BRACKET-M8
+  revenue=$(field '.items[0].revenue.amount')
+  say "Carla reads the same levels by profitability segment (ADR-0075 As built V164): each segment's amount of every"
+  say "group and level, the lines without a segment the last row:"
+  api 200 "\"margin levels by segment of $YEAR in \(.currency): \([.lines[] | \"\(.code) \(.amount.amount)\"] | join(\", \"))\", (.items[] | $row)" \
+    getSegmentMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  expect "Northwind's BRACKET-M8's revenue group, the segment margin report's revenue" \
+    "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8") | .lines[] | select(.code == "REVENUE") | .amount.amount] | join(", ")')" "$revenue"
+  expect "the rows add up to the company's groups and levels" \
+    "$(field "$cents"' [.lines[] as $l | ([.items[].lines[] | select(.code == $l.code) | .amount.amount | cents] | add // 0) == ($l.amount.amount | cents)] | all')" true
+  expect "the last row" "$(field '.items[-1].unassigned')" true
+  QUIET=1 api 200 '' listHierarchies -p kind=profit_center -p is_standard=true
+  hierarchy=$(field '.items[0].id')
+  say "And by node of the standard profit center hierarchy: each node the profit centers at it and below it, so a"
+  say "node holds its children; the root and what it does not hold (the lines without a profit center) make the company:"
+  api 200 "\"margin levels by node of \(.hierarchy_code) in \(.currency); outside the root: \([.outside_node.lines[] | \"\(.code) \(.amount.amount)\"] | join(\", \"))\", (.items[] | $node)" \
+    getHierarchyMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "hierarchy_id=$hierarchy" -p page_size=500
+  expect "the first row, the root" "$(field '.items[0].level')" 1
+  expect "the root and what it does not hold add up to the company's groups and levels" \
+    "$(field "$cents"' [.lines[] as $l | ((.items[0].lines[] | select(.code == $l.code) | .amount.amount | cents) + (.outside_node.lines[] | select(.code == $l.code) | .amount.amount | cents)) == ($l.amount.amount | cents)] | all')" true
+  expect "PC-MTL's node EAST among the rows" "$(field '[.items[] | select(.code == "EAST")] | length')" 1
+}
+
+# margin_planned SELECT sums the plan lines in $WORK/plan.json that the jq
+# condition SELECT keeps ($a: the accounts by id), signed as the margin
+# levels sign their groups: credits on revenue accounts, debits on
+# expense accounts.
+margin_planned() {
+  jq -r --slurpfile acc "$WORK/accounts.json" 'def cents: sub("\\."; "") | tonumber; ([$acc[0].items[] | {key: .id, value: .}] | from_entries) as $a
+    | [.items[] | select('"$1"') | (.amount.amount | cents) * (if $a[.account_id].account_type == "revenue" then -1 else 1 end)] | add // 0' "$WORK/plan.json"
+}
+
+# profitability_margin_compared is V165 (ADR-0075 As built V165): Carla
+# reads Maple's margin levels against the same periods of the year before,
+# each comparison the year before's own margin levels; then against step
+# 79's budget (PLAN), its lines on cost centers (the other expenses planned
+# on CC-1100 and CC-1300) and its lines without a center (the revenue);
+# every variance is the amount less the comparison.
+profitability_margin_compared() {
+  local plan before cost account
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  local lines='(.lines[] | "  \(.code): \(.amount.amount), compared \(.comparison_amount.amount), variance \(.variance.amount)\(if .variance_percent then " (\(.variance_percent)%)" else "" end)"), "  compared: not in a group \(.comparison.not_grouped.amount), result \(.comparison.period_result.amount) \(.comparison.period_result.currency)"'
+  local variances="$cents"' [.lines[] | select((.amount.amount | cents) - (.comparison_amount.amount | cents) != (.variance.amount | cents))] | length'
+  as carla
+  QUIET=1 api 200 '' getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$((YEAR - 1))"
+  before=$(field '[.lines[] | "\(.code) \(.amount.amount)"] | join(", ")')
+  say "Carla compares Maple's margin levels (ADR-0075 As built V165), first with the same periods of the year before,"
+  say "each line's amount then, the variance and the variance in percent of it:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.fiscal_year)\", $lines" getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p compare_with=previous_year
+  expect "the year compared with" "$(field '"\(.comparison.basis) \(.comparison.fiscal_year)"')" "previous_year $((YEAR - 1))"
+  expect "the comparison, the year before's margin levels" "$(field '[.lines[] | "\(.code) \(.comparison_amount.amount)"] | join(", ")')" "$before"
+  expect "the lines whose variance is not the amount less the comparison" "$(field "$variances")" 0
+  QUIET=1 api 200 '' listPlanCategories -p code=PLAN
+  plan=$(field '.items[0].id')
+  QUIET=1 api 200 '' listPlanLines -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "plan_category_id=$plan" -p page_size=200
+  expect "a further page of PLAN's lines" "$(field '.next_page_token // ""')" ""
+  cp "$WORK/last.json" "$WORK/plan.json"
+  cost=$(margin_planned '.cost_center_id and ($a[.account_id].number as $n | $n != "5000" and $n != "5016") and $a[.account_id].account_type == "expense"')
+  account=$(margin_planned '(.cost_center_id or .profit_center_id | not) and $a[.account_id].account_type == "revenue"')
+  [ "$cost" != 0 ] && [ "$account" != 0 ] || fail "step 79's PLAN has no other expenses on cost centers ($cost) or no revenue without a center ($account)"
+  say "Then with step 79's budget, PLAN: one kind of its lines at a time, so an amount planned on a cost center and on"
+  say "a profit center counts once. Its lines on cost centers plan the other expenses; reading a plan needs"
+  say "controlling.plan.read, which Carla holds:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.plan_category_code) \(.comparison.plan_category_name), \(.comparison.plan_centers) centers\", $lines" \
+    getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p "plan_category_id=$plan" -p plan_centers=cost
+  expect "the other expenses planned on cost centers" "$(field "$cents"' .lines[3].comparison_amount.amount | cents')" "$cost"
+  expect "the lines whose variance is not the amount less the plan" "$(field "$variances")" 0
+  say "Its lines without a center plan the revenue:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.plan_category_code), lines without a center\", $lines" \
+    getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p "plan_category_id=$plan" -p plan_centers=account
+  expect "the revenue planned without a center, credits as revenue" "$(field "$cents"' .lines[0].comparison_amount.amount | cents')" "$account"
+  expect "the lines whose variance is not the amount less the plan" "$(field "$variances")" 0
+  refused 400 request.invalid_parameter getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p plan_centers=cost
+  expect "the field refused" "$(field '[.errors[].field] | join(" ")')" plan_category_id
 }
 
 # profitability_sales_org is V159 (ADR-0075 As built V159): Ada creates
@@ -28280,7 +28888,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_close'
 
 main() {
   stop_unseen

@@ -15,8 +15,8 @@ import (
 // that a type added by one slice keeps every other's rules: 122 and 123
 // are an order's goods movement, as 101 and 102 are, posted and reversed
 // by procurement alone; 653 is a customer's return, posted by sales'
-// return receipt and not reversed yet; all three carry batches and serial
-// numbers. A reversal reverses its forward type with the opposite sign.
+// return receipt and reversed by its reversal (654, V432) alone; all
+// carry batches and serial numbers. A reversal reverses its forward type with the opposite sign.
 // The six transfers between stock types (S1c3) are posted by a person and
 // each reverses the other of its pair, moving the stock the other way;
 // they carry batches, but not serial numbers yet, as the scrappings out
@@ -51,7 +51,8 @@ func TestMovementTypes(t *testing.T) {
 		"501": "+ person 502 tracked", "502": "- reversal of 501 tracked", "551": "- person 552 tracked", "552": "+ reversal of 551 tracked",
 		"553": "- person 554 batches", "554": "+ reversal of 553 batches", "555": "- person 556 batches", "556": "+ reversal of 555 batches",
 		"561": "+ person 562 tracked", "562": "- reversal of 561 tracked", "601": "- delivery 602 tracked", "602": "+ delivery of 601 tracked",
-		"643": "- intercompany - tracked", "653": "+ customer return - tracked", "701": "+ count - untracked", "702": "- count - untracked",
+		"643": "- intercompany - tracked", "653": "+ customer return 654 tracked",
+		"654": "- customer return of 653 tracked", "701": "+ count - untracked", "702": "- count - untracked",
 		"321": "- person 322 batches", "322": "- person 321 batches", "343": "- person 344 batches", "344": "- person 343 batches",
 		"349": "- person 350 batches", "350": "- person 349 batches",
 	}

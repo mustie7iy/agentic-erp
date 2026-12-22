@@ -59,6 +59,14 @@ const (
 	Arrears = "arrears"
 )
 
+// How a contract's payments reach the lessor's account (ADR-0073 §13): a
+// person posts the lessor's invoice against the lease liability, or the
+// lease run posts each payment due as the lessor's open item.
+const (
+	PostedByInvoice = "invoice"
+	PostedByRun     = "run"
+)
+
 // LegalEntities is what leases reads about legal entities (tenancy
 // context): a company's code, name and local currency.
 type LegalEntities interface {
@@ -128,6 +136,9 @@ type change struct {
 	fields []string
 	before map[string]any
 	reason *string
+	// modified is the modification that made the change (ADR-0073 §12),
+	// nil for any other.
+	modified *Modification
 }
 
 // record adds the audit record of a contract's change and publishes
@@ -137,7 +148,10 @@ type change struct {
 // carries each payment's amount, not the payments; an active contract's
 // carries what its activation measured and the entry that posted it. A
 // correction's event names the fields it changed; its audit record also
-// has their values before and the reason, which no event carries.
+// has their values before and the reason, which no event carries. A
+// modification's event names its kind, effective date and the day its
+// changes apply from; its audit record
+// has its figures and the reason (ADR-0073 §12).
 func record(ctx context.Context, action string, c Contract, le tenancy.Entity, lessorNumber string, before *string, ch change) error {
 	amount := money.EventAmount(c.PaymentAmount, c.Currency, c.Exponent)
 	day := c.CommencementDate.Format(time.DateOnly)
@@ -150,12 +164,18 @@ func record(ctx context.Context, action string, c Contract, le tenancy.Entity, l
 		"payment_amount": amount, "payment_frequency": c.Frequency, "payment_timing": c.Timing, "payment_count": len(c.Payments),
 		"status": c.Status, "status_before": before, "lease_liability": nil, "right_of_use_amount": nil, "journal_entry_id": c.EntryID,
 		"journal_entry_year": c.EntryYear, "journal_entry_number": c.EntryNumber, "version": c.Version, "cost_center_id": c.CostCenterID,
-		"corrected_fields": corrected}
+		"corrected_fields": corrected, "schedule_version": c.ScheduleVersion, "modification_kind": nil, "modification_effective_date": nil,
+		"modification_changes_from": nil, "payment_posting": c.PaymentPosting}
 	detail := map[string]any{"document_number": c.DocumentNumber, "lessor_id": c.LessorID, "commencement_date": day, "term_months": c.TermMonths,
 		"payment_amount": amount, "payment_frequency": c.Frequency, "payment_timing": c.Timing, "annual_discount_rate_percent": c.AnnualRate,
-		"cost_center_id": c.CostCenterID, "status": c.Status, "status_before": before}
+		"cost_center_id": c.CostCenterID, "payment_posting": c.PaymentPosting, "status": c.Status, "status_before": before}
 	if len(ch.fields) > 0 {
 		detail["corrected_fields"], detail["before"], detail["reason"] = ch.fields, ch.before, ch.reason
+	}
+	if m := ch.modified; m != nil {
+		payload["modification_kind"], payload["modification_effective_date"] = m.Kind, m.Effective.Format(time.DateOnly)
+		payload["modification_changes_from"] = m.ChangesFrom.Format(time.DateOnly)
+		detail["schedule_version"], detail["modification"] = c.ScheduleVersion, modificationDetail(*m)
 	}
 	if c.Liability != nil {
 		for _, m := range []map[string]any{payload, detail} {
@@ -169,4 +189,16 @@ func record(ctx context.Context, action string, c Contract, le tenancy.Entity, l
 		return fmt.Errorf("leases: record %s of contract %s: %w", action, c.ID, err)
 	}
 	return nil
+}
+
+// modificationDetail is a modification's figures for its audit record,
+// amounts in the contract's currency.
+func modificationDetail(m Modification) map[string]any {
+	a := func(v money.Minor) map[string]string { return money.EventAmount(v, m.Currency, m.Exponent) }
+	return map[string]any{"modification_id": m.ID, "kind": m.Kind, "effective_date": m.Effective.Format(time.DateOnly),
+		"changes_from": m.ChangesFrom.Format(time.DateOnly), "first_line_no": m.FirstLine,
+		"term_months_before": m.TermBefore, "term_months_after": m.TermAfter, "payment_before": a(m.PaymentBefore), "payment_after": a(m.PaymentAfter),
+		"annual_discount_rate_percent_before": m.RateBefore, "annual_discount_rate_percent_after": m.RateAfter, "liability_before": a(m.LiabilityBefore),
+		"liability_after": a(m.LiabilityAfter), "right_of_use_before": a(m.RightOfUseBefore), "right_of_use_after": a(m.RightOfUseAfter),
+		"profit_or_loss": a(m.ProfitOrLoss), "reason": m.Reason, "journal_entry_id": m.EntryID, "journal_entry_number": m.EntryNumber}
 }

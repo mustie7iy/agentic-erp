@@ -13,6 +13,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
@@ -29,7 +30,11 @@ import (
 // the number and sum of its payments; Payments are the payments by
 // number, nil where a list read them without, of PaymentsRevision, the
 // revision of its payments it reads. Liability, RightOfUse and the entry are
-// what its activation measured and posted, nil while it is a draft.
+// what its activation measured and posted, nil while it is a draft;
+// ScheduleVersion is the version of its stored schedule it reads, 1 until
+// a modification remeasures it (ADR-0073 §12). After a modification
+// PaymentAmount is the payment from its first line on, TermMonths and
+// AnnualRate the modified ones.
 type Contract struct {
 	ID               uuid.UUID
 	DocumentNumber   string
@@ -44,6 +49,9 @@ type Contract struct {
 	Timing           string
 	AnnualRate       string
 	CostCenterID     uuid.UUID
+	// PaymentPosting is how its payments reach the lessor's account
+	// (ADR-0073 §13): PostedByInvoice or PostedByRun.
+	PaymentPosting   string
 	Status           string
 	PaymentCount     int32
 	Total            money.Minor
@@ -54,6 +62,7 @@ type Contract struct {
 	EntryYear        *int16
 	EntryNumber      *string
 	PaymentsRevision int32
+	ScheduleVersion  int32
 	Version          int32
 	CreatedAt        time.Time
 	CreatedBy        uuid.UUID
@@ -78,11 +87,11 @@ func (c Contract) Terms() Terms {
 // payments, those of its current revision (a draft's correction writes
 // them again, ADR-0073 §10); a select adds its payments or none.
 const contractColumns = `k.id, k.document_number, k.legal_entity_id, k.lessor_id, k.commencement_date, k.term_months, k.payment_amount,
-		k.currency, c.exponent, k.payment_frequency, k.payment_timing, trim_scale(k.annual_rate)::text, k.cost_center_id, k.status,
+		k.currency, c.exponent, k.payment_frequency, k.payment_timing, trim_scale(k.annual_rate)::text, k.cost_center_id, k.payment_posting, k.status,
 		(SELECT count(*) FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision)::int,
 		(SELECT coalesce(sum(p.amount), 0) FROM leases.payment p
 			WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision)::bigint,
-		k.lease_liability, k.right_of_use_amount, k.journal_entry_id, k.journal_entry_year, k.journal_entry_number, k.payments_revision, k.version, k.created_at, k.created_by, k.updated_at, k.updated_by`
+		k.lease_liability, k.right_of_use_amount, k.journal_entry_id, k.journal_entry_year, k.journal_entry_number, k.payments_revision, k.schedule_version, k.version, k.created_at, k.created_by, k.updated_at, k.updated_by`
 
 // contractSelect reads contracts with their payments by number. The
 // payments come from a subquery, not a join, and a due date is written as
@@ -90,7 +99,10 @@ const contractColumns = `k.id, k.document_number, k.legal_entity_id, k.lessor_id
 // context.
 const contractSelect = `SELECT ` + contractColumns + `,
 		coalesce((SELECT json_agg(json_build_object('payment_no', p.payment_no, 'due_date', to_char(p.due_date, 'YYYY-MM-DD"T00:00:00Z"'),
-				'amount', p.amount) ORDER BY p.payment_no)
+				'amount', p.amount, 'posting', (SELECT json_build_object('lease_run_id', pp.run_id, 'journal_entry_id', pp.journal_entry_id,
+					'journal_entry_year', pp.journal_entry_year, 'journal_entry_number', pp.journal_entry_number) FROM leases.payment_posting pp
+					WHERE pp.tenant_id = p.tenant_id AND pp.contract_id = p.contract_id AND p.payment_no BETWEEN pp.first_payment_no AND pp.last_payment_no))
+				ORDER BY p.payment_no)
 			FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision), '[]')
 	FROM leases.contract k JOIN ref.currency c ON c.code = k.currency`
 
@@ -101,8 +113,8 @@ const listSelect = `SELECT ` + contractColumns + `, NULL::json FROM leases.contr
 func scanContract(row pgx.Row) (Contract, error) {
 	var c Contract
 	err := row.Scan(&c.ID, &c.DocumentNumber, &c.LegalEntityID, &c.LessorID, &c.CommencementDate, &c.TermMonths, &c.PaymentAmount, &c.Currency,
-		&c.Exponent, &c.Frequency, &c.Timing, &c.AnnualRate, &c.CostCenterID, &c.Status, &c.PaymentCount, &c.Total, &c.Liability, &c.RightOfUse, &c.EntryID,
-		&c.EntryYear, &c.EntryNumber, &c.PaymentsRevision, &c.Version, &c.CreatedAt,
+		&c.Exponent, &c.Frequency, &c.Timing, &c.AnnualRate, &c.CostCenterID, &c.PaymentPosting, &c.Status, &c.PaymentCount, &c.Total, &c.Liability, &c.RightOfUse, &c.EntryID,
+		&c.EntryYear, &c.EntryNumber, &c.PaymentsRevision, &c.ScheduleVersion, &c.Version, &c.CreatedAt,
 		&c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy, &c.Payments)
 	return c, errs.Wrapf(err, "scan lease contract")
 }
@@ -151,6 +163,8 @@ type Input struct {
 	Frequency, Timing                     string
 	// Rate is the annual discount rate in percent, a decimal string.
 	Rate string
+	// PaymentPosting is PostedByInvoice or PostedByRun (ADR-0073 §13).
+	PaymentPosting string
 }
 
 // maxRateDecimals are the decimals of a discount rate the database keeps
@@ -159,9 +173,10 @@ const maxRateDecimals = 6
 
 // terms checks what the request says of the schedule, before anything is
 // read: a known frequency that divides the term into whole intervals, a
-// known timing and a discount rate that is a plain decimal above zero and
-// at most 100, with up to six decimals. Each refusal is 422 naming the
-// request's field. The term's range, 1 to 600 months, is the contract's.
+// known timing, a discount rate that is a plain decimal above zero and at
+// most 100, with up to six decimals, and a known way of posting the
+// payments. Each refusal is 422 naming the request's field. The term's
+// range, 1 to 600 months, is the contract's.
 func terms(in Input) (Terms, error) {
 	months, ok := frequencies[in.Frequency]
 	if !ok {
@@ -182,6 +197,10 @@ func terms(in Input) (Terms, error) {
 		return Terms{}, problem.Invalid("leases.invalid_discount_rate", "annual_discount_rate_percent",
 			fmt.Sprintf("%q is not a discount rate: a percentage above zero and at most 100, with up to %d decimals, such as \"6\" or \"4.25\".",
 				in.Rate, maxRateDecimals))
+	}
+	if in.PaymentPosting != PostedByInvoice && in.PaymentPosting != PostedByRun {
+		return Terms{}, problem.Invalid("leases.unknown_payment_posting", "payment_posting",
+			fmt.Sprintf("%q is not a way of posting the payments: the lessor's invoice posts them (invoice) or the lease run does (run).", in.PaymentPosting))
 	}
 	return Terms{Commencement: in.Commencement, TermMonths: int(in.TermMonths), Interval: months, Timing: in.Timing}, nil
 }
@@ -223,18 +242,27 @@ func payment(ctx context.Context, tx pgx.Tx, le tenancy.Entity, in Amount, count
 // up and not blocked for posting in the company, as procurement and
 // payables require of a supplier (422 leases.lessor_not_usable).
 func (e *Endpoints) lessor(ctx context.Context, id, le uuid.UUID) error {
-	s, ok, err := e.Lessors.Supplier(ctx, id, le)
+	_, why, err := e.usableLessor(ctx, id, le)
 	if err != nil {
-		return fmt.Errorf("leases: lessor %s: %w", id, err)
-	}
-	why := "there is no business partner with this id"
-	if ok {
-		why = s.Usable()
+		return err
 	}
 	if why != "" {
 		return problem.Invalid("leases.lessor_not_usable", "lessor_id", "The lessor cannot be used: "+why+".")
 	}
 	return nil
+}
+
+// usableLessor is the lessor as a supplier of the company, or why it
+// cannot be posted to (empty when it can).
+func (e *Endpoints) usableLessor(ctx context.Context, id, le uuid.UUID) (partner.Supplier, string, error) {
+	s, ok, err := e.Lessors.Supplier(ctx, id, le)
+	if err != nil {
+		return partner.Supplier{}, "", fmt.Errorf("leases: lessor %s: %w", id, err)
+	}
+	if !ok {
+		return s, "there is no business partner with this id", nil
+	}
+	return s, s.Usable(), nil
 }
 
 // costCenter requires an active cost center of the company in force on
@@ -342,10 +370,10 @@ func insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in Input, le ten
 	payments []Payment) (Contract, error) {
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO leases.contract (tenant_id, id, document_number, legal_entity_id, lessor_id, commencement_date, term_months,
-			payment_amount, currency, payment_frequency, payment_timing, annual_rate, cost_center_id, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::numeric, $13, $14, $15, $15)`,
+			payment_amount, currency, payment_frequency, payment_timing, annual_rate, cost_center_id, payment_posting, status, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::numeric, $13, $14, $15, $16, $16)`,
 		p.TenantID, id, number, le.ID, in.LessorID, in.Commencement, in.TermMonths, amount, le.LocalCurrency, in.Frequency, in.Timing, in.Rate,
-		in.CostCenterID, Draft, p.ID); err != nil {
+		in.CostCenterID, in.PaymentPosting, Draft, p.ID); err != nil {
 		return Contract{}, fmt.Errorf("leases: insert contract %s: %w", number, err)
 	}
 	if err := insertPayments(ctx, tx, p.TenantID, id, number, 1, payments); err != nil {

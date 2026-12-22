@@ -239,7 +239,7 @@ func (e *Endpoints) moveStock(ctx context.Context, number string, g GoodsReceipt
 		return e.Movements.ReverseForOrder(ctx, *g.reverses, g.PostingDate, number, post)
 	case g.MovementType == Return:
 		return e.Movements.ReturnForOrder(ctx, inventory.OrderReturn{Company: g.LegalEntityID, Day: g.PostingDate, Reference: number,
-			Items: returnItems(g, current, stock), StockTypes: returnTypes(g, stock)}, post)
+			Items: returnItems(g, current, stock), StockTypes: returnTypes(g, stock), Receipts: returnedOf(g, stock)}, post)
 	default:
 		return e.Movements.ReceiveForOrder(ctx, inventory.OrderReceipt{Company: g.LegalEntityID, Day: g.PostingDate, Reference: number,
 			Items: orderItems(g, current, stock)}, post)
@@ -271,6 +271,20 @@ func returnTypes(g GoodsReceipt, stock []int) []string {
 	out := make([]string, len(stock))
 	for k, i := range stock {
 		out[k] = g.Items[i].StockType
+	}
+	return out
+}
+
+// returnedOf are what a return's stock items (stock, the goods items'
+// indexes) are valued at when they name their goods receipt (V376,
+// returnedReceipts), nil when none does.
+func returnedOf(g GoodsReceipt, stock []int) []*inventory.ReturnedReceipt {
+	if g.receipts == nil {
+		return nil
+	}
+	out := make([]*inventory.ReturnedReceipt, len(stock))
+	for k, i := range stock {
+		out[k] = g.receipts[i]
 	}
 	return out
 }

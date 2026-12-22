@@ -98,14 +98,17 @@ type Terms interface {
 // entry, the entry that applies a receipt to a customer's open items, the
 // reset of that entry's clearing with its reversal (T75i), and the
 // reversal of a credit memo's or debit memo's entry, once its open item is
-// not cleared (T75k), and a receipt applied as a customer's down payment
-// and its clearing against the final invoice (V005).
+// not cleared (T75k), a receipt applied as a customer's down payment and
+// its clearing against the final invoice (V005), and the reservation of a
+// refund's credit items for it (V011).
 type Postings interface {
 	Post(ctx context.Context, in ledger.Posting) (ledger.Entry, error)
 	ApplyReceipt(ctx context.Context, in ledger.ReceiptApplication) (ledger.AppliedReceipt, error)
 	ReceiveDownPayment(ctx context.Context, in ledger.CustomerDownPayment) (ledger.Entry, error)
 	ClearCustomerDownPayment(ctx context.Context, in ledger.CustomerDownPaymentClearing) (ledger.ClearedDownPayment, error)
 	ResetClearing(ctx context.Context, in ledger.ClearingReset) (ledger.Entry, error)
+	Reserve(ctx context.Context, owner ledger.Owner, items []ledger.ItemRef) error // a refund's items, while it waits for its run (V011)
+	Release(ctx context.Context, owner uuid.UUID, items []ledger.ItemRef) error
 	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
 	IsCleared(ctx context.Context, fiscalYear int16, entryID uuid.UUID) (bool, error)
 }
@@ -203,6 +206,8 @@ type Endpoints struct {
 	// an advance's clearing against it where the company issues tax
 	// invoices for advances (A005) and the invoice's reversal (V001).
 	EInvoices EInvoices
+	Methods   PaymentMethods // the company's payment methods, which a refund may name (V011)
+	Runs      PaymentRuns    // the live payment run holding a refund's items (V011)
 	// Now is the clock a posting without a date is dated by, in the
 	// company's time zone; nil: the wall clock.
 	Now func() time.Time

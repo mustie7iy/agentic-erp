@@ -223,3 +223,20 @@ func TestLeasePaths(t *testing.T) {
 		}
 	}
 }
+
+// TestLeaseTerms: the list draws its page's contracts from commencement
+// to end, each by its number and lessor with its status in its tooltip;
+// a list without contracts draws no chart.
+func TestLeaseTerms(t *testing.T) {
+	ctx := locale(t)
+	got := markupOf(t, ctx, leasesPage(leaseListOf(true)))
+	for _, want := range []string{"Terms of the contracts on this page", `aria-label="LC000001 Tyrell: 2026-10-22 – 2026-10-22 · Active"`,
+		`aria-label="LC000002: 2026-10-22 – 2026-10-22 · ended"`, "<td>ended</td>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %s, want %q in it", got, want)
+		}
+	}
+	if got := markupOf(t, ctx, leasesPage(LeaseList{})); strings.Contains(got, "erp-chart") {
+		t.Errorf("no contracts: got a chart in %s", got)
+	}
+}

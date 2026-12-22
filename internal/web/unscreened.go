@@ -58,36 +58,39 @@ const (
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
-	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
-	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
-	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
-	uCollections   = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
-	uConsolidation = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
-	uEInvoices     = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
-	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
-	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
-	uTemplates     = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
-	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
-	uPrivacy       = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
-	uDownPayment   = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
-	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports."
-	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
-	uDirectInvoice = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
-	uBankFile      = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
-	uGap           = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
-	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
-	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
-	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
-	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
-	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
-	uDraftInvoice  = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
-	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
-	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
-	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
-	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
-	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
-	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
+	uCash           = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
+	uMemo           = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
+	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
+	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
+	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
+	uEInvoices      = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
+	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
+	uBatch          = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
+	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
+	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
+	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
+	uDownPayment    = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
+	uExpenses       = "No screen yet, and no tracker leaf plans one: employees' expense reports."
+	uIntercompany   = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
+	uDirectInvoice  = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
+	uBankFile       = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
+	uGap            = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
+	uCatalogManage  = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
+	uContract       = "No screen yet, and no tracker leaf plans one: cancelling a contract."
+	uSTO            = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
+	uCustomerDP     = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
+	uReset          = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
+	uDraftInvoice   = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
+	uRecords        = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
+	uMemoRequests   = "No screen yet, and no tracker leaf plans one: credit memo requests."
+	uSalesData      = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
+	uReturns        = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
+	uOrderCapture   = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
+	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
+	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
+	uMarginLayouts  = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
+	uCustomerRefund = "No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306)." + gapOfADR
+	uLeaseChange    = "No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -160,6 +163,9 @@ var unscreened = map[string]noScreen{
 	"getPromiseToPay":           {catUndecided, uCollections, ""},
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
+	// controlling
+	"getSegmentMarginLevelReport":   {catUndecided, uMarginLayouts, ""},
+	"getHierarchyMarginLevelReport": {catUndecided, uMarginLayouts, ""},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
@@ -201,6 +207,9 @@ var unscreened = map[string]noScreen{
 	"updateCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
+	// leases
+	"createLeaseModification": {catUndecided, uLeaseChange, ""},
+	"listLeaseModifications":  {catUndecided, uLeaseChange, ""},
 	// ledger
 	"createEntryTemplate": {catUndecided, uTemplates, ""},
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},
@@ -235,26 +244,27 @@ var unscreened = map[string]noScreen{
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
 	"acceptBankStatementGap":   {catUndecided, uGap, ""},
 	// procurement
-	"listCatalogItems":               {catLater, rPurchasingLater, lPurchasing},
-	"createCatalogItem":              {catUndecided, uCatalogManage, ""},
-	"getCatalogItem":                 {catLater, rPurchasingLater, lPurchasing},
-	"addCatalogItemPrice":            {catUndecided, uCatalogManage, ""},
-	"retireCatalogItem":              {catUndecided, uCatalogManage, ""},
-	"mapCatalogItemMaterials":        {catUndecided, uCatalogManage, ""},
-	"updateContract":                 {catLater, rPurchasingLater, lPurchasing},
-	"createScheduleLine":             {catLater, rPurchasingLater, lPurchasing},
-	"cancelContract":                 {catUndecided, uContract, ""},
-	"renewContract":                  {catLater, rPurchasingLater, lPurchasing},
-	"createGrIrClearing":             {catLater, rPurchasingLater, lPurchasing},
-	"listGrIrClearings":              {catLater, rPurchasingLater, lPurchasing},
-	"postIntercompanyGoodsIssue":     {catUndecided, uIntercompany, ""},
-	"withdrawRfqAward":               {catLater, rPurchasingLater, lPurchasing},
-	"listStockTransportOrders":       {catUndecided, uSTO, ""},
-	"createStockTransportOrder":      {catUndecided, uSTO, ""},
-	"getStockTransportOrder":         {catUndecided, uSTO, ""},
-	"cancelStockTransportOrder":      {catUndecided, uSTO, ""},
-	"postStockTransportGoodsIssue":   {catUndecided, uSTO, ""},
-	"postStockTransportGoodsReceipt": {catUndecided, uSTO, ""},
+	"listCatalogItems":                      {catLater, rPurchasingLater, lPurchasing},
+	"createCatalogItem":                     {catUndecided, uCatalogManage, ""},
+	"getCatalogItem":                        {catLater, rPurchasingLater, lPurchasing},
+	"addCatalogItemPrice":                   {catUndecided, uCatalogManage, ""},
+	"retireCatalogItem":                     {catUndecided, uCatalogManage, ""},
+	"mapCatalogItemMaterials":               {catUndecided, uCatalogManage, ""},
+	"updateContract":                        {catLater, rPurchasingLater, lPurchasing},
+	"createScheduleLine":                    {catLater, rPurchasingLater, lPurchasing},
+	"setPurchaseOrderItemDeliveryCompleted": {catLater, rPurchasingLater, lPurchasing},
+	"cancelContract":                        {catUndecided, uContract, ""},
+	"renewContract":                         {catLater, rPurchasingLater, lPurchasing},
+	"createGrIrClearing":                    {catLater, rPurchasingLater, lPurchasing},
+	"listGrIrClearings":                     {catLater, rPurchasingLater, lPurchasing},
+	"postIntercompanyGoodsIssue":            {catUndecided, uIntercompany, ""},
+	"withdrawRfqAward":                      {catLater, rPurchasingLater, lPurchasing},
+	"listStockTransportOrders":              {catUndecided, uSTO, ""},
+	"createStockTransportOrder":             {catUndecided, uSTO, ""},
+	"getStockTransportOrder":                {catUndecided, uSTO, ""},
+	"cancelStockTransportOrder":             {catUndecided, uSTO, ""},
+	"postStockTransportGoodsIssue":          {catUndecided, uSTO, ""},
+	"postStockTransportGoodsReceipt":        {catUndecided, uSTO, ""},
 	// receivables
 	"createBadDebtRelief":                {catLater, rSalesLater, lSales},
 	"listBadDebtReliefs":                 {catLater, rSalesLater, lSales},
@@ -263,6 +273,12 @@ var unscreened = map[string]noScreen{
 	"createCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
 	"getCustomerDownPayment":             {catUndecided, uCustomerDP, ""},
 	"cancelCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
+	"listCustomerRefunds":                {catUndecided, uCustomerRefund, ""},
+	"createCustomerRefund":               {catUndecided, uCustomerRefund, ""},
+	"getCustomerRefund":                  {catUndecided, uCustomerRefund, ""},
+	"cancelCustomerRefund":               {catUndecided, uCustomerRefund, ""},
+	"refundCustomerCreditMemo":           {catUndecided, uCustomerRefund, ""},
+	"refundCreditMemoRequest":            {catUndecided, uCustomerRefund, ""},
 	"clearCustomerDownPayment":           {catUndecided, uCustomerDP, ""},
 	"receiveCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
 	"reverseCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
@@ -294,6 +310,7 @@ var unscreened = map[string]noScreen{
 	"getReturnsOrder":                 {catUndecided, uReturns, ""},
 	"confirmReturnReceipt":            {catUndecided, uReturns, ""},
 	"listReturnReceipts":              {catUndecided, uReturns, ""},
+	"reverseReturnReceipt":            {catUndecided, uReturns, ""},
 	"confirmReturnsOrder":             {catUndecided, uReturns, ""},
 	"createSalesOrderUpload":          {catUndecided, uOrderCapture, ""},
 	"getSalesOrderUpload":             {catUndecided, uOrderCapture, ""},

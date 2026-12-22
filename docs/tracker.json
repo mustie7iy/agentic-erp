@@ -1289,8 +1289,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant requests a refund of a customer's credit balance (its open credit items, held for the refund), which the next payment run pays to the customer's bank account through the run's release and approval, its posting clearing the credits against the bank; cancelled while no run pays it",
+        "r": "V011 · db/migrations/000627-000629 · POST /v1/customer-refunds, GET /v1/customer-refunds, GET /v1/customer-refunds/{id}, :cancel · payment kind refund, customer_refund_id on Payment and PaymentExclusion · CustomerRefundChanged · payments.Refunds (internal/app/refunds.go), partner.Payees.CustomerPayees · walkthrough step 189 (step_customer_refund) · ADR-0063 and ADR-0038 As built V011",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, refunds, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "The liquidity forecast leaves requested customer refunds out: a refund requested and not yet paid is a payment the next run makes, but the cash forecast reads it neither as an outflow nor as the credit items it holds; forecast a requested refund on its run's day at its amount",
+        "r": "internal/payments cash forecast · receivables.customer_refund (V011) · ADR-0038 As built V011",
+        "src": "review:batch142",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "listCustomerRefunds filters by customer and status but not by the credit memo a refund pays out (customer_invoice_id, V015): an integration that refunded a memo must page through the customer's refunds to find it; add the filter",
+        "r": "GET /v1/customer-refunds · receivables.customer_refund.customer_invoice_id (V015) · ADR-0063 As built V015",
+        "src": "review:batch142",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "An AR accountant pays a posted customer credit memo out: :refund requests the refund of its open credit items, naming the memo, which the next payment run pays to the customer's bank account as any refund; a memo not posted, not a credit memo or with nothing open is refused",
+        "r": "V015 · db/migrations/000630 · POST /v1/customer-invoices/{id}:refund · customer_invoice_id and customer_invoice_number on CustomerRefund and CustomerRefundChanged · TestRefundCreditMemo, db TestCustomerRefunds, TestCustomerRefundsRevert · walkthrough step 190 (step_credit_memo_refund) · ADR-0063 As built V015",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75c, Later · docs/design/plan-depth-1.md §recv, Later · docs/design/plan-depth-2.md §recv2, Later · docs/design/plan-depth-3.md §rcpt, Later",
         "src": "po:2026-11-10 · design:03 §3.16 · adr:ADR-0047",
         "c": []
@@ -1325,7 +1353,7 @@
        },
        {
         "s": "T",
-        "t": "later: customer credit memo variants: credit memos from returns and credit memo requests, paying a credit out, a debit memo naming the invoice it adds to, reversal reason codes (debit memos and reversing a credit memo or debit memo are T75j and T75k; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer credit memo variants: credit memos from returns and credit memo requests, a debit memo naming the invoice it adds to, reversal reason codes (debit memos and reversing a credit memo or debit memo are T75j and T75k, paying a credit out V011 and V015; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75d, Later · docs/design/plan-depth-3.md §cm, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -3674,8 +3702,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant opens a dispute case from a customer's short payment: createDisputeCase with incoming_payment_id takes the residual items the payment (or an application of its credit on account) left its customer that are still open, each at what is still owed of it, and names the payment; a payment that paid in full is refused (422 collections.no_short_payment)",
+        "r": "V078 · db/migrations/000631 · DisputeCaseCreate.incoming_payment_id · incoming_payment_id and incoming_payment_number on DisputeCase and DisputeCaseChanged · collections.Payments port (internal/collections/shortpay.go), receivables Endpoints.Payment · TestDisputeFromShortPayment, TestTooManyShortItems, db TestDisputeCasePayment · walkthrough step 192 (step_short_payment_dispute) · ADR-0065 As built V078",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0065",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: dispute case variants: a case on a short payment at the incoming payment, correspondence and attachments, escalation and deadlines, dunning the undisputed part of an invoice, disputed amounts in the credit exposure and the cash forecast, cases opened by the customer, clearing the credit against the invoice in the resolution, write-off reason codes with their own accounts (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: dispute case variants: correspondence and attachments, escalation and deadlines, dunning the undisputed part of an invoice, disputed amounts in the credit exposure and the cash forecast, cases opened by the customer, clearing the credit against the invoice in the resolution, write-off reason codes with their own accounts (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T86b, Later · docs/design/plan-depth-3.md §disp, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -3744,8 +3779,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A lease accountant modifies or reassesses an active lease contract's rent or term from a payment interval no run posted, as agreed on an effective date: the lease liability is remeasured at the revised or unchanged discount rate, the right-of-use asset adjusted (a decrease in scope and an asset below zero with a gain or loss), the schedule's new version stored and the adjustment posted (POST/GET /v1/lease-contracts/{id}/modifications)",
+        "r": "V093, V105 (one slice) · db/migrations/000632, 000633 · leases.modification · schedule_version on leases.contract, schedule_line, run_posting · account determination lease_modification_gain, lease_modification_loss · leases.contract.modify · ledger.PeriodRuns.Hold · LeaseContractChanged schedule_version, modification_* · TestModifyRent, TestModifyTerm, TestModifyHoldsRuns, TestRemeasureByHand, TestLeaseModificationRules · walkthrough step_lease (lease_modified) · ADR-0073 §12, As built V093 and V105",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0073",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: lease contract variants: correcting a figure of an active contract (V092 corrects a draft and an active contract's lessor and cost center), modifications and reassessments, extension and purchase options, variable and index-linked payments, initial direct costs, incentives and restoration costs, the short-term and low-value exemptions, non-lease components, leases in a foreign currency, lessor accounting, taking contracts over from SAP RE-FX (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: lease contract variants: correcting a figure of an active contract (V092 corrects a draft and an active contract's lessor and cost center), modifications beyond rent and term (V093: a separate lease, a change of frequency or timing), extension and purchase options, variable and index-linked payments, initial direct costs, incentives and restoration costs, the short-term and low-value exemptions, non-lease components, leases in a foreign currency, lessor accounting, taking contracts over from SAP RE-FX (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -3779,8 +3821,29 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A lease accountant enters a lease contract whose payments the lease run posts (payment_posting run): each run posts the payments due by its period's end that no run posted as the lessor's open item, due on the payment's date, the lease liability debited, which a payment run pays; a modification is refused from an interval whose payment is posted (POST /v1/lease-runs, the contract's payments)",
+        "r": "V102 part 1 (the run half; matching the lessor's invoice not built) · db/migrations/000634 · leases.contract.payment_posting · leases.payment_posting · leases.run payment_count, payment_amount · LeaseRun.payments, LeasePayment.posting · LeaseContractChanged payment_posting, LeaseRunPosted payment_count, payment_amount · TestRunPostsPayments, TestRunCatchesUpPayments, TestModifyAfterPaymentPosted, TestLeasePaymentPostingRules · walkthrough step_lease (lease_run_payment) · ADR-0073 §13, As built V102",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0073",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: lease schedule variants: the payment posted by the run or matched to the lessor's invoice automatically, a reclassification posting of the current lease liability (V103 reads the split), the right-of-use asset as an asset of asset accounting and in the asset history sheet, remeasurement, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "V102 part 2: the lessor's invoice matched to the payment the lease run posted: payables' published API names an invoice's supplier and status but not its amount, entry or open item, so the match needs a payables port and an operation of its own; until then a person clears the lessor's invoice against the run's open item",
+        "r": "ADR-0073 §13, As built V102 (Not built) · payables.Invoices · leases.payment_posting",
+        "src": "adr:ADR-0073 · review:batch142",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "The lease run's payment posting reads the contract's lessor and cost center as they are at the run, not as they were when the payment fell due: a lessor corrected while a payment is unposted gets that payment's open item; decide whether the run posts to the lessor of the payment's day and test it (the product owner's question AC)",
+        "r": "internal/leases runPostings · leases.payment_posting · ADR-0073 As built V102",
+        "src": "review:batch142",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: lease schedule variants: the payment matched to the lessor's invoice automatically (V102 part 1 posts it by the run), a reclassification posting of the current lease liability (V103 reads the split), the right-of-use asset as an asset of asset accounting and in the asset history sheet, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -4505,13 +4568,27 @@
        {
         "s": "D",
         "t": "A controller reads a company's margin by levels: the account groups and margin levels the configuration names per chart, in order, each group's amount, each level's margin, what no group holds and the period's result (GET /v1/margin-level-report)",
-        "r": "V163 · ADR-0075 As built V163 · config controlling.margin_report[].account_groups (tier 2) · ledger.AssignmentBalances.GroupBalances · controlling.Endpoints.GetMarginLevelReport · TestMarginLevelsValid, TestMarginLevelsRules, TestMarginLevelsTier, TestMarginLevelReport, TestMarginLevelReportWithoutGroups, TestMarginLevelReportRefusals, TestMarginLevelDatabaseFailures, TestMarginLevelReportIsExactOrFails, TestMarginLevelReportBudget · walkthrough step_profitability_segments",
+        "r": "V163 · ADR-0075 As built V163 · config controlling.margin_report[].account_groups (tier 2) · ledger.AssignmentBalances.GroupBalances (ComparedGroupBalances since V165) · controlling.Endpoints.GetMarginLevelReport · TestMarginLevelsValid, TestMarginLevelsRules, TestMarginLevelsTier, TestMarginLevelReport, TestMarginLevelReportWithoutGroups, TestMarginLevelReportRefusals, TestMarginLevelDatabaseFailures, TestMarginLevelReportIsExactOrFails, TestMarginLevelReportBudget · walkthrough step_profitability_segments",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller reads a company's margin levels per profitability segment, the lines without a segment one last row, and per node of a profit center hierarchy in tree order, each node the profit centers at it and below it, with what the node does not hold (GET /v1/segment-margin-level-report, GET /v1/hierarchy-margin-level-report)",
+        "r": "V164 · ADR-0075 As built V164 · ledger.AssignmentBalances.SegmentGroupBalances, NodeGroupBalances (groupFigures) · controlling.Endpoints.GetSegmentMarginLevelReport, GetHierarchyMarginLevelReport · TestSegmentMarginLevelReport, TestSegmentMarginLevelReportSelections, TestSegmentMarginLevelReportPages, TestSegmentMarginLevelReportWithoutGroups, TestSegmentMarginLevelReportCharacteristics, TestSegmentMarginLevelReportRefusals, TestSegmentMarginLevelDatabaseFailures, TestSegmentMarginLevelReportIsExactOrFails, TestHierarchyMarginLevelReport, TestHierarchyMarginLevelReportPages, TestHierarchyMarginLevelReportRefusals, TestHierarchyMarginLevelDatabaseFailures, TestSegmentMarginLevelReportBudget, TestHierarchyMarginLevelReportBudget · walkthrough step_profitability_segments (profitability_margin_layouts)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller compares a company's margin levels with the same periods of the year before or with a plan category's current plan of one kind of line: each line's comparison, variance and variance in percent (GET /v1/margin-level-report?compare_with=)",
+        "r": "V165 · ADR-0075 As built V165 · ledger.AssignmentBalances.ComparedGroupBalances (companyNets) · controlling.Endpoints.GetMarginLevelReport (margincompare.go) · TestMarginLevelReportComparedWithPreviousYear, TestMarginLevelReportComparedWithPlan, TestMarginLevelReportComparisonRefusals, TestMarginLevelComparisonDatabaseFailures, TestMarginLevelReportComparedIsExactOrFails, TestComparisonOutsideARequest, TestMarginLevelReportComparedBudget · walkthrough step_profitability_segments (profitability_margin_compared)",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
         "c": []
        },
        {
         "s": "T",
-        "t": "later: margin report variants: the report by segment and by hierarchy node, comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: margin report variants: the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -6222,8 +6299,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant pays the credit of a posted credit memo request out to the customer instead of leaving it to be cleared: :refund requests the refund of the request's credit memo, which the next payment run pays to the customer's bank account; a request not posted is refused",
+        "r": "V306 · POST /v1/credit-memo-requests/{id}:refund · sales.Refunds port (internal/sales/credit_refund.go), receivables RefundCreditMemo and RefundAnswer · TestCreditMemoRequestRefund, TestCreditMemoRequestRefundFailures · walkthrough step 191 (step_credit_memo_request_refund) · ADR-0067 As built V306",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, a credit paid out to the customer in place of clearing, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []
@@ -6595,6 +6679,20 @@
      },
      {
       "s": "D",
+      "t": "V376: A return to the supplier's (122) stock item may name the goods receipt item it gives goods back of; its goods then leave the stock at their share of that receipt's value at a moving price (the price following, unless the stock cannot absorb it), at the price at a standard price, GR/IR at the order price and the rest a price difference; the returns naming a receipt item take back its value, shared by quantity, and no more than it received; the receipt is not reversed while they stand",
+      "r": "V376 · docs/design/plan-supply-chain.md §S1e2, Later · ADR-0082 As built V376 · db/migrations/000621, 000622 · internal/procurement/returned_receipt.go · internal/inventory/order.go receiptWorth, value.go takeAt · TestSupplierReturnAtReceiptValue, TestSupplierReturnAtReceiptValueEdges, TestSupplierReturnAtReceiptValueRefused, TestReturnsNameTheirReceipt · walkthrough step_stock_receipt (stock_receipt_named_return)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "V381: A buyer sets a released purchase order item delivery completed by hand, or takes the setting off (If-Match): set, nothing more of it is expected whatever was received, its open quantity 0, the order delivery completed when every item is and the planning run counting no receipt of it; receipts within the over-delivery tolerance and invoice matching unchanged, nothing posted; refused for an order not released, an item it lacks and a setting that changes nothing",
+      "r": "V381 · docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built V381 · db/migrations/000626 · internal/procurement/item_completion.go · TestDeliveryCompletedByHand, TestDeliveryCompletedByHandFailures, TestPlanningRunUnderDeliveryTolerance, TestItemCompletionSettings · walkthrough step_stock_receipt (stock_receipt_completed_by_hand)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "V377: A purchase order's return (122) names the stock type each stock item's goods leave, valued and posted as a return out of unrestricted stock, its reversal (123) putting them back into that type; a serial-managed material's out of unrestricted stock alone",
       "r": "V377 · docs/design/plan-supply-chain.md §S1c4, Later · ADR-0082 As built V377",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
@@ -6602,7 +6700,7 @@
      },
      {
       "s": "T",
-      "t": "later: inventory posting variants: evaluated receipt settlement, returns to the supplier naming the receipt they return at its value, by a returns purchase order item (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, the delivery completed indicator set by hand and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3, a receipt into quality inspection as S1c4, a return out of quality inspection or blocked stock as V377)",
+      "t": "later: inventory posting variants: evaluated receipt settlement, returns to the supplier by a returns purchase order item (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3, a receipt into quality inspection as S1c4, a return out of quality inspection or blocked stock as V377, a return naming its goods receipt at its value as V376, the delivery completed indicator set by hand as V381)",
       "r": "docs/design/plan-supply-chain.md §S1e, Later; §S1e2, Later; §S1e3, Later",
       "src": "baseline",
       "c": []
@@ -6937,8 +7035,36 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V433: A return receipt's item received into stock may name the delivery it returns: it goes back at that delivery's goods issue's cost, shared by quantity with the receipts naming it before, the last the remainder, and no more than it delivered; the goods issue is not reversed while a receipt names it",
+      "r": "V433 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V433 · db/migrations/000623 · internal/sales/return_stock.go deliveryBases, issuedCosts · internal/sales/issue_reversal.go notReturned · TestCustomerReturnOfADelivery, TestReturnsNameTheirDelivery · walkthrough step_return_into_stock (return_into_stock_of_delivery)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "V432: A wrong return receipt is reversed once, at the returns order's version: what it received is no longer received, and a receipt into stock is reversed by a 654 taking out what its 653 put in at the value it put in, the cost of goods sold debited again; refused while credit memo requests credit beyond what then stays received",
+      "r": "V432 · docs/design/plan-supply-chain.md §S2b4, Later · ADR-0083 As built V432 · db/migrations/000624, 000625 · reverseReturnReceipt · ReturnReceiptReversed · internal/sales/receipt_reversal.go · internal/inventory/reverse.go ReverseForReturn · TestReturnReceiptReversed, TestReturnReceiptReversalRacesACredit, TestReturnReceiptsReversed · walkthrough step_return_into_stock (return_receipt_reversed)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: delivery variants: packing and handling units, shipping points and routes, delivery split and grouping, a proof of delivery reported by a carrier or transport system, billing and revenue recognition held until the proof of delivery (a money rule, for the product owner), a reported difference raising a return, credit memo or claim, proof of delivery required per customer, delivery notes, returns deliveries as a document of their own with its goods receipt, into blocked or quality inspection stock, the 653's reversal, a receipt naming the delivery it returns at that delivery's cost, a returned serial number checked against the customer's deliveries, a warehouse system's return receipt (after the plan's slices; product owner 2026-11-17; returns received into stock split off as S2b4, proof of delivery confirmed by a person as S2a2)",
+      "t": "What credit memo requests not rejected credit of a return receipt's items never exceeds what stays received: today the operations hold it (RequestCredit and the receipt's reversal under the returns order's row lock, sales.receipt_credited); add the database rule and its schema test, as 06 §6.3 asks of every such rule",
+      "r": "sales.credit_memo_request_item · sales.return_receipt_reversal (000624) · ADR-0083 As built V432",
+      "src": "review:batch142",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Retval's database rules have no constraint-to-problem mapping: goods_movement_item_returned_receipt (000621), return_receipt_item_delivery_returned (000623), return_receipt_reversal_after_receipt, return_receipt_reversal_posted and return_receipt_reversal_document_once (000624), purchase_order_item_completion_changes (000626). The operations check each rule first under the row locks the triggers rely on (the order items' FOR UPDATE, the returns order's lock), so no request reaches them today; an operation that could would answer 500: map each to its problem code when one does",
+      "r": "internal/procurement receipts.go, item_completion.go · internal/sales return_stock.go, receipt_reversal.go · problem.RegisterConstraint · CLAUDE.md errors",
+      "src": "review:batch142",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "later: delivery variants: packing and handling units, shipping points and routes, delivery split and grouping, a proof of delivery reported by a carrier or transport system, billing and revenue recognition held until the proof of delivery (a money rule, for the product owner), a reported difference raising a return, credit memo or claim, proof of delivery required per customer, delivery notes, returns deliveries as a document of their own with its goods receipt, into blocked or quality inspection stock, a returned serial number checked against the customer's deliveries, a warehouse system's return receipt (after the plan's slices; product owner 2026-11-17; returns received into stock split off as S2b4, proof of delivery confirmed by a person as S2a2, a receipt naming the delivery it returns at that delivery's cost as V433, the 653's reversal as V432)",
       "r": "docs/design/plan-supply-chain.md §S2a, Later; §S2a2, Later; §S2b4, Later",
       "src": "baseline",
       "c": []
@@ -9204,6 +9330,13 @@
           "c": []
          },
          {
+          "s": "T",
+          "t": "Erasing a tenant that holds dispute case items, dunning charges, S&OP plans, plan lines or plan splits, or partial goods issues: collections.check_dispute_case_item_change, collections.check_dunning_charge_change, mrp.sop_plan_fixed, mrp.sop_plan_line_fixed, mrp.sop_plan_split_written and shipping.outbound_delivery_partial_issue_kept refuse every delete and ignore app.erasing, as ledger.check_tax_item_fixed does (review:batch60's leaf), so platform.erase_tenant fails for any such tenant (reproduced for a dispute case item by batch 142's cross check TestShortPaymentDisputeAndRefund; the others read from the trigger sources); one migration lets a delete through while app.erasing names the row's tenant, as platform.forbid_mutation does, with a test erasing a tenant holding a row of each",
+          "r": "collections · mrp · shipping · platform.erase_tenant · ADR-0021",
+          "src": "review:batch142",
+          "c": []
+         },
+         {
           "s": "D",
           "t": "Cross-cell verification: each cell answers a tenant's fingerprint (rows per table, audit chain head); the global control plane compares the tenant's cell with a destination and names every difference before a move switches the entry",
           "r": "offboarding.TakeFingerprint · globalplane.Verify · ADR-0030",
@@ -10474,6 +10607,13 @@
       "t": "A person's choice of the shell's palette (Indigo, Graphite or Stone) and of the navigation's solid fill: a stored preference read with the session (a user setting in the API or the session's store), the shell's attributes data-erp-sidebar and data-erp-sidebar-fill rendered from it, and a control to change it; outside the screens-only paths (session, API), so a step under the full gate",
       "r": "ADR-0085 As built (theme1) · internal/web/ui/ds/shell.templ · internal/web/session",
       "src": "po:2026-12-12",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The design system's complex charts as ds components drawn by the server as SVG in whole units, no chart library (dsrest): Sankey, Treemap, Donut, Funnel, Bullet, Scatter, Gantt and BoxPlot, each with its gallery entry, tab stops, tooltips, words beside the colours and its numbers as a table",
+      "r": "ADR-0085 As built (dsrest) · internal/web/ui/ds/{figure,sankey,treemap,donut,funnel,bullet,scatter,gantt,boxplot}.go · internal/web/static/css/erpds.css",
+      "src": "po:2026-12-11 · po:2026-12-21",
       "c": []
      },
      {

@@ -457,7 +457,7 @@ func (e *Endpoints) build(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r 
 	if err := pr.insert(ctx, tx, p, r); err != nil {
 		return Run{}, err
 	}
-	if err := e.Postings.Reserve(ctx, owner(r), pr.items()); err != nil {
+	if err := e.Postings.Reserve(ctx, owner(r), pr.runItems()); err != nil {
 		return Run{}, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE payments.payment_run SET status = 'proposed', total_amount = $2, version = version + 1, updated_by = $3 WHERE id = $1`,
@@ -485,8 +485,9 @@ func (e *Endpoints) build(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r 
 }
 
 // paymentsFor computes a run's payments and exclusions: of the suppliers'
-// due items and of the due down payment requests, those whose tax code is
-// not valid on the run date left out (invalidTaxCodes), each paid through
+// due items, of the due down payment requests, those whose tax code is
+// not valid on the run date left out (invalidTaxCodes), and of the
+// customer refunds requested (V011, payRefunds), each paid through
 // the house bank and method its router chooses, refused when the legal
 // entity lacks an account the payments post to.
 func (e *Endpoints) paymentsFor(ctx context.Context, tx pgx.Tx, r Run, entityCode string, holdDays int) (proposal, error) {
@@ -511,6 +512,13 @@ func (e *Endpoints) paymentsFor(ctx context.Context, tx pgx.Tx, r Run, entityCod
 		return proposal{}, err
 	}
 	if err := pr.payRequests(requests, invalid, payees, r, entityCode, holdDays); err != nil {
+		return proposal{}, err
+	}
+	refunds, err := e.planRefunds(ctx, tx, r)
+	if err != nil {
+		return proposal{}, err
+	}
+	if err := pr.payRefunds(refunds, r, entityCode, holdDays); err != nil {
 		return proposal{}, err
 	}
 	if err := e.requireCashDiscountAccount(ctx, r, pr); err != nil {
@@ -574,6 +582,7 @@ type proposal struct {
 	exRequests                             []*uuid.UUID // the request an exclusion leaves out, or nil for the supplier's items
 	kinds                                  []string
 	requests                               []*uuid.UUID // the down payment request a payment pays, or nil
+	refunds                                []*uuid.UUID // the customer refund a payment pays, or nil (V011)
 	amounts, discounts, withholding        []money.Minor
 	exAmounts                              []money.Minor
 	exTaxCodes, exRequestRates, exRunRates []*string // a request's tax_code_invalid: its code and rates (taxCheck)
@@ -583,6 +592,7 @@ type proposal struct {
 	itemLines                              []int32
 	itemAmounts, itemDiscounts, itemWHT    []money.Minor
 	itemDue                                []time.Time
+	itemRefund                             []bool // the item is a refund's, which the refund holds in the ledger, not the run
 	untils                                 []*time.Time
 	total, discount, withheld              money.Minor
 	houseBanks                             []*uuid.UUID // the bank that pays a payment, or nil for the run's (via)
@@ -594,13 +604,19 @@ type proposal struct {
 	mxIDs, mxSuppliers   []uuid.UUID
 	mxMethods, mxReasons []string
 	mxAmounts            []money.Minor
-	route                router
+	// The refunds the run leaves out, in payments.refund_exclusion: the
+	// refund, its customer, the reason and its amount (V011).
+	rxRefunds, rxCustomers []uuid.UUID
+	rxReasons              []string
+	rxAmounts              []money.Minor
+	route                  router
 }
 
 // exclusions is how many exclusions the proposal makes: of suppliers'
-// items that fix no method, of requests, and of items fixing a method.
+// items that fix no method, of requests, of items fixing a method, and of
+// refunds.
 func (pr *proposal) exclusions() int {
-	return len(pr.exSuppliers) + len(pr.mxSuppliers)
+	return len(pr.exSuppliers) + len(pr.mxSuppliers) + len(pr.rxRefunds)
 }
 
 // excludeItems leaves the candidate's items out for the reason: a
@@ -677,7 +693,7 @@ func (pr *proposal) pay(c candidate, bank uuid.UUID, v via, total money.Minor, r
 		}
 		pr.itemPays, pr.itemYears, pr.itemEntries, pr.itemLines = append(pr.itemPays, id), append(pr.itemYears, it.FiscalYear), append(pr.itemEntries, it.EntryID), append(pr.itemLines, it.LineNo)
 		pr.itemAmounts, pr.itemDiscounts, pr.itemDue = append(pr.itemAmounts, it.Amount), append(pr.itemDiscounts, it.Discount), append(pr.itemDue, it.DueDate.Time)
-		pr.itemWHT = append(pr.itemWHT, it.Withholding)
+		pr.itemWHT, pr.itemRefund = append(pr.itemWHT, it.Withholding), append(pr.itemRefund, false)
 	}
 	pr.untils[len(pr.untils)-1] = until
 	return nil
@@ -692,6 +708,7 @@ func (pr *proposal) payment(supplier, bank uuid.UUID, v via, amounts [3]money.Mi
 	pr.discounts, pr.withholding = append(pr.discounts, amounts[1]), append(pr.withholding, amounts[2])
 	pr.e2e = append(pr.e2e, fmt.Sprintf("%s-%s-%06d", entityCode, r.DocumentNumber, len(pr.payIDs)))
 	pr.kinds, pr.requests, pr.untils = append(pr.kinds, kind), append(pr.requests, request), append(pr.untils, nil)
+	pr.refunds = append(pr.refunds, nil)
 	return id
 }
 
@@ -700,6 +717,18 @@ func (pr *proposal) items() []ledger.ItemRef {
 	refs := make([]ledger.ItemRef, len(pr.itemEntries))
 	for i := range refs {
 		refs[i] = ledger.ItemRef{FiscalYear: pr.itemYears[i], EntryID: pr.itemEntries[i], LineNo: pr.itemLines[i]}
+	}
+	return refs
+}
+
+// runItems are the open items the run reserves in the ledger: those it
+// pays but a refund's, which the refund holds (V011).
+func (pr *proposal) runItems() []ledger.ItemRef {
+	var refs []ledger.ItemRef
+	for i, ref := range pr.items() {
+		if !pr.itemRefund[i] {
+			refs = append(refs, ref)
+		}
 	}
 	return refs
 }
@@ -714,12 +743,12 @@ func owner(r Run) ledger.Owner {
 func (pr *proposal) insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Run) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO payments.payment (tenant_id, id, payment_run_id, supplier_id, bank_account_id, amount, discount_amount,
 			discount_until, currency, end_to_end_id, created_by, kind, down_payment_request_id, withholding_amount, house_bank_id, payment_method,
-			method_fixed)
-		SELECT $1, i, $2, s, b, a, d, u, $3, x, $4, k, q, w, h, m, f
+			method_fixed, customer_refund_id)
+		SELECT $1, i, $2, s, b, a, d, u, $3, x, $4, k, q, w, h, m, f, c
 		FROM unnest($5::uuid[], $6::uuid[], $7::uuid[], $8::bigint[], $9::bigint[], $10::date[], $11::text[], $12::text[], $13::uuid[], $14::bigint[],
-			$15::uuid[], $16::text[], $17::boolean[]) AS t(i, s, b, a, d, u, x, k, q, w, h, m, f)`,
+			$15::uuid[], $16::text[], $17::boolean[], $18::uuid[]) AS t(i, s, b, a, d, u, x, k, q, w, h, m, f, c)`,
 		p.TenantID, r.ID, r.Currency, p.ID, pr.payIDs, pr.suppliers, pr.banks, pr.amounts, pr.discounts, pr.untils, pr.e2e, pr.kinds, pr.requests,
-		pr.withholding, pr.houseBanks, pr.methods, pr.fixed); err != nil {
+		pr.withholding, pr.houseBanks, pr.methods, pr.fixed, pr.refunds); err != nil {
 		return fmt.Errorf("payments: insert the payments of run %s: %w", r.ID, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO payments.payment_item (tenant_id, payment_id, item_fiscal_year, item_entry_id, item_line_no, amount,
@@ -732,18 +761,20 @@ func (pr *proposal) insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r
 	// A supplier's items are excluded in payment_exclusion, a request left
 	// out in request_exclusion (T46c): the request is the row's key there;
 	// its items fixing a payment method in method_exclusion, one row per
-	// method.
+	// method; a refund in refund_exclusion, keyed by the refund (V011).
 	if _, err := tx.Exec(ctx, `WITH x AS (SELECT * FROM unnest($3::uuid[], $4::text[], $5::bigint[], $6::uuid[], $7::text[], $8::numeric[], $9::numeric[])
 			AS t(s, c, a, q, tc, rr, nr)),
 		items AS (INSERT INTO payments.payment_exclusion (tenant_id, payment_run_id, supplier_id, reason_code, amount)
 			SELECT $1, $2, s, c, a FROM x WHERE q IS NULL),
 		fixed AS (INSERT INTO payments.method_exclusion (tenant_id, id, payment_run_id, supplier_id, payment_method, reason_code, amount)
-			SELECT $1, i, $2, s, m, c, a FROM unnest($10::uuid[], $11::uuid[], $12::text[], $13::text[], $14::bigint[]) AS f(i, s, m, c, a))
+			SELECT $1, i, $2, s, m, c, a FROM unnest($10::uuid[], $11::uuid[], $12::text[], $13::text[], $14::bigint[]) AS f(i, s, m, c, a)),
+			refunds AS (INSERT INTO payments.refund_exclusion (tenant_id, payment_run_id, customer_refund_id, customer_id, reason_code, amount)
+				SELECT $1, $2, f, s, c, a FROM unnest($15::uuid[], $16::uuid[], $17::text[], $18::bigint[]) AS r(f, s, c, a))
 		INSERT INTO payments.request_exclusion (tenant_id, payment_run_id, down_payment_request_id, supplier_id, reason_code, amount, tax_code,
 			request_tax_rate, run_tax_rate)
 		SELECT $1, $2, q, s, c, a, tc, rr, nr FROM x WHERE q IS NOT NULL`,
 		p.TenantID, r.ID, pr.exSuppliers, pr.exReasons, pr.exAmounts, pr.exRequests, pr.exTaxCodes, pr.exRequestRates, pr.exRunRates,
-		pr.mxIDs, pr.mxSuppliers, pr.mxMethods, pr.mxReasons, pr.mxAmounts); err != nil {
+		pr.mxIDs, pr.mxSuppliers, pr.mxMethods, pr.mxReasons, pr.mxAmounts, pr.rxRefunds, pr.rxCustomers, pr.rxReasons, pr.rxAmounts); err != nil {
 		return fmt.Errorf("payments: insert the exclusions of run %s: %w", r.ID, err)
 	}
 	return nil
