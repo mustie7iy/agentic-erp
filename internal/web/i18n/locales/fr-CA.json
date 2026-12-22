@@ -7533,6 +7533,8 @@
   "lease.center": "Centre de coûts",
   "lease.center.hint": "Le code du centre de coûts sur lequel les intérêts et l'amortissement du contrat sont imputés.",
   "lease.status": "Statut",
+  "lease.terms.chart": "Durée des contrats de cette page",
+  "lease.terms.chart.sub": "de la date de début à la fin de la durée",
   "lease.new": "Nouveau contrat de location",
   "lease.new.lead": "Le contrat est saisi comme brouillon, qui ne comptabilise rien; son échéancier figure sur sa page, où il est activé.",
   "lease.create": "Saisir le contrat",

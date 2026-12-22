@@ -7533,6 +7533,8 @@
   "lease.center": "Cost center",
   "lease.center.hint": "The code of the cost center the lease's interest and depreciation are posted on.",
   "lease.status": "Status",
+  "lease.terms.chart": "Terms of the contracts on this page",
+  "lease.terms.chart.sub": "from the commencement date to the end of term",
   "lease.new": "New lease contract",
   "lease.new.lead": "The contract is entered as a draft, which posts nothing; its schedule is shown on its page, and it is activated there.",
   "lease.create": "Enter the contract",

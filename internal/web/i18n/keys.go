@@ -7743,6 +7743,8 @@ const (
 	LeaseCenter                  Key = "lease.center"
 	LeaseCenterHint              Key = "lease.center.hint"
 	LeaseStatus                  Key = "lease.status"
+	LeaseTermsChart              Key = "lease.terms.chart"
+	LeaseTermsChartSub           Key = "lease.terms.chart.sub"
 	LeaseNew                     Key = "lease.new"
 	LeaseNewLead                 Key = "lease.new.lead"
 	LeaseCreate                  Key = "lease.create"

@@ -1920,3 +1920,5 @@ enhancments").
   - Bullet, on the delivery performance (`/purchasing/delivery-performance`): each supplier's observed lead time against the planned one, in whole days.
   - Funnel, on the process maps (`/process-maps`): the cases at each step of the most frequent variant (each activity's case count, whatever the variant), with the share of the first step.
   - Scatter, on the profitability report (`/profitability`): the page's segments (customer and item key) by net revenue across and margin up.
+  - Gantt, on the lease contracts' list (`/leases`): the page's contracts from commencement to end on one time axis, their status in the tooltip and table; without today's line, as the list reads no company date.
+  - BoxPlot: on no screen; no API answer gives a spread (quartiles), and the workspace computes no statistic.
