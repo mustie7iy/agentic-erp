@@ -25391,7 +25391,7 @@ step_uae_advance_invoice() {
 # prepayment is in, Sally removes the block by a change, which keeps the
 # block before it, and the service is confirmed as delivered.
 step_order_delivery_block() {
-  heading "Step 180 — Delivery blocks on sales orders: the blocks configured; an order awaiting prepayment created blocked, confirmed, its delivery refused naming the block and the order listed as blocked; an unknown block refused; the block removed by a change that keeps it before, and the order delivered"
+  heading "Step 194 — Delivery blocks on sales orders: the blocks configured; an order awaiting prepayment created blocked, confirmed, its delivery refused naming the block and the order listed as blocked; an unknown block refused; the block removed by a change that keeps it before, and the order delivered"
   local base cr order tag day sales
   as ada
   say "Maple holds some orders back from delivery until something happens (V259; SAP's delivery blocks, from memory)."
@@ -25467,7 +25467,7 @@ step_order_delivery_block() {
 # other. A rule that is not one of the two is refused naming its field.
 # Sally sets the rule back, which the order keeps.
 step_order_partial_delivery() {
-  heading "Step 181 — Partial delivery rules per customer: Contoso's items delivered complete; an order taking the rule, a delivery of part of an item refused and each item delivered whole; an unknown rule refused; the rule set back, which the order keeps"
+  heading "Step 195 — Partial delivery rules per customer: Contoso's items delivered complete; an order taking the rule, a delivery of part of an item refused and each item delivered whole; an unknown rule refused; the rule set back, which the order keeps"
   local data tag order sales day contoso
   as sally
   say "Contoso asks Maple to deliver each item it orders in full, in one delivery (V260; SAP's partial delivery per item, from memory)."

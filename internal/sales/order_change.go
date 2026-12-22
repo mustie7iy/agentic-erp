@@ -545,7 +545,7 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 	if c.term != o.PaymentTermCode {
 		termBefore, termAfter = &o.PaymentTermCode, &c.term
 	}
-	deliveryAfter, was, now := blockOf(o), heldBlock{}, heldBlock{} // a change that keeps the block names none (000599)
+	deliveryAfter, was, now := blockOf(o), heldBlock{}, heldBlock{} // a change that keeps the block names none (000637)
 	if c.block != nil {
 		deliveryAfter, was, now = *c.block, blockOf(o), *c.block
 	}

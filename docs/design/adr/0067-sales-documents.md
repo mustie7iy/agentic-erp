@@ -2660,7 +2660,7 @@ once answered.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
 
-### V259 Delivery blocks on sales orders (migration 000599)
+### V259 Delivery blocks on sales orders (migration 000637)
 
 Approved list V259 (product owner 2026-12-02, 2026-12-20; "later:
 order-to-delivery variants", delivery blocks). SAP's VA01 and VA02 set
@@ -2681,7 +2681,7 @@ in TVLS, which keeps the order out of delivery until a person removes it
   (`internal/config/sales.go`, a code once with a description of 1 to 80
   characters, at most 100, never removed once activated, tier 2, a
   description tier 3, as `sales.rejection_reasons`).
-- Migration 000599: `sales.sales_order.delivery_block_code` and
+- Migration 000637: `sales.sales_order.delivery_block_code` and
   `delivery_block`; `sales.sales_order_change.delivery_block_changed` and
   the block's code and description before and after; the trigger
   `sales_order_delivery_block_changed` (a block changes only with a kept
@@ -2741,7 +2741,7 @@ in TVLS, which keeps the order out of delivery until a person removes it
   `sales.order.credit_release`): a security posture question, built
   without one.
 
-### V260 Partial delivery rules per customer (migration 000600)
+### V260 Partial delivery rules per customer (migration 000638)
 
 Approved list V260 (product owner 2026-12-02, 2026-12-20; "later:
 order-to-delivery variants", partial delivery rules and tolerances). SAP
@@ -2760,7 +2760,7 @@ less than it allows (from memory, for the specialist).
   `order_change.go` (one call of `wholeChange`) refuse what the rule
   does not allow; `sales_data_migration.go` sets up migrated sales data
   `allowed`.
-- Migration 000600: `sales.customer_sales_data.partial_delivery` (granted
+- Migration 000638: `sales.customer_sales_data.partial_delivery` (granted
   to the application) and `sales.sales_order.partial_delivery` (not
   granted: an order keeps the rule it was created with), each `allowed`
   or `complete_item`, `allowed` by default (03-data-model §3.29). Schema

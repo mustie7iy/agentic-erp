@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesPartialDeliveryRules (V260, migration 000600; ADR-0067, As
+// TestSalesPartialDeliveryRules (V260, migration 000638; ADR-0067, As
 // built V260): a customer's sales data and a sales order each hold a
 // partial delivery rule, allowed when none is written, and only one of
 // the two; the application changes the sales data's rule, never an
@@ -54,7 +54,7 @@ func TestSalesPartialDeliveryRules(t *testing.T) {
 	}
 }
 
-// TestSalesPartialDeliveryRevert: the down migration of 000600 refuses
+// TestSalesPartialDeliveryRevert: the down migration of 000638 refuses
 // to drop a rule other than allowed, of sales data or of an order.
 func TestSalesPartialDeliveryRevert(t *testing.T) {
 	need(t)

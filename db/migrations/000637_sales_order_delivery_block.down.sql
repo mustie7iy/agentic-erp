@@ -1,4 +1,4 @@
--- Reverts 000599. An order blocked for delivery, or a change that set or
+-- Reverts 000637. An order blocked for delivery, or a change that set or
 -- removed a block, is refused rather than dropped (06 §6.4: a down
 -- migration loses no data): the previous version would deliver the order
 -- and knows no block in the changes it lists.

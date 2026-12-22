@@ -6230,7 +6230,7 @@ erDiagram
   company's confirmed blocked orders by `sales_order_credit_blocked`
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
-  update the record's three columns. V259 (migration 000599; ADR-0067 As
+  update the record's three columns. V259 (migration 000637; ADR-0067 As
   built V259) adds the delivery block: `delivery_block_code`, a code of
   the configuration's `sales.delivery_blocks`, and `delivery_block`, its
   description as it was when set, both or neither, the code of 1 to 10
@@ -6245,7 +6245,7 @@ erDiagram
   company's blocked orders by `sales_order_delivery_blocked`
   (`tenant_id, legal_entity_id, order_date, id` where
   `delivery_block_code IS NOT NULL`). The application may also update the
-  two columns. V260 (migration 000600; ADR-0067 As built V260) adds
+  two columns. V260 (migration 000638; ADR-0067 As built V260) adds
   `partial_delivery`, the order's partial delivery rule (`allowed` or
   `complete_item`, `sales_order_partial_delivery_check`,
   `allowed` by default): the customer's sales data's rule in the company
@@ -6360,7 +6360,7 @@ erDiagram
   description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
   after, both or neither (`sales_order_change_payment_term`). V259
-  (migration 000599) adds `delivery_block_changed`, false by default,
+  (migration 000637) adds `delivery_block_changed`, false by default,
   and the delivery block before and after (`delivery_block_code_before`,
   `delivery_block_before`, `delivery_block_code_after`,
   `delivery_block_after`): each side a code with its description or
@@ -6640,7 +6640,7 @@ erDiagram
   (`customer_sales_data_version_check`). The application may change the
   group, the version and `updated_by` alone and deletes nothing. The list
   reads it by customer number (`customer_sales_data_by_customer_number`).
-  V260 (migration 000600) adds `partial_delivery`, the customer's partial
+  V260 (migration 000638) adds `partial_delivery`, the customer's partial
   delivery rule in the company (`allowed` or `complete_item`,
   `customer_sales_data_partial_delivery_check`,
   `allowed` by default), which the application may change too.
