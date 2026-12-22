@@ -44,6 +44,7 @@ func TestArInvoiceCancelStubbed(t *testing.T) {
 			}
 		})
 	}
+	status(t, "no version", arPost(b, token, cancel, url.Values{"comment": {"Entered twice"}, "if_match": {""}}), http.StatusBadRequest)
 	writer.routes["POST /v1/customer-invoices/"] = answer(409, problemJSON(409, "receivables.invalid_status"))
 	r := arPost(b, token, cancel, url.Values{"comment": {"Entered twice"}})
 	status(t, "the cancellation refused", r, http.StatusConflict)

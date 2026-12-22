@@ -109,10 +109,17 @@ func TestScheduleLineStubbed(t *testing.T) {
 	status(t, "no version", b.do(http.MethodPost, path, form(url.Values{ui.FieldIfMatch: {""}})), http.StatusBadRequest)
 	status(t, "no key", b.do(http.MethodPost, path, form(url.Values{ui.FieldIdempotency: {""}})), http.StatusBadRequest)
 	status(t, "no line to delete", b.do(http.MethodPost, c.agreementPath+"/lines/x/"+ui.ScheduleLineDelete, form(nil)), http.StatusNotFound)
+	c.st.routes[c.linesRoute] = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_user_authentication", acr_values="urn:erp:mfa"`)
+		answer(401, problemJSON(401, "identity.mfa_required"))(w, r)
+	}
+	status(t, "the line asking to sign in again", b.get(path), http.StatusSeeOther)
 	c.st.routes[c.linesRoute] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "the line unread", b.get(path), http.StatusServiceUnavailable)
 	c.st.routes["GET /v1/contracts/"+c.agreement.String()] = answer(403, problemJSON(403, "auth.forbidden"))
 	status(t, "the agreement refused", b.get(path), http.StatusForbidden)
+	c.st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
+	status(t, "who am I, unavailable", b.get(path), http.StatusServiceUnavailable)
 }
 
 // TestScheduleLineBarred: a person who may read contracts but not manage

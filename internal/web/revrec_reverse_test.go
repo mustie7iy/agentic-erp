@@ -45,6 +45,9 @@ func TestRevRecRunReverseStubbed(t *testing.T) {
 	status(t, "a run that is no id", b.do(http.MethodPost, ui.RevenueRunReversePath("x"), revRecForm(token)), http.StatusNotFound)
 	status(t, "no version", b.do(http.MethodPost, path, revRecForm(token, "if_match", "")), http.StatusBadRequest)
 
+	st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
+	status(t, "who am I, unavailable", b.do(http.MethodPost, path, revRecForm(token, ui.FieldRevRecReason, "x")), http.StatusServiceUnavailable)
+
 	reader := revRecStubbed(t, x, permRevRecRead, permReadCompanies)
 	_, rb, _ := stubStack(t, reader)
 	if body := rb.get(ui.RevenueRunPath(x.run.String())).body; strings.Contains(body, path) {

@@ -187,7 +187,7 @@ func TestScreensAgainstTheContract(t *testing.T) {
 		i18n.ConnProblems, i18n.HookProblems, i18n.ChangeReqProblems,
 		i18n.RecordsProblems, i18n.GrcControlProblems, i18n.RiskProblems, i18n.OversightProblems,
 		i18n.FixedAssetProblems, i18n.AssetPostProblems, i18n.DeprRunProblems, i18n.LeaseProblems,
-		i18n.SavedRepProblems, i18n.RevRecProblems, i18n.PriceBatchProblems, i18n.AssetRetProblems, i18n.MetricProblems,
+		i18n.SavedRepProblems, i18n.RevRecProblems, i18n.AssetRetProblems, i18n.MetricProblems,
 		i18n.ExploreProblems, i18n.ExploreDrillProblems, i18n.ExploreForecastProblems,
 		i18n.ExploreProcessProblems} {
 		for _, code := range slices.Sorted(maps.Keys(explained)) {

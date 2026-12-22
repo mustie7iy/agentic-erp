@@ -83,7 +83,7 @@ func TestPriceChangeStubbed(t *testing.T) {
 		t.Errorf("the change's form: got %v, want company 2000 from its day", v)
 	}
 	ask := url.Values{ui.FieldPriceAsked: {"1"}, ui.FieldCompany: {o.company.String()}, ui.FieldOrderEntryFrom: {"2027-01-01"},
-		ui.FieldOrderEntryTo: {"2027-12-31"}, ui.FieldPriceItemKeys: {"M-1\r\nM-2, M-3"}, ui.FieldOrderEntryCustomer: {"BP1"}, ui.FieldPriceGroup: {"02"},
+		ui.FieldOrderEntryTo: {"2027-12-31"}, ui.FieldPriceItemKeys: {"M-1\r\nM-2, , M-3"}, ui.FieldOrderEntryCustomer: {"BP1"}, ui.FieldPriceGroup: {"02"},
 		ui.FieldPriceCondition: {"ZFIX"}, ui.FieldPricePercent: {"3.5"}, ui.FieldCurrency: {"eur"}, ui.FieldPriceReason: {"Price increase"}}
 	r := b.get(ui.SalesPriceChangePath + "?" + ask.Encode())
 	holds(t, "the preview", r.page(t).mainText(), "What would be recorded", "M-1 Northwind BP1", "12.94 EUR", "12.50 EUR from 2026-11-01",
@@ -125,7 +125,6 @@ func TestPriceChangeStubbed(t *testing.T) {
 		"no rate":       {url.Values{ui.FieldPricePercent: {""}}, "Enter a percentage or an amount, not both."},
 		"no reason":     {url.Values{ui.FieldPriceReason: {""}}, "Say why the prices change."},
 		"amount":        {url.Values{ui.FieldPricePercent: {""}, ui.FieldPriceAmount: {"x"}, ui.FieldCurrency: {""}}, "Give the amount's currency."},
-		"unknown":       {url.Values{ui.FieldOrderEntryCustomer: {"BP9"}}, ""},
 		"too many keys": {url.Values{ui.FieldPriceItemKeys: {strings.Repeat("K,", 1001)}}, "Name at most 1,000 item keys."},
 	} {
 		q := url.Values{}
@@ -135,10 +134,21 @@ func TestPriceChangeStubbed(t *testing.T) {
 		for k, v := range tc.set {
 			q[k] = v
 		}
-		if name == "unknown" {
-			continue // the lookup is the price form's (orderentry's tests)
-		}
 		holds(t, name, b.get(ui.SalesPriceChangePath+"?"+q.Encode()).page(t).mainText(), tc.want)
+	}
+	o.routes["GET /v1/business-partners"] = answer(200, `{"items":[`+partnerJSON(uuid.New(), "BP2", "North")+`,`+partnerJSON(uuid.New(), "BP3", "Northe")+`]}`)
+	holds(t, "a customer several names begin so", b.get(ui.SalesPriceChangePath+"?"+ask.Encode()).page(t).mainText(), "Several customers' names begin so")
+	o.routes["GET /v1/business-partners"] = answer(200, `{"items":[`+partnerJSON(o.customer, "BP1", "Northwind")+`]}`)
+	var many []string
+	for i := range 101 {
+		many = append(many, fmt.Sprintf(`{"item_key":"K-%d","kind":"discount_percent","percent":"2","valid_from":"2027-01-01","scale":[]}`, i))
+	}
+	o.routes["POST /v1/sales-price-changes/preview"] = answer(200, `{"legal_entity_id":"`+o.company.String()+
+		`","company_code":"2000","company_name":"Acme GmbH","count":300,"records":[`+strings.Join(many, ",")+`]}`)
+	r = b.get(ui.SalesPriceChangePath + "?" + ask.Encode())
+	holds(t, "a preview of more than shown", r.page(t).mainText(), "The first 100 of 300 records are shown", "K-99")
+	if strings.Contains(r.body, "K-100") {
+		t.Error("a preview of more than shown: got the 101st record shown")
 	}
 	o.routes["POST /v1/sales-price-changes/preview"] = answer(422, `{"type":"about:blank","title":"Stubbed","status":422,"code":"sales.price_change_empty",
 		"errors":[{"field":"valid_from","code":"sales.price_change_empty","message":"x"}]}`)
