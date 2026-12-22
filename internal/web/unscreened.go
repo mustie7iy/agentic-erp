@@ -60,13 +60,10 @@ const (
 
 	uCash           = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
 	uMemo           = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
-	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
 	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
-	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uEInvoices      = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
 	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch          = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
-	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
 	uDownPayment    = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
@@ -89,7 +86,6 @@ const (
 	uReturns        = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture   = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uSegmentMargin  = "No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157)."
 	uMarginLevels   = "No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163)."
 	uMarginLayouts  = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
@@ -139,15 +135,7 @@ var unscreened = map[string]noScreen{
 	"rejectMemoRecordProposal":              {catUndecided, uMemo, ""},
 	// closing
 	"proposeAccrual":         {catMachine, rProposal, ""},
-	"getCloseCalendar":       {catUndecided, uClose, ""},
-	"updateCloseTask":        {catUndecided, uClose, ""},
 	"proposeVarianceComment": {catMachine, rProposal, ""},
-	"createVarianceComment":  {catUndecided, uClose, ""},
-	"listVarianceComments":   {catUndecided, uClose, ""},
-	"getVarianceComment":     {catUndecided, uClose, ""},
-	"acceptVarianceComment":  {catUndecided, uClose, ""},
-	"rejectVarianceComment":  {catUndecided, uClose, ""},
-	"updateYearCloseTask":    {catUndecided, uClose, ""},
 	// collections
 	"createCollectorAssignment": {catUndecided, uCollections, ""},
 	"listCollectorAssignments":  {catUndecided, uCollections, ""},
@@ -173,9 +161,7 @@ var unscreened = map[string]noScreen{
 	"getSegmentMarginLevelReport":   {catUndecided, uMarginLayouts, ""},
 	"getHierarchyMarginLevelReport": {catUndecided, uMarginLayouts, ""},
 	// consolidation
-	"getConsolidationGroup":            {catMachine, rOneByID, ""},
-	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
-	"listGroupAccounts":                {catUndecided, uConsolidation, ""},
+	"getConsolidationGroup": {catMachine, rOneByID, ""},
 	// credit
 	"getCreditLimit": {catMachine, rOneByID, ""},
 	// einvoicing
@@ -217,9 +203,7 @@ var unscreened = map[string]noScreen{
 	"createLeaseModification": {catUndecided, uLeaseChange, ""},
 	"listLeaseModifications":  {catUndecided, uLeaseChange, ""},
 	// ledger
-	"createEntryTemplate": {catUndecided, uTemplates, ""},
-	"updateEntryTemplate": {catUndecided, uTemplates, ""},
-	"getExchangeRate":     {catMachine, rOneByID, ""},
+	"getExchangeRate": {catMachine, rOneByID, ""},
 	// materials
 	"createUnitOfMeasure": {catUndecided, uUnits, ""},
 	"updateUnitOfMeasure": {catUndecided, uUnits, ""},
@@ -333,8 +317,4 @@ var unscreened = map[string]noScreen{
 	"captureSalesOrder":               {catUndecided, uOrderCapture, ""},
 	"getSalesPrice":                   {catMachine, rOneByID, ""},
 	// tax
-	"listTaxAuditFiles":      {catUndecided, uTaxAudit, ""},
-	"generateTaxAuditFile":   {catUndecided, uTaxAudit, ""},
-	"getTaxAuditFile":        {catUndecided, uTaxAudit, ""},
-	"getTaxAuditFileContent": {catUndecided, uTaxAudit, ""},
 }

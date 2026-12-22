@@ -35,6 +35,8 @@ const (
 	TaskReopen    = "reopen"
 	CloseSignOff  = "sign-off"
 	AccrualReject = "reject"
+	// TaskAssign assigns a task of a period's or a year's close.
+	TaskAssign = "assign"
 )
 
 // The cockpit's fields besides those of the other screens: the period to
@@ -48,6 +50,7 @@ const (
 	FieldBasis        = "basis"
 	FieldRows         = "rows"
 	FieldClose        = "close_id"
+	FieldAssigneeID   = "assignee_id"
 )
 
 // A variance report's rows: all (""), those that need a comment, those
@@ -212,6 +215,20 @@ type TaskDetail struct {
 	Result      *CheckResult
 	Forms       []TaskForm
 	Why         i18n.Key
+	Assign      *AssignForm // nil: not offered
+}
+
+// AssignForm assigns a close's task to a person, or to no one
+// (updateCloseTask, updateYearCloseTask): the close's ETag as If-Match, a
+// fresh idempotency key, the task (Task, or one of Tasks to choose) and
+// the people to choose from, with what is wrong with the choice.
+type AssignForm struct {
+	Action, CSRF, ETag, Key string
+	Task                    string   // the task's code, when the form is about one
+	Tasks                   []Option // the tasks to choose from, when it is not
+	People                  []Option
+	Unassigned              bool // "no one" is the choice
+	Error                   i18n.Key
 }
 
 // SignOffForm signs a close off, with an optional note.
@@ -271,6 +288,8 @@ type VarianceRow struct {
 	Comment                      string
 	CommentBy                    Name
 	Proposed                     int32
+	Comments                     string // the row's comments; "" for none
+	Explain                      string // the report with the row chosen to explain; "" when the person may not
 }
 
 // VarianceReport is a page of a close's variance report against a basis,
@@ -298,6 +317,8 @@ type VariancePage struct {
 	Report  *VarianceReport
 	Refusal *Refusal
 	Invalid bool
+	Comment *CommentForm // the comment on the row chosen; nil: none chosen
+	Done    i18n.Key
 }
 
 // AccrualFilters are the accrual proposals' list's filters as chosen.

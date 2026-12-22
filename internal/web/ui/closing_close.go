@@ -162,6 +162,11 @@ func taskCard(t TaskDetail) ds.Card {
 	for _, f := range t.Forms {
 		body = append(body, taskForm(f))
 	}
+	if t.Assign != nil {
+		form := assignForm("task-assign", *t.Assign)
+		form.Title = ds.M(i18n.ClosingAssignTitle)
+		body = append(body, form)
+	}
 	return ds.Card{Title: ds.M(i18n.ClosingTask), Aside: taskState(TaskRow{Status: t.Status, Overdue: t.Overdue, Blocked: len(t.BlockedBy) > 0}),
 		Body: ds.Group(body...)}
 }
@@ -296,14 +301,22 @@ func variancesPage(vp VariancePage) ds.ListPage {
 	h.Breadcrumb = ds.Breadcrumb{{Label: ds.M(i18n.ClosingNav), Href: ClosingPath},
 		{Label: ds.M(i18n.PeriodHeading, vp.Header.Period, yearText(vp.Header.Year)), Href: vp.Back}, {Label: ds.M(i18n.ClosingVariancesTitle)}}
 	p := ds.ListPage{Header: h, Filters: varianceFilters(vp)}
+	var notices []templ.Component
 	switch {
 	case vp.Invalid:
-		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.ClosingVariancesRefusedTitle), Body: ds.M(i18n.FilterInvalid)}
-	case vp.Refusal != nil:
-		p.Notice = RefusalMessage(*vp.Refusal)
-	case vp.Report != nil:
+		notices = append(notices, ds.Message{Tone: ds.Danger, Title: ds.M(i18n.ClosingVariancesRefusedTitle), Body: ds.M(i18n.FilterInvalid)})
+	case vp.Done != "" || vp.Refusal != nil:
+		notices = append(notices, doneOrRefused("variances-done", vp.Done, vp.Refusal))
+	}
+	if vp.Report != nil {
 		p.Header.Facts = varianceFacts(vp.Header, *vp.Report)
 		p.Table = varianceTable(*vp.Report)
+	}
+	if vp.Comment != nil {
+		notices = append(notices, commentForm(*vp.Comment))
+	}
+	if len(notices) > 0 {
+		p.Notice = ds.Group(notices...)
 	}
 	return p
 }
@@ -363,9 +376,9 @@ func varianceTable(r VarianceReport) ds.Table {
 		Columns: []ds.Column{{Label: ds.M(i18n.ClosingAccount)}, {Label: ds.M(i18n.ClosingAccountName)}, {Label: ds.M(i18n.ClosingActual), Numeric: true},
 			{Label: ds.M(i18n.ClosingComparison), Numeric: true}, {Label: ds.M(i18n.ClosingVariance), Numeric: true},
 			{Label: ds.M(i18n.ClosingVariancePercent), Numeric: true}, {Label: ds.M(i18n.ClosingCommentState)}, {Label: ds.M(i18n.ClosingComment)},
-			{Label: ds.M(i18n.ClosingProposedComments), Numeric: true}},
+			{Label: ds.M(i18n.ClosingProposedComments), Numeric: true}, {Label: ds.M(i18n.ClosingCommentsColumn)}},
 		Foot: []templ.Component{ds.M(i18n.ClosingVarianceTotal), ds.Value(""), money(r.Actual), money(r.Comparison), money(r.Variance), ds.Value(""),
-			ds.Value(""), ds.Value(""), ds.Value("")},
+			ds.Value(""), ds.Value(""), ds.Value(""), ds.Value("")},
 		Empty:      ds.Empty{Title: ds.M(i18n.ClosingVariancesEmpty)},
 		Density:    "compact",
 		Pagination: ds.Pagination{Next: r.More},
@@ -379,9 +392,28 @@ func varianceTable(r VarianceReport) ds.Table {
 			comment = ds.Group(ds.Data(row.Comment), ds.Value(" "), principal(row.CommentBy))
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(row.Number), ds.Data(row.Name), money(row.Actual), money(row.Comparison),
-			money(row.Variance), percent, commentState(row), comment, ds.Count(row.Proposed)}})
+			money(row.Variance), percent, commentState(row), comment, ds.Count(row.Proposed), rowCommentLinks(row)}})
 	}
 	return t
+}
+
+// rowCommentLinks are the ways from a row to its comments: the row's
+// comments, and its explanation for a person who may write one.
+func rowCommentLinks(row VarianceRow) templ.Component {
+	var links []templ.Component
+	if row.Comments != "" {
+		links = append(links, ds.Link{Label: ds.M(i18n.ClosingTabComments), Href: row.Comments})
+	}
+	if row.Explain != "" {
+		if links != nil {
+			links = append(links, ds.Value(" · "))
+		}
+		links = append(links, ds.Link{Label: ds.M(i18n.ClosingCommentExplain), Href: row.Explain})
+	}
+	if links == nil {
+		return none
+	}
+	return ds.Group(links...)
 }
 
 // commentState is whether a row is explained, in words: an accepted
@@ -397,4 +429,24 @@ func commentState(r VarianceRow) templ.Component {
 		return ds.Tag{Label: ds.M(i18n.ClosingRowRequires), Tone: ds.Warning}
 	}
 	return none
+}
+
+// assignForm assigns a task to one of the people offered, or to no one,
+// at the close's ETag with the form's own key: the task's code hidden
+// when the form is about one task, else a choice of the close's tasks. A
+// person without a name is offered by the id the API gave (activePeople).
+func assignForm(id string, f AssignForm) ds.ActionForm {
+	hidden := sentHidden(f.ETag, f.Key)
+	var fields []ds.Field
+	if f.Task != "" {
+		hidden = append(hidden, ds.Hidden{Name: FieldTask, Value: f.Task})
+	} else {
+		fields = append(fields, ds.Field{Kind: ds.SelectField, ID: id + "-task", Name: FieldTask, Label: ds.M(i18n.ClosingTask), Options: options(f.Tasks),
+			Required: true})
+	}
+	people := append([]ds.Option{{Value: "", Label: ds.M(i18n.ClosingAssignNoOne), Selected: f.Unassigned}}, options(f.People)...)
+	fields = append(fields, msgError(ds.Field{Kind: ds.SelectField, ID: id + "-person", Name: FieldAssigneeID, Label: ds.M(i18n.ClosingTaskAssignee),
+		Options: people}, f.Error))
+	return ds.ActionForm{ID: id, Action: f.Action, CSRF: f.CSRF, Hidden: hidden, Help: ds.M(i18n.ClosingAssignHelp), Fields: fields,
+		Submit: ds.Button{Label: ds.M(i18n.ClosingAssignButton), Attrs: templ.Attributes{"id": id + "-button"}}}
 }
