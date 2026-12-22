@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -683,6 +684,36 @@ func TestAssignableWith(t *testing.T) {
 			})
 			if !errors.Is(err, pgtest.ErrInjected) {
 				t.Errorf("got %v, want %v", err, pgtest.ErrInjected)
+			}
+		})
+	}
+}
+
+// TestUnassignableRefusal: an assignable principal is no refusal; every
+// other judgement is the context's 422 whose field error names the rule
+// the principal fails.
+func TestUnassignableRefusal(t *testing.T) {
+	u := authz.Unassignable{Code: "ctx.assignee_invalid", Detail: "detail", Field: "assignee_id"}
+	if err := u.Refusal(authz.Assignable, "1000", "p.use"); err != nil {
+		t.Errorf("assignable: got %v, want nil", err)
+	}
+	for _, c := range []struct {
+		name string
+		a    authz.Assignability
+		want string
+	}{
+		{"no company access", authz.NoCompanyAccess, "a person with access to company 1000"},
+		{"lacks the permission", authz.LacksPermission, "a person who may use p.use"},
+		{"not an active person", authz.NotActivePerson, "an active person of the tenant"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var p *problem.Problem
+			if !errors.As(u.Refusal(c.a, "1000", "p.use"), &p) {
+				t.Fatal("got no problem, want one")
+			}
+			want := []problem.FieldError{{Field: "assignee_id", Code: "invalid", Message: c.want}}
+			if p.Code != u.Code || p.Detail != u.Detail || !slices.Equal(p.Errors, want) {
+				t.Errorf("got %s %q %v, want %s %q %v", p.Code, p.Detail, p.Errors, u.Code, u.Detail, want)
 			}
 		})
 	}

@@ -84,7 +84,7 @@ func expenseAPI(r ExpenseReport, refs expenseRefs) gen.ExpenseReport {
 		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, EmployeeID: r.EmployeeID, EmployeeNumber: employee.Number, EmployeeName: employee.Name, ReportDate: r.ReportDate,
 		Description: apitypes.OptString(r.Description), GrossAmount: amount(gross), TaxAmount: amount(tax), NetAmount: amount(net), Status: r.Status,
-		PostingDate: apitypes.OptDate(r.PostingDate), JournalEntryID: apitypes.OptUUID(r.JournalEntryID), JournalEntryYear: apitypes.OptInt32(year),
+		SubmittedByEmployee: r.SubmittedByEmployee, PostingDate: apitypes.OptDate(r.PostingDate), JournalEntryID: apitypes.OptUUID(r.JournalEntryID), JournalEntryYear: apitypes.OptInt32(year),
 		PaymentTermCode: apitypes.OptString(r.PaymentTermCode), NetDueDate: apitypes.OptDate(r.NetDueDate), Lines: make([]gen.ExpenseReportLine, len(r.Lines))}
 	co := refs.settings[r.LegalEntityID]
 	for i, l := range r.Lines {
@@ -119,11 +119,7 @@ func (e *Endpoints) expenseAnswer(ctx context.Context, r ExpenseReport) (gen.Exp
 // CreateExpenseReport implements POST /v1/expense-reports.
 func (e *Endpoints) CreateExpenseReport(ctx context.Context, req *gen.ExpenseReportCreate, _ gen.CreateExpenseReportParams) (gen.CreateExpenseReportRes, error) {
 	in := ExpenseInput{LegalEntityID: req.LegalEntityID, EmployeeID: req.EmployeeID, Description: apitypes.Ptr[string](req.Description),
-		Lines: make([]ExpenseLineInput, len(req.Lines))}
-	for i, l := range req.Lines {
-		in.Lines[i] = ExpenseLineInput{ExpenseDate: l.ExpenseDate, ExpenseType: l.ExpenseType, Amount: Amount{l.Amount.Amount, l.Amount.Currency},
-			TaxCode: apitypes.Ptr[string](l.TaxCode), CostCenterID: apitypes.Ptr[uuid.UUID](l.CostCenterID), Description: apitypes.Ptr[string](l.Description)}
-	}
+		Lines: expenseLinesIn(req.Lines)}
 	r, err := e.EnterExpenseReport(ctx, in)
 	if err != nil {
 		return nil, err
@@ -134,6 +130,16 @@ func (e *Endpoints) CreateExpenseReport(ctx context.Context, req *gen.ExpenseRep
 	}
 	return &gen.ExpenseReportHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Location: gen.NewOptString("/v1/expense-reports/" + r.ID.String()),
 		Response: out}, nil
+}
+
+// expenseLinesIn is the lines of a report as entered or submitted.
+func expenseLinesIn(lines []gen.ExpenseReportLineCreate) []ExpenseLineInput {
+	in := make([]ExpenseLineInput, len(lines))
+	for i, l := range lines {
+		in[i] = ExpenseLineInput{ExpenseDate: l.ExpenseDate, ExpenseType: l.ExpenseType, Amount: Amount{l.Amount.Amount, l.Amount.Currency},
+			TaxCode: apitypes.Ptr[string](l.TaxCode), CostCenterID: apitypes.Ptr[uuid.UUID](l.CostCenterID), Description: apitypes.Ptr[string](l.Description)}
+	}
+	return in
 }
 
 // GetExpenseReport implements GET /v1/expense-reports/{id}.
@@ -191,12 +197,9 @@ func (e *Endpoints) ListExpenseReports(ctx context.Context, params gen.ListExpen
 	if err != nil {
 		return nil, fmt.Errorf("payables: list expense reports: %w", err)
 	}
-	items, next, err := apitypes.PageWith(ks, found, func(r ExpenseReport) (string, uuid.UUID) {
-		if ks.Field() == "document_number" {
-			return r.DocumentNumber, r.ID
-		}
-		return r.ReportDate.Format(time.DateOnly), r.ID
-	}, func(page []ExpenseReport) (expenseRefs, error) { return e.expenseReferences(ctx, page) }, expenseAPI)
+	items, next, err := apitypes.PageWith(ks, found, expenseKey(ks), func(page []ExpenseReport) (expenseRefs, error) {
+		return e.expenseReferences(ctx, page)
+	}, expenseAPI)
 	if err != nil {
 		return nil, err
 	}

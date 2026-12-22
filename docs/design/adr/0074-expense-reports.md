@@ -121,6 +121,43 @@ mean, or what happens when the tax changes between entry and posting.
   posts each side at its own rate, tested with two dated rates
   (`TestExpenseReportLinesTaxedAtTheirOwnDates`).
 
+- **V111a, employees submit their own reports (2026-12-21, approved
+  list V111, po:2026-12-02 · po:2026-12-20).** Migrations 000599 and
+  000600; `internal/payables` (`expense_employees.go`,
+  `expense_submit.go`); `POST /v1/expense-employees`,
+  `GET /v1/expense-employees`, `POST /v1/expense-employees/{id}:remove`,
+  `POST /v1/me/expense-reports` (`submitExpenseReport`),
+  `GET /v1/me/expense-reports`; permissions `payables.expense.submit` and
+  `payables.expense.employee.assign`; walkthrough step 180
+  (`step_expense_submission`). Decided by default, as the collector
+  assignment of ADR-0065 (T76j) decides who works a customer: an
+  administrator names, per company, the person who is an employee
+  (`payables.expense_employee`): an active person who may act in the
+  company and use `payables.expense.submit`, and an employee usable as an
+  expense report's is; one employee per person and one person per
+  employee in force (409 `payables.person_assigned`,
+  `payables.employee_assigned`); removed once and kept (409
+  `payables.expense_employee_removed`). Human capital's employee master
+  stays outside the scope (question 6 of the week-3 plan): the person is
+  not linked to the business partner itself, whose changes are governed
+  by partner changes, but in payables, the only context that reads the
+  link. A person submits only as that employee: the report names no
+  employee (422 `payables.not_an_employee` without an assignment in
+  force, also for a company the caller may not act in). The report is
+  checked, numbered and dated as an entered one, created `submitted` and
+  marked `submitted_by_employee` for good (the column is not the
+  application's to update, and the lifecycle trigger refuses its change
+  to the tables' owner too), and posted once by an accountant as an
+  entered one (`postExpenseReport` takes `entered` or
+  `submitted`). The employee reads the reports of the employees they are
+  in force as, whoever entered them (`listMyExpenseReports`), and no
+  other; `payables.expense.read` still reads every report of the
+  companies one may act in. The submission reads the caller's assignment
+  `FOR SHARE`, so a removal running at the same time waits for it, or
+  runs first and the submission is refused. Audit action
+  `payables.expense_report.submit`; ExpenseReportChanged's status names
+  `submitted`.
+
 ## Defaults for the product owner's digest
 
 - Each expense's own date is its tax date; the report date is the
@@ -130,3 +167,13 @@ mean, or what happens when the tax changes between entry and posting.
 - An expense type posts to an expense account only (decision 2).
 - A pack version that brings the `expense_report` range is left to the
   next pack change (the signed-off packs are not changed here).
+- V111a: the person who is an employee is named per company in payables
+  by `payables.expense.employee.assign`, a permission of its own granted
+  to no role by the migration; whoever holds it decides whose open item a
+  person's submitted report credits (security posture, listed for the
+  product owner).
+- V111a: until V111b puts a submitted report through a manager's
+  approval, a person who holds both `payables.expense.submit` and
+  `payables.expense.post` can post their own report; no
+  segregation-of-duties rule is added here (security posture, listed for
+  the product owner).

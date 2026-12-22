@@ -2415,6 +2415,25 @@ type Handler interface {
 	//
 	// POST /v1/exchange-rates
 	CreateExchangeRate(ctx context.Context, req *ExchangeRateCreate, params CreateExchangeRateParams) (CreateExchangeRateRes, error)
+	// CreateExpenseEmployee implements createExpenseEmployee operation.
+	//
+	// Names, in a company, the person who is an employee for expense reports (ADR-0074 As built V111a):
+	// the person then submits their own reports (`submitExpenseReport`), always of that employee. The
+	// company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`);
+	// the employee a business partner with the supplier role, set up in the company and usable there (422
+	// `payables.supplier_not_usable` naming `employee_id`), whose open item a posted report is; the person
+	// an active person of the tenant who may act in the company and may use `payables.expense.submit` (422
+	// `payables.expense_employee_invalid` naming `principal_id`, its message saying which: not an agent, a
+	// service, a blocked or an unknown principal, nor a person without the company's access or the
+	// permission). In a company a person is one employee, and an employee one person, at a time: while an
+	// assignment of either is `active` another is refused (409 `payables.person_assigned`,
+	// `payables.employee_assigned`, whether it comes after the first or races it), and the one in force is
+	// removed first (`removeExpenseEmployee`). The assignment is created `active`; the employee's number
+	// is kept as it was. It posts nothing and publishes no event; the person is kept by id alone. Audited.
+	// A retry with the same `Idempotency-Key` answers the assignment made. Human-only (`x-agent: false`).
+	//
+	// POST /v1/expense-employees
+	CreateExpenseEmployee(ctx context.Context, req *ExpenseEmployeeCreate, params CreateExpenseEmployeeParams) (CreateExpenseEmployeeRes, error)
 	// CreateExpenseReport implements createExpenseReport operation.
 	//
 	// Enters an employee's expense report (ADR-0074). The employee is a business partner with the supplier
@@ -7900,6 +7919,16 @@ type Handler interface {
 	//
 	// GET /v1/exchange-rates
 	ListExchangeRates(ctx context.Context, params ListExchangeRatesParams) (ListExchangeRatesRes, error)
+	// ListExpenseEmployees implements listExpenseEmployees operation.
+	//
+	// Who is in force, or was, as an employee for expense reports in the companies the caller may act in
+	// (ADR-0074 As built V111a), each with its company's code and name, the person's id and name and
+	// whether the person may still submit, the employee's number and name, and its status. Filtered by
+	// company, person (`me` for the caller), employee and status. Sortable by: `created_at` (default, the
+	// latest first).
+	//
+	// GET /v1/expense-employees
+	ListExpenseEmployees(ctx context.Context, params ListExpenseEmployeesParams) (ListExpenseEmployeesRes, error)
 	// ListExpenseReports implements listExpenseReports operation.
 	//
 	// The expense reports of the companies the caller may act in (ADR-0074), each as `getExpenseReport`
@@ -8386,6 +8415,16 @@ type Handler interface {
 	//
 	// GET /v1/mrp-runs
 	ListMrpRuns(ctx context.Context, params ListMrpRunsParams) (ListMrpRunsRes, error)
+	// ListMyExpenseReports implements listMyExpenseReports operation.
+	//
+	// The expense reports of the employees the caller is in force as (`createExpenseEmployee`), in the
+	// companies the caller may act in (ADR-0074 As built V111a): those the caller submitted and those an
+	// accountant entered for the same employee, each as `getExpenseReport` gives it. A person who is no
+	// company's employee reads an empty page. Filtered by company, status and document number. Sortable
+	// by: `report_date`, `document_number`.
+	//
+	// GET /v1/me/expense-reports
+	ListMyExpenseReports(ctx context.Context, params ListMyExpenseReportsParams) (ListMyExpenseReportsRes, error)
 	// ListNumberRanges implements listNumberRanges operation.
 	//
 	// Document number ranges. Sortable by: `document_type`, `fiscal_year`.
@@ -9614,22 +9653,23 @@ type Handler interface {
 	PostCustomerInvoice(ctx context.Context, req OptCustomerInvoicePost, params PostCustomerInvoiceParams) (PostCustomerInvoiceRes, error)
 	// PostExpenseReport implements postExpenseReport operation.
 	//
-	// Posts an `entered` expense report to the ledger, once (ADR-0074), at the version the caller read
-	// (`If-Match`): the report is read under a row lock and moves to `posted` once (409
-	// `payables.invalid_status` otherwise). Each line debits its expense account with its net amount, and
-	// with the tax its code does not let the company recover, on its cost center; the input tax goes to
-	// its codes' accounts, one line per code, component and expense date, as a supplier invoice's does;
-	// the employee's reconciliation account is credited with the report's gross amount, naming the
-	// employee. The entry has the document type `KR`, the report's number as its reference, the report
-	// date as its document and tax date and `source_context` `payables`; each line's tax items carry the
-	// line's date as their tax date, the period they are reported in. Its credit line is the employee's
-	// open item (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's
-	// payment term in the company counted from the report date (`payment_term_code`, `net_due_date`). The
-	// posting date is the request's, else today, the company's date in its time zone; it must be in an
-	// open period (409 `ledger.period_not_open`). An employee no longer usable in the company is refused
-	// (422 `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a
-	// line whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`),
-	// the report then entered again. The entry is not reversed through the ledger (409
+	// Posts an `entered` expense report, or one its employee submitted (`submitted`,
+	// `submitExpenseReport`), to the ledger, once (ADR-0074), at the version the caller read (`If-Match`):
+	// the report is read under a row lock and moves to `posted` once (409 `payables.invalid_status`
+	// otherwise). Each line debits its expense account with its net amount, and with the tax its code does
+	// not let the company recover, on its cost center; the input tax goes to its codes' accounts, one line
+	// per code, component and expense date, as a supplier invoice's does; the employee's reconciliation
+	// account is credited with the report's gross amount, naming the employee. The entry has the document
+	// type `KR`, the report's number as its reference, the report date as its document and tax date and
+	// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
+	// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
+	// which a payment run pays as a supplier's, kept with the employee's payment term in the company
+	// counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the
+	// request's, else today, the company's date in its time zone; it must be in an open period (409
+	// `ledger.period_not_open`). An employee no longer usable in the company is refused (422
+	// `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
+	// whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
+	// report then entered again. The entry is not reversed through the ledger (409
 	// `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published
 	// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report.
 	// Human-only (`x-agent: false`).
@@ -10700,6 +10740,18 @@ type Handler interface {
 	//
 	// POST /v1/cycle-count-materials/{id}:remove
 	RemoveCycleCountMaterial(ctx context.Context, params RemoveCycleCountMaterialParams) (RemoveCycleCountMaterialRes, error)
+	// RemoveExpenseEmployee implements removeExpenseEmployee operation.
+	//
+	// Removes an `active` assignment of a person as an employee once (ADR-0074 As built V111a), at the
+	// version the caller read (`If-Match`; 412 when another change came first): the assignment is read
+	// under a row lock and becomes `removed`, kept with who removed it when; the person submits no further
+	// report as that employee until named again. Reports already submitted stay as they are. A removed
+	// assignment is refused (409 `payables.expense_employee_removed`). An assignment of a company the
+	// caller may not act in is not found (404). Audited. A retry with the same `Idempotency-Key` answers
+	// the removed assignment. Human-only (`x-agent: false`).
+	//
+	// POST /v1/expense-employees/{id}:remove
+	RemoveExpenseEmployee(ctx context.Context, params RemoveExpenseEmployeeParams) (RemoveExpenseEmployeeRes, error)
 	// RemoveHierarchyNode implements removeHierarchyNode operation.
 	//
 	// Removes a node without child nodes or centers; the root is not removed (422
@@ -12025,6 +12077,24 @@ type Handler interface {
 	//
 	// POST /v1/change-requests/{id}:submit
 	SubmitChangeRequest(ctx context.Context, params SubmitChangeRequestParams) (SubmitChangeRequestRes, error)
+	// SubmitExpenseReport implements submitExpenseReport operation.
+	//
+	// An employee submits their own expense report (ADR-0074 As built V111a). The caller must be in force
+	// as an employee of the company (`createExpenseEmployee`; 422 `payables.not_an_employee` naming
+	// `legal_entity_id` otherwise, also for a company the caller may not act in, so companies cannot be
+	// probed): the report's employee is always that one, never another. The employee must be usable in the
+	// company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport`
+	// checks them: the date not after the company's date today, an expense type of the company whose
+	// account is postable there, a gross amount above zero in the company's currency, an optional input
+	// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
+	// center. The report is created `submitted`, marked `submitted_by_employee`, dated the company's date
+	// today in its time zone and numbered from the company's `expense_report` range, as an entered one; it
+	// is then posted once (`postExpenseReport`). Nothing is posted here. Audited, and published as
+	// ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report submitted.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/me/expense-reports
+	SubmitExpenseReport(ctx context.Context, req *ExpenseReportSubmit, params SubmitExpenseReportParams) (SubmitExpenseReportRes, error)
 	// SubmitPaymentRun implements submitPaymentRun operation.
 	//
 	// Two-person release (ADR-0038, product owner 2026-10-22): opens an approval request (object type

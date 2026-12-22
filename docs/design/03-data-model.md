@@ -2897,6 +2897,23 @@ need `payables.expense.write` and `payables.expense.post`, reading
 `payables.expense.read`; each is audited and publishes
 `ExpenseReportChanged`.
 
+Since V111a (ADR-0074 As built; migrations 000599 and 000600) a report
+is also submitted by its employee: created `submitted`, its
+`submitted_by_employee` true for good (an entered report's false,
+`expense_report_submitted_check`), and posted once as an entered one is
+(`expense_report_posted_once` widened). `expense_employee` names, per
+company, the person (`principal_id`, the identity context's) who submits
+as an employee (`employee_id`, with its `employee_number` as it was): one
+employee per person and one person per employee in force
+(`expense_employee_one_per_person`, `expense_employee_one_per_employee`,
+partial unique indexes on `removed_at IS NULL`); an assignment is
+removed once, kept with `removed_at` and `removed_by`
+(`expense_employee_removed_check`, trigger
+`expense_employee_removed_once`), and never deleted. Submitting and
+reading one's own reports need `payables.expense.submit`, naming and
+removing employees `payables.expense.employee.assign`; the submission
+reads the caller's assignment `FOR SHARE`, so a removal waits for it.
+
 The purchase-to-pay event log (T103a, ADR-0080) pages a company's supplier documents on no order by date and id through `supplier_invoice_without_order` (`tenant_id, legal_entity_id, invoice_date, id` where `purchase_order_id` is null; migration 000341).
 
 ## 3.10 Payments (`payments`)

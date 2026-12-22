@@ -2436,6 +2436,25 @@ type Invoker interface {
 	//
 	// POST /v1/exchange-rates
 	CreateExchangeRate(ctx context.Context, request *ExchangeRateCreate, params CreateExchangeRateParams) (CreateExchangeRateRes, error)
+	// CreateExpenseEmployee invokes createExpenseEmployee operation.
+	//
+	// Names, in a company, the person who is an employee for expense reports (ADR-0074 As built V111a):
+	// the person then submits their own reports (`submitExpenseReport`), always of that employee. The
+	// company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`);
+	// the employee a business partner with the supplier role, set up in the company and usable there (422
+	// `payables.supplier_not_usable` naming `employee_id`), whose open item a posted report is; the person
+	// an active person of the tenant who may act in the company and may use `payables.expense.submit` (422
+	// `payables.expense_employee_invalid` naming `principal_id`, its message saying which: not an agent, a
+	// service, a blocked or an unknown principal, nor a person without the company's access or the
+	// permission). In a company a person is one employee, and an employee one person, at a time: while an
+	// assignment of either is `active` another is refused (409 `payables.person_assigned`,
+	// `payables.employee_assigned`, whether it comes after the first or races it), and the one in force is
+	// removed first (`removeExpenseEmployee`). The assignment is created `active`; the employee's number
+	// is kept as it was. It posts nothing and publishes no event; the person is kept by id alone. Audited.
+	// A retry with the same `Idempotency-Key` answers the assignment made. Human-only (`x-agent: false`).
+	//
+	// POST /v1/expense-employees
+	CreateExpenseEmployee(ctx context.Context, request *ExpenseEmployeeCreate, params CreateExpenseEmployeeParams) (CreateExpenseEmployeeRes, error)
 	// CreateExpenseReport invokes createExpenseReport operation.
 	//
 	// Enters an employee's expense report (ADR-0074). The employee is a business partner with the supplier
@@ -7921,6 +7940,16 @@ type Invoker interface {
 	//
 	// GET /v1/exchange-rates
 	ListExchangeRates(ctx context.Context, params ListExchangeRatesParams) (ListExchangeRatesRes, error)
+	// ListExpenseEmployees invokes listExpenseEmployees operation.
+	//
+	// Who is in force, or was, as an employee for expense reports in the companies the caller may act in
+	// (ADR-0074 As built V111a), each with its company's code and name, the person's id and name and
+	// whether the person may still submit, the employee's number and name, and its status. Filtered by
+	// company, person (`me` for the caller), employee and status. Sortable by: `created_at` (default, the
+	// latest first).
+	//
+	// GET /v1/expense-employees
+	ListExpenseEmployees(ctx context.Context, params ListExpenseEmployeesParams) (ListExpenseEmployeesRes, error)
 	// ListExpenseReports invokes listExpenseReports operation.
 	//
 	// The expense reports of the companies the caller may act in (ADR-0074), each as `getExpenseReport`
@@ -8407,6 +8436,16 @@ type Invoker interface {
 	//
 	// GET /v1/mrp-runs
 	ListMrpRuns(ctx context.Context, params ListMrpRunsParams) (ListMrpRunsRes, error)
+	// ListMyExpenseReports invokes listMyExpenseReports operation.
+	//
+	// The expense reports of the employees the caller is in force as (`createExpenseEmployee`), in the
+	// companies the caller may act in (ADR-0074 As built V111a): those the caller submitted and those an
+	// accountant entered for the same employee, each as `getExpenseReport` gives it. A person who is no
+	// company's employee reads an empty page. Filtered by company, status and document number. Sortable
+	// by: `report_date`, `document_number`.
+	//
+	// GET /v1/me/expense-reports
+	ListMyExpenseReports(ctx context.Context, params ListMyExpenseReportsParams) (ListMyExpenseReportsRes, error)
 	// ListNumberRanges invokes listNumberRanges operation.
 	//
 	// Document number ranges. Sortable by: `document_type`, `fiscal_year`.
@@ -9635,22 +9674,23 @@ type Invoker interface {
 	PostCustomerInvoice(ctx context.Context, request OptCustomerInvoicePost, params PostCustomerInvoiceParams) (PostCustomerInvoiceRes, error)
 	// PostExpenseReport invokes postExpenseReport operation.
 	//
-	// Posts an `entered` expense report to the ledger, once (ADR-0074), at the version the caller read
-	// (`If-Match`): the report is read under a row lock and moves to `posted` once (409
-	// `payables.invalid_status` otherwise). Each line debits its expense account with its net amount, and
-	// with the tax its code does not let the company recover, on its cost center; the input tax goes to
-	// its codes' accounts, one line per code, component and expense date, as a supplier invoice's does;
-	// the employee's reconciliation account is credited with the report's gross amount, naming the
-	// employee. The entry has the document type `KR`, the report's number as its reference, the report
-	// date as its document and tax date and `source_context` `payables`; each line's tax items carry the
-	// line's date as their tax date, the period they are reported in. Its credit line is the employee's
-	// open item (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's
-	// payment term in the company counted from the report date (`payment_term_code`, `net_due_date`). The
-	// posting date is the request's, else today, the company's date in its time zone; it must be in an
-	// open period (409 `ledger.period_not_open`). An employee no longer usable in the company is refused
-	// (422 `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a
-	// line whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`),
-	// the report then entered again. The entry is not reversed through the ledger (409
+	// Posts an `entered` expense report, or one its employee submitted (`submitted`,
+	// `submitExpenseReport`), to the ledger, once (ADR-0074), at the version the caller read (`If-Match`):
+	// the report is read under a row lock and moves to `posted` once (409 `payables.invalid_status`
+	// otherwise). Each line debits its expense account with its net amount, and with the tax its code does
+	// not let the company recover, on its cost center; the input tax goes to its codes' accounts, one line
+	// per code, component and expense date, as a supplier invoice's does; the employee's reconciliation
+	// account is credited with the report's gross amount, naming the employee. The entry has the document
+	// type `KR`, the report's number as its reference, the report date as its document and tax date and
+	// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
+	// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
+	// which a payment run pays as a supplier's, kept with the employee's payment term in the company
+	// counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the
+	// request's, else today, the company's date in its time zone; it must be in an open period (409
+	// `ledger.period_not_open`). An employee no longer usable in the company is refused (422
+	// `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
+	// whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
+	// report then entered again. The entry is not reversed through the ledger (409
 	// `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published
 	// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report.
 	// Human-only (`x-agent: false`).
@@ -10721,6 +10761,18 @@ type Invoker interface {
 	//
 	// POST /v1/cycle-count-materials/{id}:remove
 	RemoveCycleCountMaterial(ctx context.Context, params RemoveCycleCountMaterialParams) (RemoveCycleCountMaterialRes, error)
+	// RemoveExpenseEmployee invokes removeExpenseEmployee operation.
+	//
+	// Removes an `active` assignment of a person as an employee once (ADR-0074 As built V111a), at the
+	// version the caller read (`If-Match`; 412 when another change came first): the assignment is read
+	// under a row lock and becomes `removed`, kept with who removed it when; the person submits no further
+	// report as that employee until named again. Reports already submitted stay as they are. A removed
+	// assignment is refused (409 `payables.expense_employee_removed`). An assignment of a company the
+	// caller may not act in is not found (404). Audited. A retry with the same `Idempotency-Key` answers
+	// the removed assignment. Human-only (`x-agent: false`).
+	//
+	// POST /v1/expense-employees/{id}:remove
+	RemoveExpenseEmployee(ctx context.Context, params RemoveExpenseEmployeeParams) (RemoveExpenseEmployeeRes, error)
 	// RemoveHierarchyNode invokes removeHierarchyNode operation.
 	//
 	// Removes a node without child nodes or centers; the root is not removed (422
@@ -12046,6 +12098,24 @@ type Invoker interface {
 	//
 	// POST /v1/change-requests/{id}:submit
 	SubmitChangeRequest(ctx context.Context, params SubmitChangeRequestParams) (SubmitChangeRequestRes, error)
+	// SubmitExpenseReport invokes submitExpenseReport operation.
+	//
+	// An employee submits their own expense report (ADR-0074 As built V111a). The caller must be in force
+	// as an employee of the company (`createExpenseEmployee`; 422 `payables.not_an_employee` naming
+	// `legal_entity_id` otherwise, also for a company the caller may not act in, so companies cannot be
+	// probed): the report's employee is always that one, never another. The employee must be usable in the
+	// company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport`
+	// checks them: the date not after the company's date today, an expense type of the company whose
+	// account is postable there, a gross amount above zero in the company's currency, an optional input
+	// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
+	// center. The report is created `submitted`, marked `submitted_by_employee`, dated the company's date
+	// today in its time zone and numbered from the company's `expense_report` range, as an entered one; it
+	// is then posted once (`postExpenseReport`). Nothing is posted here. Audited, and published as
+	// ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report submitted.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/me/expense-reports
+	SubmitExpenseReport(ctx context.Context, request *ExpenseReportSubmit, params SubmitExpenseReportParams) (SubmitExpenseReportRes, error)
 	// SubmitPaymentRun invokes submitPaymentRun operation.
 	//
 	// Two-person release (ADR-0038, product owner 2026-10-22): opens an approval request (object type
@@ -31915,6 +31985,149 @@ func (c *Client) sendCreateExchangeRate(ctx context.Context, request *ExchangeRa
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateExchangeRateResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateExpenseEmployee invokes createExpenseEmployee operation.
+//
+// Names, in a company, the person who is an employee for expense reports (ADR-0074 As built V111a):
+// the person then submits their own reports (`submitExpenseReport`), always of that employee. The
+// company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`);
+// the employee a business partner with the supplier role, set up in the company and usable there (422
+// `payables.supplier_not_usable` naming `employee_id`), whose open item a posted report is; the person
+// an active person of the tenant who may act in the company and may use `payables.expense.submit` (422
+// `payables.expense_employee_invalid` naming `principal_id`, its message saying which: not an agent, a
+// service, a blocked or an unknown principal, nor a person without the company's access or the
+// permission). In a company a person is one employee, and an employee one person, at a time: while an
+// assignment of either is `active` another is refused (409 `payables.person_assigned`,
+// `payables.employee_assigned`, whether it comes after the first or races it), and the one in force is
+// removed first (`removeExpenseEmployee`). The assignment is created `active`; the employee's number
+// is kept as it was. It posts nothing and publishes no event; the person is kept by id alone. Audited.
+// A retry with the same `Idempotency-Key` answers the assignment made. Human-only (`x-agent: false`).
+//
+// POST /v1/expense-employees
+func (c *Client) CreateExpenseEmployee(ctx context.Context, request *ExpenseEmployeeCreate, params CreateExpenseEmployeeParams) (CreateExpenseEmployeeRes, error) {
+	res, err := c.sendCreateExpenseEmployee(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateExpenseEmployee(ctx context.Context, request *ExpenseEmployeeCreate, params CreateExpenseEmployeeParams) (res CreateExpenseEmployeeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createExpenseEmployee"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/expense-employees"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateExpenseEmployeeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/expense-employees"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateExpenseEmployeeRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateExpenseEmployeeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateExpenseEmployeeResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -94220,6 +94433,246 @@ func (c *Client) sendListExchangeRates(ctx context.Context, params ListExchangeR
 	return result, nil
 }
 
+// ListExpenseEmployees invokes listExpenseEmployees operation.
+//
+// Who is in force, or was, as an employee for expense reports in the companies the caller may act in
+// (ADR-0074 As built V111a), each with its company's code and name, the person's id and name and
+// whether the person may still submit, the employee's number and name, and its status. Filtered by
+// company, person (`me` for the caller), employee and status. Sortable by: `created_at` (default, the
+// latest first).
+//
+// GET /v1/expense-employees
+func (c *Client) ListExpenseEmployees(ctx context.Context, params ListExpenseEmployeesParams) (ListExpenseEmployeesRes, error) {
+	res, err := c.sendListExpenseEmployees(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListExpenseEmployees(ctx context.Context, params ListExpenseEmployeesParams) (res ListExpenseEmployeesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listExpenseEmployees"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/expense-employees"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListExpenseEmployeesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/expense-employees"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "principal" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "principal",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Principal.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "employee_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "employee_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.EmployeeID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListExpenseEmployeesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListExpenseEmployeesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListExpenseReports invokes listExpenseReports operation.
 //
 // The expense reports of the companies the caller may act in (ADR-0074), each as `getExpenseReport`
@@ -104386,6 +104839,229 @@ func (c *Client) sendListMrpRuns(ctx context.Context, params ListMrpRunsParams) 
 
 	stage = "DecodeResponse"
 	result, err := decodeListMrpRunsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListMyExpenseReports invokes listMyExpenseReports operation.
+//
+// The expense reports of the employees the caller is in force as (`createExpenseEmployee`), in the
+// companies the caller may act in (ADR-0074 As built V111a): those the caller submitted and those an
+// accountant entered for the same employee, each as `getExpenseReport` gives it. A person who is no
+// company's employee reads an empty page. Filtered by company, status and document number. Sortable
+// by: `report_date`, `document_number`.
+//
+// GET /v1/me/expense-reports
+func (c *Client) ListMyExpenseReports(ctx context.Context, params ListMyExpenseReportsParams) (ListMyExpenseReportsRes, error) {
+	res, err := c.sendListMyExpenseReports(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListMyExpenseReports(ctx context.Context, params ListMyExpenseReportsParams) (res ListMyExpenseReportsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listMyExpenseReports"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/me/expense-reports"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListMyExpenseReportsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/me/expense-reports"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "document_number" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "document_number",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.DocumentNumber.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListMyExpenseReportsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListMyExpenseReportsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -125738,22 +126414,23 @@ func (c *Client) sendPostCustomerInvoice(ctx context.Context, request OptCustome
 
 // PostExpenseReport invokes postExpenseReport operation.
 //
-// Posts an `entered` expense report to the ledger, once (ADR-0074), at the version the caller read
-// (`If-Match`): the report is read under a row lock and moves to `posted` once (409
-// `payables.invalid_status` otherwise). Each line debits its expense account with its net amount, and
-// with the tax its code does not let the company recover, on its cost center; the input tax goes to
-// its codes' accounts, one line per code, component and expense date, as a supplier invoice's does;
-// the employee's reconciliation account is credited with the report's gross amount, naming the
-// employee. The entry has the document type `KR`, the report's number as its reference, the report
-// date as its document and tax date and `source_context` `payables`; each line's tax items carry the
-// line's date as their tax date, the period they are reported in. Its credit line is the employee's
-// open item (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's
-// payment term in the company counted from the report date (`payment_term_code`, `net_due_date`). The
-// posting date is the request's, else today, the company's date in its time zone; it must be in an
-// open period (409 `ledger.period_not_open`). An employee no longer usable in the company is refused
-// (422 `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a
-// line whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`),
-// the report then entered again. The entry is not reversed through the ledger (409
+// Posts an `entered` expense report, or one its employee submitted (`submitted`,
+// `submitExpenseReport`), to the ledger, once (ADR-0074), at the version the caller read (`If-Match`):
+// the report is read under a row lock and moves to `posted` once (409 `payables.invalid_status`
+// otherwise). Each line debits its expense account with its net amount, and with the tax its code does
+// not let the company recover, on its cost center; the input tax goes to its codes' accounts, one line
+// per code, component and expense date, as a supplier invoice's does; the employee's reconciliation
+// account is credited with the report's gross amount, naming the employee. The entry has the document
+// type `KR`, the report's number as its reference, the report date as its document and tax date and
+// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
+// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
+// which a payment run pays as a supplier's, kept with the employee's payment term in the company
+// counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the
+// request's, else today, the company's date in its time zone; it must be in an open period (409
+// `ledger.period_not_open`). An employee no longer usable in the company is refused (422
+// `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
+// whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
+// report then entered again. The entry is not reversed through the ledger (409
 // `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published
 // as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report.
 // Human-only (`x-agent: false`).
@@ -134583,6 +135260,169 @@ func (c *Client) sendRemoveCycleCountMaterial(ctx context.Context, params Remove
 
 	stage = "DecodeResponse"
 	result, err := decodeRemoveCycleCountMaterialResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveExpenseEmployee invokes removeExpenseEmployee operation.
+//
+// Removes an `active` assignment of a person as an employee once (ADR-0074 As built V111a), at the
+// version the caller read (`If-Match`; 412 when another change came first): the assignment is read
+// under a row lock and becomes `removed`, kept with who removed it when; the person submits no further
+// report as that employee until named again. Reports already submitted stay as they are. A removed
+// assignment is refused (409 `payables.expense_employee_removed`). An assignment of a company the
+// caller may not act in is not found (404). Audited. A retry with the same `Idempotency-Key` answers
+// the removed assignment. Human-only (`x-agent: false`).
+//
+// POST /v1/expense-employees/{id}:remove
+func (c *Client) RemoveExpenseEmployee(ctx context.Context, params RemoveExpenseEmployeeParams) (RemoveExpenseEmployeeRes, error) {
+	res, err := c.sendRemoveExpenseEmployee(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRemoveExpenseEmployee(ctx context.Context, params RemoveExpenseEmployeeParams) (res RemoveExpenseEmployeeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeExpenseEmployee"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/expense-employees/{id}:remove"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveExpenseEmployeeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/expense-employees/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":remove"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RemoveExpenseEmployeeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveExpenseEmployeeResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -144680,6 +145520,148 @@ func (c *Client) sendSubmitChangeRequest(ctx context.Context, params SubmitChang
 
 	stage = "DecodeResponse"
 	result, err := decodeSubmitChangeRequestResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SubmitExpenseReport invokes submitExpenseReport operation.
+//
+// An employee submits their own expense report (ADR-0074 As built V111a). The caller must be in force
+// as an employee of the company (`createExpenseEmployee`; 422 `payables.not_an_employee` naming
+// `legal_entity_id` otherwise, also for a company the caller may not act in, so companies cannot be
+// probed): the report's employee is always that one, never another. The employee must be usable in the
+// company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport`
+// checks them: the date not after the company's date today, an expense type of the company whose
+// account is postable there, a gross amount above zero in the company's currency, an optional input
+// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
+// center. The report is created `submitted`, marked `submitted_by_employee`, dated the company's date
+// today in its time zone and numbered from the company's `expense_report` range, as an entered one; it
+// is then posted once (`postExpenseReport`). Nothing is posted here. Audited, and published as
+// ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report submitted.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/me/expense-reports
+func (c *Client) SubmitExpenseReport(ctx context.Context, request *ExpenseReportSubmit, params SubmitExpenseReportParams) (SubmitExpenseReportRes, error) {
+	res, err := c.sendSubmitExpenseReport(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSubmitExpenseReport(ctx context.Context, request *ExpenseReportSubmit, params SubmitExpenseReportParams) (res SubmitExpenseReportRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("submitExpenseReport"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/me/expense-reports"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SubmitExpenseReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/me/expense-reports"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSubmitExpenseReportRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, SubmitExpenseReportOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSubmitExpenseReportResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

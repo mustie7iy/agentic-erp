@@ -31630,6 +31630,7 @@ func (*ConflictHeaders) createDunningBlockRes()                          {}
 func (*ConflictHeaders) createDunningRunRes()                            {}
 func (*ConflictHeaders) createEntryTemplateRes()                         {}
 func (*ConflictHeaders) createExchangeRateRes()                          {}
+func (*ConflictHeaders) createExpenseEmployeeRes()                       {}
 func (*ConflictHeaders) createExpenseReportRes()                         {}
 func (*ConflictHeaders) createForecastVarianceCommentRes()               {}
 func (*ConflictHeaders) createGrIrClearingRes()                          {}
@@ -31795,6 +31796,7 @@ func (*ConflictHeaders) listGroupAccountsRes()                           {}
 func (*ConflictHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*ConflictHeaders) listMaterialsRes()                               {}
 func (*ConflictHeaders) listMemoRecordsRes()                             {}
+func (*ConflictHeaders) listMyExpenseReportsRes()                        {}
 func (*ConflictHeaders) listPeriodCloseVariancesRes()                    {}
 func (*ConflictHeaders) listPeriodClosesRes()                            {}
 func (*ConflictHeaders) listPromisesToPayRes()                           {}
@@ -31879,6 +31881,7 @@ func (*ConflictHeaders) releaseSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) removeCollectorAssignmentRes()                   {}
 func (*ConflictHeaders) removeControlLinkRes()                           {}
 func (*ConflictHeaders) removeCycleCountMaterialRes()                    {}
+func (*ConflictHeaders) removeExpenseEmployeeRes()                       {}
 func (*ConflictHeaders) removeHierarchyNodeRes()                         {}
 func (*ConflictHeaders) removeMetricWatcherRes()                         {}
 func (*ConflictHeaders) removeReportRes()                                {}
@@ -31937,6 +31940,7 @@ func (*ConflictHeaders) startInternalOrderSettlementRunRes()             {}
 func (*ConflictHeaders) startMigrationRunRes()                           {}
 func (*ConflictHeaders) startMrpRunRes()                                 {}
 func (*ConflictHeaders) submitChangeRequestRes()                         {}
+func (*ConflictHeaders) submitExpenseReportRes()                         {}
 func (*ConflictHeaders) submitPaymentRunRes()                            {}
 func (*ConflictHeaders) submitPurchaseOrderChangeRes()                   {}
 func (*ConflictHeaders) submitRequisitionRes()                           {}
@@ -40499,6 +40503,22 @@ func (*CreateExchangeRatePreconditionRequired) createExchangeRateRes() {}
 type CreateExchangeRateUnprocessableEntity Problem
 
 func (*CreateExchangeRateUnprocessableEntity) createExchangeRateRes() {}
+
+type CreateExpenseEmployeeBadRequest Problem
+
+func (*CreateExpenseEmployeeBadRequest) createExpenseEmployeeRes() {}
+
+type CreateExpenseEmployeeForbidden Problem
+
+func (*CreateExpenseEmployeeForbidden) createExpenseEmployeeRes() {}
+
+type CreateExpenseEmployeePreconditionRequired Problem
+
+func (*CreateExpenseEmployeePreconditionRequired) createExpenseEmployeeRes() {}
+
+type CreateExpenseEmployeeUnprocessableEntity Problem
+
+func (*CreateExpenseEmployeeUnprocessableEntity) createExpenseEmployeeRes() {}
 
 type CreateExpenseReportBadRequest Problem
 
@@ -57789,6 +57809,357 @@ func (s *Expanded) SetSupplier(val OptPartnerSummary) {
 }
 
 // Merged schema.
+// Ref: #/components/schemas/ExpenseEmployee
+type ExpenseEmployee struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The person (`GET /v1/principals/{id}`).
+	PrincipalID uuid.UUID `json:"principal_id"`
+	// The person's name, as it is now.
+	PrincipalName string `json:"principal_name"`
+	// Whether the person may still submit now: an active person who may act in the company and may use
+	// `payables.expense.submit`. False once the person is deactivated or loses the company's access or the
+	// permission; the assignment stays, and is removed (`removeExpenseEmployee`).
+	PrincipalActive bool `json:"principal_active"`
+	// The employee (`GET /v1/business-partners/{id}`).
+	EmployeeID uuid.UUID `json:"employee_id"`
+	// The employee's business partner number when the person was named.
+	EmployeeNumber string `json:"employee_number"`
+	// The employee's name, as it is now.
+	EmployeeName string `json:"employee_name"`
+	// `active`: the person submits as the employee; `removed`: removed (`removeExpenseEmployee`) and kept
+	// as a record. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	Status string `json:"status"`
+	// When the assignment was removed; absent while it is active.
+	RemovedAt OptDateTime `json:"removed_at"`
+	// Who removed it; absent while it is active.
+	RemovedBy OptUUID `json:"removed_by"`
+	// The name of who removed it, as it is now; absent while it is active.
+	RemovedByName OptString `json:"removed_by_name"`
+}
+
+// GetID returns the value of ID.
+func (s *ExpenseEmployee) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *ExpenseEmployee) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ExpenseEmployee) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *ExpenseEmployee) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ExpenseEmployee) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *ExpenseEmployee) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ExpenseEmployee) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *ExpenseEmployee) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *ExpenseEmployee) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetPrincipalID returns the value of PrincipalID.
+func (s *ExpenseEmployee) GetPrincipalID() uuid.UUID {
+	return s.PrincipalID
+}
+
+// GetPrincipalName returns the value of PrincipalName.
+func (s *ExpenseEmployee) GetPrincipalName() string {
+	return s.PrincipalName
+}
+
+// GetPrincipalActive returns the value of PrincipalActive.
+func (s *ExpenseEmployee) GetPrincipalActive() bool {
+	return s.PrincipalActive
+}
+
+// GetEmployeeID returns the value of EmployeeID.
+func (s *ExpenseEmployee) GetEmployeeID() uuid.UUID {
+	return s.EmployeeID
+}
+
+// GetEmployeeNumber returns the value of EmployeeNumber.
+func (s *ExpenseEmployee) GetEmployeeNumber() string {
+	return s.EmployeeNumber
+}
+
+// GetEmployeeName returns the value of EmployeeName.
+func (s *ExpenseEmployee) GetEmployeeName() string {
+	return s.EmployeeName
+}
+
+// GetStatus returns the value of Status.
+func (s *ExpenseEmployee) GetStatus() string {
+	return s.Status
+}
+
+// GetRemovedAt returns the value of RemovedAt.
+func (s *ExpenseEmployee) GetRemovedAt() OptDateTime {
+	return s.RemovedAt
+}
+
+// GetRemovedBy returns the value of RemovedBy.
+func (s *ExpenseEmployee) GetRemovedBy() OptUUID {
+	return s.RemovedBy
+}
+
+// GetRemovedByName returns the value of RemovedByName.
+func (s *ExpenseEmployee) GetRemovedByName() OptString {
+	return s.RemovedByName
+}
+
+// SetID sets the value of ID.
+func (s *ExpenseEmployee) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ExpenseEmployee) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ExpenseEmployee) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *ExpenseEmployee) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ExpenseEmployee) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *ExpenseEmployee) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ExpenseEmployee) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *ExpenseEmployee) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *ExpenseEmployee) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetPrincipalID sets the value of PrincipalID.
+func (s *ExpenseEmployee) SetPrincipalID(val uuid.UUID) {
+	s.PrincipalID = val
+}
+
+// SetPrincipalName sets the value of PrincipalName.
+func (s *ExpenseEmployee) SetPrincipalName(val string) {
+	s.PrincipalName = val
+}
+
+// SetPrincipalActive sets the value of PrincipalActive.
+func (s *ExpenseEmployee) SetPrincipalActive(val bool) {
+	s.PrincipalActive = val
+}
+
+// SetEmployeeID sets the value of EmployeeID.
+func (s *ExpenseEmployee) SetEmployeeID(val uuid.UUID) {
+	s.EmployeeID = val
+}
+
+// SetEmployeeNumber sets the value of EmployeeNumber.
+func (s *ExpenseEmployee) SetEmployeeNumber(val string) {
+	s.EmployeeNumber = val
+}
+
+// SetEmployeeName sets the value of EmployeeName.
+func (s *ExpenseEmployee) SetEmployeeName(val string) {
+	s.EmployeeName = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ExpenseEmployee) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetRemovedAt sets the value of RemovedAt.
+func (s *ExpenseEmployee) SetRemovedAt(val OptDateTime) {
+	s.RemovedAt = val
+}
+
+// SetRemovedBy sets the value of RemovedBy.
+func (s *ExpenseEmployee) SetRemovedBy(val OptUUID) {
+	s.RemovedBy = val
+}
+
+// SetRemovedByName sets the value of RemovedByName.
+func (s *ExpenseEmployee) SetRemovedByName(val OptString) {
+	s.RemovedByName = val
+}
+
+// The person who is, in a company, an employee for expense reports.
+// Ref: #/components/schemas/ExpenseEmployeeCreate
+type ExpenseEmployeeCreate struct {
+	// The company: one the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The person: an active person of the tenant who may act in the company and may use
+	// `payables.expense.submit` (`GET /v1/principals/{id}`).
+	PrincipalID uuid.UUID `json:"principal_id"`
+	// The employee: a business partner with the supplier role, set up in the company and usable there
+	// (`GET /v1/business-partners/{id}`).
+	EmployeeID uuid.UUID `json:"employee_id"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ExpenseEmployeeCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetPrincipalID returns the value of PrincipalID.
+func (s *ExpenseEmployeeCreate) GetPrincipalID() uuid.UUID {
+	return s.PrincipalID
+}
+
+// GetEmployeeID returns the value of EmployeeID.
+func (s *ExpenseEmployeeCreate) GetEmployeeID() uuid.UUID {
+	return s.EmployeeID
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ExpenseEmployeeCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetPrincipalID sets the value of PrincipalID.
+func (s *ExpenseEmployeeCreate) SetPrincipalID(val uuid.UUID) {
+	s.PrincipalID = val
+}
+
+// SetEmployeeID sets the value of EmployeeID.
+func (s *ExpenseEmployeeCreate) SetEmployeeID(val uuid.UUID) {
+	s.EmployeeID = val
+}
+
+// ExpenseEmployeeHeaders wraps ExpenseEmployee with response headers.
+type ExpenseEmployeeHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ExpenseEmployee
+}
+
+// GetETag returns the value of ETag.
+func (s *ExpenseEmployeeHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ExpenseEmployeeHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ExpenseEmployeeHeaders) GetResponse() ExpenseEmployee {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ExpenseEmployeeHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ExpenseEmployeeHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ExpenseEmployeeHeaders) SetResponse(val ExpenseEmployee) {
+	s.Response = val
+}
+
+func (*ExpenseEmployeeHeaders) createExpenseEmployeeRes() {}
+func (*ExpenseEmployeeHeaders) removeExpenseEmployeeRes() {}
+
+// One page of expense employees.
+// Ref: #/components/schemas/ExpenseEmployeePage
+type ExpenseEmployeePage struct {
+	// The assignments on this page.
+	Items []ExpenseEmployee `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ExpenseEmployeePage) GetItems() []ExpenseEmployee {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ExpenseEmployeePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ExpenseEmployeePage) SetItems(val []ExpenseEmployee) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ExpenseEmployeePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ExpenseEmployeePage) listExpenseEmployeesRes() {}
+
+// Merged schema.
 // Ref: #/components/schemas/ExpenseReport
 type ExpenseReport struct {
 	// Identifier (UUIDv7).
@@ -57828,9 +58199,13 @@ type ExpenseReport struct {
 	TaxAmount Money `json:"tax_amount"`
 	// `gross_amount` less `tax_amount`.
 	NetAmount Money `json:"net_amount"`
-	// `entered`: entered, nothing posted; `posted`: posted, once (`:post`). Open enumeration: clients must
-	// accept and preserve values not listed here; values may be added within /v1.
+	// `entered`: entered by an accountant, nothing posted; `submitted`: submitted by the employee
+	// (`submitExpenseReport`), nothing posted; `posted`: posted, once (`:post`). Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
 	Status string `json:"status"`
+	// Whether the employee submitted the report themselves (`submitExpenseReport`, its `created_by` the
+	// employee's person) rather than an accountant entering it; kept once it is posted.
+	SubmittedByEmployee bool `json:"submitted_by_employee"`
 	// The date the report posted on; absent until it is posted.
 	PostingDate OptDate `json:"posting_date"`
 	// The journal entry the report posted (`GET /v1/journal-entries/{id}`); absent until it is posted.
@@ -57940,6 +58315,11 @@ func (s *ExpenseReport) GetNetAmount() Money {
 // GetStatus returns the value of Status.
 func (s *ExpenseReport) GetStatus() string {
 	return s.Status
+}
+
+// GetSubmittedByEmployee returns the value of SubmittedByEmployee.
+func (s *ExpenseReport) GetSubmittedByEmployee() bool {
+	return s.SubmittedByEmployee
 }
 
 // GetPostingDate returns the value of PostingDate.
@@ -58065,6 +58445,11 @@ func (s *ExpenseReport) SetNetAmount(val Money) {
 // SetStatus sets the value of Status.
 func (s *ExpenseReport) SetStatus(val string) {
 	s.Status = val
+}
+
+// SetSubmittedByEmployee sets the value of SubmittedByEmployee.
+func (s *ExpenseReport) SetSubmittedByEmployee(val bool) {
+	s.SubmittedByEmployee = val
 }
 
 // SetPostingDate sets the value of PostingDate.
@@ -58497,7 +58882,8 @@ func (s *ExpenseReportPage) SetNextPageToken(val OptString) {
 	s.NextPageToken = val
 }
 
-func (*ExpenseReportPage) listExpenseReportsRes() {}
+func (*ExpenseReportPage) listExpenseReportsRes()   {}
+func (*ExpenseReportPage) listMyExpenseReportsRes() {}
 
 // Options for posting an expense report.
 // Ref: #/components/schemas/ExpenseReportPost
@@ -58514,6 +58900,48 @@ func (s *ExpenseReportPost) GetPostingDate() OptDate {
 // SetPostingDate sets the value of PostingDate.
 func (s *ExpenseReportPost) SetPostingDate(val OptDate) {
 	s.PostingDate = val
+}
+
+// An employee's own expense report to submit: its employee is the caller's in the company
+// (`createExpenseEmployee`). It is created `submitted`, dated the company's date today.
+// Ref: #/components/schemas/ExpenseReportSubmit
+type ExpenseReportSubmit struct {
+	// The company the expenses are claimed from: one the caller is an employee of.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// What the expenses were for; optional. It is the entry's header text.
+	Description OptString `json:"description"`
+	// The expenses, numbered in this order from 1.
+	Lines []ExpenseReportLineCreate `json:"lines"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ExpenseReportSubmit) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetDescription returns the value of Description.
+func (s *ExpenseReportSubmit) GetDescription() OptString {
+	return s.Description
+}
+
+// GetLines returns the value of Lines.
+func (s *ExpenseReportSubmit) GetLines() []ExpenseReportLineCreate {
+	return s.Lines
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ExpenseReportSubmit) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ExpenseReportSubmit) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetLines sets the value of Lines.
+func (s *ExpenseReportSubmit) SetLines(val []ExpenseReportLineCreate) {
+	s.Lines = val
 }
 
 // Tenant custom fields (ADR-0009), validated against the tenant's published schema for this resource
@@ -82436,6 +82864,14 @@ type ListExchangeRatesForbidden Problem
 
 func (*ListExchangeRatesForbidden) listExchangeRatesRes() {}
 
+type ListExpenseEmployeesBadRequest Problem
+
+func (*ListExpenseEmployeesBadRequest) listExpenseEmployeesRes() {}
+
+type ListExpenseEmployeesForbidden Problem
+
+func (*ListExpenseEmployeesForbidden) listExpenseEmployeesRes() {}
+
 type ListExpenseReportsBadRequest Problem
 
 func (*ListExpenseReportsBadRequest) listExpenseReportsRes() {}
@@ -82835,6 +83271,14 @@ func (*ListMrpRunsBadRequest) listMrpRunsRes() {}
 type ListMrpRunsForbidden Problem
 
 func (*ListMrpRunsForbidden) listMrpRunsRes() {}
+
+type ListMyExpenseReportsBadRequest Problem
+
+func (*ListMyExpenseReportsBadRequest) listMyExpenseReportsRes() {}
+
+type ListMyExpenseReportsForbidden Problem
+
+func (*ListMyExpenseReportsForbidden) listMyExpenseReportsRes() {}
 
 type ListNumberRangesBadRequest Problem
 
@@ -113297,7 +113741,8 @@ func (s *PostExpenseReportOKHeaders) SetResponse(val ExpenseReport) {
 	s.Response = val
 }
 
-func (*PostExpenseReportOKHeaders) postExpenseReportRes() {}
+func (*PostExpenseReportOKHeaders) postExpenseReportRes()   {}
+func (*PostExpenseReportOKHeaders) submitExpenseReportRes() {}
 
 type PostExpenseReportPreconditionFailed Problem
 
@@ -122008,6 +122453,26 @@ func (*RemoveCycleCountMaterialPreconditionFailed) removeCycleCountMaterialRes()
 type RemoveCycleCountMaterialPreconditionRequired Problem
 
 func (*RemoveCycleCountMaterialPreconditionRequired) removeCycleCountMaterialRes() {}
+
+type RemoveExpenseEmployeeBadRequest Problem
+
+func (*RemoveExpenseEmployeeBadRequest) removeExpenseEmployeeRes() {}
+
+type RemoveExpenseEmployeeForbidden Problem
+
+func (*RemoveExpenseEmployeeForbidden) removeExpenseEmployeeRes() {}
+
+type RemoveExpenseEmployeeNotFound Problem
+
+func (*RemoveExpenseEmployeeNotFound) removeExpenseEmployeeRes() {}
+
+type RemoveExpenseEmployeePreconditionFailed Problem
+
+func (*RemoveExpenseEmployeePreconditionFailed) removeExpenseEmployeeRes() {}
+
+type RemoveExpenseEmployeePreconditionRequired Problem
+
+func (*RemoveExpenseEmployeePreconditionRequired) removeExpenseEmployeeRes() {}
 
 type RemoveHierarchyNodeBadRequest Problem
 
@@ -141851,6 +142316,22 @@ type SubmitChangeRequestUnprocessableEntity Problem
 
 func (*SubmitChangeRequestUnprocessableEntity) submitChangeRequestRes() {}
 
+type SubmitExpenseReportBadRequest Problem
+
+func (*SubmitExpenseReportBadRequest) submitExpenseReportRes() {}
+
+type SubmitExpenseReportForbidden Problem
+
+func (*SubmitExpenseReportForbidden) submitExpenseReportRes() {}
+
+type SubmitExpenseReportPreconditionRequired Problem
+
+func (*SubmitExpenseReportPreconditionRequired) submitExpenseReportRes() {}
+
+type SubmitExpenseReportUnprocessableEntity Problem
+
+func (*SubmitExpenseReportUnprocessableEntity) submitExpenseReportRes() {}
+
 type SubmitPaymentRunBadRequest Problem
 
 func (*SubmitPaymentRunBadRequest) submitPaymentRunRes() {}
@@ -146900,6 +147381,7 @@ func (*TooManyRequestsHeaders) createDunningBlockRes()                          
 func (*TooManyRequestsHeaders) createDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) createEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) createExchangeRateRes()                          {}
+func (*TooManyRequestsHeaders) createExpenseEmployeeRes()                       {}
 func (*TooManyRequestsHeaders) createExpenseReportRes()                         {}
 func (*TooManyRequestsHeaders) createForecastVarianceCommentRes()               {}
 func (*TooManyRequestsHeaders) createGrIrClearingRes()                          {}
@@ -147263,6 +147745,7 @@ func (*TooManyRequestsHeaders) listEInvoiceTransmissionDeadlinesRes()           
 func (*TooManyRequestsHeaders) listEInvoicesRes()                               {}
 func (*TooManyRequestsHeaders) listEntryTemplatesRes()                          {}
 func (*TooManyRequestsHeaders) listExchangeRatesRes()                           {}
+func (*TooManyRequestsHeaders) listExpenseEmployeesRes()                        {}
 func (*TooManyRequestsHeaders) listExpenseReportsRes()                          {}
 func (*TooManyRequestsHeaders) listFiscalPeriodsRes()                           {}
 func (*TooManyRequestsHeaders) listForecastVarianceCommentsRes()                {}
@@ -147306,6 +147789,7 @@ func (*TooManyRequestsHeaders) listMetricAlertsRes()                            
 func (*TooManyRequestsHeaders) listMetricWatchersRes()                          {}
 func (*TooManyRequestsHeaders) listMigrationRunsRes()                           {}
 func (*TooManyRequestsHeaders) listMrpRunsRes()                                 {}
+func (*TooManyRequestsHeaders) listMyExpenseReportsRes()                        {}
 func (*TooManyRequestsHeaders) listNumberRangesRes()                            {}
 func (*TooManyRequestsHeaders) listOpenItemsRes()                               {}
 func (*TooManyRequestsHeaders) listOperationsRes()                              {}
@@ -147455,6 +147939,7 @@ func (*TooManyRequestsHeaders) releaseSupplierInvoiceRes()                      
 func (*TooManyRequestsHeaders) removeCollectorAssignmentRes()                   {}
 func (*TooManyRequestsHeaders) removeControlLinkRes()                           {}
 func (*TooManyRequestsHeaders) removeCycleCountMaterialRes()                    {}
+func (*TooManyRequestsHeaders) removeExpenseEmployeeRes()                       {}
 func (*TooManyRequestsHeaders) removeHierarchyNodeRes()                         {}
 func (*TooManyRequestsHeaders) removeMetricWatcherRes()                         {}
 func (*TooManyRequestsHeaders) removeReportRes()                                {}
@@ -147513,6 +147998,7 @@ func (*TooManyRequestsHeaders) startInternalOrderSettlementRunRes()             
 func (*TooManyRequestsHeaders) startMigrationRunRes()                           {}
 func (*TooManyRequestsHeaders) startMrpRunRes()                                 {}
 func (*TooManyRequestsHeaders) submitChangeRequestRes()                         {}
+func (*TooManyRequestsHeaders) submitExpenseReportRes()                         {}
 func (*TooManyRequestsHeaders) submitPaymentRunRes()                            {}
 func (*TooManyRequestsHeaders) submitPurchaseOrderChangeRes()                   {}
 func (*TooManyRequestsHeaders) submitRequisitionRes()                           {}
@@ -147995,6 +148481,7 @@ func (*UnauthorizedHeaders) createDunningBlockRes()                          {}
 func (*UnauthorizedHeaders) createDunningRunRes()                            {}
 func (*UnauthorizedHeaders) createEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) createExchangeRateRes()                          {}
+func (*UnauthorizedHeaders) createExpenseEmployeeRes()                       {}
 func (*UnauthorizedHeaders) createExpenseReportRes()                         {}
 func (*UnauthorizedHeaders) createForecastVarianceCommentRes()               {}
 func (*UnauthorizedHeaders) createGrIrClearingRes()                          {}
@@ -148358,6 +148845,7 @@ func (*UnauthorizedHeaders) listEInvoiceTransmissionDeadlinesRes()           {}
 func (*UnauthorizedHeaders) listEInvoicesRes()                               {}
 func (*UnauthorizedHeaders) listEntryTemplatesRes()                          {}
 func (*UnauthorizedHeaders) listExchangeRatesRes()                           {}
+func (*UnauthorizedHeaders) listExpenseEmployeesRes()                        {}
 func (*UnauthorizedHeaders) listExpenseReportsRes()                          {}
 func (*UnauthorizedHeaders) listFiscalPeriodsRes()                           {}
 func (*UnauthorizedHeaders) listForecastVarianceCommentsRes()                {}
@@ -148401,6 +148889,7 @@ func (*UnauthorizedHeaders) listMetricAlertsRes()                            {}
 func (*UnauthorizedHeaders) listMetricWatchersRes()                          {}
 func (*UnauthorizedHeaders) listMigrationRunsRes()                           {}
 func (*UnauthorizedHeaders) listMrpRunsRes()                                 {}
+func (*UnauthorizedHeaders) listMyExpenseReportsRes()                        {}
 func (*UnauthorizedHeaders) listNumberRangesRes()                            {}
 func (*UnauthorizedHeaders) listOpenItemsRes()                               {}
 func (*UnauthorizedHeaders) listOperationsRes()                              {}
@@ -148550,6 +149039,7 @@ func (*UnauthorizedHeaders) releaseSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) removeCollectorAssignmentRes()                   {}
 func (*UnauthorizedHeaders) removeControlLinkRes()                           {}
 func (*UnauthorizedHeaders) removeCycleCountMaterialRes()                    {}
+func (*UnauthorizedHeaders) removeExpenseEmployeeRes()                       {}
 func (*UnauthorizedHeaders) removeHierarchyNodeRes()                         {}
 func (*UnauthorizedHeaders) removeMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) removeReportRes()                                {}
@@ -148608,6 +149098,7 @@ func (*UnauthorizedHeaders) startInternalOrderSettlementRunRes()             {}
 func (*UnauthorizedHeaders) startMigrationRunRes()                           {}
 func (*UnauthorizedHeaders) startMrpRunRes()                                 {}
 func (*UnauthorizedHeaders) submitChangeRequestRes()                         {}
+func (*UnauthorizedHeaders) submitExpenseReportRes()                         {}
 func (*UnauthorizedHeaders) submitPaymentRunRes()                            {}
 func (*UnauthorizedHeaders) submitPurchaseOrderChangeRes()                   {}
 func (*UnauthorizedHeaders) submitRequisitionRes()                           {}

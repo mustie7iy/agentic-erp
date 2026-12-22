@@ -23,7 +23,7 @@ import (
 // due by the employee's payment term.
 
 var expensePerms = append(slices.Clone(perms), "payables.expense.read", "payables.expense.write", "payables.expense.post",
-	"audit.event.read")
+	"payables.expense.submit", "payables.expense.employee.assign", "audit.event.read")
 
 // expenseTypes gives company 2000 the expense types TRAVEL on 520000 and
 // MEALS on 530000.

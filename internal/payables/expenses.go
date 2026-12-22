@@ -23,10 +23,12 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
-// Expense report statuses (ADR-0074): entered, then posted once.
+// Expense report statuses (ADR-0074): entered by an accountant, or
+// submitted by the employee (As built V111a), then posted once.
 const (
-	ExpenseEntered = "entered"
-	ExpensePosted  = "posted"
+	ExpenseEntered   = "entered"
+	ExpenseSubmitted = "submitted"
+	ExpensePosted    = "posted"
 )
 
 // ExpenseNumbers is the number range object expense reports draw their
@@ -69,26 +71,29 @@ type ExpenseLine struct {
 // (ADR-0074). Amounts are minor units of Currency, the company's, whose
 // minor-unit digits are Exponent.
 type ExpenseReport struct {
-	ID               uuid.UUID
-	DocumentNumber   string
-	LegalEntityID    uuid.UUID
-	EmployeeID       uuid.UUID
-	ReportDate       time.Time
-	Currency         string
-	Exponent         int
-	Description      *string
-	Status           string
-	PostingDate      *time.Time
-	JournalEntryYear *int16
-	JournalEntryID   *uuid.UUID
-	PaymentTermCode  *string
-	NetDueDate       *time.Time
-	Lines            []ExpenseLine
-	Version          int32
-	CreatedAt        time.Time
-	CreatedBy        uuid.UUID
-	UpdatedAt        time.Time
-	UpdatedBy        uuid.UUID
+	ID             uuid.UUID
+	DocumentNumber string
+	LegalEntityID  uuid.UUID
+	EmployeeID     uuid.UUID
+	ReportDate     time.Time
+	Currency       string
+	Exponent       int
+	Description    *string
+	Status         string
+	// SubmittedByEmployee is true for a report its employee submitted
+	// (SubmitExpense), false for one an accountant entered.
+	SubmittedByEmployee bool
+	PostingDate         *time.Time
+	JournalEntryYear    *int16
+	JournalEntryID      *uuid.UUID
+	PaymentTermCode     *string
+	NetDueDate          *time.Time
+	Lines               []ExpenseLine
+	Version             int32
+	CreatedAt           time.Time
+	CreatedBy           uuid.UUID
+	UpdatedAt           time.Time
+	UpdatedBy           uuid.UUID
 }
 
 // Totals are the report's gross amount, the tax its lines hold and its
@@ -105,7 +110,7 @@ func (r ExpenseReport) Totals() (gross, tax, net money.Minor) {
 }
 
 const expenseSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.employee_id, r.report_date, r.currency, c.exponent, r.description, r.status,
-		r.posting_date, r.journal_entry_year, r.journal_entry_id, r.payment_term_code, r.net_due_date,
+		r.submitted_by_employee, r.posting_date, r.journal_entry_year, r.journal_entry_id, r.payment_term_code, r.net_due_date,
 		(SELECT json_agg(json_build_object('line_no', l.line_no, 'expense_date', l.expense_date, 'expense_type', l.expense_type, 'account_id', l.account_id,
 			'amount', l.amount, 'tax_code', l.tax_code, 'tax_amount', l.tax_amount, 'cost_center_id', l.cost_center_id, 'description', l.description)
 			ORDER BY l.line_no)
@@ -116,7 +121,7 @@ const expenseSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.empl
 func scanExpense(row pgx.Row) (ExpenseReport, error) {
 	var r ExpenseReport
 	err := row.Scan(&r.ID, &r.DocumentNumber, &r.LegalEntityID, &r.EmployeeID, &r.ReportDate, &r.Currency, &r.Exponent, &r.Description, &r.Status,
-		&r.PostingDate, &r.JournalEntryYear, &r.JournalEntryID, &r.PaymentTermCode, &r.NetDueDate, &r.Lines, &r.Version, &r.CreatedAt, &r.CreatedBy,
+		&r.SubmittedByEmployee, &r.PostingDate, &r.JournalEntryYear, &r.JournalEntryID, &r.PaymentTermCode, &r.NetDueDate, &r.Lines, &r.Version, &r.CreatedAt, &r.CreatedBy,
 		&r.UpdatedAt, &r.UpdatedBy)
 	return r, errs.Wrapf(err, "scan expense report")
 }
@@ -191,6 +196,13 @@ type expenseEntry struct {
 // record and ExpenseReportChanged are written in the request's
 // transaction. Nothing is posted.
 func (e *Endpoints) EnterExpenseReport(ctx context.Context, in ExpenseInput) (ExpenseReport, error) {
+	return e.enterExpense(ctx, in, false)
+}
+
+// enterExpense checks, numbers and writes a report: entered by an
+// accountant, or submitted by its employee (byEmployee), its status then
+// ExpenseSubmitted.
+func (e *Endpoints) enterExpense(ctx context.Context, in ExpenseInput, byEmployee bool) (ExpenseReport, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return ExpenseReport{}, err
@@ -200,7 +212,13 @@ func (e *Endpoints) EnterExpenseReport(ctx context.Context, in ExpenseInput) (Ex
 			return ExpenseReport{}, err
 		}
 	}
-	x, err := e.checkExpenses(ctx, tx, in)
+	employeeField := "employee_id"
+	if byEmployee {
+		// The submitter named only the company; their employee is the one
+		// they are named as there.
+		employeeField = "legal_entity_id"
+	}
+	x, err := e.checkExpenses(ctx, tx, in, employeeField)
 	if err != nil {
 		return ExpenseReport{}, err
 	}
@@ -213,19 +231,24 @@ func (e *Endpoints) EnterExpenseReport(ctx context.Context, in ExpenseInput) (Ex
 		return ExpenseReport{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
-	if err := insertExpense(ctx, tx, p, id, number, in, x); err != nil {
+	if err := insertExpense(ctx, tx, p, id, number, in, x, byEmployee); err != nil {
 		return ExpenseReport{}, err
 	}
 	r, err := expenseReport(ctx, tx, id, false)
 	if err != nil {
 		return ExpenseReport{}, err
 	}
-	return r, e.recordExpense(ctx, "payables.expense_report.create", r, x.le.Code, nil)
+	action := "payables.expense_report.create"
+	if byEmployee {
+		action = "payables.expense_report.submit"
+	}
+	return r, e.recordExpense(ctx, action, r, x.le.Code, nil)
 }
 
-// checkExpenses checks a report's parties and lines (EnterExpenseReport).
-func (e *Endpoints) checkExpenses(ctx context.Context, tx pgx.Tx, in ExpenseInput) (expenseEntry, error) {
-	le, _, err := e.parties(ctx, in.LegalEntityID, in.EmployeeID, "employee_id", "The employee cannot be paid: ")
+// checkExpenses checks a report's parties and lines (EnterExpenseReport),
+// an employee who cannot be paid refused on employeeField.
+func (e *Endpoints) checkExpenses(ctx context.Context, tx pgx.Tx, in ExpenseInput, employeeField string) (expenseEntry, error) {
+	le, _, err := e.parties(ctx, in.LegalEntityID, in.EmployeeID, employeeField, "The employee cannot be paid: ")
 	if err != nil {
 		return expenseEntry{}, err
 	}
@@ -369,12 +392,17 @@ func sumLines(lines []ExpenseLine) (money.Minor, error) {
 	return total, nil
 }
 
-// insertExpense writes an entered report and its lines.
-func insertExpense(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID, number string, in ExpenseInput, x expenseEntry) error {
+// insertExpense writes a report and its lines: entered, or submitted by
+// its employee (byEmployee).
+func insertExpense(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID, number string, in ExpenseInput, x expenseEntry, byEmployee bool) error {
+	status := ExpenseEntered
+	if byEmployee {
+		status = ExpenseSubmitted
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO payables.expense_report (tenant_id, id, document_number, legal_entity_id, employee_id, report_date, currency,
-			description, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
-		p.TenantID, id, number, x.le.ID, in.EmployeeID, x.day, x.le.LocalCurrency, in.Description, p.ID); err != nil {
+			description, status, submitted_by_employee, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+		p.TenantID, id, number, x.le.ID, in.EmployeeID, x.day, x.le.LocalCurrency, in.Description, status, byEmployee, p.ID); err != nil {
 		return fmt.Errorf("payables: insert expense report %s: %w", number, err)
 	}
 	n := len(x.lines)

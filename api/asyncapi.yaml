@@ -8693,8 +8693,8 @@ components:
         journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: 'The journal entry posted; null until posted.'}
         journal_entry_year: {type: [integer, 'null'], description: 'The fiscal year of `journal_entry_id`; null until posted.'}
         net_due_date: {$ref: '#/components/schemas/NullableDate', description: "When the employee's open item is due; null until posted."}
-        status: {type: string, description: "The report's status after the change. Open enum: entered, posted."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered.'}
+        status: {type: string, description: "The report's status after the change. Open enum: entered, submitted, posted."}
+        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered or submitted.'}
         version: {type: integer, description: "The report's version after the change."}
     DownPaymentRequestedV1:
       type: object
