@@ -5749,7 +5749,17 @@ each with its own approval request.
   `.cancel`). It publishes no event of its own: each material change
   publishes MaterialChangeChanged, and each material changed publishes
   MaterialChanged. Those are what consumers act on, and a new event would
-  repeat them.
+  repeat them. MaterialChangeChanged gains `mass_change_id` (additive,
+  ADR-0041), so a consumer finds the approval request that decides a
+  member change, whose own `workflow_request_id` stays null.
+- **Known limits (listed).** Each member is checked as its single change
+  is, over all of its plants in the caller's companies: a material whose
+  other plant no longer passes the plant checks (a storage location
+  deactivated since) refuses the request, as its single change would.
+  The approval applies up to 500 members in one request; no budget test
+  measures it at the ceiling yet (backlog). The workspace shows the
+  mass change's approval request with a summary but no page of its own
+  (screens, January).
 - **Reads.** `getMaterialMassChange` and `listMaterialMassChanges`
   (newest first, by status). `MaterialChange.mass_change_id` and
   `listMaterialChanges?mass_change_id=` give its material changes. A

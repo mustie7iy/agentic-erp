@@ -229,6 +229,8 @@ func TestSummaries(t *testing.T) {
 		"material change": {&gen.MaterialChangeHeaders{Response: gen.MaterialChange{ID: id, Number: "MC00000001", Kind: "create", MaterialID: company, MaterialNumber: "MA1",
 			MaterialDescription: "Bracket", Status: "pending", Reason: "New"}}, []string{"Number MC00000001", "Kind of change create", "Title MA1 Bracket", "Reason given New"},
 			ui.MaterialChangePath(id.String())},
+		"material mass change": {&gen.GetMaterialMassChangeOKHeaders{Response: gen.MaterialMassChange{ID: id, Number: "MM00000001", Status: "pending",
+			MaterialsChanged: 3, Reason: "Range"}}, []string{"Number MM00000001", "Items 3", "Status pending", "Reason given Range"}, ""},
 		"credit limit change": {&gen.CreditLimitChangeHeaders{Response: gen.CreditLimitChange{Kind: "change", CustomerID: id, CustomerNumber: "BP1", CustomerName: "Northwind",
 			LegalEntityID: company, CompanyCode: "3000", Limit: gen.Money{Amount: "7500.00", Currency: "CAD"}, LimitBefore: gen.NewOptMoney(gen.Money{Amount: "5000.00", Currency: "CAD"}),
 			ValidFrom: gen.NewOptDate(day), ValidTo: gen.NewOptDate(day), Status: "pending"}},

@@ -7259,11 +7259,16 @@ components:
         status: {type: string, description: "The change's status after the step. Open enum: pending, applied, rejected, cancelled."}
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was requested.'}
         workflow_request_id:
-          description: "Its approval request, `workflow.approval_request.id`; null on a block and until the request is opened."
+          description: "Its approval request, `workflow.approval_request.id`; null on a block, until the request is opened, and on a mass change's material change, whose mass change's request decides it (`mass_change_id`)."
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
         version: {type: integer, description: "The change's version after the step."}
+        mass_change_id:
+          description: "The mass change that opened it, `materials.material_mass_change.id` (ADR-0082 As built V342), whose one approval request decides it (`getMaterialMassChange`'s `workflow_request_id`); null on a change of the material alone. Not among the required fields (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
         duplicate_confirmation: {type: string, description: "Present from S1b2 on (a consumer reads its absence as none). Whether the change waits for a person to confirm its new material is no duplicate of a similar one (ADR-0082 As built S1b2). Open enum: none (nothing to confirm), required (not confirmed yet), confirmed (the step that confirmed it, status_before pending, or a later one)."}
     MaterialDocumentPostedV1:
       type: object

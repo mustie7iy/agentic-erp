@@ -427,7 +427,7 @@ func closeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c MaterialC
 func recordChange(ctx context.Context, c MaterialChange, m Material, action string, before *string, detail map[string]any) error {
 	payload := map[string]any{"material_change_id": c.ID, "number": c.Number, "kind": c.Kind, "material_id": m.ID, "material_number": m.Number,
 		"status": c.Status, "status_before": before, "workflow_request_id": c.WorkflowRequestID, "version": c.Version,
-		"duplicate_confirmation": c.confirmation()}
+		"duplicate_confirmation": c.confirmation(), "mass_change_id": c.MassChangeID}
 	if detail == nil {
 		detail = map[string]any{"number": c.Number, "kind": c.Kind, "material_id": m.ID, "material_number": m.Number, "status": c.Status}
 	}

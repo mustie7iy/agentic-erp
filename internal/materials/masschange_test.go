@@ -15,6 +15,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 const massPath = "/v1/material-mass-changes"
@@ -118,6 +119,73 @@ func TestMassChange(t *testing.T) {
 	}
 	if got := e.audits(t, mc["id"].(string), "materials.mass_change.apply"); len(got) != 1 {
 		t.Errorf("the apply's audit: got %v, want one", got)
+	}
+	steps := e.events(t, "material_change_changed", ids[0])
+	if last := steps[len(steps)-1]; last["status"] != "applied" || last["mass_change_id"] != mc["id"] {
+		t.Errorf("the change's last event: got %v, want applied naming mass change %v", last, mc["id"])
+	}
+}
+
+// TestMassNoApprovalNeeded: a mass change the configuration needs no
+// approval for is applied when it is requested, with no approval request
+// (the request's transaction, rolled back after it, is read).
+func TestMassNoApprovalNeeded(t *testing.T) {
+	e := setup(t)
+	e.configure(t, massLists)
+	id := e.activeMaterials(t, 1)[0]
+	h := endpoints(t)
+	h.Approvals = noApproval{}
+	group := "SHEETS"
+	err := e.inRequest(t, func(ctx context.Context) error {
+		mc, err := h.RequestMass(ctx, materials.MassInput{Materials: []uuid.UUID{uuid.MustParse(id)}, Group: &group})
+		if err != nil {
+			return err
+		}
+		if mc.Status != materials.ChangeApplied || mc.WorkflowRequestID != nil || mc.AppliedAt == nil {
+			t.Errorf("requested: got %s, request %v, applied at %v; want applied at once, no request", mc.Status, mc.WorkflowRequestID, mc.AppliedAt)
+		}
+		tx, _, err := reqctx.Request(ctx)
+		if err != nil {
+			return err
+		}
+		var group string
+		if err := tx.QueryRow(ctx, `SELECT material_group FROM materials.material WHERE id = $1`, id).Scan(&group); err != nil {
+			return err
+		}
+		if group != "SHEETS" {
+			t.Errorf("the material's group: got %s, want SHEETS", group)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMassChangeKeepsOtherCompanies (ADR-0082 §9 company access): a
+// person who may act in company 2000 alone sets a status at P1 on a
+// material also at company 1000's P2, whose plant they may not name;
+// approved, P2 and its status are kept; a reader of company 1000 alone
+// sees the mass change without the plant it sets a status at.
+func TestMassChangeKeepsOtherCompanies(t *testing.T) {
+	e := setup(t)
+	e.configure(t, massLists)
+	m := e.create(t, map[string]any{"plants": append(e.atP1("", ""), map[string]any{"plant_id": e.p2, "storage_location_ids": []any{e.s3},
+		"status": "BL"})})
+	e.Approve(t, m["pending_change_id"].(string))
+	id := m["id"].(string)
+	de := e.As(e.Reader(t, "Dana", e.DE))
+	de.Problem(422, "materials.plant_invalid", "POST", massPath, mass(t, []string{id}, map[string]any{"plant_status": map[string]any{"plant_id": e.p2,
+		"status": "NP"}}), "")
+	mc, _ := de.Must(201, "POST", massPath, mass(t, []string{id}, map[string]any{"plant_status": map[string]any{"plant_id": e.p1, "status": "NP"}}), "")
+	e.Approve(t, mc["id"].(string))
+	got, _ := e.Must(200, "GET", path+"/"+id, "", "")
+	if p1, p2 := plantStatus(t, got, "P1"), plantStatus(t, got, "P2"); !strings.HasPrefix(p1, "NP ") || !strings.HasPrefix(p2, "BL ") {
+		t.Errorf("statuses: got P1 %q, P2 %q; want NP at P1 and BL kept at P2", p1, p2)
+	}
+	us, _ := e.As(e.Reader(t, "Uma", e.US)).Must(200, "GET", massPath+"/"+mc["id"].(string), "", "")
+	if ps, ok := us["plant_status"]; ok {
+		t.Errorf("company 1000's view: got plant_status %v, want none", ps)
 	}
 }
 
