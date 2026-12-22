@@ -137,7 +137,10 @@ func readStatic(fsys fs.FS) (map[string][]byte, error) {
 		files[name] = body
 		return nil
 	})
-	return files, err
+	if err != nil {
+		return nil, fmt.Errorf("walk: %w", err)
+	}
+	return files, nil
 }
 
 // fontURL is a url() of a stylesheet and what it names.
