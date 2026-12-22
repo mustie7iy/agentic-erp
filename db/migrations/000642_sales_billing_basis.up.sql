@@ -5,7 +5,7 @@
 -- have more billed than is delivered, never more than is ordered; every
 -- other item keeps 000291's rule. Expand only (06 §6.4): new columns
 -- whose default is every existing row's, their rules and the widened
--- quantities rule added NOT VALID and validated by 000600. The billing
+-- quantities rule added NOT VALID and validated by 000643. The billing
 -- basis is fixed once written: the application is granted no update of
 -- it.
 ALTER TABLE sales.quotation_item

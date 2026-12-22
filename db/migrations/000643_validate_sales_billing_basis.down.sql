@@ -1,5 +1,5 @@
 -- A validated constraint cannot be marked unvalidated again; the down
--- restores 000599's state by adding them back NOT VALID.
+-- restores 000642's state by adding them back NOT VALID.
 ALTER TABLE sales.quotation_item
   DROP CONSTRAINT quotation_item_billing_basis,
   ADD CONSTRAINT quotation_item_billing_basis CHECK (billing_basis IN ('delivery', 'order')) NOT VALID;

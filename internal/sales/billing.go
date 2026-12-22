@@ -25,7 +25,7 @@ const (
 
 func init() {
 	// CancelOrder refuses it first under the order's row lock (taken); the
-	// database's answer should one pass it (migration 000599).
+	// database's answer should one pass it (migration 000642).
 	problem.RegisterConstraint("sales_order_cancelled_unbilled", func() *problem.Problem {
 		return problem.Conflict("sales.order_delivered", "A sales order with something billed is not cancelled.")
 	})

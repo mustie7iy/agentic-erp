@@ -177,7 +177,7 @@ func TestBilledAsOrderedHeld(t *testing.T) {
 }
 
 // TestBilledOrderCancelConstraint: the database's refusal to cancel an
-// order with something billed (migration 000599) answers as CancelOrder's
+// order with something billed (migration 000642) answers as CancelOrder's
 // own, which refuses first under the order's lock.
 func TestBilledOrderCancelConstraint(t *testing.T) {
 	p := problem.From(&pgconn.PgError{Code: "23514", ConstraintName: "sales_order_cancelled_unbilled"})

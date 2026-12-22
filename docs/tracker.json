@@ -5973,7 +5973,7 @@
        {
         "s": "D",
         "t": "V287: a sales representative enters a service or a charge billed as ordered (billing_basis order); once the order is confirmed the billing clerk bills it with no delivery, beside the items billed as delivered (POST /v1/billing-documents)",
-        "r": "V287 · migrations 000599, 000600 · internal/sales/items.go, billing.go, order_change.go, rejection.go · SalesItemCreate and SalesItem billing_basis · sales.billed_by_delivery · ADR-0067 As built V287 · scripts/walkthrough.sh step_billing_without_delivery",
+        "r": "V287 · migrations 000642, 000643 · internal/sales/items.go, billing.go, order_change.go, rejection.go · SalesItemCreate and SalesItem billing_basis · sales.billed_by_delivery · ADR-0067 As built V287 · scripts/walkthrough.sh step_billing_without_delivery",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },

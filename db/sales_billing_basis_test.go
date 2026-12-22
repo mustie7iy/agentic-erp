@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestBillingBasisRules (V287, migrations 000599 and 000600; ADR-0067,
+// TestBillingBasisRules (V287, migrations 000642 and 000643; ADR-0067,
 // As built V287): a quotation or sales order item is billed by delivery,
 // the default, or as ordered, and by nothing else; an item billed as
 // ordered may have more billed than is delivered, never more than is
@@ -95,7 +95,7 @@ func TestBillingBasisRules(t *testing.T) {
 	}
 }
 
-// TestBillingBasisDefault (V287, migration 000599): an item written
+// TestBillingBasisDefault (V287, migration 000642): an item written
 // without a billing basis, as every item before it was, is billed by
 // delivery.
 func TestBillingBasisDefault(t *testing.T) {
@@ -120,13 +120,13 @@ func TestBillingBasisDefault(t *testing.T) {
 	}
 }
 
-// TestBillingBasisDownRefused (V287, migration 000599): the down refuses,
+// TestBillingBasisDownRefused (V287, migration 000642): the down refuses,
 // rather than drops, an item billed as ordered, which the previous version
 // would read as billed by delivery with more billed than delivered (06
 // §6.4), reading every tenant's rows.
 func TestBillingBasisDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000599_sales_billing_basis").Down
+	down := migrationNamed(t, "000642_sales_billing_basis").Down
 	for name, table := range map[string]string{"a quotation's item": "quotation", "an order's item": "sales_order"} {
 		t.Run(name, func(t *testing.T) {
 			tenant, doc := id(), id()

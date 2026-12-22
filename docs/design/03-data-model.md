@@ -5933,7 +5933,7 @@ erDiagram
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
     text tax_jurisdiction "ISO 3166-2, with a code levying it (000420)"
-    text billing_basis "delivery or order (V287, 000599); fixed once written"
+    text billing_basis "delivery or order (V287, 000642); fixed once written"
     int removed_in_revision "the revision that removed it (T78a2)"
   }
   quotation ||--o| sales_order : "gives one"
@@ -6233,8 +6233,8 @@ erDiagram
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
-  (`sales_order_item_quantities`). From V287 (migrations 000599 and
-  000600) an item names its `billing_basis`, `delivery` by default or
+  (`sales_order_item_quantities`). From V287 (migrations 000642 and
+  000643) an item names its `billing_basis`, `delivery` by default or
   `order` (`quotation_item_billing_basis`,
   `sales_order_item_billing_basis`), which the application may not
   update: an item billed as ordered may have `billed_quantity` above

@@ -2660,7 +2660,7 @@ once answered.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
 
-### V287 Billing without a delivery: services and charges billed as ordered (migrations 000599, 000600)
+### V287 Billing without a delivery: services and charges billed as ordered (migrations 000642, 000643)
 Approved list item V287 (product owner 2026-12-02, 2026-12-20): "Service
 and charge lines need invoicing". §9 billed only what is delivered, so a
 service or a charge had to be confirmed as delivered by hand
@@ -2681,14 +2681,14 @@ service or a charge had to be confirmed as delivered by hand
   document item's `billing_basis` in `billingSelect`), `order_change.go`
   (`changedInput` keeps it; `taken` words what is billed beyond what is
   delivered), `rejection.go` (`rejectable`), `quotation_api.go`.
-- Migration 000599: `billing_basis` on `sales.quotation_item` and
+- Migration 000642: `billing_basis` on `sales.quotation_item` and
   `sales.sales_order_item` (`delivery` by default; `quotation_item_billing_basis`,
   `sales_order_item_billing_basis`), no update grant, so it is fixed once
   written; `sales_order_item_quantities` widened: an item billed as
   ordered may have more billed than delivered, never more than ordered;
   the trigger `sales_order_cancelled_unbilled` refuses cancelling an
   order with anything billed (beside 000355's rule, which it leaves as it
-  is). The rules are added `NOT VALID` and validated by 000600 (06
+  is). The rules are added `NOT VALID` and validated by 000643 (06
   §6.4). The down refuses while an item is billed as ordered. Schema
   tests `db/sales_billing_basis_test.go`.
 - Contract: `billing_basis` on `SalesItemCreate` (quotations, orders,
@@ -2708,7 +2708,7 @@ service or a charge had to be confirmed as delivered by hand
   rejected (422 `sales.order_item_not_rejectable`) and its order is not
   cancelled or rejected for credit (409 `sales.order_delivered`), with
   the quantity billed in the message.
-- Walkthrough `step_billing_without_delivery` (step 180): Sally's order
+- Walkthrough `step_billing_without_delivery` (step 197): Sally's order
   of ten brackets billed as delivered with a site survey and freight
   billed as ordered; a stocked material's item refused as ordered; Ruth
   bills the survey and the freight with nothing delivered (releasing the

@@ -25202,7 +25202,7 @@ tax_setting_governed() {
 # order: it is not cancelled. The brackets delivered, a second document
 # bills them alone.
 step_billing_without_delivery() {
-  heading "Step 180 — Billing without a delivery: a service and a charge billed as ordered, once the order is confirmed and with nothing delivered, beside an item billed as delivered; posted as a customer invoice; a stocked material's item refused as ordered; the billed order not cancelled; the delivered brackets billed by a second document"
+  heading "Step 197 — Billing without a delivery: a service and a charge billed as ordered, once the order is confirmed and with nothing delivered, beside an item billed as delivered; posted as a customer invoice; a stocked material's item refused as ordered; the billed order not cancelled; the delivered brackets billed by a second document"
   local sales brackets survey freight order doc number day tag invoice
   as sally
   sales=$(account 4000)
