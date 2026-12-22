@@ -131,7 +131,8 @@ func newConsolidating(t *testing.T, failed bool) consolidating {
 
 // checkConsolidationPages checks the runs, the computed run with its
 // companies, its balances and its entries, a failed run, the differences
-// with an acceptance offered, and both statements, in the languages at a
+// with an acceptance offered, both statements, the group chart and the
+// consolidated asset history sheet, in the languages at a
 // desktop's and a phone's width, with every check of
 // TestPagesInTheBrowser and axe at zero.
 func checkConsolidationPages(t *testing.T, s consolidating, langs []lang) {
@@ -143,7 +144,8 @@ func checkConsolidationPages(t *testing.T, s consolidating, langs []lang) {
 	var open uuid.UUID
 	pgtest.Scan(t, `SELECT id FROM consolidation.run_difference WHERE run_id = $1 AND status = 'open'`, []any{s.run}, &open)
 	paths := []string{"/consolidation", run, run + "?tab=balances", run + "?tab=entries", "/consolidation/" + s.failed.String(),
-		run + "/differences", run + "/differences?accept=" + open.String(), run + "/statements/balance_sheet", run + "/statements/profit_and_loss"}
+		run + "/differences", run + "/differences?accept=" + open.String(), run + "/statements/balance_sheet", run + "/statements/profit_and_loss",
+		"/consolidation/accounts", "/consolidation/asset-history"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

@@ -19,7 +19,11 @@ func ConsolidationRuns(s Shell, l ConsolList) templ.Component {
 // notices.
 func consolListPage(l ConsolList) ds.ListPage {
 	p := ds.ListPage{
-		Header:  ds.PageHeader{Title: ds.M(i18n.ConsolTitle), Sub: ds.M(i18n.ConsolLead), Tabs: statusTabs(i18n.ConsolStatusNav, l.Tabs)},
+		Header: ds.PageHeader{Title: ds.M(i18n.ConsolTitle), Sub: ds.M(i18n.ConsolLead), Tabs: statusTabs(i18n.ConsolStatusNav, l.Tabs),
+			// The group's reads (lane scrclose): its chart and its asset
+			// history sheet.
+			Actions: ds.Group(ds.Button{Label: ds.M(i18n.GroupAccountsTitle), Href: GroupAccountsPath},
+				ds.Button{Label: ds.M(i18n.ConsolSheetTitle), Href: ConsolAssetSheetPath})},
 		Filters: consolFilters(l.Filters),
 	}
 	notices := consolStartNotices(l)

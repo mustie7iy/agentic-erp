@@ -67,6 +67,7 @@ func (s *Server) consolidationRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.ConsolidationPath+"/{id}/differences", s.signedIn(s.consolidationDifferences))
 	route("POST "+ui.ConsolidationPath+"/{id}/differences/accept", s.signedIn(s.csrf(s.acceptDifference)))
 	route("GET "+ui.ConsolidationPath+"/{id}/statements/{statement}", s.signedIn(s.consolidationStatement))
+	s.groupRoutes(route)
 }
 
 // The reads of the lane's pages: the list's, a run's own page's (one of
@@ -105,6 +106,7 @@ var consolidationScreens = func() map[string][]Operation {
 	for verb, op := range consolRunOps {
 		screens["POST /consolidation/{id}/"+verb] = append([]Operation{op}, opConsolPage...)
 	}
+	groupScreens(screens)
 	return screens
 }()
 
