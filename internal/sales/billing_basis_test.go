@@ -72,7 +72,7 @@ func TestBillingWithoutDelivery(t *testing.T) {
 func TestBillingWithoutDeliveryRefused(t *testing.T) {
 	e := setup(t)
 	t.Run("a draft", func(t *testing.T) {
-		got, _ := e.Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", e.service()), "")
+		got, _ := e.In(t).Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", e.service()), "")
 		e.In(t).Problem(422, "sales.nothing_to_bill", "POST", billings, bill(got["id"].(string), ""), "")
 	})
 	t.Run("blocked for credit", func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestBillingWithoutDeliveryRefused(t *testing.T) {
 		}
 		id := order["id"].(string)
 		e.In(t).Problem(409, "sales.order_credit_blocked", "POST", billings, bill(id, ""), "")
-		e.Must(200, "POST", "/v1/sales-orders/"+id+":releaseCreditBlock", "", e.version(t, id))
+		e.In(t).Must(200, "POST", "/v1/sales-orders/"+id+":releaseCreditBlock", "", e.version(t, id))
 		got, _ := e.In(t).Must(201, "POST", billings, bill(id, ""), "")
 		if b := billed(t, got); b != "1: 2.5 H = 200.00 EUR" {
 			t.Errorf("billed once released: got %s, want 1: 2.5 H = 200.00 EUR", b)

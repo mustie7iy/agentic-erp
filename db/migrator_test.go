@@ -222,6 +222,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000598_validate_outgoing_einvoice_customer_document", "000597_outgoing_einvoice_customer_document"}, "einvoicing", "outgoing_einvoice",
 			"customer_document", ""},
 		{[]string{"000600_validate_sales_billing_basis", "000599_sales_billing_basis"}, "sales", "sales_order_item", "billing_basis", ""},
+		{[]string{"000600_validate_sales_billing_basis", "000599_sales_billing_basis"}, "sales", "quotation_item", "billing_basis", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

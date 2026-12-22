@@ -933,7 +933,10 @@ type Invoker interface {
 	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
 	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
+	// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
+	// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
+	// `sales.order_item_not_rejectable`) until its billing documents are cancelled.
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)
@@ -21823,7 +21826,10 @@ func (c *Client) sendChangeQuotation(ctx context.Context, request *QuotationChan
 // takes the line onto the requested date's. The change is kept, numbered within the order, with its
 // reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 // it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
+// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
+// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
+// `sales.order_item_not_rejectable`) until its billing documents are cancelled.
 //
 // POST /v1/sales-orders/{id}:change
 func (c *Client) ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error) {

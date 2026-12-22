@@ -238,8 +238,8 @@ func (c itemCheck) item(ctx context.Context, i int, it ItemInput) (Item, error) 
 // request.validation_failed), and so is ByOrder for a new item of a
 // material kept in stock (422 sales.billed_by_delivery), whose delivery is
 // an outbound delivery's goods issue (ADR-0083 §5): what is billed of it
-// is what that delivers. Each names field's billing_basis. An item a
-// change keeps keeps its own.
+// is what that delivers. Each refusal names <field>.billing_basis. An
+// item a change keeps keeps its own.
 func (c itemCheck) billingBasis(field string, it ItemInput) (string, error) {
 	field += ".billing_basis"
 	switch it.BillingBasis {

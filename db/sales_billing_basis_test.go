@@ -69,6 +69,10 @@ func TestBillingBasisRules(t *testing.T) {
 		{"the billing basis changed by the application", func(tx pgx.Tx, s scene) error {
 			return all(tx, append(ordered(s), step(`UPDATE sales.sales_order_item SET billing_basis = 'order' WHERE item_no = 1`))...)
 		}, "permission denied"},
+		{"a quotation item's billing basis changed by the application", func(tx pgx.Tx, s scene) error {
+			return all(tx, step(quotation, s.tenant, s.doc, s.company, s.customer), step(quoted, s.tenant, s.doc, "delivery"),
+				step(`UPDATE sales.quotation_item SET billing_basis = 'order'`))
+		}, "permission denied"},
 		{"an order cancelled with nothing billed", func(tx pgx.Tx, s scene) error {
 			return all(tx, append(ordered(s), step(cancel, s.order))...)
 		}, ""},
