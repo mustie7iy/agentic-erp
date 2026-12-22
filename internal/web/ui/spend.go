@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"io"
 	"net/url"
 	"time"
 
@@ -204,9 +206,9 @@ func spendPoint(series []spendSeries, label string, m *Money, most int) []spendS
 	return series
 }
 
-// spendCharts are the charts per currency: the fiscal months, named with
-// their year when the figures are of every year, then the suppliers as a
-// treemap.
+// spendCharts are the charts per currency: the spend under and off
+// contract, the fiscal months, named with their year when the figures
+// are of every year, then the suppliers as a treemap.
 func spendCharts(f SpendFigures, year string) []templ.Component {
 	var months []spendSeries
 	for _, m := range f.Months {
@@ -217,11 +219,36 @@ func spendCharts(f SpendFigures, year string) []templ.Component {
 		months = spendPoint(months, label, m.Spend, len(f.Months))
 	}
 	var cards []templ.Component
+	for _, t := range f.Totals {
+		if t.Under != nil && t.Of != nil {
+			cards = append(cards, spendContractDonut(t, year))
+		}
+	}
 	for _, s := range months {
 		cards = append(cards, ds.SignedChart{Title: ds.M(i18n.SpendMonthsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendMonth),
 			Series: ds.M(i18n.SpendSpend), Points: s.points, Span: 6})
 	}
 	return append(cards, spendTreemaps(f.Vendors, year)...)
+}
+
+// spendContractDonut is a currency's spend under contract and off it, the
+// two parts the API divides it into, as a donut (PO 11 Dec 2026: donut
+// allowed): each part's share of the spend beside its exact amount. It
+// shows what the tiles say as the share the contracts cover, the measure
+// of contract compliance; a part at or below zero is in its table and
+// not drawn.
+func spendContractDonut(t SpendTotal, year string) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		var items []ds.Datum
+		for _, part := range []struct {
+			label i18n.Key
+			m     Money
+		}{{i18n.SpendUnder, *t.Under}, {i18n.SpendOff, *t.Of}} {
+			items = append(items, ds.Datum{Label: ds.M(part.label).String(ctx), Value: wholeUnits(part.m.Amount), Exact: money(part.m)})
+		}
+		return ds.Donut{Title: ds.M(i18n.SpendContractChart, t.Currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendContract),
+			Series: ds.M(i18n.SpendSpend), Share: ds.M(i18n.SpendContractShare), Items: items, Span: 6}.Render(ctx, w)
+	})
 }
 
 // spendTreemaps are the suppliers' spend as a treemap per currency, in the

@@ -1916,3 +1916,4 @@ enhancments").
   API change):
   - Sankey, on the liquidity forecast (`/cash/forecast`, the coordinator's default for the cash flow view): per currency, the opening balance and the top liquidity items (level 0, which add up to the total, so nothing counts twice) that bring cash in, through the periods' flows, to the items that take it out and the balance at the last period's end; a negative opening balance stands with what goes out, a negative closing balance with what comes in.
   - Treemap, on the spend analysis (`/purchasing/spend`): every supplier of the answer by its number and name with its share of the suppliers' spend, per currency, in place of the bar chart of the eight largest.
+  - Donut, on the spend analysis (`/purchasing/spend`): each currency's spend under and off contract, the two parts the API divides it into, with their shares (contract compliance).
