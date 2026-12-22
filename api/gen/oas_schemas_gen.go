@@ -31685,6 +31685,7 @@ func (*ConflictHeaders) createCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) createDisputeCaseRes()                           {}
 func (*ConflictHeaders) createDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) createDunningBlockRes()                          {}
+func (*ConflictHeaders) createDunningRecipientRes()                      {}
 func (*ConflictHeaders) createDunningRunRes()                            {}
 func (*ConflictHeaders) createEntryTemplateRes()                         {}
 func (*ConflictHeaders) createExchangeRateRes()                          {}
@@ -31989,6 +31990,7 @@ func (*ConflictHeaders) runAnalyticsQueryRes()                           {}
 func (*ConflictHeaders) runBalanceCarryForwardRes()                      {}
 func (*ConflictHeaders) runReportRes()                                   {}
 func (*ConflictHeaders) scheduleReportRes()                              {}
+func (*ConflictHeaders) sendDunningRunRes()                              {}
 func (*ConflictHeaders) sendOutgoingEInvoiceRes()                        {}
 func (*ConflictHeaders) settleInternalOrderRes()                         {}
 func (*ConflictHeaders) signOffPeriodCloseRes()                          {}
@@ -32030,6 +32032,7 @@ func (*ConflictHeaders) updateCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) updateCycleCountIndicatorRes()                   {}
 func (*ConflictHeaders) updateCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) updateDisputeCaseRes()                           {}
+func (*ConflictHeaders) updateDunningRecipientRes()                      {}
 func (*ConflictHeaders) updateEntryTemplateRes()                         {}
 func (*ConflictHeaders) updateInternalOrderSettlementRuleRes()           {}
 func (*ConflictHeaders) updateLeaseContractRes()                         {}
@@ -32126,7 +32129,13 @@ type Connector struct {
 	// compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 	// service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 	// outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-	// one active `gts` connector at most (409 `integration.plant_has_gts`).
+	// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+	// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+	// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+	// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+	// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+	// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+	// `integration.mail_server_exists`.
 	Settings ConnectorSettings `json:"settings"`
 	// A reference to the credentials in the vault, under the tenant's own namespace:
 	// `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other
@@ -32297,7 +32306,13 @@ type ConnectorCreate struct {
 	// compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 	// service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 	// outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-	// one active `gts` connector at most (409 `integration.plant_has_gts`).
+	// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+	// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+	// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+	// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+	// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+	// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+	// `integration.mail_server_exists`.
 	Settings ConnectorCreateSettings `json:"settings"`
 	// A reference to the credentials in the vault, under the tenant's own namespace:
 	// `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other
@@ -32387,7 +32402,13 @@ func (s *ConnectorCreate) SetSecretRef(val OptString) {
 // compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 // service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 // outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-// one active `gts` connector at most (409 `integration.plant_has_gts`).
+// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+// `integration.mail_server_exists`.
 type ConnectorCreateSettings map[string]jx.Raw
 
 func (s *ConnectorCreateSettings) init() ConnectorCreateSettings {
@@ -32533,7 +32554,13 @@ func (*ConnectorPage) listConnectorsRes() {}
 // compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 // service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 // outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-// one active `gts` connector at most (409 `integration.plant_has_gts`).
+// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+// `integration.mail_server_exists`.
 type ConnectorSettings map[string]jx.Raw
 
 func (s *ConnectorSettings) init() ConnectorSettings {
@@ -32585,7 +32612,13 @@ type ConnectorUpdate struct {
 	// compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 	// service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 	// outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-	// one active `gts` connector at most (409 `integration.plant_has_gts`).
+	// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+	// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+	// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+	// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+	// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+	// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+	// `integration.mail_server_exists`.
 	Settings OptConnectorUpdateSettings `json:"settings"`
 	// A reference to the credentials in the vault, under the tenant's own namespace:
 	// `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other
@@ -32660,7 +32693,13 @@ func (s *ConnectorUpdate) SetSecretRef(val OptNilString) {
 // compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 // service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 // outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-// one active `gts` connector at most (409 `integration.plant_has_gts`).
+// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+// `integration.mail_server_exists`.
 type ConnectorUpdateSettings map[string]jx.Raw
 
 func (s *ConnectorUpdateSettings) init() ConnectorUpdateSettings {
@@ -40517,6 +40556,22 @@ func (*CreateDunningBlockPreconditionRequired) createDunningBlockRes() {}
 type CreateDunningBlockUnprocessableEntity Problem
 
 func (*CreateDunningBlockUnprocessableEntity) createDunningBlockRes() {}
+
+type CreateDunningRecipientBadRequest Problem
+
+func (*CreateDunningRecipientBadRequest) createDunningRecipientRes() {}
+
+type CreateDunningRecipientForbidden Problem
+
+func (*CreateDunningRecipientForbidden) createDunningRecipientRes() {}
+
+type CreateDunningRecipientPreconditionRequired Problem
+
+func (*CreateDunningRecipientPreconditionRequired) createDunningRecipientRes() {}
+
+type CreateDunningRecipientUnprocessableEntity Problem
+
+func (*CreateDunningRecipientUnprocessableEntity) createDunningRecipientRes() {}
 
 type CreateDunningRunBadRequest Problem
 
@@ -53901,6 +53956,197 @@ func (s *DunningChargeDocument) SetReversalDate(val OptDate) {
 	s.ReversalDate = val
 }
 
+// A notice of a dunning run as an e-mail (collections, V071).
+// Ref: #/components/schemas/DunningEmail
+type DunningEmail struct {
+	// The e-mail; absent for a notice never queued (`no_address`). Its Message-ID is
+	// `<id@the sender's domain>`, the same each attempt.
+	ID OptUUID `json:"id"`
+	// The notice (`getDunningLetter`).
+	DunningNoticeID uuid.UUID `json:"dunning_notice_id"`
+	// The customer.
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The notice's dunning level.
+	Level int32 `json:"level"`
+	// `pending`: queued or being sent; `sent`: the tenant's mail server took it; `failed`: the server
+	// refused it or its last attempt failed, sent again with the run (`sendDunningRun`); `withdrawn`: its
+	// run was cancelled before it went; `no_address`: never queued, the customer has no dunning address in
+	// the company. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	Status string `json:"status"`
+	// The address it was queued to; absent for `no_address`.
+	Recipient OptString `json:"recipient"`
+	// The language of its letter; absent for `no_address`.
+	Language OptString `json:"language"`
+	// The attempts made since it was queued.
+	Attempts int32 `json:"attempts"`
+	// When it is tried next, while `pending`.
+	NextAttemptAt OptDateTime `json:"next_attempt_at"`
+	// The code of its last failed attempt: `collections.mail_refused` (a 5xx reply, final),
+	// `collections.mail_sign_in_refused` (a 5xx reply to the sign-in or the sender: final, the connector
+	// to put right, not the address), `collections.mail_deferred` (a 4xx reply),
+	// `collections.mail_unreachable` (no connection, or the server's certificate not trusted),
+	// `collections.mail_insecure` (no STARTTLS offered), `collections.no_mail_server`,
+	// `collections.mail_outcome_unknown` (the last attempt's outcome never came), or the connector's own
+	// (`integration.secret_unavailable`, `integration.invalid_settings`). Open enumeration.
+	LastError OptString `json:"last_error"`
+	// When the server took it, once `sent`.
+	SentAt OptDateTime `json:"sent_at"`
+}
+
+// GetID returns the value of ID.
+func (s *DunningEmail) GetID() OptUUID {
+	return s.ID
+}
+
+// GetDunningNoticeID returns the value of DunningNoticeID.
+func (s *DunningEmail) GetDunningNoticeID() uuid.UUID {
+	return s.DunningNoticeID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningEmail) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *DunningEmail) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetLevel returns the value of Level.
+func (s *DunningEmail) GetLevel() int32 {
+	return s.Level
+}
+
+// GetStatus returns the value of Status.
+func (s *DunningEmail) GetStatus() string {
+	return s.Status
+}
+
+// GetRecipient returns the value of Recipient.
+func (s *DunningEmail) GetRecipient() OptString {
+	return s.Recipient
+}
+
+// GetLanguage returns the value of Language.
+func (s *DunningEmail) GetLanguage() OptString {
+	return s.Language
+}
+
+// GetAttempts returns the value of Attempts.
+func (s *DunningEmail) GetAttempts() int32 {
+	return s.Attempts
+}
+
+// GetNextAttemptAt returns the value of NextAttemptAt.
+func (s *DunningEmail) GetNextAttemptAt() OptDateTime {
+	return s.NextAttemptAt
+}
+
+// GetLastError returns the value of LastError.
+func (s *DunningEmail) GetLastError() OptString {
+	return s.LastError
+}
+
+// GetSentAt returns the value of SentAt.
+func (s *DunningEmail) GetSentAt() OptDateTime {
+	return s.SentAt
+}
+
+// SetID sets the value of ID.
+func (s *DunningEmail) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetDunningNoticeID sets the value of DunningNoticeID.
+func (s *DunningEmail) SetDunningNoticeID(val uuid.UUID) {
+	s.DunningNoticeID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningEmail) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *DunningEmail) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetLevel sets the value of Level.
+func (s *DunningEmail) SetLevel(val int32) {
+	s.Level = val
+}
+
+// SetStatus sets the value of Status.
+func (s *DunningEmail) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetRecipient sets the value of Recipient.
+func (s *DunningEmail) SetRecipient(val OptString) {
+	s.Recipient = val
+}
+
+// SetLanguage sets the value of Language.
+func (s *DunningEmail) SetLanguage(val OptString) {
+	s.Language = val
+}
+
+// SetAttempts sets the value of Attempts.
+func (s *DunningEmail) SetAttempts(val int32) {
+	s.Attempts = val
+}
+
+// SetNextAttemptAt sets the value of NextAttemptAt.
+func (s *DunningEmail) SetNextAttemptAt(val OptDateTime) {
+	s.NextAttemptAt = val
+}
+
+// SetLastError sets the value of LastError.
+func (s *DunningEmail) SetLastError(val OptString) {
+	s.LastError = val
+}
+
+// SetSentAt sets the value of SentAt.
+func (s *DunningEmail) SetSentAt(val OptDateTime) {
+	s.SentAt = val
+}
+
+// A page of a dunning run's notices as e-mails, by customer number (V071).
+// Ref: #/components/schemas/DunningEmailPage
+type DunningEmailPage struct {
+	// The notices on this page, by customer number.
+	Items []DunningEmail `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *DunningEmailPage) GetItems() []DunningEmail {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *DunningEmailPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *DunningEmailPage) SetItems(val []DunningEmail) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *DunningEmailPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*DunningEmailPage) listDunningEmailsRes() {}
+
 // A dunning notice written out as the letter the customer is sent (collections, V071).
 // Ref: #/components/schemas/DunningLetter
 type DunningLetter struct {
@@ -54397,6 +54643,271 @@ func (s *DunningNoticePage) SetNextPageToken(val OptString) {
 }
 
 func (*DunningNoticePage) listDunningNoticesRes() {}
+
+// Merged schema.
+// Ref: #/components/schemas/DunningRecipient
+type DunningRecipient struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number when the address was added.
+	CustomerNumber string `json:"customer_number"`
+	// The address the company's dunning letters to the customer are e-mailed to.
+	Email string `json:"email"`
+}
+
+// GetID returns the value of ID.
+func (s *DunningRecipient) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *DunningRecipient) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *DunningRecipient) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *DunningRecipient) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *DunningRecipient) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *DunningRecipient) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *DunningRecipient) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningRecipient) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *DunningRecipient) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetEmail returns the value of Email.
+func (s *DunningRecipient) GetEmail() string {
+	return s.Email
+}
+
+// SetID sets the value of ID.
+func (s *DunningRecipient) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *DunningRecipient) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *DunningRecipient) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *DunningRecipient) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *DunningRecipient) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *DunningRecipient) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *DunningRecipient) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningRecipient) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *DunningRecipient) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetEmail sets the value of Email.
+func (s *DunningRecipient) SetEmail(val string) {
+	s.Email = val
+}
+
+// A customer's dunning e-mail address in a company (V071).
+// Ref: #/components/schemas/DunningRecipientCreate
+type DunningRecipientCreate struct {
+	// The company whose dunning letters go to the address: a legal entity the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (a business partner).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The address, alone, as an envelope holds it: no name, no angle brackets; another is refused (422
+	// `collections.invalid_email`).
+	Email string `json:"email"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *DunningRecipientCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningRecipientCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetEmail returns the value of Email.
+func (s *DunningRecipientCreate) GetEmail() string {
+	return s.Email
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *DunningRecipientCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningRecipientCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetEmail sets the value of Email.
+func (s *DunningRecipientCreate) SetEmail(val string) {
+	s.Email = val
+}
+
+// DunningRecipientHeaders wraps DunningRecipient with response headers.
+type DunningRecipientHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           DunningRecipient
+}
+
+// GetETag returns the value of ETag.
+func (s *DunningRecipientHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *DunningRecipientHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *DunningRecipientHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *DunningRecipientHeaders) GetResponse() DunningRecipient {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *DunningRecipientHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *DunningRecipientHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *DunningRecipientHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *DunningRecipientHeaders) SetResponse(val DunningRecipient) {
+	s.Response = val
+}
+
+func (*DunningRecipientHeaders) createDunningRecipientRes() {}
+
+// One page of dunning addresses.
+// Ref: #/components/schemas/DunningRecipientPage
+type DunningRecipientPage struct {
+	// The dunning addresses on this page.
+	Items []DunningRecipient `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *DunningRecipientPage) GetItems() []DunningRecipient {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *DunningRecipientPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *DunningRecipientPage) SetItems(val []DunningRecipient) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *DunningRecipientPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*DunningRecipientPage) listDunningRecipientsRes() {}
+
+// Merge patch of a dunning address: the address alone changes.
+// Ref: #/components/schemas/DunningRecipientUpdate
+type DunningRecipientUpdate struct {
+	// The new address, alone (422 `collections.invalid_email` otherwise).
+	Email string `json:"email"`
+}
+
+// GetEmail returns the value of Email.
+func (s *DunningRecipientUpdate) GetEmail() string {
+	return s.Email
+}
+
+// SetEmail sets the value of Email.
+func (s *DunningRecipientUpdate) SetEmail(val string) {
+	s.Email = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/DunningRun
@@ -55447,6 +55958,137 @@ func (s *DunningRunPromisedItem) SetAmount(val Money) {
 func (s *DunningRunPromisedItem) SetLocalAmount(val Money) {
 	s.LocalAmount = val
 }
+
+// What sending a dunning run did (V071): the e-mails it queued and queued again, and the run's notices
+// counted by e-mail status after it. A status added to `DunningEmail.status` within /v1 is counted in
+// a field added here.
+// Ref: #/components/schemas/DunningRunSent
+type DunningRunSent struct {
+	// The run.
+	DunningRunID uuid.UUID `json:"dunning_run_id"`
+	// E-mails this send queued for the first time.
+	Queued int32 `json:"queued"`
+	// Failed e-mails this send queued again.
+	Requeued int32 `json:"requeued"`
+	// The run's e-mails waiting to go, these included.
+	Pending int32 `json:"pending"`
+	// The run's e-mails the server took.
+	Sent int32 `json:"sent"`
+	// The run's e-mails failed for now (none after a send, which queues them again).
+	Failed int32 `json:"failed"`
+	// The run's e-mails withdrawn (none: only a confirmed run is sent).
+	Withdrawn int32 `json:"withdrawn"`
+	// The run's notices whose customer has no dunning address in the company, nothing queued.
+	NoAddress int32 `json:"no_address"`
+}
+
+// GetDunningRunID returns the value of DunningRunID.
+func (s *DunningRunSent) GetDunningRunID() uuid.UUID {
+	return s.DunningRunID
+}
+
+// GetQueued returns the value of Queued.
+func (s *DunningRunSent) GetQueued() int32 {
+	return s.Queued
+}
+
+// GetRequeued returns the value of Requeued.
+func (s *DunningRunSent) GetRequeued() int32 {
+	return s.Requeued
+}
+
+// GetPending returns the value of Pending.
+func (s *DunningRunSent) GetPending() int32 {
+	return s.Pending
+}
+
+// GetSent returns the value of Sent.
+func (s *DunningRunSent) GetSent() int32 {
+	return s.Sent
+}
+
+// GetFailed returns the value of Failed.
+func (s *DunningRunSent) GetFailed() int32 {
+	return s.Failed
+}
+
+// GetWithdrawn returns the value of Withdrawn.
+func (s *DunningRunSent) GetWithdrawn() int32 {
+	return s.Withdrawn
+}
+
+// GetNoAddress returns the value of NoAddress.
+func (s *DunningRunSent) GetNoAddress() int32 {
+	return s.NoAddress
+}
+
+// SetDunningRunID sets the value of DunningRunID.
+func (s *DunningRunSent) SetDunningRunID(val uuid.UUID) {
+	s.DunningRunID = val
+}
+
+// SetQueued sets the value of Queued.
+func (s *DunningRunSent) SetQueued(val int32) {
+	s.Queued = val
+}
+
+// SetRequeued sets the value of Requeued.
+func (s *DunningRunSent) SetRequeued(val int32) {
+	s.Requeued = val
+}
+
+// SetPending sets the value of Pending.
+func (s *DunningRunSent) SetPending(val int32) {
+	s.Pending = val
+}
+
+// SetSent sets the value of Sent.
+func (s *DunningRunSent) SetSent(val int32) {
+	s.Sent = val
+}
+
+// SetFailed sets the value of Failed.
+func (s *DunningRunSent) SetFailed(val int32) {
+	s.Failed = val
+}
+
+// SetWithdrawn sets the value of Withdrawn.
+func (s *DunningRunSent) SetWithdrawn(val int32) {
+	s.Withdrawn = val
+}
+
+// SetNoAddress sets the value of NoAddress.
+func (s *DunningRunSent) SetNoAddress(val int32) {
+	s.NoAddress = val
+}
+
+// DunningRunSentHeaders wraps DunningRunSent with response headers.
+type DunningRunSentHeaders struct {
+	IdempotentReplayed OptBool
+	Response           DunningRunSent
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *DunningRunSentHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *DunningRunSentHeaders) GetResponse() DunningRunSent {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *DunningRunSentHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *DunningRunSentHeaders) SetResponse(val DunningRunSent) {
+	s.Response = val
+}
+
+func (*DunningRunSentHeaders) sendDunningRunRes() {}
 
 // A document the tenant's accredited e-invoicing provider delivered (ADR-0061 §4, §7, §15):
 // recorded once per connector and the provider's message id, its bytes kept as received.
@@ -82774,6 +83416,18 @@ type ListDunningBlocksForbidden Problem
 
 func (*ListDunningBlocksForbidden) listDunningBlocksRes() {}
 
+type ListDunningEmailsBadRequest Problem
+
+func (*ListDunningEmailsBadRequest) listDunningEmailsRes() {}
+
+type ListDunningEmailsForbidden Problem
+
+func (*ListDunningEmailsForbidden) listDunningEmailsRes() {}
+
+type ListDunningEmailsNotFound Problem
+
+func (*ListDunningEmailsNotFound) listDunningEmailsRes() {}
+
 type ListDunningNoticesBadRequest Problem
 
 func (*ListDunningNoticesBadRequest) listDunningNoticesRes() {}
@@ -82785,6 +83439,14 @@ func (*ListDunningNoticesForbidden) listDunningNoticesRes() {}
 type ListDunningNoticesNotFound Problem
 
 func (*ListDunningNoticesNotFound) listDunningNoticesRes() {}
+
+type ListDunningRecipientsBadRequest Problem
+
+func (*ListDunningRecipientsBadRequest) listDunningRecipientsRes() {}
+
+type ListDunningRecipientsForbidden Problem
+
+func (*ListDunningRecipientsForbidden) listDunningRecipientsRes() {}
 
 type ListDunningRunsBadRequest Problem
 
@@ -140336,6 +140998,30 @@ func (s *SegmentUpdate) SetDescription(val OptNilString) {
 	s.Description = val
 }
 
+type SendDunningRunBadRequest Problem
+
+func (*SendDunningRunBadRequest) sendDunningRunRes() {}
+
+type SendDunningRunForbidden Problem
+
+func (*SendDunningRunForbidden) sendDunningRunRes() {}
+
+type SendDunningRunNotFound Problem
+
+func (*SendDunningRunNotFound) sendDunningRunRes() {}
+
+type SendDunningRunPreconditionFailed Problem
+
+func (*SendDunningRunPreconditionFailed) sendDunningRunRes() {}
+
+type SendDunningRunPreconditionRequired Problem
+
+func (*SendDunningRunPreconditionRequired) sendDunningRunRes() {}
+
+type SendDunningRunUnprocessableEntity Problem
+
+func (*SendDunningRunUnprocessableEntity) sendDunningRunRes() {}
+
 type SendOutgoingEInvoiceBadRequest Problem
 
 func (*SendOutgoingEInvoiceBadRequest) sendOutgoingEInvoiceRes() {}
@@ -149563,6 +150249,7 @@ func (*TooManyRequestsHeaders) createCycleCountMaterialRes()                    
 func (*TooManyRequestsHeaders) createDisputeCaseRes()                           {}
 func (*TooManyRequestsHeaders) createDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) createDunningBlockRes()                          {}
+func (*TooManyRequestsHeaders) createDunningRecipientRes()                      {}
 func (*TooManyRequestsHeaders) createDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) createEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) createExchangeRateRes()                          {}
@@ -149926,7 +150613,9 @@ func (*TooManyRequestsHeaders) listDepreciationRunsRes()                        
 func (*TooManyRequestsHeaders) listDisputeCasesRes()                            {}
 func (*TooManyRequestsHeaders) listDownPaymentRequestsRes()                     {}
 func (*TooManyRequestsHeaders) listDunningBlocksRes()                           {}
+func (*TooManyRequestsHeaders) listDunningEmailsRes()                           {}
 func (*TooManyRequestsHeaders) listDunningNoticesRes()                          {}
+func (*TooManyRequestsHeaders) listDunningRecipientsRes()                       {}
 func (*TooManyRequestsHeaders) listDunningRunsRes()                             {}
 func (*TooManyRequestsHeaders) listEInvoiceTransmissionDeadlinesRes()           {}
 func (*TooManyRequestsHeaders) listEInvoicesRes()                               {}
@@ -150173,6 +150862,7 @@ func (*TooManyRequestsHeaders) runAnalyticsQueryRes()                           
 func (*TooManyRequestsHeaders) runBalanceCarryForwardRes()                      {}
 func (*TooManyRequestsHeaders) runReportRes()                                   {}
 func (*TooManyRequestsHeaders) scheduleReportRes()                              {}
+func (*TooManyRequestsHeaders) sendDunningRunRes()                              {}
 func (*TooManyRequestsHeaders) sendOutgoingEInvoiceRes()                        {}
 func (*TooManyRequestsHeaders) settleInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) signOffPeriodCloseRes()                          {}
@@ -150214,6 +150904,7 @@ func (*TooManyRequestsHeaders) updateCustomerSalesDataRes()                     
 func (*TooManyRequestsHeaders) updateCycleCountIndicatorRes()                   {}
 func (*TooManyRequestsHeaders) updateCycleCountMaterialRes()                    {}
 func (*TooManyRequestsHeaders) updateDisputeCaseRes()                           {}
+func (*TooManyRequestsHeaders) updateDunningRecipientRes()                      {}
 func (*TooManyRequestsHeaders) updateEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) updateInternalOrderBudgetRes()                   {}
 func (*TooManyRequestsHeaders) updateInternalOrderSettlementRuleRes()           {}
@@ -150668,6 +151359,7 @@ func (*UnauthorizedHeaders) createCycleCountMaterialRes()                    {}
 func (*UnauthorizedHeaders) createDisputeCaseRes()                           {}
 func (*UnauthorizedHeaders) createDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) createDunningBlockRes()                          {}
+func (*UnauthorizedHeaders) createDunningRecipientRes()                      {}
 func (*UnauthorizedHeaders) createDunningRunRes()                            {}
 func (*UnauthorizedHeaders) createEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) createExchangeRateRes()                          {}
@@ -151031,7 +151723,9 @@ func (*UnauthorizedHeaders) listDepreciationRunsRes()                        {}
 func (*UnauthorizedHeaders) listDisputeCasesRes()                            {}
 func (*UnauthorizedHeaders) listDownPaymentRequestsRes()                     {}
 func (*UnauthorizedHeaders) listDunningBlocksRes()                           {}
+func (*UnauthorizedHeaders) listDunningEmailsRes()                           {}
 func (*UnauthorizedHeaders) listDunningNoticesRes()                          {}
+func (*UnauthorizedHeaders) listDunningRecipientsRes()                       {}
 func (*UnauthorizedHeaders) listDunningRunsRes()                             {}
 func (*UnauthorizedHeaders) listEInvoiceTransmissionDeadlinesRes()           {}
 func (*UnauthorizedHeaders) listEInvoicesRes()                               {}
@@ -151278,6 +151972,7 @@ func (*UnauthorizedHeaders) runAnalyticsQueryRes()                           {}
 func (*UnauthorizedHeaders) runBalanceCarryForwardRes()                      {}
 func (*UnauthorizedHeaders) runReportRes()                                   {}
 func (*UnauthorizedHeaders) scheduleReportRes()                              {}
+func (*UnauthorizedHeaders) sendDunningRunRes()                              {}
 func (*UnauthorizedHeaders) sendOutgoingEInvoiceRes()                        {}
 func (*UnauthorizedHeaders) settleInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) signOffPeriodCloseRes()                          {}
@@ -151319,6 +152014,7 @@ func (*UnauthorizedHeaders) updateCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) updateCycleCountIndicatorRes()                   {}
 func (*UnauthorizedHeaders) updateCycleCountMaterialRes()                    {}
 func (*UnauthorizedHeaders) updateDisputeCaseRes()                           {}
+func (*UnauthorizedHeaders) updateDunningRecipientRes()                      {}
 func (*UnauthorizedHeaders) updateEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) updateInternalOrderBudgetRes()                   {}
 func (*UnauthorizedHeaders) updateInternalOrderSettlementRuleRes()           {}
@@ -152635,6 +153331,69 @@ func (*UpdateDisputeCasePreconditionRequired) updateDisputeCaseRes() {}
 type UpdateDisputeCaseUnprocessableEntity Problem
 
 func (*UpdateDisputeCaseUnprocessableEntity) updateDisputeCaseRes() {}
+
+type UpdateDunningRecipientBadRequest Problem
+
+func (*UpdateDunningRecipientBadRequest) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientForbidden Problem
+
+func (*UpdateDunningRecipientForbidden) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientNotFound Problem
+
+func (*UpdateDunningRecipientNotFound) updateDunningRecipientRes() {}
+
+// UpdateDunningRecipientOKHeaders wraps DunningRecipient with response headers.
+type UpdateDunningRecipientOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           DunningRecipient
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateDunningRecipientOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateDunningRecipientOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateDunningRecipientOKHeaders) GetResponse() DunningRecipient {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateDunningRecipientOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateDunningRecipientOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateDunningRecipientOKHeaders) SetResponse(val DunningRecipient) {
+	s.Response = val
+}
+
+func (*UpdateDunningRecipientOKHeaders) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientPreconditionFailed Problem
+
+func (*UpdateDunningRecipientPreconditionFailed) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientPreconditionRequired Problem
+
+func (*UpdateDunningRecipientPreconditionRequired) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientUnprocessableEntity Problem
+
+func (*UpdateDunningRecipientUnprocessableEntity) updateDunningRecipientRes() {}
 
 type UpdateEntryTemplateBadRequest Problem
 

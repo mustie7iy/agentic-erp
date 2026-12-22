@@ -37,6 +37,7 @@
 #   WALKTHROUGH_WMS_ADDR  the warehouse system's stand-in's listener (127.0.0.1:18445)
 #   WALKTHROUGH_VAULT_ADDR   the vault stand-in's listener (127.0.0.1:18200)
 #   WALKTHROUGH_SIGNIN_ADDR  the identity provider's stand-in's listener (127.0.0.1:18446)
+#   WALKTHROUGH_SMTP_ADDR    the mail server's stand-in's listener (127.0.0.1:18587)
 #   WALKTHROUGH_DIR       work directory (default: a temporary one, removed after)
 #   WALKTHROUGH_BIN       directory with erp and erp-server already built (default: build them)
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
@@ -88,6 +89,7 @@ PROVIDER_ADDR="${WALKTHROUGH_PROVIDER_ADDR:-127.0.0.1:18444}"
 WMS_ADDR="${WALKTHROUGH_WMS_ADDR:-127.0.0.1:18445}"
 VAULT_ADDR="${WALKTHROUGH_VAULT_ADDR:-127.0.0.1:18200}"
 SIGNIN_ADDR="${WALKTHROUGH_SIGNIN_ADDR:-127.0.0.1:18446}"
+SMTP_ADDR="${WALKTHROUGH_SMTP_ADDR:-127.0.0.1:18587}"
 PAUSE="${WALKTHROUGH_PAUSE:-0}"
 PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=walkthrough/dates.sh
@@ -138,6 +140,7 @@ PROVIDER_PID=''
 WMS_PID=''
 VAULT_PID=''
 SIGNIN_PID=''
+SMTP_PID=''
 THEN_PID=''
 RUNNER_PID=''
 
@@ -167,7 +170,7 @@ cleanup() {
     wait "$SERVER_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
   fi
   # The bus and the stand-ins stop after the server, which uses them.
-  for pid in "$HOOK_PID" "$PROVIDER_PID" "$WMS_PID" "$VAULT_PID" "$SIGNIN_PID" "$NATS_PID"; do
+  for pid in "$HOOK_PID" "$PROVIDER_PID" "$WMS_PID" "$VAULT_PID" "$SIGNIN_PID" "$SMTP_PID" "$NATS_PID"; do
     if [ -n "$pid" ]; then
       kill "$pid" 2>/dev/null || true # as the model stand-in
       wait "$pid" 2>/dev/null || true # as the model stand-in
@@ -609,6 +612,7 @@ start() {
   provider_stub
   wms_stub
   vault_stub
+  smtp_stub
   unset ERP_PACKS_DIR # the released packs alone
   ERP_PAGE_TOKEN_KEY=$(head -c 32 /dev/urandom | base64)
   ERP_FIELD_KEY=$(head -c 32 /dev/urandom | base64)
@@ -725,6 +729,26 @@ wms_stub() {
   WMS_PID=$!
   wait_file "$WORK/wms/wms.pem" "$WMS_PID" "the warehouse system's stand-in" "$WORK/wms.log" "is $WMS_ADDR free? set WALKTHROUGH_WMS_ADDR"
   export ERP_WALKTHROUGH_WMS="$WMS_ADDR" ERP_WALKTHROUGH_WMS_CA="$WORK/wms/wms.pem"
+}
+
+# smtp_stub starts the stand-in of Maple's own mail server (step 190,
+# V071) on this machine and names it to erp-server, with the certificate
+# it made (ERP_WALKTHROUGH_SMTP, _CA; development only): an SMTP
+# submission server offering STARTTLS, signing in the account
+# dunning@maple.example with the password in smtp/password, which the
+# connector's secret_ref names; refusing for good (550) every recipient
+# at refused.example; keeping each message it takes in smtp/received as
+# <n>-<recipient>.eml; relaying nothing.
+smtp_stub() {
+  stub smtpstub internal/platform/smtpclient/smtptest/smtpstub
+  rm -rf "$WORK/smtp"
+  mkdir -p "$WORK/smtp/received"
+  head -c 24 /dev/urandom | base64 | tr -d '/+=' >"$WORK/smtp/password"
+  "$STUB" -addr "$SMTP_ADDR" -ca "$WORK/smtp/smtp.pem" -username dunning@maple.example -password "$WORK/smtp/password" \
+    -received "$WORK/smtp/received" -refuse refused.example >"$WORK/smtp.log" 2>&1 &
+  SMTP_PID=$!
+  wait_file "$WORK/smtp/smtp.pem" "$SMTP_PID" "the mail server's stand-in" "$WORK/smtp.log" "is $SMTP_ADDR free? set WALKTHROUGH_SMTP_ADDR"
+  export ERP_WALKTHROUGH_SMTP="$SMTP_ADDR" ERP_WALKTHROUGH_SMTP_CA="$WORK/smtp/smtp.pem"
 }
 
 # vault_stub starts the vault's stand-in (ADR-0017) on this machine and
@@ -26122,13 +26146,13 @@ step_dunning_letters() {
   say "language on file. Ruth creates both on net 30 days, Carla approves them, and Ruth posts each an invoice:"
   api 201 '"business partner \(.number) \(.name): \(.status), language \(.language)"' createBusinessPartner \
     -body "{\"kind\": \"organization\", \"name\": \"Côte Marine\", \"country_code\": \"CA\", \"language\": \"fr\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Buys marine fittings from Maple\"}"
-  cote=$(field .id)
+  cote=$(field .id) LETTER_COTE=$(field .id)
   QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$cote" -p kind=create
   approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
   as ruth
   api 201 '"business partner \(.number) \(.name): \(.status), language \(.language // "none")"' createBusinessPartner \
     -body "{\"kind\": \"organization\", \"name\": \"Harbour Tools\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Buys hand tools from Maple\"}"
-  harbour=$(field .id)
+  harbour=$(field .id) LETTER_HARBOUR=$(field .id)
   QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$harbour" -p kind=create
   approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
   as ruth
@@ -26155,6 +26179,107 @@ step_dunning_letters() {
   expect "its item line" "$(field '.body | split("\n")[3] | split("  ") | "\(.[2]) \(.[3]) \(.[4])"')" "$due 10 250.00 CAD"
   QUIET=1 api 200 '' getDunningRun -p "id=$run"
   expect "the run, still a proposal" "$(field .status)" proposed
+  passed
+}
+
+# step_dunning_emails is V071's second slice (ADR-0065 As built V071,
+# product owner 2026-12-21): a confirmed run's notices e-mailed to their
+# customers over Maple's own mail server. Ada connects the server, an
+# email connector whose password is a secret in Maple's vault namespace:
+# mail in the clear is refused, and a tenant has one mail server. Ruth
+# keeps the customers' dunning addresses: Côte Marine's, and Harbour
+# Tools' at a domain the server refuses; a name with the address is
+# refused, and so is a second address. A proposed run is not sent. Ruth
+# confirms a run on step 189's key date and sends it: each notice with an
+# address is queued, the others listed without one. The mailer sends
+# them after the commit: Côte Marine's letter goes, in French, plain
+# text; Harbour Tools' is refused by the server (550) and failed, not
+# dropped. Ruth corrects Harbour Tools' address and sends the run again:
+# Côte Marine's is left as sent, Harbour Tools' queued again and sent.
+# The audit trail names each send without the address or the text. Ruth
+# cancels the run, so the story's later steps meet the receivables as
+# they were.
+step_dunning_emails() {
+  heading "Step 190 — Dunning e-mails: the tenant's own mail server connected, its password a tenant secret, mail in the clear refused; customers' dunning addresses kept; a confirmed run's letters e-mailed after the commit, one refused by the server recorded failed and sent again to a corrected address"
+  local key run tag harbour recipient i eml server
+  [ -n "${LETTER_COTE:-}" ] && [ -n "${LETTER_HARBOUR:-}" ] || fail "step 189's customers are not there"
+  key=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 40 * 86400 | strftime("%Y-%m-%d")')
+  server="\"host\": \"${SMTP_ADDR%:*}\", \"port\": ${SMTP_ADDR##*:}, \"username\": \"dunning@maple.example\", \"from_address\": \"dunning@maple.example\""
+  as ada
+  say "Maple sends its dunning letters by e-mail over its own mail server, an SMTP submission server Ada connects as"
+  say "an email connector (V071): the server, the account and the address mail comes from; the password is a secret"
+  say "in Maple's vault namespace, named by secret_ref, never a setting. Here it is the mail server's stand-in on"
+  say "this machine, which only the walkthrough may reach. Mail in the clear is refused:"
+  vault_put smtp "$WORK/smtp/password"
+  refused 422 integration.invalid_settings createConnector -body "{\"kind\": \"email\", \"name\": \"Maple mail\", \"secret_ref\": \"$SECRET_REF\", \"settings\": {$server, \"security\": \"none\"}}"
+  expect "the setting refused" "$(field '.errors[0].field')" settings.security
+  api 201 '"connector \(.name): \(.kind), \(.status), \(.settings.security) to \(.settings.host):\(.settings.port), from \(.settings.from_name) <\(.settings.from_address)>"' \
+    createConnector -body "{\"kind\": \"email\", \"name\": \"Maple mail\", \"secret_ref\": \"$SECRET_REF\", \"settings\": {$server, \"security\": \"starttls\", \"from_name\": \"Maple Receivables\"}}"
+  say "A tenant sends mail through one server; a second is refused while the first is active:"
+  refused 409 integration.mail_server_exists createConnector -body "{\"kind\": \"email\", \"name\": \"Second mail server\", \"secret_ref\": \"$SECRET_REF\", \"settings\": {$server, \"security\": \"tls\"}}"
+  as ruth
+  say "Ruth keeps the address each customer's dunning letters go to, per company. A name with the address is refused:"
+  refused 422 collections.invalid_email createDunningRecipient -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_COTE\", \"email\": \"Côte Marine <compta@cote-marine.example>\"}"
+  api 201 '"dunning address of \(.customer_number): \(.email)"' createDunningRecipient \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_COTE\", \"email\": \"compta@cote-marine.example\"}"
+  api 201 '"dunning address of \(.customer_number): \(.email)"' createDunningRecipient \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_HARBOUR\", \"email\": \"ap@refused.example\"}"
+  harbour=$(field .id) recipient=$ETAG
+  say "A customer has one dunning address in a company; it is changed, not added again:"
+  refused 409 collections.recipient_exists createDunningRecipient -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_HARBOUR\", \"email\": \"ap@harbour-tools.example\"}"
+  say "Ruth proposes a run on $key, as in step 189. Only a confirmed run's notices are sent:"
+  QUIET=1 api 201 '' createDunningRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$key\"}"
+  run=$(field .id) tag=$ETAG
+  refused 409 collections.invalid_status sendDunningRun -p "id=$run" -if-match "$tag"
+  api 200 '"dunning run at \(.key_date): \(.status), \(.notice_count) notice(s)"' confirmDunningRun -p "id=$run" -if-match "$tag"
+  tag=$ETAG
+  say "She sends it. Each notice whose customer has an address is written out as getDunningLetter writes it and queued in"
+  say "the same transaction; the others are counted without an address. Nothing has gone yet:"
+  api 200 '"queued \(.queued), queued again \(.requeued); \(.pending) pending, \(.sent) sent, \(.no_address) without an address"' sendDunningRun -p "id=$run" -if-match "$tag"
+  expect "queued" "$(field '"\(.queued) \(.requeued) \(.pending)"')" "2 0 2"
+  say "The run's e-mails waiting to go, listed by status:"
+  api 200 '.items[] | "  \(.customer_number) level \(.level): \(.status) to \(.recipient) in \(.language)"' listDunningEmails -p "id=$run" -p status=pending
+  expect "the two pending" "$(field "[.items[] | .customer_id] | sort | join(\" \")")" "$(printf '%s\n' "$LETTER_COTE" "$LETTER_HARBOUR" | sort | tr '\n' ' ' | sed 's/ $//')"
+  say "The mailer sends them after the commit, with no transaction open, over the server's STARTTLS. The server takes"
+  say "Côte Marine's; it refuses Harbour Tools' address for good (550), so that e-mail is failed, not dropped:"
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' listDunningEmails -p "id=$run" -p page_size=500
+    if [ "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | .status] | sort | join(\" \")")" = "failed sent" ]; then break; fi
+    sleep 0.25
+  done
+  api 200 ".items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | \"  \(.customer_number): \(.status) after \(.attempts) attempt(s)\(if .last_error then \", \(.last_error)\" else \"\" end)\"" \
+    listDunningEmails -p "id=$run" -p page_size=500
+  expect "the outcomes (after $i checks)" "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | \"\(.status) \(.attempts) \(.last_error // \"-\")\"] | sort | join(\", \")")" \
+    "failed 1 collections.mail_refused, sent 1 -"
+  eml=$(ls "$WORK/smtp/received"/*-compta@cote-marine.example.eml)
+  say "What the server took for Côte Marine: plain text, no attachment, from Maple's address:"
+  grep -E '^(From|To|Subject|Content-Type):' "$eml" | sed 's/^/  /'
+  expect "the message's type" "$(grep -c '^Content-Type: text/plain; charset=utf-8' "$eml" || true)" 1
+  expect "its sender" "$(grep '^From:' "$eml" | tr -d '\r')" "From: \"Maple Receivables\" <dunning@maple.example>"
+  say "Ruth corrects Harbour Tools' address and sends the run again: Côte Marine's e-mail is left as sent; Harbour"
+  say "Tools' is queued again from no attempt, to the new address:"
+  api 200 '"dunning address of \(.customer_number): \(.email), version \(.version)"' updateDunningRecipient -p "id=$harbour" -if-match "$recipient" \
+    -body '{"email": "ap@harbour-tools.example"}'
+  api 200 '"queued \(.queued), queued again \(.requeued); \(.pending) pending, \(.sent) sent, \(.failed) failed"' sendDunningRun -p "id=$run" -if-match "$tag"
+  expect "queued again" "$(field '"\(.queued) \(.requeued) \(.pending) \(.sent) \(.failed)"')" "0 1 1 1 0"
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' listDunningEmails -p "id=$run" -p page_size=500
+    if [ "$(field ".items[] | select(.customer_id == \"$LETTER_HARBOUR\") | .status")" = sent ]; then break; fi
+    sleep 0.25
+  done
+  expect "both sent (after $i checks)" "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | \"\(.status) \(.recipient)\"] | sort | join(\", \")")" \
+    "sent ap@harbour-tools.example, sent compta@cote-marine.example"
+  expect "the messages the server took" "$(ls "$WORK/smtp/received" | sed 's/^[0-9]*-//' | sort | tr '\n' ' ')" "ap@harbour-tools.example.eml compta@cote-marine.example.eml "
+  as carla
+  say "Each e-mail queued, sent, failed or queued again is audited, naming the run, the notice and the customer's number,"
+  say "never the address or the letter:"
+  api 200 '.items | reverse | .[] | "  \(.action) \(.detail.customer_number // "")"' listAuditEvents -p object_type=collections.dunning_email
+  expect "no address in the trail" "$(field '[.items[] | tostring | select(test("@"))] | length')" 0
+  as ruth
+  say "Ruth cancels the run, so the story's later steps meet Maple's receivables as they were:"
+  QUIET=1 api 200 '' getDunningRun -p "id=$run"
+  api 200 '"dunning run at \(.key_date): \(.status) (\(.cancellation_reason))"' cancelDunningRun -p "id=$run" -if-match "$ETAG" \
+    -body '{"reason": "Letters e-mailed for the walkthrough"}'
   passed
 }
 
@@ -28369,7 +28494,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_dunning_letters step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_dunning_letters step_dunning_emails step_close'
 
 main() {
   stop_unseen

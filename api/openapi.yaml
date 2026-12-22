@@ -10913,8 +10913,6 @@ paths:
       x-agent: false
       x-problem-codes:
         - controlling.cost_center_plan_locked
-        # Listed because TestProblemCodes reads the batch's code the file is applied through; the file's refusal of
-        # its rows is controlling.plan_upload_invalid, which the upload makes of the batch's, so it is not expected here.
         - controlling.plan_batch_invalid
         - controlling.plan_batch_reused
         - controlling.plan_category_locked
@@ -13694,9 +13692,6 @@ paths:
       x-permission: procurement.catalog.manage
       x-problem-codes:
         - config.not_bootstrapped
-        # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
-        # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
-        # cannot reach them, as it sets the material of items already loaded and changes neither their key nor their unit.
         - procurement.catalog_item_exists
         - procurement.legal_entity_not_active
         - procurement.unknown_unit
@@ -13781,9 +13776,6 @@ paths:
       x-permission: procurement.catalog.manage
       x-problem-codes:
         - config.not_bootstrapped
-        # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
-        # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
-        # cannot reach them, as it raises the version of an item already loaded and changes neither its key nor its unit.
         - procurement.catalog_item_exists
         - procurement.catalog_item_price
         - procurement.catalog_price_overlap
@@ -15154,8 +15146,6 @@ paths:
       x-permission: procurement.rfq.manage
       x-problem-codes:
         - procurement.invalid_status
-        # The database's answer to a second quotation of a supplier (supplier_quotation_once), which TestProblemCodes lists for every
-        # operation that writes quotations; this one cannot reach it, as it sets the outcome of quotations without recording one.
         - procurement.quotation_exists
         - request.validation_failed
         - request.version_mismatch
@@ -15212,8 +15202,6 @@ paths:
       x-permission: procurement.rfq.manage
       x-problem-codes:
         - procurement.invalid_status
-        # The database's answer to a second quotation of a supplier (supplier_quotation_once), which TestProblemCodes lists for every
-        # operation that writes quotations; this one cannot reach it, as it sets the outcome of quotations without recording one.
         - procurement.quotation_exists
         - request.validation_failed
         - request.version_mismatch
@@ -15311,8 +15299,6 @@ paths:
       description: "Posts a goods receipt (101) against released purchase order items (an intercompany stock transport order's item of a batch-managed material receives the batch its goods issue issued, 422 `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4; one of a serial-managed material names serial numbers its goods issue put in transit, 422 `procurement.serial_not_issued` naming one, each still in transit, 409 `inventory.serial_not_in_transit`, and takes them out of transit into stock, a partial receipt naming which; its reversal puts them back in transit; S2g3), or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries and issues; a count counts it by items of its type, V356) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into. A return (122) of a stock item takes its goods out of the stock type the item names (V377; SAP's 122 naming the stock type, from memory), quality inspection or blocked stock as well as unrestricted, absent: unrestricted; it is refused below zero of that type (409 `inventory.insufficient_stock`, naming it), valued and posted exactly as a return out of unrestricted stock, and a serial-managed material is returned out of unrestricted stock alone (422 `inventory.serial_not_supported`); its reversal (123) puts the goods back into that type. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
       x-permission: procurement.receipt.post
       x-problem-codes:
-        # inventory.batch_exists is the database's answer to a second batch of a number (batch_number_once), which TestProblemCodes
-        # lists as a receipt creates batches; a receipt creates them ON CONFLICT DO NOTHING, so it is not expected to reach it.
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
@@ -15323,8 +15309,6 @@ paths:
         - inventory.batch_invalid
         - inventory.batch_manufacture_date_required
         - inventory.batch_not_allowed
-        # Listed because TestProblemCodes reads the shared item check (batchOf), which answers it for a movement type that
-        # carries no batches; a goods receipt (101), a return (122) and their reversals (102, 123) carry them (S2f1, S2g1, S1e2), so it is not expected here.
         - inventory.batch_not_supported
         - inventory.batch_required
         - inventory.cost_center_not_allowed
@@ -15350,8 +15334,6 @@ paths:
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
         - inventory.serial_not_in_transit
-        # A receipt of a serial-managed material into quality inspection or blocked stock (S1c4): serial numbers are not held by
-        # stock type yet.
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -15492,8 +15474,6 @@ paths:
         - procurement.order_in_transit
         - procurement.order_invoiced
         - procurement.order_received
-        # The database's answer to a second quotation of a supplier (supplier_quotation_once), which TestProblemCodes lists for every
-        # operation that writes quotations; this one cannot reach it, as it undoes the outcome of quotations without recording one.
         - procurement.quotation_exists
         - procurement.requisition_ordered
         - request.validation_failed
@@ -15580,9 +15560,6 @@ paths:
       description: "Posts the movement that reverses a receipt (102) or a return (123). Refused (409) if it would make the received quantity negative, or, for a 123, take it beyond the over-delivery tolerance; a 102 is refused (409 `procurement.reversal_below_invoiced`, naming the receipt, the order item and both quantities) if it would leave an order item received less than posted supplier documents invoiced of it, net of credit memos: the supplier's credit memo is posted first, or the goods returned (122). A movement on a closed order is reversed too, as a mistaken receipt or return is undone whenever it is found. Returns the reversal. A return of a stock item (S1e2) is reversed by a 123 that puts back into its storage location what the 122 took out, at that value (a standard-priced material at its price), its batch and serial numbers with it; refused (409 `inventory.serial_in_stock`) when a returned unit has been received again since. A stock item's receipt is reversed out of the stock type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type), as a receipt whose stock has gone is. A receipt of an intercompany stock transport order's item of a serial-managed material (ADR-0082 As built S2g3) is reversed by a 102 that takes its units out of the receiving location (409 `inventory.serial_not_in_stock` for one moved since) and puts them back in transit by the order's goods issue, to be received again (the item's `serial_numbers_in_transit`)."
       x-permission: procurement.receipt.post
       x-problem-codes:
-        # inventory.batch_dates, .batch_dates_differ, .batch_exists and .batch_manufacture_date_required are a receipt's refusals of
-        # the batch it names, which TestProblemCodes lists as a reversal posts through the receipt's code; a reversal takes its
-        # original's batches and names none, so it is not expected to reach them.
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
@@ -15593,8 +15570,6 @@ paths:
         - inventory.batch_invalid
         - inventory.batch_manufacture_date_required
         - inventory.batch_not_allowed
-        # Listed because TestProblemCodes reads the shared item check (batchOf), which answers it for a movement type that
-        # carries no batches; a goods receipt (101), a return (122) and their reversals (102, 123) carry them (S2f1, S2g1, S1e2), so it is not expected here.
         - inventory.batch_not_supported
         - inventory.batch_required
         - inventory.cost_center_not_allowed
@@ -15620,8 +15595,6 @@ paths:
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
         - inventory.serial_not_in_transit
-        # Listed because TestProblemCodes reads the shared item check (serialsOf), which answers it for a movement type that
-        # carries no serial numbers; a goods receipt (101), a return (122) and their reversals (102, 123) carry them (S2f1, S2g1, S1e2), so it is not expected here.
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -15630,8 +15603,6 @@ paths:
         - inventory.storage_location_not_extended
         - inventory.transfer_not_allowed
         - inventory.transfer_target_required
-        # Listed because TestProblemCodes reads the receipt's code a reversal posts through; a reversal takes its original's stock
-        # types and names none (S1c4), so it is not expected to reach it.
         - inventory.unknown_stock_type
         - inventory.unknown_unit
         - ledger.account_not_postable
@@ -16092,9 +16063,6 @@ paths:
         - payables.already_captured
         - payables.amount_too_large
         - payables.assignment_from_order
-        # payables.capture_needs_order, .unreadable_document and .local_tax_mismatch are a captured or received document's
-        # refusals, which TestProblemCodes lists as the billing is read by capture's code; a billing names its order, its lines
-        # the order's items and no tax in another currency, so this one is not expected to reach them.
         - payables.capture_needs_order
         - payables.currency_mismatch
         - payables.duplicate_invoice
@@ -21051,8 +21019,6 @@ paths:
       x-problem-codes:
         - collections.assignee_invalid
         - collections.dispute_closed
-        # The database's answer to a second open case of an item (dispute_case_one_open), which TestProblemCodes lists for every
-        # operation that writes cases; this one cannot reach it, as it changes an open case without opening one.
         - collections.dispute_exists
         - collections.nothing_to_change
         - request.validation_failed
@@ -21109,8 +21075,6 @@ paths:
       x-agent: false
       x-problem-codes:
         - collections.dispute_closed
-        # The database's answer to a second open case of an item (dispute_case_one_open), which TestProblemCodes lists for every
-        # operation that writes cases; this one cannot reach it, as it closes a case without opening one.
         - collections.dispute_exists
         - collections.unknown_outcome
         - request.validation_failed
@@ -21174,8 +21138,6 @@ paths:
       x-problem-codes:
         - collections.currency_mismatch
         - collections.dispute_closed
-        # The database's answer to a second open case of an item (dispute_case_one_open), which TestProblemCodes lists for every
-        # operation that writes cases; this one cannot reach it, as it closes a case without opening one.
         - collections.dispute_exists
         - collections.dunning_charge_write_off
         - collections.invalid_accepted_amount
@@ -21788,6 +21750,154 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/dunning-recipients:
+    get:
+      operationId: listDunningRecipients
+      tags:
+        - collections
+      summary: List dunning e-mail addresses
+      description: "The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071, ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one customer (`customer_id`)."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the address of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of dunning addresses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipientPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createDunningRecipient
+      tags:
+        - collections
+      summary: Add a customer's dunning e-mail address
+      description: "Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071): `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer has one address per company (409 `collections.recipient_exists`); it is changed with `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit record names the customer, not the address, and no event is published. A retry with the same `Idempotency-Key` answers the address added. Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_email
+        - collections.recipient_exists
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The dunning address to add.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DunningRecipientCreate"
+            examples:
+              add:
+                summary: Northwind's accounts payable
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+                  email: ap@northwind.example
+      responses:
+        "201":
+          description: "Created; the new dunning address."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-recipients/{id}":
+    patch:
+      operationId: updateDunningRecipient
+      tags:
+        - collections
+      summary: Change a customer's dunning e-mail address
+      description: "Changes the address, at the version the caller read (`If-Match`; 412 when another change came first; the version is the address's in `listDunningRecipients`). The address is an e-mail address alone (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the address they were queued with; a failed one goes to the new address when its run is sent again (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC 7396). An address of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_email
+        - collections.recipient_exists
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the dunning address.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/DunningRecipientUpdate"
+      responses:
+        "200":
+          description: The dunning address, changed.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/dunning-runs:
     get:
       operationId: listDunningRuns
@@ -22235,6 +22345,111 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}:send":
+    post:
+      operationId: sendDunningRun
+      tags:
+        - collections
+      summary: E-mail a confirmed dunning run's notices
+      description: "E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active integration connector of the kind `email` (`createConnector`), its password a secret under the tenant's own vault namespace. Each notice whose customer has a dunning address in the company (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no attachment, and queued in this request's transaction; it is sent after the commit, from the connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or sent already is left as it is, so sending the run again queues only what was not: a notice whose customer has an address since, and a `failed` one, queued again to the customer's address and in the letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run, so the same tag sends it again). A run that is not `confirmed` is refused (409 `collections.invalid_status`), as is a tenant without an active `email` connector (409 `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the run, the notice and the customer's number, never the address or the text; no event is published. A retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_status
+        - collections.no_mail_server
+        - config.not_bootstrapped
+        - integration.invalid_settings
+        - integration.secret_required
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "What the send queued, and the run's notices counted by e-mail status after it; the e-mails themselves are listed with `listDunningEmails`."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRunSent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}/emails":
+    get:
+      operationId: listDunningEmails
+      tags:
+        - collections
+      summary: List a dunning run's e-mails
+      description: "The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went), its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice never queued, its customer without a dunning address in the company. A run never sent lists every notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a company the caller may not act in is not found (404)."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: status
+          in: query
+          required: false
+          description: "Only the notices whose e-mail has this status (`pending`, `sent`, `failed`, `withdrawn`, `no_address`)."
+          schema:
+            type: string
+            maxLength: 32
+        - name: customer_id
+          in: query
+          required: false
+          description: Only this customer's notice.
+          schema:
+            type: string
+            format: uuid
+        - name: level
+          in: query
+          required: false
+          description: Only the notices at this dunning level.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 9
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: A page of the run's notices as e-mails.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningEmailPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/control-matrix:
@@ -23030,9 +23245,6 @@ paths:
         - grc.invalid_control
         - grc.invalid_owner
         - grc.invalid_text
-        # The database's answer to a residual rating above the inherent one (risk_residual_within_inherent, T98f), which
-        # TestProblemCodes lists for every operation that writes risks;
-        # creating cannot reach it, as it records the risk with its inherent rating and no residual one.
         - grc.residual_above_inherent
         - request.validation_failed
       parameters:
@@ -23113,9 +23325,6 @@ paths:
         - grc.invalid_owner
         - grc.invalid_text
         - grc.nothing_to_change
-        # The database's answer to a residual rating above the inherent one (risk_residual_within_inherent, T98f), which
-        # TestProblemCodes lists for every operation that writes risks;
-        # changing cannot reach it, as it sets the risk's texts, owner and controls and neither of its ratings.
         - grc.residual_above_inherent
         - grc.risk_closed
         - request.validation_failed
@@ -23171,9 +23380,6 @@ paths:
       x-permission: grc.risk.write
       x-problem-codes:
         - grc.invalid_text
-        # The database's answer to a residual rating above the inherent one (risk_residual_within_inherent, T98f), which
-        # TestProblemCodes lists for every operation that writes risks;
-        # closing cannot reach it, as it changes neither of the risk's ratings.
         - grc.residual_above_inherent
         - grc.risk_closed
         - request.validation_failed
@@ -26274,9 +26480,6 @@ paths:
         - sales.capture_customer_unknown
         - sales.currency_mismatch
         - sales.customer_not_usable
-        # sales.header_condition_unapplied, .invalid_percent, .price_or_percent and .unknown_condition_type are the
-        # refusals of header conditions (V266), which TestProblemCodes lists as a capture makes its order through
-        # makeOrder; a captured order enters none, so it is not expected to reach them.
         - sales.header_condition_unapplied
         - sales.invalid_material_quantity
         - sales.invalid_percent
@@ -26468,11 +26671,6 @@ paths:
         - ledger.no_exchange_rate
         - request.version_mismatch
         - sales.amount_too_large
-        # The database's answers to an order item's quantities in delivery and to a removed item (sales_order_item_in_delivery,
-        # _removed_unshipped and the like), and to a rejection's withdrawal of an item changed since the rejection
-        # (sales_order_item_rejection_withdrawn_figures, T78g), which TestProblemCodes lists for every operation that writes order
-        # items; confirming cannot reach them, as it sets only its items' confirmed quantities (S2j) and changes neither a quantity
-        # nor an item.
         - sales.exceeds_open_quantity
         - sales.invalid_status
         - sales.order_delivered
@@ -27051,8 +27249,6 @@ paths:
       x-permission: sales.price.read
       x-autonomy: read
       x-problem-codes:
-        # The upload refuses its rows as sales.price_upload_invalid; TestProblemCodes reads the codes of the record's
-        # check each row goes through (checkPrice), which the upload makes field errors of, so they are listed too.
         - config.not_bootstrapped
         - request.invalid_amount
         - request.validation_failed
@@ -27113,8 +27309,6 @@ paths:
       x-permission: sales.price.write
       x-agent: false
       x-problem-codes:
-        # The upload refuses its rows as sales.price_upload_invalid; TestProblemCodes reads the codes of the record's
-        # check each row goes through (checkPrice), which the upload makes field errors of, so they are listed too.
         - config.not_bootstrapped
         - request.invalid_amount
         - request.validation_failed
@@ -27396,9 +27590,6 @@ paths:
         - sales.order_billed
         - sales.order_delivered
         - sales.order_item_billed
-        # The database's answer to a rejection's withdrawal of an item changed since the rejection
-        # (sales_order_item_rejection_withdrawn_figures, T78g), which TestProblemCodes lists for every operation that writes order
-        # items; a change withdraws no rejection, so it cannot reach it.
         - sales.order_item_changed_since_rejection
         - sales.order_item_delivered
         - sales.order_item_not_rejectable
@@ -27546,10 +27737,6 @@ paths:
         - request.validation_failed
         - request.version_mismatch
         - sales.amount_too_large
-        # The database's answers to an order item's quantities in delivery and to a removed item (sales_order_item_in_delivery,
-        # _removed_unshipped and the like) and to a second order of a quotation, which TestProblemCodes lists for every operation
-        # that writes order items and orders; a withdrawal cannot reach them, as it changes the quantity of an item that stands
-        # upwards and moves no delivery and no quotation.
         - sales.exceeds_open_quantity
         - sales.invalid_status
         - sales.order_delivered
@@ -28177,13 +28364,9 @@ paths:
       x-permission: revenue.contract.write
       x-agent: false
       x-problem-codes:
-        # The database's answer to an obligation of an ended contract (contract_ended, T81e), which TestProblemCodes lists for every
-        # operation that writes obligations; creating cannot reach it either, its contract being a new draft.
         - revenue.contract_ended
         - revenue.contract_exists
         - revenue.foreign_currency
-        # The database's answer to an obligation written under an active contract (performance_obligation_fixed_once_active), which
-        # TestProblemCodes lists for every operation that writes obligations; creating cannot reach it, its contract being a new draft.
         - revenue.invalid_status
         - revenue.obligation_ended
         - revenue.order_not_confirmed
@@ -29594,8 +29777,6 @@ paths:
       x-permission: materials.material.read
       x-agent: false
       x-problem-codes:
-        # The database's answer to a second pending change of a material (material_change_one_pending), which TestProblemCodes
-        # lists for every operation that writes changes; confirming cannot reach it, as it changes a pending change in place.
         - materials.change_pending
         - materials.confirmation_not_allowed
         - materials.invalid_status
@@ -29711,8 +29892,6 @@ paths:
         - inventory.batch_expired
         - inventory.batch_invalid
         - inventory.batch_not_allowed
-        # Listed because TestProblemCodes reads the shared item check (batchOf), which answers it for a movement type that
-        # carries no batch (a count's); every type posted here carries batches (S2f, S2f4).
         - inventory.batch_not_supported
         - inventory.batch_required
         - inventory.cost_center_invalid
@@ -29742,8 +29921,6 @@ paths:
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
         - inventory.serial_not_in_transit
-        # Listed because TestProblemCodes reads the shared item check (serialsOf), which answers it for a movement type that
-        # carries no serial numbers (a delivery's goods issue, stock transport); every type posted here carries them (S2g).
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -32493,8 +32670,6 @@ paths:
         - mrp.invalid_quantity
         - mrp.nothing_to_change
         - mrp.sop_line_unknown
-        # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
-        # for every operation that writes versions; this one cannot reach it, as it changes a version without numbering one.
         - mrp.sop_plan_concurrent
         - mrp.sop_plan_fixed
         - mrp.sop_plan_submitted
@@ -32555,12 +32730,8 @@ paths:
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
-        # ledger.no_exchange_rate and workflow.no_policy are listed because TestProblemCodes reads the approval engine's shared
-        # routing (steps), which answers them for amounts and purchase orders; a plan version's steps convert no amount, so not here.
         - ledger.no_exchange_rate
         - mrp.sop_approval_required
-        # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
-        # for every operation that writes versions; this one cannot reach it, as it changes a version without numbering one.
         - mrp.sop_plan_concurrent
         - mrp.sop_plan_fixed
         - mrp.sop_plan_submitted
@@ -32609,11 +32780,7 @@ paths:
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
-        # ledger.no_exchange_rate and workflow.no_policy are listed because TestProblemCodes reads the approval engine's shared
-        # routing (steps), which answers them for amounts and purchase orders; a plan version's steps convert no amount, so not here.
         - ledger.no_exchange_rate
-        # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
-        # for every operation that writes versions; this one cannot reach it, as it changes a version without numbering one.
         - mrp.sop_plan_concurrent
         - mrp.sop_plan_fixed
         - mrp.sop_plan_submitted
@@ -32736,8 +32903,6 @@ paths:
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
-        # The active gts connectors' settings read when the plant's screening is (S2s): a connector whose settings no longer resolve
-        # screens nothing, so creating a delivery never answers it.
         - integration.invalid_settings
         - ledger.no_fiscal_period
         - sales.exceeds_open_quantity
@@ -34101,8 +34266,6 @@ paths:
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
         - inventory.serial_not_in_transit
-        # Listed because TestProblemCodes reads the shared item check (serialsOf), which answers it for a movement type that
-        # carries no serial numbers; a stock transport order's goods receipt carries them (S2g3), so it is not expected here.
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -34598,9 +34761,6 @@ paths:
         - receivables.account_not_postable
         - receivables.amount_not_positive
         - receivables.amount_too_large
-        # receivables.credit_exceeds_invoice, .invalid_reference_invoice, .reference_not_allowed and .unknown_kind are a credit
-        # memo's refusals (T75d), which TestProblemCodes lists for every operation that enters a customer invoice; posting a
-        # billing document cannot reach them, its invoice being of the kind invoice and naming no invoice it credits.
         - receivables.credit_exceeds_invoice
         - receivables.currency_mismatch
         - receivables.customer_not_usable
@@ -34614,10 +34774,6 @@ paths:
         - receivables.reverse_charge_gtin
         - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
-        # receivables.tax_jurisdiction_not_levied and .tax_jurisdiction_required are the item's jurisdiction's refusals (ADR-0063),
-        # listed for every operation that enters a customer invoice; posting a billing document is not expected to reach them, the
-        # order's items naming a jurisdiction exactly where their codes levy one (sales.tax_jurisdiction_required, _not_levied) and
-        # billing checking it again on the billing date, unless the code's configuration changes between the billing and the posting.
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
         - receivables.unknown_currency
@@ -35588,7 +35744,6 @@ paths:
         - receivables.reverse_charge_gtin
         - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
-        # The item's jurisdiction's refusals, as postBillingDocument lists them: the credit memo's items come from the request's, which name no jurisdiction, so only a code that came to levy a subdivision after the order's date reaches them.
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
         - receivables.unknown_currency
@@ -36087,16 +36242,11 @@ paths:
       x-permission: einvoicing.einvoice.manage
       x-agent: false
       x-problem-codes:
-        # Every code but einvoicing.document_changed, einvoicing.einvoice_not_held and request.version_mismatch is a refusal of
-        # payables' entering, which TestProblemCodes lists as a retry enters the document as a fetch does; such a refusal rolls the
-        # entering back and holds the document with its code (200, `problem_code`), so the request is not expected to answer it.
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
         - einvoicing.document_changed
         - einvoicing.einvoice_not_held
-        # The database's answer to an invoice another e-invoice names (einvoice_invoice_once), which TestProblemCodes lists for
-        # every operation that writes e-invoices; this one cannot reach it, as it names no invoice another document names.
         - einvoicing.invoice_already_linked
         - ledger.cost_center_invalid
         - ledger.cost_center_required
@@ -36202,9 +36352,6 @@ paths:
         - einvoicing.invoice_already_linked
         - einvoicing.link_mismatch
         - payables.already_captured
-        # The database's answers to a duplicate reference, an intercompany billing entered twice and a negative amount
-        # (supplier_invoice_no_duplicates, _billing_once, _amounts_not_negative), which TestProblemCodes lists for every operation
-        # that writes supplier invoices; a link cannot reach them, as it sets only the invoice's document.
         - payables.duplicate_invoice
         - payables.intercompany_billing_entered
         - payables.negative_amount
@@ -36268,8 +36415,6 @@ paths:
       x-agent: false
       x-problem-codes:
         - einvoicing.einvoice_not_held
-        # The database's answer to an invoice another e-invoice names (einvoice_invoice_once), which TestProblemCodes lists for
-        # every operation that writes e-invoices; this one cannot reach it, as it names no invoice another document names.
         - einvoicing.invoice_already_linked
         - request.validation_failed
         - request.version_mismatch
@@ -40790,8 +40935,6 @@ paths:
         - payables.withholding_tax_code_unknown
         - request.validation_failed
         - sales.amount_too_large
-        # Listed because TestProblemCodes reads sales' order valuation (valuation.code), which answers it for a code
-        # no longer an output code of the company; the forecast's read (CashOrders) takes such a line without tax instead.
         - sales.unknown_tax_code
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -40957,8 +41100,6 @@ paths:
         - payables.withholding_tax_code_unknown
         - request.validation_failed
         - sales.amount_too_large
-        # Listed because TestProblemCodes reads sales' order valuation (valuation.code), which answers it for a code
-        # no longer an output code of the company; the forecast's read (CashOrders) takes such a line without tax instead.
         - sales.unknown_tax_code
       parameters:
         - name: grain
@@ -41160,8 +41301,6 @@ paths:
         - payables.withholding_tax_code_unknown
         - request.validation_failed
         - sales.amount_too_large
-        # Listed because TestProblemCodes reads sales' order valuation (valuation.code), which answers it for a code
-        # no longer an output code of the company; the forecast's read (CashOrders) takes such a line without tax instead.
         - sales.unknown_tax_code
       parameters:
         - name: legal_entity_id
@@ -41250,8 +41389,6 @@ paths:
         - request.invalid_page_token
         - request.validation_failed
         - sales.amount_too_large
-        # Listed because TestProblemCodes reads sales' order valuation (valuation.code), which answers it for a code
-        # no longer an output code of the company; the forecast's read (CashOrders) takes such a line without tax instead.
         - sales.unknown_tax_code
       parameters:
         - name: legal_entity_id
@@ -43533,8 +43670,6 @@ paths:
         - materials.number_taken
         - materials.unit_retired
         - materials.unknown_unit
-        # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
-        # as an S&OP plan version's approval writes it (sop_plan); a decision changes a version without numbering one.
         - mrp.sop_plan_concurrent
         - partner.address_overlap
         - partner.bank_account_overlap
@@ -43785,15 +43920,9 @@ paths:
         - ledger.zero_amount
         - ledger.zero_tax_base
         - materials.change_pending
-        # materials.gtin_taken: TestProblemCodes lists it as deciding a material change shares its write path; a rejected or
-        # withdrawn change only frees the GTINs of a material never created (ADR-0082 As built S1a3), so it is not expected here.
         - materials.gtin_taken
         - materials.invalid_status
-        # materials.number_taken: listed as releasing a rejected create's GTINs moves the material's version (S1a3), an update
-        # TestProblemCodes reads with the material's unique number; the update changes no number, so it is not expected here.
         - materials.number_taken
-        # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
-        # as an S&OP plan version's approval writes it (sop_plan); a decision changes a version without numbering one.
         - mrp.sop_plan_concurrent
         - partner.change_pending
         - partner.invalid_status
@@ -43995,15 +44124,9 @@ paths:
         - ledger.zero_amount
         - ledger.zero_tax_base
         - materials.change_pending
-        # materials.gtin_taken: TestProblemCodes lists it as deciding a material change shares its write path; a rejected or
-        # withdrawn change only frees the GTINs of a material never created (ADR-0082 As built S1a3), so it is not expected here.
         - materials.gtin_taken
         - materials.invalid_status
-        # materials.number_taken: listed as releasing a rejected create's GTINs moves the material's version (S1a3), an update
-        # TestProblemCodes reads with the material's unique number; the update changes no number, so it is not expected here.
         - materials.number_taken
-        # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
-        # as an S&OP plan version's approval writes it (sop_plan); a decision changes a version without numbering one.
         - mrp.sop_plan_concurrent
         - partner.change_pending
         - partner.invalid_status
@@ -45691,8 +45814,6 @@ paths:
       x-problem-codes:
         - analytics.report_not_owner
         - analytics.report_share_ended
-        # The database's answer to a second active share (report_share_once), which TestProblemCodes lists for every
-        # operation that writes shares; ending one cannot reach it, an ended share being no active one.
         - analytics.report_share_exists
         - request.version_mismatch
       parameters:
@@ -45922,6 +46043,7 @@ paths:
         - integration.ebics_not_certified
         - integration.invalid_secret_ref
         - integration.invalid_settings
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -46194,6 +46316,7 @@ paths:
         - integration.duplicate_name
         - integration.invalid_secret_ref
         - integration.invalid_settings
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -46255,6 +46378,7 @@ paths:
         - integration.ebics_not_certified
         - integration.invalid_settings
         - integration.invalid_status
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -47099,14 +47223,6 @@ paths:
       description: "Extracts, transforms and loads the scope; the run becomes `loaded`, or `failed`. Requires status `queued`. An agent starts only a rehearsal: a run that is not one is refused with 403 `identity.agent_not_allowed`, whoever created it."
       x-permission: integration.migration.run
       x-problem-codes:
-        # inventory.batch_dates, .batch_dates_differ, .batch_exists and .batch_manufacture_date_required and
-        # procurement.not_stock_item are a goods receipt's refusals of the batches and serial numbers it names, which
-        # TestProblemCodes lists as a run loads receipts through the receipt's code; a loaded receipt names none, so it is not
-        # expected to reach them. The collections. and credit. codes are the checks of a dunning block and a credit limit the
-        # run takes over (A008), which TestProblemCodes lists as it places blocks through PlaceBlock and sets limits through
-        # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
-        # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
-        # credit.invalid_status or credit.invalid_validity.
         - collections.invalid_block_end
         - collections.item_not_open
         - config.no_number_range
@@ -47253,9 +47369,6 @@ paths:
         - materials.base_unit_conversion
         - materials.batch_managed_not_stocked
         - materials.change_pending
-        # materials.duplicate_gtin, .invalid_gtin and .invalid_measures are the material checks of Migration.CreateMaterial, which
-        # TestProblemCodes lists; the load leaves out, with a warning, the measures and GTINs the platform cannot hold or two units share
-        # (ADR-0082 As built S1a3), so it is not expected to reach them. materials.gtin_taken is reached: a GTIN another material carries.
         - materials.duplicate_gtin
         - materials.duplicate_language
         - materials.duplicate_plant
@@ -47272,8 +47385,6 @@ paths:
         - materials.storage_location_invalid
         - materials.unit_retired
         - materials.unknown_language
-        # materials.unknown_material_group and .unknown_material_type are Migration.CreateMaterial's checks too; the load holds back,
-        # with a warning, a material whose type or group the configuration does not allow (ADR-0082 As built S1a4).
         - materials.unknown_material_group
         - materials.unknown_material_type
         - materials.unknown_plant_status
@@ -47288,8 +47399,6 @@ paths:
         - partner.duplicate_bank_purpose
         - partner.duplicate_company
         - partner.duplicate_payment_method
-        # partner.duplicate_tax_number is a new partner's refusal (T89a), which TestProblemCodes lists for every operation that creates
-        # a partner; a migration run cannot reach it, as it confirms the duplicates it loads (partner.Migration.Create).
         - partner.duplicate_tax_number
         - partner.duplicate_tax_scheme
         - partner.duplicate_withholding_tax_code
@@ -47699,9 +47808,6 @@ paths:
       x-autonomy: propose
       x-problem-codes:
         - agents.not_an_agent
-        # agents.run_in_progress is the database's answer to a second run of an agent under way (agent_run_one_at_a_time),
-        # which TestProblemCodes lists for every operation that writes runs; starting a run's session moves it from claimed
-        # to running, both under way, so it cannot reach it.
         - agents.run_in_progress
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -47785,16 +47891,10 @@ paths:
       x-problem-codes:
         - agents.invalid_status
         - agents.not_your_session
-        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
-        # for every operation that writes runs; settling one ends it, so it cannot reach it.
         - agents.run_in_progress
         - agents.session_ended
-        # agents.session_failed and .session_refused are the problems a run's Operation fails with when its session ends so
-        # (ADR-0086 S2); they are recorded on the Operation and the run, never answered to the request.
         - agents.session_failed
         - agents.session_refused
-        # Listed because TestProblemCodes reads operations' finish, which answers it for an operation already finished; a run's
-        # Operation runs while its session does, so ending the session is not expected to reach it.
         - platform.operation_finished
         - request.version_mismatch
       parameters:
@@ -48285,12 +48385,8 @@ paths:
       x-agent: false
       x-problem-codes:
         - agents.not_your_run
-        # agents.run_in_progress is the database's answer to a second queued run of an agent (agent_run_one_at_a_time),
-        # which TestProblemCodes lists for every operation that writes runs; a cancellation queues none, so it cannot reach it.
         - agents.run_in_progress
         - agents.run_not_cancellable
-        # Listed because TestProblemCodes reads operations' cancel, which answers it for an operation already finished; a run
-        # is queued only while its Operation is (ADR-0086), so a cancellation is not expected to reach it.
         - platform.operation_not_cancellable
         - request.version_mismatch
       parameters:
@@ -48340,17 +48436,11 @@ paths:
       x-autonomy: propose
       x-problem-codes:
         - agents.agent_not_askable
-        # agents.invalid_parameters is the problem a run refused at its claim for a company no longer the requester's ends
-        # with (`reason_code`); it is recorded on the run and its Operation, and the claim answers 200 with the refused run.
         - agents.invalid_parameters
         - agents.not_an_agent
         - agents.not_the_agent
-        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
-        # for every operation that writes runs; a claim moves a queued run, already counted, so it cannot reach it.
         - agents.run_in_progress
         - agents.run_not_queued
-        # Listed because TestProblemCodes reads operations' finish and begin, which answer them for an operation no longer
-        # queued; a run is queued only while its Operation is (ADR-0086), so a claim is not expected to reach them.
         - platform.operation_finished
         - platform.operation_not_queued
         - request.version_mismatch
@@ -48400,22 +48490,14 @@ paths:
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
-        # agents.agent_not_askable is the allow-list's answer, which TestProblemCodes finds where an agent no longer askable is
-        # looked up; failing a lost run of one by another agent answers agents.not_your_run instead, so it cannot reach it.
         - agents.agent_not_askable
         - agents.not_an_agent
         - agents.not_the_agent
         - agents.not_your_run
-        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
-        # for every operation that writes runs; failing one ends it, so it cannot reach it.
         - agents.run_in_progress
         - agents.run_not_claimed
-        # agents.runner_failed and agents.runner_lost are the problems the run's Operation fails with (ADR-0086 S2, S3); they
-        # are recorded, never answered.
         - agents.runner_failed
         - agents.runner_lost
-        # Listed because TestProblemCodes reads operations' finish, which answers it for an operation already finished; a
-        # claimed run's Operation is running, so failing the run is not expected to reach it.
         - platform.operation_finished
         - request.validation_failed
         - request.version_mismatch
@@ -48473,8 +48555,6 @@ paths:
       x-autonomy: propose
       x-problem-codes:
         - agents.not_your_run
-        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
-        # for every operation that writes runs; a renewal moves no run in or out of the queue, so it cannot reach it.
         - agents.run_in_progress
         - agents.run_not_claimed
         - request.version_mismatch
@@ -74935,6 +75015,119 @@ components:
           source: shipped
           subject: "Payment reminder from Maple Manufacturing Ltd. (level 1)"
           body: "Dear Northwind Traders,\n\nAccording to our records, the following items of your account BP100042 were overdue on 2026-12-20:\n\nDocument  Reference  Due date  Days overdue  Amount\n1800000001  CI100001  2026-12-10  10  1050.00 CAD\n..."
+    DunningRecipientCreate:
+      type: object
+      description: "A customer's dunning e-mail address in a company (V071)."
+      required: [legal_entity_id, customer_id, email]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose dunning letters go to the address: a legal entity the caller may act in."}
+        customer_id: {type: string, format: uuid, description: "The customer (a business partner)."}
+        email: {type: string, minLength: 3, maxLength: 254, description: "The address, alone, as an envelope holds it: no name, no angle brackets; another is refused (422 `collections.invalid_email`)."}
+    DunningRecipientUpdate:
+      type: object
+      description: "Merge patch of a dunning address: the address alone changes."
+      required: [email]
+      additionalProperties: false
+      properties:
+        email: {type: string, minLength: 3, maxLength: 254, description: "The new address, alone (422 `collections.invalid_email` otherwise)."}
+    DunningRecipient:
+      description: "A customer's dunning e-mail address in a company (collections, V071)."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, customer_id, customer_number, email]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number when the address was added.", readOnly: true}
+            email: {type: string, format: email, description: "The address the company's dunning letters to the customer are e-mailed to.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d96"
+          version: 1
+          created_at: "2026-12-21T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          updated_at: "2026-12-21T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          email: ap@northwind.example
+    DunningRecipientPage:
+      type: object
+      description: One page of dunning addresses.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/DunningRecipient"}
+          description: The dunning addresses on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    DunningEmail:
+      type: object
+      description: "A notice of a dunning run as an e-mail (collections, V071)."
+      required: [dunning_notice_id, customer_id, customer_number, level, status, attempts]
+      properties:
+        id: {type: string, format: uuid, description: "The e-mail; absent for a notice never queued (`no_address`). Its Message-ID is `<id@the sender's domain>`, the same each attempt.", readOnly: true}
+        dunning_notice_id: {type: string, format: uuid, description: "The notice (`getDunningLetter`).", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer.", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        level: {type: integer, format: int32, minimum: 1, maximum: 9, description: "The notice's dunning level.", readOnly: true}
+        status:
+          type: string
+          x-extensible-enum: [pending, sent, failed, withdrawn, no_address]
+          description: "`pending`: queued or being sent; `sent`: the tenant's mail server took it; `failed`: the server refused it or its last attempt failed, sent again with the run (`sendDunningRun`); `withdrawn`: its run was cancelled before it went; `no_address`: never queued, the customer has no dunning address in the company. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        recipient: {type: string, format: email, description: "The address it was queued to; absent for `no_address`.", readOnly: true}
+        language: {type: string, pattern: "^[a-z]{2}$", description: "The language of its letter; absent for `no_address`.", readOnly: true}
+        attempts: {type: integer, format: int32, minimum: 0, maximum: 6, description: "The attempts made since it was queued.", readOnly: true}
+        next_attempt_at: {type: string, format: date-time, description: "When it is tried next, while `pending`.", readOnly: true}
+        last_error: {type: string, description: "The code of its last failed attempt: `collections.mail_refused` (a 5xx reply, final), `collections.mail_sign_in_refused` (a 5xx reply to the sign-in or the sender: final, the connector to put right, not the address), `collections.mail_deferred` (a 4xx reply), `collections.mail_unreachable` (no connection, or the server's certificate not trusted), `collections.mail_insecure` (no STARTTLS offered), `collections.no_mail_server`, `collections.mail_outcome_unknown` (the last attempt's outcome never came), or the connector's own (`integration.secret_unavailable`, `integration.invalid_settings`). Open enumeration.", readOnly: true}
+        sent_at: {type: string, format: date-time, description: "When the server took it, once `sent`.", readOnly: true}
+    DunningEmailPage:
+      type: object
+      description: "A page of a dunning run's notices as e-mails, by customer number (V071)."
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/DunningEmail"}
+          description: "The notices on this page, by customer number."
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - items:
+            - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d97"
+              dunning_notice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+              customer_number: BP100042
+              level: 1
+              status: sent
+              recipient: ap@northwind.example
+              language: en
+              attempts: 1
+              sent_at: "2026-12-21T09:15:02Z"
+    DunningRunSent:
+      type: object
+      description: "What sending a dunning run did (V071): the e-mails it queued and queued again, and the run's notices counted by e-mail status after it. A status added to `DunningEmail.status` within /v1 is counted in a field added here."
+      required: [dunning_run_id, queued, requeued, pending, sent, failed, withdrawn, no_address]
+      properties:
+        dunning_run_id: {type: string, format: uuid, description: "The run.", readOnly: true}
+        queued: {type: integer, format: int32, minimum: 0, description: "E-mails this send queued for the first time.", readOnly: true}
+        requeued: {type: integer, format: int32, minimum: 0, description: "Failed e-mails this send queued again.", readOnly: true}
+        pending: {type: integer, format: int32, minimum: 0, description: "The run's e-mails waiting to go, these included.", readOnly: true}
+        sent: {type: integer, format: int32, minimum: 0, description: "The run's e-mails the server took.", readOnly: true}
+        failed: {type: integer, format: int32, minimum: 0, description: "The run's e-mails failed for now (none after a send, which queues them again).", readOnly: true}
+        withdrawn: {type: integer, format: int32, minimum: 0, description: "The run's e-mails withdrawn (none: only a confirmed run is sent).", readOnly: true}
+        no_address: {type: integer, format: int32, minimum: 0, description: "The run's notices whose customer has no dunning address in the company, nothing queued.", readOnly: true}
+      examples:
+        - dunning_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          queued: 41
+          requeued: 2
+          pending: 43
+          sent: 155
+          failed: 0
+          withdrawn: 0
+          no_address: 3
     DunningChargeDocument:
       type: object
       description: "The customer debit memo a confirmed dunning run posted a notice's charge and interest with (T76h): absent from a notice charged nothing, from one of a run not confirmed and from one of a company that names neither dunning account. Its gross amount is the notice's `charge_amount` and `interest_amount` together, in the company's currency."
@@ -89267,7 +89460,7 @@ components:
             settings:
               type: object
               additionalProperties: true
-              description: "Connector settings (endpoints, formats); never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+              description: "Connector settings (endpoints, formats); never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
             secret_ref:
               type: string
               description: "A reference to the credentials in the vault, under the tenant's own namespace: `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other reference, `env:` and `file:` among them, is refused with 422 `integration.invalid_secret_ref`: the server resolves it, and those name the server's own secrets. Path segments and the field are letters, digits, `.`, `_` and `-`."
@@ -89322,7 +89515,7 @@ components:
         settings:
           type: object
           additionalProperties: true
-          description: "Connector settings; never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+          description: "Connector settings; never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
         secret_ref:
           type: string
           description: "A reference to the credentials in the vault, under the tenant's own namespace: `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other reference, `env:` and `file:` among them, is refused with 422 `integration.invalid_secret_ref`: the server resolves it, and those name the server's own secrets. Path segments and the field are letters, digits, `.`, `_` and `-`."
@@ -89344,7 +89537,7 @@ components:
         settings:
           type: object
           additionalProperties: true
-          description: "Connector settings; replaced as a whole. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+          description: "Connector settings; replaced as a whole. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
         secret_ref:
           type:
             - string

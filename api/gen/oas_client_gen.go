@@ -2425,6 +2425,20 @@ type Invoker interface {
 	//
 	// POST /v1/dunning-blocks
 	CreateDunningBlock(ctx context.Context, request *DunningBlockCreate, params CreateDunningBlockParams) (CreateDunningBlockRes, error)
+	// CreateDunningRecipient invokes createDunningRecipient operation.
+	//
+	// Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071):
+	// `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the
+	// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+	// business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address
+	// an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer
+	// has one address per company (409 `collections.recipient_exists`); it is changed with
+	// `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit
+	// record names the customer, not the address, and no event is published. A retry with the same
+	// `Idempotency-Key` answers the address added. Human-only (`x-agent: false`).
+	//
+	// POST /v1/dunning-recipients
+	CreateDunningRecipient(ctx context.Context, request *DunningRecipientCreate, params CreateDunningRecipientParams) (CreateDunningRecipientRes, error)
 	// CreateDunningRun invokes createDunningRun operation.
 	//
 	// Starts a dunning run for a company at a key date and answers its proposal (ADR-0065 §3-§5, T76a):
@@ -7981,6 +7995,20 @@ type Invoker interface {
 	//
 	// GET /v1/dunning-blocks
 	ListDunningBlocks(ctx context.Context, params ListDunningBlocksParams) (ListDunningBlocksRes, error)
+	// ListDunningEmails invokes listDunningEmails operation.
+	//
+	// The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its
+	// status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused
+	// or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went),
+	// its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice
+	// never queued, its customer without a dunning address in the company. A run never sent lists every
+	// notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the
+	// mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then
+	// notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a
+	// company the caller may not act in is not found (404).
+	//
+	// GET /v1/dunning-runs/{id}/emails
+	ListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (ListDunningEmailsRes, error)
 	// ListDunningNotices invokes listDunningNotices operation.
 	//
 	// The notices a dunning run proposed (ADR-0065 §3-§4, T76a), one per customer: the customer's number
@@ -7993,6 +8021,14 @@ type Invoker interface {
 	//
 	// GET /v1/dunning-runs/{id}/notices
 	ListDunningNotices(ctx context.Context, params ListDunningNoticesParams) (ListDunningNoticesRes, error)
+	// ListDunningRecipients invokes listDunningRecipients operation.
+	//
+	// The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071,
+	// ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one
+	// customer (`customer_id`).
+	//
+	// GET /v1/dunning-recipients
+	ListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (ListDunningRecipientsRes, error)
 	// ListDunningRuns invokes listDunningRuns operation.
 	//
 	// The dunning runs of the companies the caller may act in (ADR-0065 §3, T76a), each as
@@ -11862,6 +11898,33 @@ type Invoker interface {
 	//
 	// POST /v1/reports/{id}:schedule
 	ScheduleReport(ctx context.Context, request *ReportScheduleSet, params ScheduleReportParams) (ScheduleReportRes, error)
+	// SendDunningRun invokes sendDunningRun operation.
+	//
+	// E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP
+	// submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active
+	// integration connector of the kind `email` (`createConnector`), its password a secret under the
+	// tenant's own vault namespace. Each notice whose customer has a dunning address in the company
+	// (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no
+	// attachment, and queued in this request's transaction; it is sent after the commit, from the
+	// connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the
+	// send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or
+	// sent already is left as it is, so sending the run again queues only what was not: a notice whose
+	// customer has an address since, and a `failed` one, queued again to the customer's address and in the
+	// letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is
+	// queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the
+	// server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it
+	// `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's
+	// version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run,
+	// so the same tag sends it again). A run that is not `confirmed` is refused (409
+	// `collections.invalid_status`), as is a tenant without an active `email` connector (409
+	// `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation
+	// wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the
+	// run, the notice and the customer's number, never the address or the text; no event is published. A
+	// retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the
+	// caller may not act in is not found (404). Human-only (`x-agent: false`).
+	//
+	// POST /v1/dunning-runs/{id}:send
+	SendDunningRun(ctx context.Context, params SendDunningRunParams) (SendDunningRunRes, error)
 	// SendOutgoingEInvoice invokes sendOutgoingEInvoice operation.
 	//
 	// Sends a valid outgoing e-invoice through an `einvoice_provider` connector to the company's
@@ -12595,6 +12658,18 @@ type Invoker interface {
 	//
 	// PATCH /v1/dispute-cases/{id}
 	UpdateDisputeCase(ctx context.Context, request *DisputeCaseUpdate, params UpdateDisputeCaseParams) (UpdateDisputeCaseRes, error)
+	// UpdateDunningRecipient invokes updateDunningRecipient operation.
+	//
+	// Changes the address, at the version the caller read (`If-Match`; 412 when another change came first;
+	// the version is the address's in `listDunningRecipients`). The address is an e-mail address alone
+	// (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the
+	// address they were queued with; a failed one goes to the new address when its run is sent again
+	// (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC
+	// 7396). An address of a company the caller may not act in is not found (404). Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/dunning-recipients/{id}
+	UpdateDunningRecipient(ctx context.Context, request *DunningRecipientUpdate, params UpdateDunningRecipientParams) (UpdateDunningRecipientRes, error)
 	// UpdateEntryTemplate invokes updateEntryTemplate operation.
 	//
 	// Changes an active entry template (409 `ledger.template_retired` otherwise; `EntryTemplateChanged`).
@@ -32039,6 +32114,144 @@ func (c *Client) sendCreateDunningBlock(ctx context.Context, request *DunningBlo
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateDunningBlockResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateDunningRecipient invokes createDunningRecipient operation.
+//
+// Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071):
+// `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the
+// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+// business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address
+// an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer
+// has one address per company (409 `collections.recipient_exists`); it is changed with
+// `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit
+// record names the customer, not the address, and no event is published. A retry with the same
+// `Idempotency-Key` answers the address added. Human-only (`x-agent: false`).
+//
+// POST /v1/dunning-recipients
+func (c *Client) CreateDunningRecipient(ctx context.Context, request *DunningRecipientCreate, params CreateDunningRecipientParams) (CreateDunningRecipientRes, error) {
+	res, err := c.sendCreateDunningRecipient(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateDunningRecipient(ctx context.Context, request *DunningRecipientCreate, params CreateDunningRecipientParams) (res CreateDunningRecipientRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createDunningRecipient"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/dunning-recipients"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateDunningRecipientOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/dunning-recipients"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateDunningRecipientRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateDunningRecipientOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateDunningRecipientResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -94004,6 +94217,252 @@ func (c *Client) sendListDunningBlocks(ctx context.Context, params ListDunningBl
 	return result, nil
 }
 
+// ListDunningEmails invokes listDunningEmails operation.
+//
+// The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its
+// status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused
+// or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went),
+// its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice
+// never queued, its customer without a dunning address in the company. A run never sent lists every
+// notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the
+// mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then
+// notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a
+// company the caller may not act in is not found (404).
+//
+// GET /v1/dunning-runs/{id}/emails
+func (c *Client) ListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (ListDunningEmailsRes, error) {
+	res, err := c.sendListDunningEmails(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (res ListDunningEmailsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listDunningEmails"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/dunning-runs/{id}/emails"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListDunningEmailsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/dunning-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/emails"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "level" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "level",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Level.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListDunningEmailsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListDunningEmailsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListDunningNotices invokes listDunningNotices operation.
 //
 // The notices a dunning run proposed (ADR-0065 §3-§4, T76a), one per customer: the customer's number
@@ -94224,6 +94683,210 @@ func (c *Client) sendListDunningNotices(ctx context.Context, params ListDunningN
 
 	stage = "DecodeResponse"
 	result, err := decodeListDunningNoticesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListDunningRecipients invokes listDunningRecipients operation.
+//
+// The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071,
+// ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one
+// customer (`customer_id`).
+//
+// GET /v1/dunning-recipients
+func (c *Client) ListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (ListDunningRecipientsRes, error) {
+	res, err := c.sendListDunningRecipients(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (res ListDunningRecipientsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listDunningRecipients"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/dunning-recipients"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListDunningRecipientsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/dunning-recipients"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListDunningRecipientsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListDunningRecipientsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -144286,6 +144949,184 @@ func (c *Client) sendScheduleReport(ctx context.Context, request *ReportSchedule
 	return result, nil
 }
 
+// SendDunningRun invokes sendDunningRun operation.
+//
+// E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP
+// submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active
+// integration connector of the kind `email` (`createConnector`), its password a secret under the
+// tenant's own vault namespace. Each notice whose customer has a dunning address in the company
+// (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no
+// attachment, and queued in this request's transaction; it is sent after the commit, from the
+// connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the
+// send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or
+// sent already is left as it is, so sending the run again queues only what was not: a notice whose
+// customer has an address since, and a `failed` one, queued again to the customer's address and in the
+// letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is
+// queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the
+// server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it
+// `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's
+// version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run,
+// so the same tag sends it again). A run that is not `confirmed` is refused (409
+// `collections.invalid_status`), as is a tenant without an active `email` connector (409
+// `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation
+// wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the
+// run, the notice and the customer's number, never the address or the text; no event is published. A
+// retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the
+// caller may not act in is not found (404). Human-only (`x-agent: false`).
+//
+// POST /v1/dunning-runs/{id}:send
+func (c *Client) SendDunningRun(ctx context.Context, params SendDunningRunParams) (SendDunningRunRes, error) {
+	res, err := c.sendSendDunningRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendSendDunningRun(ctx context.Context, params SendDunningRunParams) (res SendDunningRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("sendDunningRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/dunning-runs/{id}:send"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SendDunningRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/dunning-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":send"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, SendDunningRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSendDunningRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // SendOutgoingEInvoice invokes sendOutgoingEInvoice operation.
 //
 // Sends a valid outgoing e-invoice through an `einvoice_provider` connector to the company's
@@ -151146,6 +151987,171 @@ func (c *Client) sendUpdateDisputeCase(ctx context.Context, request *DisputeCase
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateDisputeCaseResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateDunningRecipient invokes updateDunningRecipient operation.
+//
+// Changes the address, at the version the caller read (`If-Match`; 412 when another change came first;
+// the version is the address's in `listDunningRecipients`). The address is an e-mail address alone
+// (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the
+// address they were queued with; a failed one goes to the new address when its run is sent again
+// (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC
+// 7396). An address of a company the caller may not act in is not found (404). Human-only
+// (`x-agent: false`).
+//
+// PATCH /v1/dunning-recipients/{id}
+func (c *Client) UpdateDunningRecipient(ctx context.Context, request *DunningRecipientUpdate, params UpdateDunningRecipientParams) (UpdateDunningRecipientRes, error) {
+	res, err := c.sendUpdateDunningRecipient(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateDunningRecipient(ctx context.Context, request *DunningRecipientUpdate, params UpdateDunningRecipientParams) (res UpdateDunningRecipientRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateDunningRecipient"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/dunning-recipients/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateDunningRecipientOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/dunning-recipients/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateDunningRecipientRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateDunningRecipientOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateDunningRecipientResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

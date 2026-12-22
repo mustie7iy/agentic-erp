@@ -1516,3 +1516,87 @@ owner's digest:
   due date proposes a notice for each, Côte Marine's written out in
   French and Harbour Tools' in the level's first letter, English, with
   its item line.
+
+Slice 2, sending (PO 2026-12-21), decided by default within the
+decision, each listed for the product owner's digest:
+
+- **The server is a connector.** The tenant's SMTP submission server is an
+  integration connector of the kind `email` (a kind the connector table
+  allowed since migration 000010 but nothing used): `host`, `security`
+  (`starttls`, default port 587, or `tls`, 465; never in the clear: a
+  server offering no STARTTLS is not signed in to), `port`, `username`,
+  `from_address` (a bare address) and `from_name`; the password is the
+  connector's `secret_ref`, resolved under the tenant's own vault
+  namespace as every connector secret is (ADR-0017 As built), with no
+  transaction open. A tenant has one active `email` connector (409
+  `integration.mail_server_exists`, under the tenant's lock of the kind,
+  as a plant's one wms connector is). Collections reads it through its
+  `MailServers` port, wired to `integration.Mail`; the connection is
+  dialled through `egress.DialControl` (public addresses only; the
+  walkthrough's stand-in, `ERP_WALKTHROUGH_SMTP` with `_CA`, in
+  development alone), the transport `platform/smtpclient` (AUTH PLAIN
+  over TLS only, the server's certificate verified for its host).
+- **Addresses.** A customer's dunning address per company is
+  `collections.dunning_recipient` (migration 000621): an address alone,
+  one per customer and company (409 `collections.recipient_exists`),
+  changed at the version read (`createDunningRecipient`,
+  `updateDunningRecipient`, `listDunningRecipients`;
+  `collections.dunning.run` to keep, `.read` to list; human only). The
+  partner master holds no e-mail address for a customer, and its contact
+  persons are another slice's: the address is the collections context's
+  own, so a credit controller keeps it where the dunning is.
+- **Sending is the outbox.** `POST /v1/dunning-runs/{id}:send`
+  (`sendDunningRun`, `collections.dunning.run`, human only) reads a
+  `confirmed` run under its row lock (409 `collections.invalid_status`
+  otherwise; 409 `collections.no_mail_server` without an active server)
+  and writes, in the request's transaction, one
+  `collections.dunning_email` row per notice whose customer has an
+  address: the letter as `getDunningLetter` writes it, the address and
+  language, `pending`. That row is the outbox (ADR-0007): the dunning
+  mailer (`collections.Mailer`, started by erp-server, as the WMS exchange
+  is) claims it after the commit (FOR UPDATE SKIP LOCKED, a lease),
+  submits it with no transaction open and records the outcome guarded by
+  the version its claim wrote (ADR-0008). Idempotent: a notice is one
+  e-mail (`dunning_email_once`); sending again queues only notices
+  without one and `failed` ones, so a retried request queues nothing
+  twice; the Message-ID is the e-mail's id at the sender's domain, the
+  same each attempt, so a lapsed claim sent again is recognisable as a
+  copy. Only a confirmed run is sent: a proposal is not yet what the
+  company says to its customer. The send answers counts (queued, queued
+  again, and the run's notices by e-mail status), not the e-mails: a run
+  of thousands of customers is read a page at a time.
+- **Failures are kept.** A 4xx reply, a connection or TLS failure, no
+  server or credentials that do not resolve are failed attempts, tried
+  again after 1, 5 and 15 minutes, 1 and 4 hours; a 5xx reply
+  (`collections.mail_refused`; `collections.mail_sign_in_refused` when
+  it answers the sign-in or the sender, which the connector's
+  administrator puts right, not the customer's address) or the sixth
+  failure leaves the e-mail
+  `failed` with the code (`listDunningEmails`), never dropped; sending
+  the run again queues it anew from no attempt, to the address and in
+  the letter as they are then. An e-mail of a run cancelled before it
+  went is `withdrawn`. A run's e-mails, and its notices without an
+  address (`no_address`), are listed by `GET
+  /v1/dunning-runs/{id}/emails`, paged by customer number and filtered
+  by status, customer and level (`status=failed`: what needs a look). A
+  failed attempt is logged with its code and, for a server's refusal,
+  its step and reply code alone: a reply's text often repeats the
+  address, which erasure cannot reach in a log. A subject's header is
+  folded at 78 characters (RFC 5322), so a long encoded Arabic subject
+  is never a line a server refuses.
+- **Audit, no event.** Each address added or changed and each e-mail
+  queued, queued again, sent, retried, failed or withdrawn writes an
+  audit record naming the run, the notice and the customer's number, never
+  the address or the text; no event is published, so no event carries
+  more than the dunning events do. The address, the subject and the body
+  as sent are personal data in the inventory (`records.Inventory`).
+- **Walkthrough.** `step_dunning_emails` (step 190): Ada connects Maple's
+  mail server, the stand-in (`smtptest/smtpstub`, STARTTLS with its own
+  certificate, on a loopback port), mail in the clear and a second server
+  refused; Ruth keeps Côte Marine's and Harbour Tools' addresses, the
+  second at a domain the stand-in refuses, a name with an address and a
+  second address refused; a proposed run is refused, a confirmed one sent;
+  Côte Marine's letter is taken, Harbour Tools' refused (550) and failed;
+  the address corrected and the run sent again, Côte Marine's is left
+  sent and Harbour Tools' sent; the audit trail names no address; the run
+  is cancelled.

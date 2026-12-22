@@ -722,6 +722,10 @@ func (s *server) newAPI() error {
 	if s.apiCfg.SFTPControl, err = egress.DialControl(cfg.Walkthrough.SFTP); err != nil { // config.Load refuses a stand-in outside development
 		return fmt.Errorf("erp-server: the walkthrough's SFTP stand-in: %w", err)
 	}
+	if s.apiCfg.SMTPControl, err = egress.DialControl(cfg.Walkthrough.SMTP); err != nil { // config.Load refuses a stand-in outside development
+		return fmt.Errorf("erp-server: the walkthrough's SMTP stand-in: %w", err)
+	}
+	s.apiCfg.SMTPRoots = cfg.Walkthrough.SMTPRoots
 	newSAP := s.sapClient
 	if newSAP == nil {
 		newSAP = sap.NewClient
@@ -845,7 +849,17 @@ func (s *server) startWorkers(runCtx context.Context) {
 	s.startAudit(runCtx)
 	s.startWebhooks(runCtx)
 	s.startWMS(runCtx)
+	s.startDunningMail(runCtx)
 	s.startAnalytics(runCtx)
+}
+
+// startDunningMail starts the dunning mailer (V071): it sends the e-mails
+// a run's send queued over the tenant's mail server, so it runs with or
+// without a bus.
+func (s *server) startDunningMail(runCtx context.Context) {
+	mailer := app.DunningMailer(s.apiCfg)
+	mailer.Pool, mailer.AppRole, mailer.WorkerRole, mailer.Log = s.pool, s.cfg.AppRole, s.cfg.WorkerRole, s.log
+	s.spawn("dunning mailer", func() { mailer.Run(runCtx) })
 }
 
 // startWMS starts the exchange with warehouse systems (ADR-0082 As built

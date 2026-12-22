@@ -457,6 +457,10 @@ type CreateDunningBlockRes interface {
 	createDunningBlockRes()
 }
 
+type CreateDunningRecipientRes interface {
+	createDunningRecipientRes()
+}
+
 type CreateDunningRunRes interface {
 	createDunningRunRes()
 }
@@ -1909,8 +1913,16 @@ type ListDunningBlocksRes interface {
 	listDunningBlocksRes()
 }
 
+type ListDunningEmailsRes interface {
+	listDunningEmailsRes()
+}
+
 type ListDunningNoticesRes interface {
 	listDunningNoticesRes()
+}
+
+type ListDunningRecipientsRes interface {
+	listDunningRecipientsRes()
 }
 
 type ListDunningRunsRes interface {
@@ -2897,6 +2909,10 @@ type ScheduleReportRes interface {
 	scheduleReportRes()
 }
 
+type SendDunningRunRes interface {
+	sendDunningRunRes()
+}
+
 type SendOutgoingEInvoiceRes interface {
 	sendOutgoingEInvoiceRes()
 }
@@ -3059,6 +3075,10 @@ type UpdateCycleCountMaterialRes interface {
 
 type UpdateDisputeCaseRes interface {
 	updateDisputeCaseRes()
+}
+
+type UpdateDunningRecipientRes interface {
+	updateDunningRecipientRes()
 }
 
 type UpdateEntryTemplateRes interface {

@@ -133,6 +133,9 @@ type Endpoints struct {
 	// (T86d).
 	Invoices Invoices
 	Accounts Accounts
+	// Mail is the tenant's mail server a run's notices are e-mailed over
+	// (V071, integration.Mail).
+	Mail MailServers
 	// Now is the clock a dunning block's end date is judged by, against
 	// the company's today; nil: the wall clock.
 	Now func() time.Time

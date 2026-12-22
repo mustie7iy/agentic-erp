@@ -2404,6 +2404,20 @@ type Handler interface {
 	//
 	// POST /v1/dunning-blocks
 	CreateDunningBlock(ctx context.Context, req *DunningBlockCreate, params CreateDunningBlockParams) (CreateDunningBlockRes, error)
+	// CreateDunningRecipient implements createDunningRecipient operation.
+	//
+	// Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071):
+	// `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the
+	// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+	// business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address
+	// an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer
+	// has one address per company (409 `collections.recipient_exists`); it is changed with
+	// `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit
+	// record names the customer, not the address, and no event is published. A retry with the same
+	// `Idempotency-Key` answers the address added. Human-only (`x-agent: false`).
+	//
+	// POST /v1/dunning-recipients
+	CreateDunningRecipient(ctx context.Context, req *DunningRecipientCreate, params CreateDunningRecipientParams) (CreateDunningRecipientRes, error)
 	// CreateDunningRun implements createDunningRun operation.
 	//
 	// Starts a dunning run for a company at a key date and answers its proposal (ADR-0065 §3-§5, T76a):
@@ -7960,6 +7974,20 @@ type Handler interface {
 	//
 	// GET /v1/dunning-blocks
 	ListDunningBlocks(ctx context.Context, params ListDunningBlocksParams) (ListDunningBlocksRes, error)
+	// ListDunningEmails implements listDunningEmails operation.
+	//
+	// The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its
+	// status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused
+	// or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went),
+	// its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice
+	// never queued, its customer without a dunning address in the company. A run never sent lists every
+	// notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the
+	// mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then
+	// notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a
+	// company the caller may not act in is not found (404).
+	//
+	// GET /v1/dunning-runs/{id}/emails
+	ListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (ListDunningEmailsRes, error)
 	// ListDunningNotices implements listDunningNotices operation.
 	//
 	// The notices a dunning run proposed (ADR-0065 §3-§4, T76a), one per customer: the customer's number
@@ -7972,6 +8000,14 @@ type Handler interface {
 	//
 	// GET /v1/dunning-runs/{id}/notices
 	ListDunningNotices(ctx context.Context, params ListDunningNoticesParams) (ListDunningNoticesRes, error)
+	// ListDunningRecipients implements listDunningRecipients operation.
+	//
+	// The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071,
+	// ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one
+	// customer (`customer_id`).
+	//
+	// GET /v1/dunning-recipients
+	ListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (ListDunningRecipientsRes, error)
 	// ListDunningRuns implements listDunningRuns operation.
 	//
 	// The dunning runs of the companies the caller may act in (ADR-0065 §3, T76a), each as
@@ -11841,6 +11877,33 @@ type Handler interface {
 	//
 	// POST /v1/reports/{id}:schedule
 	ScheduleReport(ctx context.Context, req *ReportScheduleSet, params ScheduleReportParams) (ScheduleReportRes, error)
+	// SendDunningRun implements sendDunningRun operation.
+	//
+	// E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP
+	// submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active
+	// integration connector of the kind `email` (`createConnector`), its password a secret under the
+	// tenant's own vault namespace. Each notice whose customer has a dunning address in the company
+	// (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no
+	// attachment, and queued in this request's transaction; it is sent after the commit, from the
+	// connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the
+	// send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or
+	// sent already is left as it is, so sending the run again queues only what was not: a notice whose
+	// customer has an address since, and a `failed` one, queued again to the customer's address and in the
+	// letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is
+	// queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the
+	// server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it
+	// `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's
+	// version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run,
+	// so the same tag sends it again). A run that is not `confirmed` is refused (409
+	// `collections.invalid_status`), as is a tenant without an active `email` connector (409
+	// `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation
+	// wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the
+	// run, the notice and the customer's number, never the address or the text; no event is published. A
+	// retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the
+	// caller may not act in is not found (404). Human-only (`x-agent: false`).
+	//
+	// POST /v1/dunning-runs/{id}:send
+	SendDunningRun(ctx context.Context, params SendDunningRunParams) (SendDunningRunRes, error)
 	// SendOutgoingEInvoice implements sendOutgoingEInvoice operation.
 	//
 	// Sends a valid outgoing e-invoice through an `einvoice_provider` connector to the company's
@@ -12574,6 +12637,18 @@ type Handler interface {
 	//
 	// PATCH /v1/dispute-cases/{id}
 	UpdateDisputeCase(ctx context.Context, req *DisputeCaseUpdate, params UpdateDisputeCaseParams) (UpdateDisputeCaseRes, error)
+	// UpdateDunningRecipient implements updateDunningRecipient operation.
+	//
+	// Changes the address, at the version the caller read (`If-Match`; 412 when another change came first;
+	// the version is the address's in `listDunningRecipients`). The address is an e-mail address alone
+	// (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the
+	// address they were queued with; a failed one goes to the new address when its run is sent again
+	// (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC
+	// 7396). An address of a company the caller may not act in is not found (404). Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/dunning-recipients/{id}
+	UpdateDunningRecipient(ctx context.Context, req *DunningRecipientUpdate, params UpdateDunningRecipientParams) (UpdateDunningRecipientRes, error)
 	// UpdateEntryTemplate implements updateEntryTemplate operation.
 	//
 	// Changes an active entry template (409 `ledger.template_retired` otherwise; `EntryTemplateChanged`).

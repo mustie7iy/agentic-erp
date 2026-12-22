@@ -3633,8 +3633,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V071 (2/2): a credit controller e-mails a confirmed dunning run's letters to its customers over the tenant's own SMTP submission server (an email connector, its password a tenant secret, never in the clear), to each customer's dunning address in the company; sent after the commit from the run's outbox rows, a failed send tried again and then kept failed, sent again with the run; every send audited without the address",
+        "r": "V071 · ADR-0065 As built V071 (slice 2) · 03-data-model §3.27 (dunning_recipient, dunning_email) · migration 000621 · connector kind email (integration.Mail, mailSettings, mailServerFree, checkOneActive; 409 integration.mail_server_exists) · platform/smtpclient (Send, StartTLS/TLS, Error, ErrInsecure), smtptest, smtptest/smtpstub · POST /v1/dunning-runs/{id}:send, GET /v1/dunning-runs/{id}/emails, GET/POST /v1/dunning-recipients, PATCH /v1/dunning-recipients/{id} (sendDunningRun, listDunningEmails, listDunningRecipients, createDunningRecipient, updateDunningRecipient: DunningEmail, DunningEmailPage, DunningRunSent, DunningRecipient, DunningRecipientCreate, DunningRecipientUpdate, DunningRecipientPage) · collections.SendRun, Mailer, MailServers, AddRecipient, ChangeRecipient · app.DunningMailer, Config.SMTPControl/SMTPRoots · ERP_WALKTHROUGH_SMTP(_CA) · records.Inventory (dunning_recipient.email, dunning_email.recipient/subject/body) · TestSendDunningRun, TestSendDunningRunRefused, TestDunningMailOutcomes, TestDunningMailSettled, TestDunningRecipients, TestDunningMailDatabaseFailures, TestMailConnectorSettings, TestOneMailServer, TestMailServer, TestDunningRecipientRules, TestDunningEmailRules, TestDunningEmailsDownRefused, TestSend, TestSendRefused, TestSendUnreached, TestLongSubjectFolded (smtpclient) · walkthrough step_dunning_emails (step 190)",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0065",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: dunning variants: dunning letters sent by e-mail (V071 slice 2), procedures per customer, charges and minimum amounts per currency, blocks in the collection worklist, scheduled and large runs as a workflow, a cancellation's reversal on a date of its own, tax on dunning charges (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: dunning variants: procedures per customer, charges and minimum amounts per currency, blocks in the collection worklist, scheduled and large runs as a workflow, a cancellation's reversal on a date of its own, tax on dunning charges (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T76b, Later · docs/design/plan-depth-1.md §T76e, Later · docs/design/plan-depth-3.md §dun, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
