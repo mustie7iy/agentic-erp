@@ -56879,6 +56879,29 @@ func (s *IncomingPaymentCreate) Validate() error {
 	return nil
 }
 
+func (s *IncomingPaymentCreditMemo) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Amount.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "amount",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
 func (s *IncomingPaymentCustomer) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer
@@ -57085,6 +57108,24 @@ func (s *IncomingPaymentItem) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "cash_discount",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.CreditMemo.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "credit_memo",
 			Error: err,
 		})
 	}

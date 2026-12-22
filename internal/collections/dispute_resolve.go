@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"slices"
 	"time"
 
@@ -298,15 +297,15 @@ func (e *Endpoints) invoiceOf(ctx context.Context, it CaseItem, sources map[ledg
 // creditMemo enters and posts the customer credit memo of an item: the
 // case's company and customer, the invoice's currency, named, dated and
 // posted on date, its items the invoice's in proportion to the accepted
-// part of its gross amount (creditedItems), and the case's item as its
-// source, by the case's id and the item's number. It keeps the invoice's
-// term (ADR-0063 §7). A refusal names the resolution (asResolution).
+// part of its gross amount (receivables.CreditedItems), and the case's
+// item as its source, by the case's id and the item's number. It keeps
+// the invoice's term (ADR-0063 §7). A refusal names the resolution (asResolution).
 func (e *Endpoints) creditMemo(ctx context.Context, c Case, it CaseItem, inv receivables.Invoice, accepted money.Minor,
 	date time.Time) (receivables.Invoice, error) {
 	lead := fmt.Sprintf("Item %d's credit memo, crediting %s %s of customer invoice %s, cannot be posted: ", it.ItemNo,
 		accepted.Plain(inv.Exponent), inv.Currency, inv.DocumentNumber)
 	in := receivables.Input{LegalEntityID: c.LegalEntityID, CustomerID: c.CustomerID, Kind: receivables.KindCreditMemo, ReferenceInvoiceID: &inv.ID,
-		InvoiceDate: date, PostingDate: &date, Currency: inv.Currency, Items: creditedItems(inv, accepted),
+		InvoiceDate: date, PostingDate: &date, Currency: inv.Currency, Items: receivables.CreditedItems(inv, accepted),
 		Source: &receivables.Source{ID: it.ID, Number: fmt.Sprintf("%s/%d", c.ID, it.ItemNo)}} // 36 + 1 + 2 characters, within 40
 	draft, err := e.Invoices.CreateInvoice(ctx, in)
 	if err != nil {
@@ -320,35 +319,6 @@ func (e *Endpoints) creditMemo(ctx context.Context, c Case, it CaseItem, inv rec
 		return receivables.Invoice{}, asResolution(err, lead)
 	}
 	return v, nil
-}
-
-// creditedItems are the invoice's items credited in proportion to the
-// accepted part of its gross amount: the accepted amount shared out over
-// the items by their gross amounts, and each item's share over its net
-// amount and its tax by theirs (money.Allocate, so each level adds up
-// exactly), the tax given as the share of what the item bore, rounded
-// once per memo (ADR-0049 §8; ADR-0065 As built T86d), with its tax code,
-// jurisdiction and, under the reverse charge, its goods type and GTIN
-// (ADR-0061 As built A004). An item whose share is zero is left out.
-func creditedItems(inv receivables.Invoice, accepted money.Minor) []receivables.ItemInput {
-	grosses := make([]*big.Rat, len(inv.Items))
-	for i, it := range inv.Items {
-		grosses[i] = ratio(it.Net+it.Tax, accepted, inv.Gross)
-	}
-	shares, _ := money.Allocate(grosses) // the shares add up to the accepted amount, at most the invoice's gross: in range
-	var out []receivables.ItemInput
-	for i, it := range inv.Items {
-		if shares[i] == 0 {
-			continue
-		}
-		// The parts add up to the item's share: in range.
-		parts, _ := money.Allocate([]*big.Rat{ratio(it.Net, shares[i], it.Net+it.Tax), ratio(it.Tax, shares[i], it.Net+it.Tax)})
-		tax := parts[1]
-		out = append(out, receivables.ItemInput{Description: it.Description, AccountID: it.AccountID,
-			Net: receivables.Amount{Value: parts[0].Plain(inv.Exponent), Currency: inv.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction,
-			GoodsType: it.GoodsType, GTIN: it.GTIN, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID, Tax: &tax})
-	}
-	return out
 }
 
 // writeOff posts the write-off of the accepted amounts: one entry of

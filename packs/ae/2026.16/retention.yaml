@@ -1,0 +1,18 @@
+# Retention periods (V493, ADR-0079 §2): how long UAE law requires a
+# taxable person to keep the records of a tax period, as the default of a
+# company's retention rule. Applying the pack takes a period where the
+# company has no rule of its own for the kind; one it set itself is kept.
+# Unsigned: packs/ae/LEGAL-PENDING-V493.md lists what waits for the legal
+# specialist. Personal data has no period here: its deletion runs only
+# under a rule the tenant set (ADR-0079 §5).
+#
+# journal_entry: seven years after the tax period (the financial year,
+# Article 57) ends, Federal Decree-Law No. 47 of 2022 Article 56(1), which
+# applies notwithstanding the Tax Procedures Law's five years (Cabinet
+# Decision No. 74 of 2023 Article 3(1)(a)); read on 2026-12-03 in the
+# Ministry of Finance's translation of the 2022 text. The rule decides
+# only which years may be archived, and archiving deletes nothing.
+retention:
+  - kind: journal_entry
+    years: 7
+    source: "Federal Decree-Law No. 47 of 2022 on the Taxation of Corporations and Businesses, Article 56(1): seven years following the end of the Tax Period the records relate to"

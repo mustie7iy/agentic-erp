@@ -34,6 +34,43 @@ type TaxSettings struct {
 	// specification leaves open (ADR-0061 As built A013); nil: as the
 	// specification alone says, which refuses what it does not cover.
 	AuditFile *AuditFileSettings `yaml:"audit_file,omitempty" json:"audit_file,omitempty"`
+	// PaymentDifferences are, by the kind of a payment-difference reason,
+	// whether what a customer's payment leaves unpaid and its reason
+	// writes off reduces the output tax, and how (ADR-0063 As built V012);
+	// a kind not listed, or none listed: it reduces none.
+	PaymentDifferences []DifferenceTax `yaml:"payment_differences,omitempty" json:"payment_differences,omitempty"`
+}
+
+// DifferenceTax is the country's rule for the tax of a payment difference
+// of one kind written off (V012).
+type DifferenceTax struct {
+	// Kind is one of DifferenceKinds.
+	Kind string `yaml:"kind" json:"kind"`
+	// Tax is DifferenceTaxCreditMemo (the write-off is a credit memo
+	// crediting the invoice, its tax the invoice's share, which reduces
+	// the output tax: in the UAE a tax credit note) or DifferenceTaxNone
+	// (a write-off without tax: the output tax stays as invoiced).
+	Tax string `yaml:"tax" json:"tax"`
+	// Source is the law the rule rests on.
+	Source string `yaml:"source" json:"source"`
+	// PendingSignOff marks a rule the tax specialist has not confirmed yet.
+	PendingSignOff bool `yaml:"pending_sign_off,omitempty" json:"pending_sign_off,omitempty"`
+}
+
+// The tax of a payment difference written off (DifferenceTax.Tax).
+const (
+	DifferenceTaxCreditMemo = "credit_memo"
+	DifferenceTaxNone       = "none"
+)
+
+// CreditsDifference reports whether a payment difference of the kind
+// written off is a credit memo that reduces the output tax
+// (DifferenceTaxCreditMemo); false for "" and a kind the settings do not
+// list.
+func (s TaxSettings) CreditsDifference(kind string) bool {
+	return kind != "" && slices.ContainsFunc(s.PaymentDifferences, func(d DifferenceTax) bool {
+		return d.Kind == kind && d.Tax == DifferenceTaxCreditMemo
+	})
 }
 
 // AuditFileSettings are a country pack's readings of its tax audit file's
@@ -158,7 +195,8 @@ func (s TaxSettings) RateTypeOrAverage() string {
 
 // IsZero reports whether the settings are all defaults.
 func (s TaxSettings) IsZero() bool {
-	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil && s.AuditFile == nil
+	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil && s.AuditFile == nil &&
+		len(s.PaymentDifferences) == 0
 }
 
 // Threshold is the tier's amount and whether a total equal to it is in the
@@ -228,6 +266,26 @@ func (v *validator) auditFile(path string, a AuditFileSettings) {
 	}
 }
 
+// paymentDifferences checks the rules for payment differences: each of a
+// kind the list knows, once, with a tax treatment the list knows and the
+// law it rests on.
+func (v *validator) paymentDifferences(path string, ds []DifferenceTax) {
+	seen := map[string]bool{}
+	for i, d := range ds {
+		dp := path + "[" + strconv.Itoa(i) + "]"
+		if !slices.Contains(DifferenceKinds, d.Kind) || seen[d.Kind] {
+			v.err(dp+".kind", "kind %q must be one of %v, once", d.Kind, DifferenceKinds)
+		}
+		seen[d.Kind] = true
+		if d.Tax != DifferenceTaxCreditMemo && d.Tax != DifferenceTaxNone {
+			v.err(dp+".tax", "tax %q must be %s or %s", d.Tax, DifferenceTaxCreditMemo, DifferenceTaxNone)
+		}
+		if strings.TrimSpace(d.Source) == "" {
+			v.err(dp+".source", "the law the payment difference's tax rests on is required")
+		}
+	}
+}
+
 func twoCapitals(s string) bool {
 	return len(s) == 2 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'A' && s[1] <= 'Z'
 }
@@ -239,6 +297,7 @@ func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
 	if s.AuditFile != nil {
 		v.auditFile(path+".audit_file", *s.AuditFile)
 	}
+	v.paymentDifferences(path+".payment_differences", s.PaymentDifferences)
 	if !slices.Contains(rateTypes, s.RateTypeOrAverage()) {
 		v.err(path+".rate_type", "rate type %q must be one of %v", s.RateType, rateTypes)
 	}

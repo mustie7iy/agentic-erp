@@ -70980,6 +70980,82 @@ func (s *IncomingPaymentCreate) SetOnAccount(val OptBool) {
 	s.OnAccount = val
 }
 
+// The credit memo that credited what of an item an incoming payment paid in part its reason wrote off
+// (V012, ADR-0063 As built V012): a reason whose treatment is `write_off` and whose `kind` the
+// company's country reduces the output tax for (`companies[].tax_settings.payment_differences`, its
+// country pack's: in the UAE pack 2026.16 `cash_discount` and `price_reduction`, by a tax credit note;
+// in the Canadian pack 2026.15 `price_reduction`, by a credit note; both unsigned, pending the tax
+// adviser). The memo credits the item's invoice by that amount, each of the invoice's items in
+// proportion to its gross amount with its tax code and its share of the tax it bore, its net on the
+// reason's account; it is posted on the payment's posting date and applied with the invoice as a later
+// item of the payment, so the invoice is cleared and nothing of it stays open.
+// Ref: #/components/schemas/IncomingPaymentCreditMemo
+type IncomingPaymentCreditMemo struct {
+	// The credit memo (`GET /v1/customer-invoices/{id}`), kind `credit_memo`, naming the item's invoice;
+	// its source is the payment's item: `source_document_number` is the payment's id in 32 hexadecimal
+	// digits, a slash and the item's number.
+	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
+	// The memo's document number.
+	DocumentNumber string `json:"document_number"`
+	// What the memo credited, its gross amount, in the payment's currency, which is the invoice's.
+	Amount Money `json:"amount"`
+	// The code of the company's payment-difference reason
+	// (`companies[].receivables.payment_difference_reasons`).
+	Reason string `json:"reason"`
+	// The free text on the reason; absent when none was given.
+	ReasonText OptString `json:"reason_text"`
+}
+
+// GetCustomerInvoiceID returns the value of CustomerInvoiceID.
+func (s *IncomingPaymentCreditMemo) GetCustomerInvoiceID() uuid.UUID {
+	return s.CustomerInvoiceID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *IncomingPaymentCreditMemo) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetAmount returns the value of Amount.
+func (s *IncomingPaymentCreditMemo) GetAmount() Money {
+	return s.Amount
+}
+
+// GetReason returns the value of Reason.
+func (s *IncomingPaymentCreditMemo) GetReason() string {
+	return s.Reason
+}
+
+// GetReasonText returns the value of ReasonText.
+func (s *IncomingPaymentCreditMemo) GetReasonText() OptString {
+	return s.ReasonText
+}
+
+// SetCustomerInvoiceID sets the value of CustomerInvoiceID.
+func (s *IncomingPaymentCreditMemo) SetCustomerInvoiceID(val uuid.UUID) {
+	s.CustomerInvoiceID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *IncomingPaymentCreditMemo) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *IncomingPaymentCreditMemo) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetReason sets the value of Reason.
+func (s *IncomingPaymentCreditMemo) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetReasonText sets the value of ReasonText.
+func (s *IncomingPaymentCreditMemo) SetReasonText(val OptString) {
+	s.ReasonText = val
+}
+
 // A customer whose open items an incoming payment applied with its receipt, and its part (T75h).
 // Ref: #/components/schemas/IncomingPaymentCustomer
 type IncomingPaymentCustomer struct {
@@ -71133,6 +71209,9 @@ type IncomingPaymentItem struct {
 	// The cash discount the item took (`IncomingPaymentItemRef.cash_discount`), in the payment's currency:
 	// debited with its share of the item's output tax in the clearing entry; absent when it took none.
 	CashDiscount OptMoney `json:"cash_discount"`
+	// The credit memo that credited what of the item, paid in part, its reason wrote off, reducing the
+	// invoice's tax (V012); absent otherwise. The memo's own item is a later item of the payment.
+	CreditMemo OptIncomingPaymentCreditMemo `json:"credit_memo"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -71215,6 +71294,11 @@ func (s *IncomingPaymentItem) GetCashDiscount() OptMoney {
 	return s.CashDiscount
 }
 
+// GetCreditMemo returns the value of CreditMemo.
+func (s *IncomingPaymentItem) GetCreditMemo() OptIncomingPaymentCreditMemo {
+	return s.CreditMemo
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *IncomingPaymentItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -71293,6 +71377,11 @@ func (s *IncomingPaymentItem) SetWriteOff(val OptIncomingPaymentWriteOff) {
 // SetCashDiscount sets the value of CashDiscount.
 func (s *IncomingPaymentItem) SetCashDiscount(val OptMoney) {
 	s.CashDiscount = val
+}
+
+// SetCreditMemo sets the value of CreditMemo.
+func (s *IncomingPaymentItem) SetCreditMemo(val OptIncomingPaymentCreditMemo) {
+	s.CreditMemo = val
 }
 
 // An open item an incoming payment is applied to (fiscal_year, journal_entry_id, line_no), with what
@@ -101037,6 +101126,52 @@ func (o OptGroupCompany) Get() (v GroupCompany, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptGroupCompany) Or(d GroupCompany) GroupCompany {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptIncomingPaymentCreditMemo returns new OptIncomingPaymentCreditMemo with value set to v.
+func NewOptIncomingPaymentCreditMemo(v IncomingPaymentCreditMemo) OptIncomingPaymentCreditMemo {
+	return OptIncomingPaymentCreditMemo{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptIncomingPaymentCreditMemo is optional IncomingPaymentCreditMemo.
+type OptIncomingPaymentCreditMemo struct {
+	Value IncomingPaymentCreditMemo
+	Set   bool
+}
+
+// IsSet returns true if OptIncomingPaymentCreditMemo was set.
+func (o OptIncomingPaymentCreditMemo) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptIncomingPaymentCreditMemo) Reset() {
+	var v IncomingPaymentCreditMemo
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptIncomingPaymentCreditMemo) SetTo(v IncomingPaymentCreditMemo) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptIncomingPaymentCreditMemo) Get() (v IncomingPaymentCreditMemo, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptIncomingPaymentCreditMemo) Or(d IncomingPaymentCreditMemo) IncomingPaymentCreditMemo {
 	if v, ok := o.Get(); ok {
 		return v
 	}

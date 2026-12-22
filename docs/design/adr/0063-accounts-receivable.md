@@ -2641,3 +2641,79 @@ from memory), a receivables document of its own (migration 000627,
 - Tests: receivables' `TestRefundCreditMemo`; db's
   `TestCustomerRefunds` and `TestCustomerRefundsRevert`. Walkthrough step 190
   (`step_credit_memo_refund`).
+
+### As built V012: the tax of a payment difference written off (po:2026-12-02 · po:2026-12-20 · PO 2026-12-21)
+
+- The product owner decided on 2026-12-21 how a customer's short payment
+  written off is taxed, by its reason: (a) a cash discount taken within
+  terms reduces no GST/HST in Canada and reduces the UAE's output tax by
+  a tax credit note; (b) a later price reduction reduces the tax by a
+  credit memo in both countries; (c) a tolerance or a bad debt reduces
+  nothing, and bad-debt relief is not built here (it is its own step,
+  `createBadDebtRelief`). The legal readings behind (a) to (c), but
+  Canada's cash discount (ETA s. 161, confirmed by the tax specialist on
+  2026-11-21), are to be confirmed by the tax adviser
+  (`packs/<cc>/TAX-PENDING-V012.md`).
+- A reason (`companies[].receivables.payment_difference_reasons[]`) may
+  name its `kind`: `cash_discount`, `price_reduction`, `tolerance` or
+  `bad_debt`; none is a reason the tax ignores, as before. The country
+  pack says per kind what the tax does
+  (`companies[].tax_settings.payment_differences[]`: `credit_memo` or
+  `none`, its source, `pending_sign_off`), in UAE 2026.16 and Canada
+  2026.15, both unsigned (ADR-0048 As built V012).
+- A write-off reason whose kind the company's rules credit posts, with
+  the payment and in its transaction, a customer credit memo crediting
+  the item's invoice: the difference shared out over the invoice's items
+  by their gross amounts (`receivables.CreditedItems`, which collections'
+  accepted dispute also uses) and each share split into net and the
+  item's tax by the same proportion, the nets on the reason's account,
+  dated the payment's date, its source the payment's item (a name-based
+  id of the payment and the item's number, since an invoice names its
+  source once; `source_document_number` the payment's id and the item's
+  number). The payment applies the memo
+  as an item of its own, so the clearing entry offsets the receipt, the
+  invoice and the memo; the item shows the memo (`credit_memo` on
+  `IncomingPaymentItem`: id, number, amount, reason and text; migration
+  000635) instead of a `write_off`. An application of a credit on account
+  (`applyIncomingPaymentOnAccount`) does the same.
+- What a memo credits counts against the underpayment tolerance as a
+  write-off does (`ledger.ReceiptApplication.Credited`): the tolerance
+  limits what the company gives up, whatever the tax does with it.
+- Refusals: an item that is no posted customer invoice in the payment's
+  currency (a residual item, a memo, a down-payment request; 422
+  `receivables.no_credited_invoice` on the item's `residual.reason`), a
+  difference not less than the invoice (422
+  `receivables.invalid_residual`), a credited item taking its cash
+  discount (422 `ledger.invalid_discount`, as for any item paid in part),
+  and whatever entering or posting the memo refuses (more than earlier
+  memos left of the invoice, `receivables.credit_exceeds_invoice`; its
+  account blocked; the customer blocked for posting; the period closed),
+  led by the item and named on its `residual.reason`.
+- Lock order, the same in both operations: the customer, the memo's
+  number range, the credited invoices `FOR UPDATE` in id order, every
+  entry lock (`LockAllEntries`), the memo's journal number, then the
+  clearing.
+- Decided by default: the memo is posted, not left a draft, since the
+  payment's clearing needs its item; undoing the payment or the
+  application leaves the memo posted and its credit open, as undoing
+  clears nothing else it posted (a reversal of the memo is the AR
+  accountant's); a residual reason's kind changes nothing (the residual
+  stays owed, nothing is given up yet); the memo's text is the invoice
+  items' text, not the reason's; a customer blocked for posting may still
+  pay, but not with a credited difference, as no memo is posted to it
+  (`receivables.customer_not_usable`): a plain write-off or a residual
+  takes the difference meanwhile.
+- Left open: the UAE's `items[].cash_discount` by payment terms (PO
+  2026-11-22) still posts the discount with its tax share in the
+  clearing entry and issues no tax credit note, which (a) may require
+  (`packs/ae/TAX-PENDING-V012.md`); the tax adviser's confirmation of
+  every pending reading; bad-debt relief on a short payment; a
+  difference credited on an item in another currency than the payment.
+- Tests: receivables' `TestDifferenceCreditMemo`,
+  `TestDifferenceWithoutTax`, `TestDifferenceCreditRefusals`,
+  `TestDifferenceCreditTwice`, `TestUAEDifferenceCreditMemo`,
+  `TestDifferenceMemoRefused`, `TestDifferenceCreditOnAccount`,
+  `TestDifferenceCreditFailures`; ledger's `TestApplyReceiptCredited`;
+  countrypack's `TestDifferenceTaxPacks`;
+  db's `TestIncomingPaymentCreditMemoRules`. Walkthrough
+  `step_difference_tax`.

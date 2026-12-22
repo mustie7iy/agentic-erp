@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 	"testing"
@@ -459,6 +460,39 @@ func TestApplyReceiptWriteOff(t *testing.T) {
 			t.Errorf("got %s (%s), want ledger.account_not_postable naming item 1's write-off account", p.Code, p.Detail)
 		}
 	})
+}
+
+// TestApplyReceiptCredited (V012): what credit memos among the items
+// credit of other items' differences counts against the underpayment
+// tolerance as a write-off does, in its amount and in its percent's base:
+// 3.00 short with 1.00 credited is within CAD 5.00 and 5%, 3.00 with 2.50
+// is not; credited amounts adding up out of range are refused.
+func TestApplyReceiptCredited(t *testing.T) {
+	r := receiptSetup(t, withDifferences)
+	north := r.newCustomer(t, "BP00000031", true)
+	application := func(credited ...money.Minor) ledger.ReceiptApplication {
+		in := r.application(r.received(t, 9700, "EUR", "2026-03-20"), north, "EUR", "2026-03-21", r.owed(t, north, 10000, "EUR", "2026-03-01"))
+		in.Under, in.Credited = tolerance(500, "5"), credited
+		return in
+	}
+	if got := r.apply(t, application(100)).Difference; got != 300 {
+		t.Errorf("difference within the tolerance with 1.00 credited: got %d, want 300", got)
+	}
+	for _, c := range []struct {
+		name     string
+		credited []money.Minor
+		code     string
+		detail   string
+	}{
+		{"beyond the tolerance with what is credited", []money.Minor{250}, "ledger.clearing_not_balanced", "by 5.50: an underpayment beyond"},
+		{"credited amounts out of range", []money.Minor{math.MaxInt64, 1}, "ledger.amount_too_large", "add up to more"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if p := r.refusal(t, application(c.credited...)); p.Code != c.code || !strings.Contains(p.Detail, c.detail) {
+				t.Errorf("got %s (%s), want %s %q", p.Code, p.Detail, c.code, c.detail)
+			}
+		})
+	}
 }
 
 // TestApplyReceiptWriteOffTradingPartner (T75o, ADR-0059 §4): a reason's

@@ -5896,7 +5896,7 @@ step_uae() {
   say "unsigned too (A005, packs/ae/TAX-PENDING-A005.md), and 2026.15 how the audit file lists a purchase line without a"
   say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false, 2026.16 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -25698,6 +25698,78 @@ step_short_payment_dispute() {
   passed
 }
 
+# step_difference_tax is V012 (ADR-0063 As built V012; PO 2026-12-21): the
+# tax of a short payment written off follows its reason's kind. Ada applies
+# Canada pack 2026.15 to Maple, unsigned (packs/ca/TAX-PENDING-V012.md):
+# a price reduction is credited by a credit memo reducing the GST, a cash
+# discount reduces no GST (ETA s. 161). She gives Maple two reasons of
+# those kinds, both written off to 6850. Northwind pays CAD 1,045.80 of an
+# invoice of 1,050.00 (1,000.00 plus 50.00 GST on GO5), the price reduced
+# by 4.20 after the invoice: the payment posts a credit memo of 4.00 and
+# 0.20 GST crediting the invoice and applies it, so nothing stays open.
+# Northwind pays 208.95 of an invoice of 210.00 after taking a 1.05 cash
+# discount: a plain write-off, no memo, the GST untouched.
+step_difference_tax() {
+  heading "Step 193 — The tax of a short payment written off follows its reason: Canada pack 2026.15 applied (unsigned); a price reduction credited by a credit memo with its GST; a cash discount written off without a tax reduction"
+  local cr invoice entry payment memo clearing
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  as ada
+  say "Canada 2026.15 says what the GST does with a short payment written off, by its reason's kind: a later price"
+  say "reduction is credited by a credit memo (ETA s. 232), a cash discount reduces nothing (s. 161); no adviser has signed"
+  say "the rest yet (packs/ca/TAX-PENDING-V012.md), so the pack is not signed off. Ada applies it to $CC:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.15\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.15 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the rules in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$CC"'") | [.tax_settings.payment_differences[] | "\(.kind) \(.tax)"] | join(", ")')" \
+    "cash_discount none, price_reduction credit_memo, tolerance none, bad_debt none"
+  tax_setting_governed "$cr" "Canada pack 2026.15" "A price reduction credited with its GST"
+  say "Ada adds two reasons of those kinds, both written off to 6850 (tier 3, as every reason):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  jq --arg cc "$CC" '{title: "Price reductions and cash discounts", rationale: "Their tax follows their kind (V012)", base_version: .items[0].number,
+    proposed: (.items[0].document | .companies |= map(if .code == $cc then .receivables.payment_difference_reasons += [
+      {code: "price_cut", description: "Price reduced after the invoice", treatment: "write_off", account: "6850", kind: "price_reduction"},
+      {code: "early_payment", description: "Cash discount the customer took", treatment: "write_off", account: "6850", kind: "cash_discount"}]
+      else . end))}' "$WORK/last.json" >"$WORK/kinds.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @kinds.json
+  tax_setting_governed "$(field .id)" "the reasons' kinds" "Reasons for a price reduction and a cash discount"
+  as ruth
+  say "Maple invoices Northwind CAD 1,000.00 plus 5% GST. Sales then agrees a price 4.00 lower; Northwind pays 1,045.80:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Consulting\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}]}"
+  api 200 '"customer invoice \(.document_number): \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" \
+    -body "{\"posting_date\": \"$TODAY\"}"
+  invoice=$(field .id) entry=$(field .journal_entry_id)
+  northwind_receipt 1045.80
+  as ruth
+  say "Ruth gives the 4.20 the reason price_cut: the payment posts a credit memo crediting the invoice, 4.00 and its GST:"
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), difference \(.difference.amount)", (.items[] | "  item \(.item_no): \(.amount.amount)\(if .credit_memo then ", credited by memo \(.credit_memo.document_number), \(.credit_memo.amount.amount) (\(.credit_memo.reason))" else "" end)")' \
+    createIncomingPayment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$entry\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"4.20\", \"currency\": \"CAD\"}, \"reason\": \"price_cut\", \"reason_text\": \"Price agreed with Northwind's buyer\"}}]}"
+  payment=$(field .id) clearing=$(field .journal_entry_id)
+  memo=$(field '.items[0].credit_memo.customer_invoice_id')
+  expect "the items" "$(field '[.items[] | "\(.amount.amount) \(.credit_memo.amount.amount // "-") \(.write_off == null)"] | join(", ")')" "1050.00 4.20 true, -4.20 - true"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$memo"
+  say "  credit memo $(field .document_number): net $(field .net_amount.amount), GST $(field .tax_amount.amount), $(field .status)"
+  expect "the credit memo" "$(field '"\(.kind) \(.reference_invoice_id == "'"$invoice"'") \(.net_amount.amount) \(.tax_amount.amount) \(.status)"')" "credit_memo true 4.00 0.20 posted"
+  QUIET=1 api 200 '' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the memo's lines" "$(field '[.lines[] | "\(.account_id) \(.amount.amount)"] | sort | join(", ")')" \
+    "$(printf '%s\n' "$(account 1200) -4.20" "$(account 2300) 0.20" "$(account 6850) 4.00" | sort | paste -sd, - | sed 's/,/, /g')"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$CUSTOMER" -p page_size=100
+  expect "the invoice or the memo open" "$(field "[.items[] | select(.journal_entry_id == \"$entry\" or .journal_entry_id == \"$clearing\")] | length")" 0
+  say "A second invoice, 200.00 plus GST; Northwind takes a 1.05 cash discount. In Canada that reduces no GST: a write-off"
+  say "to 6850 as before, no memo:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Workshop\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"200.00\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}]}"
+  QUIET=1 api 200 '' postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  entry=$(field .journal_entry_id)
+  northwind_receipt 208.95
+  as ruth
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency)", (.items[] | "  item \(.item_no): \(.amount.amount), written off \(.write_off.amount.amount // "none") (\(.write_off.reason // "-"))")' \
+    createIncomingPayment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$entry\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"1.05\", \"currency\": \"CAD\"}, \"reason\": \"early_payment\"}}]}"
+  expect "the cash discount" "$(field '[.items[] | "\(.write_off.amount.amount) \(.write_off.account_number) \(.credit_memo == null)"] | join(", ")')" "1.05 6850 true"
+  passed
+}
+
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
 # ADR-0086, S1): Ada asks for a run of the risk agent through the API,
 # which queues it with its Operation for the operator-run runner (S3) to
@@ -28888,7 +28960,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_difference_tax step_close'
 
 main() {
   stop_unseen
