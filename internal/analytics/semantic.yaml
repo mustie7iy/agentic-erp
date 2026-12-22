@@ -539,7 +539,7 @@ metrics:
 
   - name: goods_receipt_value
     label: Goods receipt value
-    description: "Value of the goods received into the valuated stock of materials in the period, by plant, from outside the plants: purchase receipts net of their reversals and returns to the supplier (101, 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and customers' returns (653); transfers between plants, stock types and locations, count differences and revaluations are neither receipts nor issues. A reversal nets in the period it is posted in. In each plant's company's local currency."
+    description: "Value of the goods received into the valuated stock of materials in the period, by plant, from outside the plants: purchase receipts net of their reversals and returns to the supplier (101, 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and customers' returns net of their reversals (653, 654); transfers between plants, stock types and locations, count differences and revaluations are neither receipts nor issues. A reversal nets in the period it is posted in. In each plant's company's local currency."
     synonyms: [receipts value, value received, inward stock value]
     type: money
     source: stock_movement_values
@@ -550,7 +550,7 @@ metrics:
 
   - name: goods_receipt_quantity
     label: Goods receipt quantity
-    description: "Quantity of the goods received into the valuated stock of materials in the period, by plant, from outside the plants: purchase receipts net of their reversals and returns to the supplier (101, 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and customers' returns (653); transfers between plants, stock types and locations, count differences and revaluations are neither receipts nor issues. A reversal nets in the period it is posted in. In each material's base unit; two units are never added together."
+    description: "Quantity of the goods received into the valuated stock of materials in the period, by plant, from outside the plants: purchase receipts net of their reversals and returns to the supplier (101, 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and customers' returns net of their reversals (653, 654); transfers between plants, stock types and locations, count differences and revaluations are neither receipts nor issues. A reversal nets in the period it is posted in. In each material's base unit; two units are never added together."
     synonyms: [receipts quantity, quantity received, inward stock quantity]
     type: quantity
     source: stock_movement_quantities

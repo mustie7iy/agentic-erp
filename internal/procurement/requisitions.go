@@ -41,6 +41,10 @@ type Item struct {
 	// contract's item, and on an order change's item proposed before it
 	// existed, which keeps the order item's (writeOrderItems).
 	UnderDelivery string `json:"under_delivery_pct,omitempty"`
+	// CompletedByHand is an order item's delivery-completed indicator as
+	// a buyer last set it (V381): true, nothing more of it is expected,
+	// whatever was received. False on every other item.
+	CompletedByHand bool `json:"completed_by_hand,omitempty"`
 	// The price a released order item's goods movements are valued at
 	// through GR/IR, fixed when it is released (T47a); none before.
 	ValuationPrice     *money.Minor `json:"valuation_price"`

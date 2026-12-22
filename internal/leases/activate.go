@@ -41,7 +41,9 @@ type Accounts interface {
 }
 
 // Schedule is the contract's schedule: the stored one of an active
-// contract, computed from its payments for a draft (ADR-0073 §8).
+// contract, the version it reads (ADR-0073 §12), computed from its payments
+// for a draft (ADR-0073 §8). Liability and RightOfUse are what its
+// activation measured.
 func (c Contract) Schedule(ctx context.Context, tx pgx.Tx) (Schedule, error) {
 	if c.Status == Draft {
 		return c.Terms().Schedule(c.Payments, c.annualRate()), nil
@@ -50,7 +52,7 @@ func (c Contract) Schedule(ctx context.Context, tx pgx.Tx) (Schedule, error) {
 			l.closing_liability, l.depreciation, l.right_of_use_closing
 		FROM leases.schedule_line l
 		JOIN leases.payment p ON p.tenant_id = l.tenant_id AND p.contract_id = l.contract_id AND p.revision = $2 AND p.payment_no = l.line_no
-		WHERE l.contract_id = $1 ORDER BY l.line_no`, c.ID, c.PaymentsRevision)
+		WHERE l.contract_id = $1 AND l.schedule_version = $3 ORDER BY l.line_no`, c.ID, c.PaymentsRevision, c.ScheduleVersion)
 	lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Line, error) {
 		var l Line
 		return l, r.Scan(&l.No, &l.Start, &l.End, &l.PaymentDate, &l.Opening, &l.Payment, &l.Interest, &l.Closing, &l.Depreciation,
@@ -176,29 +178,37 @@ func (e *Endpoints) Activate(ctx context.Context, id uuid.UUID, ifMatch func(int
 // keep stores the schedule's lines and marks the contract active with the
 // amounts and the entry its activation posted.
 func keep(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c Contract, s Schedule, entry ledger.Entry) error {
-	n := len(s.Lines)
-	nos, starts, ends := make([]int32, n), make([]time.Time, n), make([]time.Time, n)
-	amounts := make([][]int64, 6)
-	for i := range amounts {
-		amounts[i] = make([]int64, n)
-	}
-	for i, l := range s.Lines {
-		nos[i], starts[i], ends[i] = l.No, l.Start, l.End
-		for j, a := range []money.Minor{l.Opening, l.Payment, l.Interest, l.Closing, l.Depreciation, l.RightOfUseCarrying} {
-			amounts[j][i] = int64(a)
-		}
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO leases.schedule_line (tenant_id, contract_id, line_no, period_start, period_end, opening_liability, payment,
-			interest, closing_liability, depreciation, right_of_use_closing)
-		SELECT $1, $2, x.* FROM unnest($3::int[], $4::date[], $5::date[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[])
-			AS x (line_no, period_start, period_end, opening, payment, interest, closing, depreciation, carrying)`,
-		p.TenantID, c.ID, nos, starts, ends, amounts[0], amounts[1], amounts[2], amounts[3], amounts[4], amounts[5]); err != nil {
-		return fmt.Errorf("leases: keep the schedule of contract %s: %w", c.DocumentNumber, err)
+	if err := insertLines(ctx, tx, p.TenantID, c, c.ScheduleVersion, s.Lines); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE leases.contract SET status = $2, version = version + 1, updated_by = $3, lease_liability = $4,
 			right_of_use_amount = $5, journal_entry_id = $6, journal_entry_year = $7, journal_entry_number = $8
 		WHERE id = $1 AND status = $9`, c.ID, Active, p.ID, s.Liability, s.RightOfUse, entry.ID, entry.FiscalYear, entry.DocumentNumber, Draft); err != nil {
 		return fmt.Errorf("leases: activate contract %s: %w", c.DocumentNumber, err)
+	}
+	return nil
+}
+
+// insertLines stores the lines as the version of the contract's schedule.
+func insertLines(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c Contract, version int32, lines []Line) error {
+	n := len(lines)
+	nos, starts, ends := make([]int32, n), make([]time.Time, n), make([]time.Time, n)
+	amounts := make([][]int64, 6)
+	for i := range amounts {
+		amounts[i] = make([]int64, n)
+	}
+	for i, l := range lines {
+		nos[i], starts[i], ends[i] = l.No, l.Start, l.End
+		for j, a := range []money.Minor{l.Opening, l.Payment, l.Interest, l.Closing, l.Depreciation, l.RightOfUseCarrying} {
+			amounts[j][i] = int64(a)
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO leases.schedule_line (tenant_id, contract_id, schedule_version, line_no, period_start, period_end,
+			opening_liability, payment, interest, closing_liability, depreciation, right_of_use_closing)
+		SELECT $1, $2, $3, x.* FROM unnest($4::int[], $5::date[], $6::date[], $7::bigint[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[],
+			$12::bigint[]) AS x (line_no, period_start, period_end, opening, payment, interest, closing, depreciation, carrying)`,
+		tenant, c.ID, version, nos, starts, ends, amounts[0], amounts[1], amounts[2], amounts[3], amounts[4], amounts[5]); err != nil {
+		return fmt.Errorf("leases: keep version %d of the schedule of contract %s: %w", version, c.DocumentNumber, err)
 	}
 	return nil
 }

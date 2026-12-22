@@ -38,7 +38,8 @@ func (e env) movedOn(t *testing.T, order uuid.UUID, movementType, qty string) {
 // received, below the tolerance: the item is open again, and the run
 // counts its rest of 14 and proposes 86. Without a tolerance (PO2, due
 // the same day, 50 ordered, 49 received) the rest of 1 counts, as
-// before.
+// before, until a buyer sets PO2's item delivery completed by hand
+// (V381, migration 000626): then its rest is no open receipt either.
 func TestPlanningRunUnderDeliveryTolerance(t *testing.T) {
 	e := setup(t)
 	e.plan(t, e.bracket, "0")
@@ -68,6 +69,11 @@ func TestPlanningRunUnderDeliveryTolerance(t *testing.T) {
 	e.movedOn(t, po2, "101", "49")
 	if got := line(t, e.run(t), e.bracket); got != "300 200 15 85 "+pr(2) {
 		t.Errorf("an item without a tolerance: got %s, want its rest of 1 counted beside PO1's 14", got)
+	}
+	pgtest.Unguarded(t, `INSERT INTO procurement.purchase_order_item_completion (tenant_id, purchase_order_id, item_no, setting_no, completed, created_by)
+		VALUES ($1, $2, 1, 1, true, $1)`, e.Tenant.ID, po2)
+	if got := line(t, e.run(t), e.bracket); got != "300 200 14 86 "+pr(3) {
+		t.Errorf("PO2's item completed by hand: got %s, want its rest of 1 no longer counted", got)
 	}
 }
 

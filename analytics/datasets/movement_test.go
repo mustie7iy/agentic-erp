@@ -17,7 +17,7 @@ func TestMovementKind(t *testing.T) {
 		{"101", false, "purchase_receipt"}, {"102", false, "purchase_receipt"}, {"122", false, "purchase_receipt"},
 		{"101", true, "transfer"}, {"351", false, "transfer"}, {"311", false, "transfer"},
 		{"201", false, "consumption"}, {"202", false, "consumption"}, {"601", false, "sales_issue"}, {"643", false, "sales_issue"},
-		{"551", false, "scrapping"}, {"561", false, "initial_entry"}, {"501", false, "other_receipt"}, {"653", false, "customer_return"},
+		{"551", false, "scrapping"}, {"561", false, "initial_entry"}, {"501", false, "other_receipt"}, {"653", false, "customer_return"}, {"654", false, "customer_return"},
 		{"701", false, "count_difference"}, {"999", false, "other"},
 	} {
 		t.Run(fmt.Sprintf("%s in transit %v", c.movementType, c.inTransit), func(t *testing.T) {

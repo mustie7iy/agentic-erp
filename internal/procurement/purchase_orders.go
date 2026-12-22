@@ -77,10 +77,16 @@ const orderSelect = `SELECT o.id, o.document_number, o.legal_entity_id, o.purcha
 			'account_assignment', i.account_assignment, 'cost_center_id', i.cost_center_id, 'delivery_date', ` + deliveryDate + `,
 			'plant_id', i.plant_id, 'storage_location_id', i.storage_location_id, 'catalog_item_id', i.catalog_item_id,
 			'catalog_item_key', (SELECT ci.item_key FROM procurement.catalog_item ci WHERE ci.tenant_id = i.tenant_id AND ci.id = i.catalog_item_id),
+			'completed_by_hand', ` + completedByHand + `,
 			'received', trim_scale(coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id
 				AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0))::text) ORDER BY i.item_no)
 		 FROM procurement.purchase_order_item i WHERE i.tenant_id = o.tenant_id AND i.purchase_order_id = o.id AND NOT i.is_removed), '[]')
 	FROM procurement.purchase_order o JOIN ref.currency c ON c.code = o.currency`
+
+// completedByHand is order item i's delivery-completed indicator as a
+// buyer last set it (V381), false when none was ever set.
+const completedByHand = `coalesce((SELECT c.completed FROM procurement.purchase_order_item_completion c WHERE c.tenant_id = i.tenant_id
+				AND c.purchase_order_id = i.purchase_order_id AND c.item_no = i.item_no ORDER BY c.setting_no DESC LIMIT 1), false)`
 
 // deliveryDate is an order item's delivery date in its items' JSON, as
 // time.Time reads it from JSON (RFC 3339, the day at midnight UTC, as a

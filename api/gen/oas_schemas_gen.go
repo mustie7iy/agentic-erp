@@ -21466,6 +21466,69 @@ type CancelCustomerInvoiceUnprocessableEntity Problem
 
 func (*CancelCustomerInvoiceUnprocessableEntity) cancelCustomerInvoiceRes() {}
 
+type CancelCustomerRefundBadRequest Problem
+
+func (*CancelCustomerRefundBadRequest) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundForbidden Problem
+
+func (*CancelCustomerRefundForbidden) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundNotFound Problem
+
+func (*CancelCustomerRefundNotFound) cancelCustomerRefundRes() {}
+
+// CancelCustomerRefundOKHeaders wraps CustomerRefund with response headers.
+type CancelCustomerRefundOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCustomerRefundOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCustomerRefundOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCustomerRefundOKHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCustomerRefundOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCustomerRefundOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCustomerRefundOKHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*CancelCustomerRefundOKHeaders) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundPreconditionFailed Problem
+
+func (*CancelCustomerRefundPreconditionFailed) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundPreconditionRequired Problem
+
+func (*CancelCustomerRefundPreconditionRequired) cancelCustomerRefundRes() {}
+
+type CancelCustomerRefundUnprocessableEntity Problem
+
+func (*CancelCustomerRefundUnprocessableEntity) cancelCustomerRefundRes() {}
+
 type CancelDownPaymentRequestBadRequest Problem
 
 func (*CancelDownPaymentRequestBadRequest) cancelDownPaymentRequestRes() {}
@@ -31606,6 +31669,7 @@ func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) cancelCustomerInvoiceRes()                       {}
+func (*ConflictHeaders) cancelCustomerRefundRes()                        {}
 func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
@@ -31678,6 +31742,7 @@ func (*ConflictHeaders) createCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) createCustomerContactRes()                       {}
 func (*ConflictHeaders) createCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) createCustomerInvoiceRes()                       {}
+func (*ConflictHeaders) createCustomerRefundRes()                        {}
 func (*ConflictHeaders) createCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) createCycleCountAbcApplicationRes()              {}
 func (*ConflictHeaders) createCycleCountIndicatorRes()                   {}
@@ -31698,6 +31763,7 @@ func (*ConflictHeaders) createInternalOrderBudgetChangeRes()             {}
 func (*ConflictHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*ConflictHeaders) createInternalOrderRes()                         {}
 func (*ConflictHeaders) createLeaseContractRes()                         {}
+func (*ConflictHeaders) createLeaseModificationRes()                     {}
 func (*ConflictHeaders) createLeaseRunRes()                              {}
 func (*ConflictHeaders) createLegalEntityRes()                           {}
 func (*ConflictHeaders) createLegalHoldRes()                             {}
@@ -31803,6 +31869,7 @@ func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
+func (*ConflictHeaders) getHierarchyMarginLevelReportRes()               {}
 func (*ConflictHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
@@ -31822,6 +31889,7 @@ func (*ConflictHeaders) getRetentionStatusRes()                          {}
 func (*ConflictHeaders) getRevenueScheduleRes()                          {}
 func (*ConflictHeaders) getRfqComparisonRes()                            {}
 func (*ConflictHeaders) getSalesPriceRes()                               {}
+func (*ConflictHeaders) getSegmentMarginLevelReportRes()                 {}
 func (*ConflictHeaders) getSegmentMarginReportRes()                      {}
 func (*ConflictHeaders) getSupplierDeliveryPerformanceRes()              {}
 func (*ConflictHeaders) getSupplierInvoiceDocumentRes()                  {}
@@ -31920,6 +31988,8 @@ func (*ConflictHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*ConflictHeaders) redateCostCenterRes()                            {}
 func (*ConflictHeaders) redateProfitCenterRes()                          {}
 func (*ConflictHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*ConflictHeaders) refundCreditMemoRequestRes()                     {}
+func (*ConflictHeaders) refundCustomerCreditMemoRes()                    {}
 func (*ConflictHeaders) rejectAccrualProposalRes()                       {}
 func (*ConflictHeaders) rejectApprovalRequestRes()                       {}
 func (*ConflictHeaders) rejectBankStatementLineProposalRes()             {}
@@ -31979,6 +32049,7 @@ func (*ConflictHeaders) reverseJournalEntryRes()                         {}
 func (*ConflictHeaders) reverseMaterialDocumentRes()                     {}
 func (*ConflictHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*ConflictHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*ConflictHeaders) reverseReturnReceiptRes()                        {}
 func (*ConflictHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*ConflictHeaders) reverseSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) rotateWebhookSubscriptionSecretRes()             {}
@@ -31989,6 +32060,7 @@ func (*ConflictHeaders) runBalanceCarryForwardRes()                      {}
 func (*ConflictHeaders) runReportRes()                                   {}
 func (*ConflictHeaders) scheduleReportRes()                              {}
 func (*ConflictHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*ConflictHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*ConflictHeaders) settleInternalOrderRes()                         {}
 func (*ConflictHeaders) signOffPeriodCloseRes()                          {}
 func (*ConflictHeaders) signOffYearCloseRes()                            {}
@@ -40421,6 +40493,18 @@ type CreateCustomerInvoiceUnprocessableEntity Problem
 
 func (*CreateCustomerInvoiceUnprocessableEntity) createCustomerInvoiceRes() {}
 
+type CreateCustomerRefundBadRequest Problem
+
+func (*CreateCustomerRefundBadRequest) createCustomerRefundRes() {}
+
+type CreateCustomerRefundForbidden Problem
+
+func (*CreateCustomerRefundForbidden) createCustomerRefundRes() {}
+
+type CreateCustomerRefundUnprocessableEntity Problem
+
+func (*CreateCustomerRefundUnprocessableEntity) createCustomerRefundRes() {}
+
 type CreateCustomerSalesDataBadRequest Problem
 
 func (*CreateCustomerSalesDataBadRequest) createCustomerSalesDataRes() {}
@@ -40838,6 +40922,30 @@ func (*CreateLeaseContractPreconditionRequired) createLeaseContractRes() {}
 type CreateLeaseContractUnprocessableEntity Problem
 
 func (*CreateLeaseContractUnprocessableEntity) createLeaseContractRes() {}
+
+type CreateLeaseModificationBadRequest Problem
+
+func (*CreateLeaseModificationBadRequest) createLeaseModificationRes() {}
+
+type CreateLeaseModificationForbidden Problem
+
+func (*CreateLeaseModificationForbidden) createLeaseModificationRes() {}
+
+type CreateLeaseModificationNotFound Problem
+
+func (*CreateLeaseModificationNotFound) createLeaseModificationRes() {}
+
+type CreateLeaseModificationPreconditionFailed Problem
+
+func (*CreateLeaseModificationPreconditionFailed) createLeaseModificationRes() {}
+
+type CreateLeaseModificationPreconditionRequired Problem
+
+func (*CreateLeaseModificationPreconditionRequired) createLeaseModificationRes() {}
+
+type CreateLeaseModificationUnprocessableEntity Problem
+
+func (*CreateLeaseModificationUnprocessableEntity) createLeaseModificationRes() {}
 
 type CreateLeaseRunBadRequest Problem
 
@@ -45395,6 +45503,36 @@ func (s *CustomerCreditLimitUpdate) SetNextReviewOn(val OptNilDate) {
 	s.NextReviewOn = val
 }
 
+// How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`,
+// `refundCreditMemoRequest`).
+// Ref: #/components/schemas/CustomerCreditMemoRefund
+type CustomerCreditMemoRefund struct {
+	// The company's payment method the refund is paid by; left out, the run chooses by its order.
+	PaymentMethod OptString `json:"payment_method"`
+	// A reference, such as the customer's request; left out, the credit memo's number.
+	Reference OptString `json:"reference"`
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerCreditMemoRefund) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerCreditMemoRefund) GetReference() OptString {
+	return s.Reference
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerCreditMemoRefund) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerCreditMemoRefund) SetReference(val OptString) {
+	s.Reference = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/CustomerDownPayment
 type CustomerDownPayment struct {
@@ -47351,6 +47489,588 @@ func (s *CustomerInvoiceUpdate) SetReferenceInvoiceID(val OptNilUUID) {
 func (s *CustomerInvoiceUpdate) SetItems(val []CustomerInvoiceItemCreate) {
 	s.Items = val
 }
+
+// Merged schema.
+// Ref: #/components/schemas/CustomerRefund
+type CustomerRefund struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The document number, from the company's `customer_refund` number range of the requested day's fiscal
+	// year.
+	DocumentNumber string `json:"document_number"`
+	// `requested`: its items held for it until a payment run pays it; `paid`: a run's payment posted it;
+	// `cancelled`: cancelled with its items freed (`:cancel`). Open enumeration: clients accept values
+	// they do not know.
+	Status string `json:"status"`
+	// The company that pays the refund.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// What is paid back: the items' credits.
+	Amount Money `json:"amount"`
+	// The payment method named; absent when the run chooses.
+	PaymentMethod OptString `json:"payment_method"`
+	// The reference given.
+	Reference OptString `json:"reference"`
+	// The company's day it was requested on; a run dated before it does not pay it.
+	RequestedOn time.Time `json:"requested_on"`
+	// Why it was cancelled; with status `cancelled`.
+	CancelReason OptString `json:"cancel_reason"`
+	// The payment run that paid it (`GET /v1/payment-runs/{id}`); with status `paid`.
+	PaymentRunID OptUUID `json:"payment_run_id"`
+	// `payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.
+	PaymentRunNumber OptString `json:"payment_run_number"`
+	// The credit memo the refund pays out (`refundCustomerCreditMemo`, V015); absent for a refund of items
+	// named one by one.
+	CustomerInvoiceID OptUUID `json:"customer_invoice_id"`
+	// `customer_invoice_id`'s document number.
+	CustomerInvoiceNumber OptString `json:"customer_invoice_number"`
+	// The run's payment that paid it.
+	PaymentID OptUUID `json:"payment_id"`
+	// That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The run date it was paid on.
+	PaidOn OptDate `json:"paid_on"`
+	// The credit items it pays out, in the order named.
+	Items []CustomerRefundItem `json:"items"`
+}
+
+// GetID returns the value of ID.
+func (s *CustomerRefund) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *CustomerRefund) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CustomerRefund) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CustomerRefund) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CustomerRefund) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CustomerRefund) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *CustomerRefund) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetStatus returns the value of Status.
+func (s *CustomerRefund) GetStatus() string {
+	return s.Status
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerRefund) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CustomerRefund) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CustomerRefund) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerRefund) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CustomerRefund) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CustomerRefund) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerRefund) GetAmount() Money {
+	return s.Amount
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerRefund) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerRefund) GetReference() OptString {
+	return s.Reference
+}
+
+// GetRequestedOn returns the value of RequestedOn.
+func (s *CustomerRefund) GetRequestedOn() time.Time {
+	return s.RequestedOn
+}
+
+// GetCancelReason returns the value of CancelReason.
+func (s *CustomerRefund) GetCancelReason() OptString {
+	return s.CancelReason
+}
+
+// GetPaymentRunID returns the value of PaymentRunID.
+func (s *CustomerRefund) GetPaymentRunID() OptUUID {
+	return s.PaymentRunID
+}
+
+// GetPaymentRunNumber returns the value of PaymentRunNumber.
+func (s *CustomerRefund) GetPaymentRunNumber() OptString {
+	return s.PaymentRunNumber
+}
+
+// GetCustomerInvoiceID returns the value of CustomerInvoiceID.
+func (s *CustomerRefund) GetCustomerInvoiceID() OptUUID {
+	return s.CustomerInvoiceID
+}
+
+// GetCustomerInvoiceNumber returns the value of CustomerInvoiceNumber.
+func (s *CustomerRefund) GetCustomerInvoiceNumber() OptString {
+	return s.CustomerInvoiceNumber
+}
+
+// GetPaymentID returns the value of PaymentID.
+func (s *CustomerRefund) GetPaymentID() OptUUID {
+	return s.PaymentID
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerRefund) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *CustomerRefund) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerRefund) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetPaidOn returns the value of PaidOn.
+func (s *CustomerRefund) GetPaidOn() OptDate {
+	return s.PaidOn
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefund) GetItems() []CustomerRefundItem {
+	return s.Items
+}
+
+// SetID sets the value of ID.
+func (s *CustomerRefund) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CustomerRefund) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CustomerRefund) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CustomerRefund) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CustomerRefund) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CustomerRefund) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *CustomerRefund) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CustomerRefund) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerRefund) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CustomerRefund) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CustomerRefund) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerRefund) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CustomerRefund) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CustomerRefund) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerRefund) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerRefund) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerRefund) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// SetRequestedOn sets the value of RequestedOn.
+func (s *CustomerRefund) SetRequestedOn(val time.Time) {
+	s.RequestedOn = val
+}
+
+// SetCancelReason sets the value of CancelReason.
+func (s *CustomerRefund) SetCancelReason(val OptString) {
+	s.CancelReason = val
+}
+
+// SetPaymentRunID sets the value of PaymentRunID.
+func (s *CustomerRefund) SetPaymentRunID(val OptUUID) {
+	s.PaymentRunID = val
+}
+
+// SetPaymentRunNumber sets the value of PaymentRunNumber.
+func (s *CustomerRefund) SetPaymentRunNumber(val OptString) {
+	s.PaymentRunNumber = val
+}
+
+// SetCustomerInvoiceID sets the value of CustomerInvoiceID.
+func (s *CustomerRefund) SetCustomerInvoiceID(val OptUUID) {
+	s.CustomerInvoiceID = val
+}
+
+// SetCustomerInvoiceNumber sets the value of CustomerInvoiceNumber.
+func (s *CustomerRefund) SetCustomerInvoiceNumber(val OptString) {
+	s.CustomerInvoiceNumber = val
+}
+
+// SetPaymentID sets the value of PaymentID.
+func (s *CustomerRefund) SetPaymentID(val OptUUID) {
+	s.PaymentID = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerRefund) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *CustomerRefund) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerRefund) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetPaidOn sets the value of PaidOn.
+func (s *CustomerRefund) SetPaidOn(val OptDate) {
+	s.PaidOn = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefund) SetItems(val []CustomerRefundItem) {
+	s.Items = val
+}
+
+// A refund of a customer's credit balance requested (`createCustomerRefund`).
+// Ref: #/components/schemas/CustomerRefundCreate
+type CustomerRefundCreate struct {
+	// The company that pays the refund.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's open credit items the refund pays out, whole (`listCustomerOpenItems`).
+	Items []ClearingItemRef `json:"items"`
+	// The company's payment method the refund is paid by; left out, the run chooses by its order.
+	PaymentMethod OptString `json:"payment_method"`
+	// A reference, such as the customer's request.
+	Reference OptString `json:"reference"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerRefundCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerRefundCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefundCreate) GetItems() []ClearingItemRef {
+	return s.Items
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerRefundCreate) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerRefundCreate) GetReference() OptString {
+	return s.Reference
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerRefundCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerRefundCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefundCreate) SetItems(val []ClearingItemRef) {
+	s.Items = val
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerRefundCreate) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerRefundCreate) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// CustomerRefundHeaders wraps CustomerRefund with response headers.
+type CustomerRefundHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *CustomerRefundHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CustomerRefundHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CustomerRefundHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CustomerRefundHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CustomerRefundHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CustomerRefundHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CustomerRefundHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CustomerRefundHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*CustomerRefundHeaders) createCustomerRefundRes()     {}
+func (*CustomerRefundHeaders) refundCreditMemoRequestRes()  {}
+func (*CustomerRefundHeaders) refundCustomerCreditMemoRes() {}
+
+// A credit item a refund pays out.
+// Ref: #/components/schemas/CustomerRefundItem
+type CustomerRefundItem struct {
+	// Fiscal year of the item's journal entry.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The item's journal entry (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// The item's line in the entry.
+	LineNo int32 `json:"line_no"`
+	// The credit paid out, positive.
+	Amount Money `json:"amount"`
+	// The item's posting date.
+	PostingDate time.Time `json:"posting_date"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *CustomerRefundItem) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerRefundItem) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerRefundItem) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *CustomerRefundItem) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerRefundItem) GetAmount() Money {
+	return s.Amount
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerRefundItem) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *CustomerRefundItem) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerRefundItem) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerRefundItem) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *CustomerRefundItem) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerRefundItem) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerRefundItem) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// One page of customer refunds.
+// Ref: #/components/schemas/CustomerRefundPage
+type CustomerRefundPage struct {
+	// The refunds on this page.
+	Items []CustomerRefund `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerRefundPage) GetItems() []CustomerRefund {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CustomerRefundPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerRefundPage) SetItems(val []CustomerRefund) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CustomerRefundPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CustomerRefundPage) listCustomerRefundsRes() {}
 
 // Merged schema.
 // Ref: #/components/schemas/CustomerSalesData
@@ -50414,6 +51134,23 @@ type DeleteWebhookSubscriptionUnprocessableEntity Problem
 
 func (*DeleteWebhookSubscriptionUnprocessableEntity) deleteWebhookSubscriptionRes() {}
 
+// A purchase order item's delivery-completed indicator set by hand (V381).
+// Ref: #/components/schemas/DeliveryCompletedSetting
+type DeliveryCompletedSetting struct {
+	// True: the item is delivery completed whatever was received; false: the setting is taken off.
+	DeliveryCompleted bool `json:"delivery_completed"`
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *DeliveryCompletedSetting) GetDeliveryCompleted() bool {
+	return s.DeliveryCompleted
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *DeliveryCompletedSetting) SetDeliveryCompleted(val bool) {
+	s.DeliveryCompleted = val
+}
+
 // An asset a depreciation run would post: its planned depreciation through the period, what is booked,
 // and the difference the run posts, on its accounts and centers.
 // Ref: #/components/schemas/DepreciationPreviewItem
@@ -51830,6 +52567,11 @@ type DisputeCase struct {
 	WriteOffJournalEntryYear OptInt32 `json:"write_off_journal_entry_year"`
 	// The write-off entry's document number; absent with it.
 	WriteOffJournalEntryNumber OptString `json:"write_off_journal_entry_number"`
+	// The customer's short payment the case was opened from (`getIncomingPayment`, V078); absent for a
+	// case opened on items named one by one.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
+	// That payment's document number; absent with it.
+	IncomingPaymentNumber OptString `json:"incoming_payment_number"`
 }
 
 // GetID returns the value of ID.
@@ -52012,6 +52754,16 @@ func (s *DisputeCase) GetWriteOffJournalEntryNumber() OptString {
 	return s.WriteOffJournalEntryNumber
 }
 
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *DisputeCase) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
+// GetIncomingPaymentNumber returns the value of IncomingPaymentNumber.
+func (s *DisputeCase) GetIncomingPaymentNumber() OptString {
+	return s.IncomingPaymentNumber
+}
+
 // SetID sets the value of ID.
 func (s *DisputeCase) SetID(val uuid.UUID) {
 	s.ID = val
@@ -52192,6 +52944,16 @@ func (s *DisputeCase) SetWriteOffJournalEntryNumber(val OptString) {
 	s.WriteOffJournalEntryNumber = val
 }
 
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *DisputeCase) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
+}
+
+// SetIncomingPaymentNumber sets the value of IncomingPaymentNumber.
+func (s *DisputeCase) SetIncomingPaymentNumber(val OptString) {
+	s.IncomingPaymentNumber = val
+}
+
 // The outcome of a dispute case and its reason.
 // Ref: #/components/schemas/DisputeCaseClose
 type DisputeCaseClose struct {
@@ -52251,6 +53013,10 @@ type DisputeCaseCreate struct {
 	AssigneeID OptUUID `json:"assignee_id"`
 	// A note on the case, for whoever works it.
 	Note OptString `json:"note"`
+	// A customer's incoming payment of the company that paid items short (`getIncomingPayment`, V078): the
+	// case is opened on the residual items it left its customer that are still open, each at what is still
+	// owed of it; with it the request names no items.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -52298,6 +53064,11 @@ func (s *DisputeCaseCreate) GetNote() OptString {
 	return s.Note
 }
 
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *DisputeCaseCreate) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *DisputeCaseCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -52341,6 +53112,11 @@ func (s *DisputeCaseCreate) SetAssigneeID(val OptUUID) {
 // SetNote sets the value of Note.
 func (s *DisputeCaseCreate) SetNote(val OptString) {
 	s.Note = val
+}
+
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *DisputeCaseCreate) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
 }
 
 // DisputeCaseHeaders wraps DisputeCase with response headers.
@@ -62083,6 +62859,46 @@ func (s *GetCustomerInvoiceOKHeaders) SetResponse(val CustomerInvoice) {
 
 func (*GetCustomerInvoiceOKHeaders) getCustomerInvoiceRes() {}
 
+type GetCustomerRefundBadRequest Problem
+
+func (*GetCustomerRefundBadRequest) getCustomerRefundRes() {}
+
+type GetCustomerRefundForbidden Problem
+
+func (*GetCustomerRefundForbidden) getCustomerRefundRes() {}
+
+type GetCustomerRefundNotFound Problem
+
+func (*GetCustomerRefundNotFound) getCustomerRefundRes() {}
+
+// GetCustomerRefundOKHeaders wraps CustomerRefund with response headers.
+type GetCustomerRefundOKHeaders struct {
+	ETag     OptString
+	Response CustomerRefund
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCustomerRefundOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCustomerRefundOKHeaders) GetResponse() CustomerRefund {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCustomerRefundOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCustomerRefundOKHeaders) SetResponse(val CustomerRefund) {
+	s.Response = val
+}
+
+func (*GetCustomerRefundOKHeaders) getCustomerRefundRes() {}
+
 type GetCustomerSalesDataBadRequest Problem
 
 func (*GetCustomerSalesDataBadRequest) getCustomerSalesDataRes() {}
@@ -62725,6 +63541,18 @@ func (*GetHierarchyBadRequest) getHierarchyRes() {}
 type GetHierarchyForbidden Problem
 
 func (*GetHierarchyForbidden) getHierarchyRes() {}
+
+type GetHierarchyMarginLevelReportBadRequest Problem
+
+func (*GetHierarchyMarginLevelReportBadRequest) getHierarchyMarginLevelReportRes() {}
+
+type GetHierarchyMarginLevelReportForbidden Problem
+
+func (*GetHierarchyMarginLevelReportForbidden) getHierarchyMarginLevelReportRes() {}
+
+type GetHierarchyMarginLevelReportUnprocessableEntity Problem
+
+func (*GetHierarchyMarginLevelReportUnprocessableEntity) getHierarchyMarginLevelReportRes() {}
 
 type GetHierarchyNodeBadRequest Problem
 
@@ -65172,6 +66000,18 @@ type GetSegmentForbidden Problem
 
 func (*GetSegmentForbidden) getSegmentRes() {}
 
+type GetSegmentMarginLevelReportBadRequest Problem
+
+func (*GetSegmentMarginLevelReportBadRequest) getSegmentMarginLevelReportRes() {}
+
+type GetSegmentMarginLevelReportForbidden Problem
+
+func (*GetSegmentMarginLevelReportForbidden) getSegmentMarginLevelReportRes() {}
+
+type GetSegmentMarginLevelReportUnprocessableEntity Problem
+
+func (*GetSegmentMarginLevelReportUnprocessableEntity) getSegmentMarginLevelReportRes() {}
+
 type GetSegmentMarginReportBadRequest Problem
 
 func (*GetSegmentMarginReportBadRequest) getSegmentMarginReportRes() {}
@@ -66051,10 +66891,12 @@ func (s *GoodsReceiptBatch) SetExpiryDate(val OptDate) {
 // Post a goods receipt (movement type 101) or a return to the supplier (122). Quantities are positive
 // either way: a return's are stored negative. A return of a stock item (S1e2, ADR-0082 As built S1e2)
 // takes its goods out of the order item's storage location as a material document (122), valued as the
-// receipt's reversal is, and debits GR/IR at the order price, the stock's difference on the price
-// difference account; it is refused beyond what is still in stock (409 `inventory.insufficient_stock`)
-// and below what was invoiced (409 `procurement.return_below_invoiced`: the credit memo first). The
-// returned quantity can be received again.
+// receipt's reversal is, or, where its item names the goods receipt it gives goods back of
+// (`returned_receipt`, As built V376), at that receipt's value, and debits GR/IR at the order price,
+// the stock's difference on the price difference account; it is refused beyond what is still in stock
+// (409 `inventory.insufficient_stock`) and below what was invoiced (409
+// `procurement.return_below_invoiced`: the credit memo first). The returned quantity can be received
+// again.
 // Ref: #/components/schemas/GoodsReceiptCreate
 type GoodsReceiptCreate struct {
 	// Legal entity.
@@ -66231,6 +67073,10 @@ type GoodsReceiptItem struct {
 	// or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration
 	// run recorded, which moved no stock. Open enumeration: values may be added within /v1.
 	StockType OptString `json:"stock_type"`
+	// The goods receipt item a return's (122) stock item gives goods back of, as the return named it, and
+	// its reversal's (123) (ADR-0082 As built V376): the return left the stock at that receipt's value.
+	// Absent on an item that names none.
+	ReturnedReceipt OptReturnedGoodsReceipt `json:"returned_receipt"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -66273,6 +67119,11 @@ func (s *GoodsReceiptItem) GetStockType() OptString {
 	return s.StockType
 }
 
+// GetReturnedReceipt returns the value of ReturnedReceipt.
+func (s *GoodsReceiptItem) GetReturnedReceipt() OptReturnedGoodsReceipt {
+	return s.ReturnedReceipt
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *GoodsReceiptItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -66313,6 +67164,11 @@ func (s *GoodsReceiptItem) SetStockType(val OptString) {
 	s.StockType = val
 }
 
+// SetReturnedReceipt sets the value of ReturnedReceipt.
+func (s *GoodsReceiptItem) SetReturnedReceipt(val OptReturnedGoodsReceipt) {
+	s.ReturnedReceipt = val
+}
+
 // An item to receive.
 // Ref: #/components/schemas/GoodsReceiptItemInput
 type GoodsReceiptItemInput struct {
@@ -66346,6 +67202,19 @@ type GoodsReceiptItemInput struct {
 	// stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's
 	// alone unrestricted (422 `inventory.serial_not_supported`).
 	StockType OptString `json:"stock_type"`
+	// On a return (122) of a stock item, the goods receipt item it gives goods back of (ADR-0082 As built
+	// V376): its goods then leave the stock at what that receipt valued them at, their share by quantity
+	// of its value, rather than at the stock's value now; at a moving price the price follows, unless the
+	// return takes the whole stock, or the receipt's value is not less than the stock's, when the goods
+	// leave at the stock's value as without it; at a standard price the stock leaves at the price as
+	// always. Either way GR/IR is debited at the order price and the rest goes to the price difference
+	// account. An item of a goods receipt (101) of the same order item that moved its stock (422
+	// `procurement.invalid_returned_receipt`), not reversed (409 `procurement.returned_receipt_reversed`),
+	// giving back with the returns that named it before, net of their reversals, no more than it received
+	// (409 `procurement.return_exceeds_goods_receipt`). A receipt (101) or an item that is no stock item
+	// names none (422 `procurement.returned_receipt_not_allowed`). Absent: the goods leave at the stock's
+	// value, as before.
+	ReturnedReceipt OptReturnedGoodsReceiptInput `json:"returned_receipt"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -66378,6 +67247,11 @@ func (s *GoodsReceiptItemInput) GetStockType() OptString {
 	return s.StockType
 }
 
+// GetReturnedReceipt returns the value of ReturnedReceipt.
+func (s *GoodsReceiptItemInput) GetReturnedReceipt() OptReturnedGoodsReceiptInput {
+	return s.ReturnedReceipt
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *GoodsReceiptItemInput) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -66406,6 +67280,11 @@ func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 // SetStockType sets the value of StockType.
 func (s *GoodsReceiptItemInput) SetStockType(val OptString) {
 	s.StockType = val
+}
+
+// SetReturnedReceipt sets the value of ReturnedReceipt.
+func (s *GoodsReceiptItemInput) SetReturnedReceipt(val OptReturnedGoodsReceiptInput) {
+	s.ReturnedReceipt = val
 }
 
 // One page of goods receipts.
@@ -68076,6 +68955,314 @@ func (s *HierarchyHeaders) SetResponse(val Hierarchy) {
 }
 
 func (*HierarchyHeaders) createHierarchyRes() {}
+
+// One page of a legal entity's margin levels by node of a profit center hierarchy (ADR-0075 As built
+// V164), with the legal entity's figures and what the node asked for does not hold on every page.
+// Ref: #/components/schemas/HierarchyMarginLevelReport
+type HierarchyMarginLevelReport struct {
+	// The rows on this page: the node asked for and the nodes below it, in tree order.
+	Items []HierarchyMarginLevelRow `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Fiscal year of the selection.
+	FiscalYear int32 `json:"fiscal_year"`
+	// First period of the selection.
+	FiscalPeriodFrom int32 `json:"fiscal_period_from"`
+	// Last period of the selection.
+	FiscalPeriodTo int32 `json:"fiscal_period_to"`
+	// The legal entity's local currency, which every amount is in.
+	Currency string `json:"currency"`
+	// The profit center hierarchy.
+	HierarchyID uuid.UUID `json:"hierarchy_id"`
+	// The hierarchy's code.
+	HierarchyCode string `json:"hierarchy_code"`
+	// The hierarchy's name.
+	HierarchyName string `json:"hierarchy_name"`
+	// The node asked for, the first row of the first page: `hierarchy_node_id` of the request, or the
+	// root.
+	HierarchyNodeID uuid.UUID `json:"hierarchy_node_id"`
+	// Whether the configuration names account groups for the legal entity's chart; false: every `lines` is
+	// empty.
+	LevelsNamed bool `json:"levels_named"`
+	// The account groups and the margin levels in the configuration's order, a level after the group that
+	// closes it, each with the legal entity's amount.
+	Lines []MarginLevelLine `json:"lines"`
+	// The legal entity's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The legal entity's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+	// What the node asked for does not hold of the legal entity's figures: its lines without a profit
+	// center and those of profit centers outside the node. The node's row plus these is the legal
+	// entity's.
+	OutsideNode MarginLevelFigures `json:"outside_node"`
+}
+
+// GetItems returns the value of Items.
+func (s *HierarchyMarginLevelReport) GetItems() []HierarchyMarginLevelRow {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *HierarchyMarginLevelReport) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *HierarchyMarginLevelReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *HierarchyMarginLevelReport) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriodFrom returns the value of FiscalPeriodFrom.
+func (s *HierarchyMarginLevelReport) GetFiscalPeriodFrom() int32 {
+	return s.FiscalPeriodFrom
+}
+
+// GetFiscalPeriodTo returns the value of FiscalPeriodTo.
+func (s *HierarchyMarginLevelReport) GetFiscalPeriodTo() int32 {
+	return s.FiscalPeriodTo
+}
+
+// GetCurrency returns the value of Currency.
+func (s *HierarchyMarginLevelReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetHierarchyID returns the value of HierarchyID.
+func (s *HierarchyMarginLevelReport) GetHierarchyID() uuid.UUID {
+	return s.HierarchyID
+}
+
+// GetHierarchyCode returns the value of HierarchyCode.
+func (s *HierarchyMarginLevelReport) GetHierarchyCode() string {
+	return s.HierarchyCode
+}
+
+// GetHierarchyName returns the value of HierarchyName.
+func (s *HierarchyMarginLevelReport) GetHierarchyName() string {
+	return s.HierarchyName
+}
+
+// GetHierarchyNodeID returns the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelReport) GetHierarchyNodeID() uuid.UUID {
+	return s.HierarchyNodeID
+}
+
+// GetLevelsNamed returns the value of LevelsNamed.
+func (s *HierarchyMarginLevelReport) GetLevelsNamed() bool {
+	return s.LevelsNamed
+}
+
+// GetLines returns the value of Lines.
+func (s *HierarchyMarginLevelReport) GetLines() []MarginLevelLine {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *HierarchyMarginLevelReport) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *HierarchyMarginLevelReport) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// GetOutsideNode returns the value of OutsideNode.
+func (s *HierarchyMarginLevelReport) GetOutsideNode() MarginLevelFigures {
+	return s.OutsideNode
+}
+
+// SetItems sets the value of Items.
+func (s *HierarchyMarginLevelReport) SetItems(val []HierarchyMarginLevelRow) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *HierarchyMarginLevelReport) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *HierarchyMarginLevelReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *HierarchyMarginLevelReport) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriodFrom sets the value of FiscalPeriodFrom.
+func (s *HierarchyMarginLevelReport) SetFiscalPeriodFrom(val int32) {
+	s.FiscalPeriodFrom = val
+}
+
+// SetFiscalPeriodTo sets the value of FiscalPeriodTo.
+func (s *HierarchyMarginLevelReport) SetFiscalPeriodTo(val int32) {
+	s.FiscalPeriodTo = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *HierarchyMarginLevelReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetHierarchyID sets the value of HierarchyID.
+func (s *HierarchyMarginLevelReport) SetHierarchyID(val uuid.UUID) {
+	s.HierarchyID = val
+}
+
+// SetHierarchyCode sets the value of HierarchyCode.
+func (s *HierarchyMarginLevelReport) SetHierarchyCode(val string) {
+	s.HierarchyCode = val
+}
+
+// SetHierarchyName sets the value of HierarchyName.
+func (s *HierarchyMarginLevelReport) SetHierarchyName(val string) {
+	s.HierarchyName = val
+}
+
+// SetHierarchyNodeID sets the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelReport) SetHierarchyNodeID(val uuid.UUID) {
+	s.HierarchyNodeID = val
+}
+
+// SetLevelsNamed sets the value of LevelsNamed.
+func (s *HierarchyMarginLevelReport) SetLevelsNamed(val bool) {
+	s.LevelsNamed = val
+}
+
+// SetLines sets the value of Lines.
+func (s *HierarchyMarginLevelReport) SetLines(val []MarginLevelLine) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *HierarchyMarginLevelReport) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *HierarchyMarginLevelReport) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+// SetOutsideNode sets the value of OutsideNode.
+func (s *HierarchyMarginLevelReport) SetOutsideNode(val MarginLevelFigures) {
+	s.OutsideNode = val
+}
+
+func (*HierarchyMarginLevelReport) getHierarchyMarginLevelReportRes() {}
+
+// A row of the margin levels by hierarchy node (ADR-0075 As built V164): a node's amount of each group
+// and level, those of the profit centers placed at it and below it; in the legal entity's local
+// currency.
+// Ref: #/components/schemas/HierarchyMarginLevelRow
+type HierarchyMarginLevelRow struct {
+	// The node.
+	HierarchyNodeID uuid.UUID `json:"hierarchy_node_id"`
+	// The node's parent; absent on the root.
+	ParentNodeID OptUUID `json:"parent_node_id"`
+	// The node's code.
+	Code string `json:"code"`
+	// The node's name.
+	Name string `json:"name"`
+	// The node's depth in the tree, the root's 1.
+	Level int32 `json:"level"`
+	// The node's amount of each group and level, in the order of the report's `lines`.
+	Lines []MarginLevelAmount `json:"lines"`
+	// The node's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The node's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetHierarchyNodeID returns the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelRow) GetHierarchyNodeID() uuid.UUID {
+	return s.HierarchyNodeID
+}
+
+// GetParentNodeID returns the value of ParentNodeID.
+func (s *HierarchyMarginLevelRow) GetParentNodeID() OptUUID {
+	return s.ParentNodeID
+}
+
+// GetCode returns the value of Code.
+func (s *HierarchyMarginLevelRow) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *HierarchyMarginLevelRow) GetName() string {
+	return s.Name
+}
+
+// GetLevel returns the value of Level.
+func (s *HierarchyMarginLevelRow) GetLevel() int32 {
+	return s.Level
+}
+
+// GetLines returns the value of Lines.
+func (s *HierarchyMarginLevelRow) GetLines() []MarginLevelAmount {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *HierarchyMarginLevelRow) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *HierarchyMarginLevelRow) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetHierarchyNodeID sets the value of HierarchyNodeID.
+func (s *HierarchyMarginLevelRow) SetHierarchyNodeID(val uuid.UUID) {
+	s.HierarchyNodeID = val
+}
+
+// SetParentNodeID sets the value of ParentNodeID.
+func (s *HierarchyMarginLevelRow) SetParentNodeID(val OptUUID) {
+	s.ParentNodeID = val
+}
+
+// SetCode sets the value of Code.
+func (s *HierarchyMarginLevelRow) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *HierarchyMarginLevelRow) SetName(val string) {
+	s.Name = val
+}
+
+// SetLevel sets the value of Level.
+func (s *HierarchyMarginLevelRow) SetLevel(val int32) {
+	s.Level = val
+}
+
+// SetLines sets the value of Lines.
+func (s *HierarchyMarginLevelRow) SetLines(val []MarginLevelAmount) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *HierarchyMarginLevelRow) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *HierarchyMarginLevelRow) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
 
 // A node of a hierarchy (SAP cost or profit center group) with the centers placed at it; only leaves
 // hold centers.
@@ -76482,6 +77669,14 @@ type LeaseContract struct {
 	JournalEntryYear OptInt32 `json:"journal_entry_year"`
 	// The entry's document number; absent while the contract is a `draft`.
 	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The version of its stored schedule the contract reads: 1 from its activation, one more with each
+	// modification or reassessment (`createLeaseModification`).
+	ScheduleVersion int32 `json:"schedule_version"`
+	// How the payments reach the lessor's account (ADR-0073 §13): `invoice`, a person posts the lessor's
+	// invoice against the lease liability; `run`, the lease run posts each payment due as the lessor's
+	// open item, which a payment run pays. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	PaymentPosting string `json:"payment_posting"`
 	// The payments, by number; absent from `listLeaseContracts`, whose items `getLeaseContract` gives with
 	// them.
 	Payments []LeasePayment `json:"payments"`
@@ -76640,6 +77835,16 @@ func (s *LeaseContract) GetJournalEntryYear() OptInt32 {
 // GetJournalEntryNumber returns the value of JournalEntryNumber.
 func (s *LeaseContract) GetJournalEntryNumber() OptString {
 	return s.JournalEntryNumber
+}
+
+// GetScheduleVersion returns the value of ScheduleVersion.
+func (s *LeaseContract) GetScheduleVersion() int32 {
+	return s.ScheduleVersion
+}
+
+// GetPaymentPosting returns the value of PaymentPosting.
+func (s *LeaseContract) GetPaymentPosting() string {
+	return s.PaymentPosting
 }
 
 // GetPayments returns the value of Payments.
@@ -76802,6 +78007,16 @@ func (s *LeaseContract) SetJournalEntryNumber(val OptString) {
 	s.JournalEntryNumber = val
 }
 
+// SetScheduleVersion sets the value of ScheduleVersion.
+func (s *LeaseContract) SetScheduleVersion(val int32) {
+	s.ScheduleVersion = val
+}
+
+// SetPaymentPosting sets the value of PaymentPosting.
+func (s *LeaseContract) SetPaymentPosting(val string) {
+	s.PaymentPosting = val
+}
+
 // SetPayments sets the value of Payments.
 func (s *LeaseContract) SetPayments(val []LeasePayment) {
 	s.Payments = val
@@ -76834,6 +78049,11 @@ type LeaseContractCreate struct {
 	// The cost center the lease's expenses are to be posted on: an active cost center of the company in
 	// force on the commencement date.
 	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// How the payments reach the lessor's account (ADR-0073 §13): `invoice`, a person posts the lessor's
+	// invoice against the lease liability; `run`, the lease run posts each payment due as the lessor's
+	// open item, which a payment run pays. Left out: `invoice`. Fixed once the contract is active. Open
+	// enumeration: values may be added within /v1.
+	PaymentPosting OptString `json:"payment_posting"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -76881,6 +78101,11 @@ func (s *LeaseContractCreate) GetCostCenterID() uuid.UUID {
 	return s.CostCenterID
 }
 
+// GetPaymentPosting returns the value of PaymentPosting.
+func (s *LeaseContractCreate) GetPaymentPosting() OptString {
+	return s.PaymentPosting
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *LeaseContractCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -76924,6 +78149,11 @@ func (s *LeaseContractCreate) SetAnnualDiscountRatePercent(val string) {
 // SetCostCenterID sets the value of CostCenterID.
 func (s *LeaseContractCreate) SetCostCenterID(val uuid.UUID) {
 	s.CostCenterID = val
+}
+
+// SetPaymentPosting sets the value of PaymentPosting.
+func (s *LeaseContractCreate) SetPaymentPosting(val OptString) {
+	s.PaymentPosting = val
 }
 
 // LeaseContractHeaders wraps LeaseContract with response headers.
@@ -77031,6 +78261,9 @@ type LeaseContractUpdate struct {
 	// The cost center the lease's expenses are posted on: for a draft one in force on the commencement
 	// date, for an active contract one in force on the company's date today, which the next runs post on.
 	CostCenterID OptUUID `json:"cost_center_id"`
+	// How the payments reach the lessor's account (ADR-0073 §13). A draft's only. Open enumeration:
+	// values may be added within /v1.
+	PaymentPosting OptString `json:"payment_posting"`
 	// Why the contract is corrected; required for an active contract. Kept on the audit record, never
 	// published in an event.
 	Reason OptString `json:"reason"`
@@ -77076,6 +78309,11 @@ func (s *LeaseContractUpdate) GetCostCenterID() OptUUID {
 	return s.CostCenterID
 }
 
+// GetPaymentPosting returns the value of PaymentPosting.
+func (s *LeaseContractUpdate) GetPaymentPosting() OptString {
+	return s.PaymentPosting
+}
+
 // GetReason returns the value of Reason.
 func (s *LeaseContractUpdate) GetReason() OptString {
 	return s.Reason
@@ -77119,6 +78357,11 @@ func (s *LeaseContractUpdate) SetAnnualDiscountRatePercent(val OptString) {
 // SetCostCenterID sets the value of CostCenterID.
 func (s *LeaseContractUpdate) SetCostCenterID(val OptUUID) {
 	s.CostCenterID = val
+}
+
+// SetPaymentPosting sets the value of PaymentPosting.
+func (s *LeaseContractUpdate) SetPaymentPosting(val OptString) {
+	s.PaymentPosting = val
 }
 
 // SetReason sets the value of Reason.
@@ -77572,6 +78815,558 @@ func (s *LeaseLiabilitySplitTotals) SetInterestNotPosted(val Money) {
 	s.InterestNotPosted = val
 }
 
+// A modification or reassessment of a lease contract and the remeasurement it posted (ADR-0073 §12).
+// Amounts are in the contract's currency.
+// Ref: #/components/schemas/LeaseModification
+type LeaseModification struct {
+	// The modification: the source document of its journal entry.
+	ID uuid.UUID `json:"id"`
+	// The contract (`getLeaseContract`).
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number.
+	DocumentNumber string `json:"document_number"`
+	// The company that leases.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The version of the contract's schedule it made, from 2 (`getLeaseSchedule` reads the contract's
+	// current one).
+	ScheduleVersion int32 `json:"schedule_version"`
+	// The contract's version after it, the next `If-Match`; as answered when it was made.
+	ContractVersion int32 `json:"contract_version"`
+	// `modification` or `reassessment` (`LeaseModificationCreate.kind`). Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Kind string `json:"kind"`
+	// The date it was agreed or made; the day its entry is posted.
+	EffectiveDate time.Time `json:"effective_date"`
+	// The first day of the interval the changed terms apply from.
+	ChangesFrom time.Time `json:"changes_from"`
+	// The first schedule line it remeasured, the interval of `changes_from`; the lines before are as they
+	// were.
+	FirstLineNo int32 `json:"first_line_no"`
+	// The term before, in months.
+	TermMonthsBefore int32 `json:"term_months_before"`
+	// The term after, in months.
+	TermMonthsAfter int32 `json:"term_months_after"`
+	// The payment due in the interval of `changes_from` before.
+	PaymentBefore Money `json:"payment_before"`
+	// The payment due in each interval from that one on.
+	PaymentAfter Money `json:"payment_after"`
+	// The annual discount rate in percent before.
+	AnnualDiscountRatePercentBefore string `json:"annual_discount_rate_percent_before"`
+	// The annual discount rate in percent after: the revised rate, or the same for a reassessment of the
+	// payments.
+	AnnualDiscountRatePercentAfter string `json:"annual_discount_rate_percent_after"`
+	// The lease liability at the start of the interval of `changes_from` before: the schedule's opening
+	// liability of that line.
+	LiabilityBefore Money `json:"liability_before"`
+	// The lease liability then, remeasured: the present value of the revised payments from that line on at
+	// the rate after.
+	LiabilityAfter Money `json:"liability_after"`
+	// The right-of-use asset's carrying amount at the start of the interval of `changes_from` before.
+	RightOfUseBefore Money `json:"right_of_use_before"`
+	// Its carrying amount after the remeasurement, depreciated over the remaining intervals.
+	RightOfUseAfter Money `json:"right_of_use_after"`
+	// What was recognized in profit or loss: a gain positive, a loss negative, zero when none.
+	// `right_of_use_after` − `right_of_use_before` = `liability_after` − `liability_before` +
+	// `profit_or_loss`.
+	ProfitOrLoss Money `json:"profit_or_loss"`
+	// Why, as the person gave it.
+	Reason string `json:"reason"`
+	// The contract's currency (ISO 4217), every amount's.
+	Currency string `json:"currency"`
+	// The entry that posted the remeasurement (`GET /v1/journal-entries/{id}`); absent when nothing moved.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// The entry's fiscal year; absent when nothing moved.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// The entry's document number; absent when nothing moved.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// When it was made.
+	CreatedAt time.Time `json:"created_at"`
+	// Who made it.
+	CreatedBy uuid.UUID `json:"created_by"`
+}
+
+// GetID returns the value of ID.
+func (s *LeaseModification) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseModification) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseModification) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LeaseModification) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LeaseModification) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LeaseModification) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetScheduleVersion returns the value of ScheduleVersion.
+func (s *LeaseModification) GetScheduleVersion() int32 {
+	return s.ScheduleVersion
+}
+
+// GetContractVersion returns the value of ContractVersion.
+func (s *LeaseModification) GetContractVersion() int32 {
+	return s.ContractVersion
+}
+
+// GetKind returns the value of Kind.
+func (s *LeaseModification) GetKind() string {
+	return s.Kind
+}
+
+// GetEffectiveDate returns the value of EffectiveDate.
+func (s *LeaseModification) GetEffectiveDate() time.Time {
+	return s.EffectiveDate
+}
+
+// GetChangesFrom returns the value of ChangesFrom.
+func (s *LeaseModification) GetChangesFrom() time.Time {
+	return s.ChangesFrom
+}
+
+// GetFirstLineNo returns the value of FirstLineNo.
+func (s *LeaseModification) GetFirstLineNo() int32 {
+	return s.FirstLineNo
+}
+
+// GetTermMonthsBefore returns the value of TermMonthsBefore.
+func (s *LeaseModification) GetTermMonthsBefore() int32 {
+	return s.TermMonthsBefore
+}
+
+// GetTermMonthsAfter returns the value of TermMonthsAfter.
+func (s *LeaseModification) GetTermMonthsAfter() int32 {
+	return s.TermMonthsAfter
+}
+
+// GetPaymentBefore returns the value of PaymentBefore.
+func (s *LeaseModification) GetPaymentBefore() Money {
+	return s.PaymentBefore
+}
+
+// GetPaymentAfter returns the value of PaymentAfter.
+func (s *LeaseModification) GetPaymentAfter() Money {
+	return s.PaymentAfter
+}
+
+// GetAnnualDiscountRatePercentBefore returns the value of AnnualDiscountRatePercentBefore.
+func (s *LeaseModification) GetAnnualDiscountRatePercentBefore() string {
+	return s.AnnualDiscountRatePercentBefore
+}
+
+// GetAnnualDiscountRatePercentAfter returns the value of AnnualDiscountRatePercentAfter.
+func (s *LeaseModification) GetAnnualDiscountRatePercentAfter() string {
+	return s.AnnualDiscountRatePercentAfter
+}
+
+// GetLiabilityBefore returns the value of LiabilityBefore.
+func (s *LeaseModification) GetLiabilityBefore() Money {
+	return s.LiabilityBefore
+}
+
+// GetLiabilityAfter returns the value of LiabilityAfter.
+func (s *LeaseModification) GetLiabilityAfter() Money {
+	return s.LiabilityAfter
+}
+
+// GetRightOfUseBefore returns the value of RightOfUseBefore.
+func (s *LeaseModification) GetRightOfUseBefore() Money {
+	return s.RightOfUseBefore
+}
+
+// GetRightOfUseAfter returns the value of RightOfUseAfter.
+func (s *LeaseModification) GetRightOfUseAfter() Money {
+	return s.RightOfUseAfter
+}
+
+// GetProfitOrLoss returns the value of ProfitOrLoss.
+func (s *LeaseModification) GetProfitOrLoss() Money {
+	return s.ProfitOrLoss
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseModification) GetReason() string {
+	return s.Reason
+}
+
+// GetCurrency returns the value of Currency.
+func (s *LeaseModification) GetCurrency() string {
+	return s.Currency
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *LeaseModification) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *LeaseModification) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *LeaseModification) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *LeaseModification) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *LeaseModification) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// SetID sets the value of ID.
+func (s *LeaseModification) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseModification) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseModification) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LeaseModification) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LeaseModification) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LeaseModification) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetScheduleVersion sets the value of ScheduleVersion.
+func (s *LeaseModification) SetScheduleVersion(val int32) {
+	s.ScheduleVersion = val
+}
+
+// SetContractVersion sets the value of ContractVersion.
+func (s *LeaseModification) SetContractVersion(val int32) {
+	s.ContractVersion = val
+}
+
+// SetKind sets the value of Kind.
+func (s *LeaseModification) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetEffectiveDate sets the value of EffectiveDate.
+func (s *LeaseModification) SetEffectiveDate(val time.Time) {
+	s.EffectiveDate = val
+}
+
+// SetChangesFrom sets the value of ChangesFrom.
+func (s *LeaseModification) SetChangesFrom(val time.Time) {
+	s.ChangesFrom = val
+}
+
+// SetFirstLineNo sets the value of FirstLineNo.
+func (s *LeaseModification) SetFirstLineNo(val int32) {
+	s.FirstLineNo = val
+}
+
+// SetTermMonthsBefore sets the value of TermMonthsBefore.
+func (s *LeaseModification) SetTermMonthsBefore(val int32) {
+	s.TermMonthsBefore = val
+}
+
+// SetTermMonthsAfter sets the value of TermMonthsAfter.
+func (s *LeaseModification) SetTermMonthsAfter(val int32) {
+	s.TermMonthsAfter = val
+}
+
+// SetPaymentBefore sets the value of PaymentBefore.
+func (s *LeaseModification) SetPaymentBefore(val Money) {
+	s.PaymentBefore = val
+}
+
+// SetPaymentAfter sets the value of PaymentAfter.
+func (s *LeaseModification) SetPaymentAfter(val Money) {
+	s.PaymentAfter = val
+}
+
+// SetAnnualDiscountRatePercentBefore sets the value of AnnualDiscountRatePercentBefore.
+func (s *LeaseModification) SetAnnualDiscountRatePercentBefore(val string) {
+	s.AnnualDiscountRatePercentBefore = val
+}
+
+// SetAnnualDiscountRatePercentAfter sets the value of AnnualDiscountRatePercentAfter.
+func (s *LeaseModification) SetAnnualDiscountRatePercentAfter(val string) {
+	s.AnnualDiscountRatePercentAfter = val
+}
+
+// SetLiabilityBefore sets the value of LiabilityBefore.
+func (s *LeaseModification) SetLiabilityBefore(val Money) {
+	s.LiabilityBefore = val
+}
+
+// SetLiabilityAfter sets the value of LiabilityAfter.
+func (s *LeaseModification) SetLiabilityAfter(val Money) {
+	s.LiabilityAfter = val
+}
+
+// SetRightOfUseBefore sets the value of RightOfUseBefore.
+func (s *LeaseModification) SetRightOfUseBefore(val Money) {
+	s.RightOfUseBefore = val
+}
+
+// SetRightOfUseAfter sets the value of RightOfUseAfter.
+func (s *LeaseModification) SetRightOfUseAfter(val Money) {
+	s.RightOfUseAfter = val
+}
+
+// SetProfitOrLoss sets the value of ProfitOrLoss.
+func (s *LeaseModification) SetProfitOrLoss(val Money) {
+	s.ProfitOrLoss = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseModification) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *LeaseModification) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *LeaseModification) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *LeaseModification) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *LeaseModification) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *LeaseModification) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *LeaseModification) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// A modification or reassessment of an active lease contract (`createLeaseModification`);
+// `term_months` or `payment_amount`, or both.
+// Ref: #/components/schemas/LeaseModificationCreate
+type LeaseModificationCreate struct {
+	// `modification`: a change of the rent or the term agreed with the lessor that was not part of the
+	// original terms (IFRS 16 Appendix A, 45-46). `reassessment`: the term reassessed on an option (IFRS
+	// 16.20-21, 40(a)), or the payments changed by an index, a rate or a market rent review (IFRS
+	// 16.42(b)). Open enumeration: values may be added within /v1.
+	Kind string `json:"kind"`
+	// The date both parties agreed the modification, or the reassessment was made, on or after the
+	// commencement date: the remeasurement is posted on it, in an open period.
+	EffectiveDate time.Time `json:"effective_date"`
+	// The first day of the payment interval the changed terms apply from, on or after `effective_date`: an
+	// interval after the first that no lease run posted. Left out, `effective_date`.
+	ChangesFrom OptDate `json:"changes_from"`
+	// The new lease term in whole months from the commencement date; left out, the term stays.
+	TermMonths OptInt32 `json:"term_months"`
+	// The new payment due in each interval from that of `changes_from` on, more than zero, in the
+	// contract's currency; left out, the payment stays.
+	PaymentAmount OptMoney `json:"payment_amount"`
+	// The revised annual discount rate in percent at the effective date, a decimal string above zero and
+	// at most 100 with up to six decimals: required for a `modification` and for a `reassessment` of the
+	// term, not sent (or the contract's) for a `reassessment` of the payments alone.
+	AnnualDiscountRatePercent OptString `json:"annual_discount_rate_percent"`
+	// What was agreed or reassessed, for the audit record; never published in an event.
+	Reason string `json:"reason"`
+}
+
+// GetKind returns the value of Kind.
+func (s *LeaseModificationCreate) GetKind() string {
+	return s.Kind
+}
+
+// GetEffectiveDate returns the value of EffectiveDate.
+func (s *LeaseModificationCreate) GetEffectiveDate() time.Time {
+	return s.EffectiveDate
+}
+
+// GetChangesFrom returns the value of ChangesFrom.
+func (s *LeaseModificationCreate) GetChangesFrom() OptDate {
+	return s.ChangesFrom
+}
+
+// GetTermMonths returns the value of TermMonths.
+func (s *LeaseModificationCreate) GetTermMonths() OptInt32 {
+	return s.TermMonths
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseModificationCreate) GetPaymentAmount() OptMoney {
+	return s.PaymentAmount
+}
+
+// GetAnnualDiscountRatePercent returns the value of AnnualDiscountRatePercent.
+func (s *LeaseModificationCreate) GetAnnualDiscountRatePercent() OptString {
+	return s.AnnualDiscountRatePercent
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseModificationCreate) GetReason() string {
+	return s.Reason
+}
+
+// SetKind sets the value of Kind.
+func (s *LeaseModificationCreate) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetEffectiveDate sets the value of EffectiveDate.
+func (s *LeaseModificationCreate) SetEffectiveDate(val time.Time) {
+	s.EffectiveDate = val
+}
+
+// SetChangesFrom sets the value of ChangesFrom.
+func (s *LeaseModificationCreate) SetChangesFrom(val OptDate) {
+	s.ChangesFrom = val
+}
+
+// SetTermMonths sets the value of TermMonths.
+func (s *LeaseModificationCreate) SetTermMonths(val OptInt32) {
+	s.TermMonths = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseModificationCreate) SetPaymentAmount(val OptMoney) {
+	s.PaymentAmount = val
+}
+
+// SetAnnualDiscountRatePercent sets the value of AnnualDiscountRatePercent.
+func (s *LeaseModificationCreate) SetAnnualDiscountRatePercent(val OptString) {
+	s.AnnualDiscountRatePercent = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseModificationCreate) SetReason(val string) {
+	s.Reason = val
+}
+
+// LeaseModificationHeaders wraps LeaseModification with response headers.
+type LeaseModificationHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           LeaseModification
+}
+
+// GetETag returns the value of ETag.
+func (s *LeaseModificationHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *LeaseModificationHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *LeaseModificationHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *LeaseModificationHeaders) GetResponse() LeaseModification {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *LeaseModificationHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *LeaseModificationHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *LeaseModificationHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *LeaseModificationHeaders) SetResponse(val LeaseModification) {
+	s.Response = val
+}
+
+func (*LeaseModificationHeaders) createLeaseModificationRes() {}
+
+// One page of a lease contract's modifications.
+// Ref: #/components/schemas/LeaseModificationPage
+type LeaseModificationPage struct {
+	Items []LeaseModification `json:"items"`
+	// The token of the next page; absent on the last.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *LeaseModificationPage) GetItems() []LeaseModification {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *LeaseModificationPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *LeaseModificationPage) SetItems(val []LeaseModification) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *LeaseModificationPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*LeaseModificationPage) listLeaseModificationsRes() {}
+
 // A payment of a lease contract's schedule (ADR-0073 §4).
 // Ref: #/components/schemas/LeasePayment
 type LeasePayment struct {
@@ -77581,6 +79376,10 @@ type LeasePayment struct {
 	DueDate time.Time `json:"due_date"`
 	// The payment, in the contract's currency.
 	Amount Money `json:"amount"`
+	// The lease run that posted it as the lessor's open item and its journal entry, for a contract whose
+	// `payment_posting` is `run` (ADR-0073 §13); absent until a run posted it, and for a contract whose
+	// payments the lessor's invoice posts.
+	Posting OptLeasePaymentPosting `json:"posting"`
 }
 
 // GetPaymentNo returns the value of PaymentNo.
@@ -77598,6 +79397,11 @@ func (s *LeasePayment) GetAmount() Money {
 	return s.Amount
 }
 
+// GetPosting returns the value of Posting.
+func (s *LeasePayment) GetPosting() OptLeasePaymentPosting {
+	return s.Posting
+}
+
 // SetPaymentNo sets the value of PaymentNo.
 func (s *LeasePayment) SetPaymentNo(val int32) {
 	s.PaymentNo = val
@@ -77611,6 +79415,66 @@ func (s *LeasePayment) SetDueDate(val time.Time) {
 // SetAmount sets the value of Amount.
 func (s *LeasePayment) SetAmount(val Money) {
 	s.Amount = val
+}
+
+// SetPosting sets the value of Posting.
+func (s *LeasePayment) SetPosting(val OptLeasePaymentPosting) {
+	s.Posting = val
+}
+
+// The lease run that posted a payment as the lessor's open item, and the journal entry (ADR-0073
+// §13).
+// Ref: #/components/schemas/LeasePaymentPosting
+type LeasePaymentPosting struct {
+	// The lease run (`getLeaseRun`).
+	LeaseRunID uuid.UUID `json:"lease_run_id"`
+	// The journal entry that posted it (`GET /v1/journal-entries/{id}`), the lessor's open item among its
+	// lines.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// The entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// The entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+}
+
+// GetLeaseRunID returns the value of LeaseRunID.
+func (s *LeasePaymentPosting) GetLeaseRunID() uuid.UUID {
+	return s.LeaseRunID
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *LeasePaymentPosting) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *LeasePaymentPosting) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *LeasePaymentPosting) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// SetLeaseRunID sets the value of LeaseRunID.
+func (s *LeasePaymentPosting) SetLeaseRunID(val uuid.UUID) {
+	s.LeaseRunID = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *LeasePaymentPosting) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *LeasePaymentPosting) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *LeasePaymentPosting) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
 }
 
 // A lease run of a company and a fiscal period (ADR-0073 §9). Amounts are in `currency`, the
@@ -77644,6 +79508,12 @@ type LeaseRun struct {
 	// The right-of-use depreciation the run posted, the postings' added up: debited to depreciation
 	// expense and credited to accumulated depreciation; zero for a run that posted nothing.
 	DepreciationAmount Money `json:"depreciation_amount"`
+	// The contracts whose payments the run posted as the lessor's open item (`payment_posting` `run`,
+	// ADR-0073 §13): the payment entries it posted, one each.
+	PaymentCount int32 `json:"payment_count"`
+	// The lease payments the run posted, the payment postings' added up: debited to the lease liability
+	// and credited to the lessors' accounts; zero for a run that posted none.
+	PaymentAmount Money `json:"payment_amount"`
 	// When the run was made.
 	CreatedAt time.Time `json:"created_at"`
 	// Who ran it.
@@ -77651,6 +79521,9 @@ type LeaseRun struct {
 	// The run's postings, one per contract that posted, by contract number; at most 2,000. Given by
 	// `getLeaseRun` and by the run's creation; absent in `listLeaseRuns`.
 	Postings []LeaseRunPosting `json:"postings"`
+	// The run's payment postings, one per contract whose payments it posted, by contract number; at most
+	// 2,000. Given by `getLeaseRun` and by the run's creation; absent in `listLeaseRuns`.
+	Payments []LeaseRunPayment `json:"payments"`
 }
 
 // GetID returns the value of ID.
@@ -77713,6 +79586,16 @@ func (s *LeaseRun) GetDepreciationAmount() Money {
 	return s.DepreciationAmount
 }
 
+// GetPaymentCount returns the value of PaymentCount.
+func (s *LeaseRun) GetPaymentCount() int32 {
+	return s.PaymentCount
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseRun) GetPaymentAmount() Money {
+	return s.PaymentAmount
+}
+
 // GetCreatedAt returns the value of CreatedAt.
 func (s *LeaseRun) GetCreatedAt() time.Time {
 	return s.CreatedAt
@@ -77726,6 +79609,11 @@ func (s *LeaseRun) GetCreatedBy() uuid.UUID {
 // GetPostings returns the value of Postings.
 func (s *LeaseRun) GetPostings() []LeaseRunPosting {
 	return s.Postings
+}
+
+// GetPayments returns the value of Payments.
+func (s *LeaseRun) GetPayments() []LeaseRunPayment {
+	return s.Payments
 }
 
 // SetID sets the value of ID.
@@ -77788,6 +79676,16 @@ func (s *LeaseRun) SetDepreciationAmount(val Money) {
 	s.DepreciationAmount = val
 }
 
+// SetPaymentCount sets the value of PaymentCount.
+func (s *LeaseRun) SetPaymentCount(val int32) {
+	s.PaymentCount = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseRun) SetPaymentAmount(val Money) {
+	s.PaymentAmount = val
+}
+
 // SetCreatedAt sets the value of CreatedAt.
 func (s *LeaseRun) SetCreatedAt(val time.Time) {
 	s.CreatedAt = val
@@ -77801,6 +79699,11 @@ func (s *LeaseRun) SetCreatedBy(val uuid.UUID) {
 // SetPostings sets the value of Postings.
 func (s *LeaseRun) SetPostings(val []LeaseRunPosting) {
 	s.Postings = val
+}
+
+// SetPayments sets the value of Payments.
+func (s *LeaseRun) SetPayments(val []LeaseRunPayment) {
+	s.Payments = val
 }
 
 func (*LeaseRun) getLeaseRunRes() {}
@@ -77916,6 +79819,159 @@ func (s *LeaseRunPage) SetNextPageToken(val OptString) {
 }
 
 func (*LeaseRunPage) listLeaseRunsRes() {}
+
+// What a lease run posted of one lease contract's payments (ADR-0073 §13): the payments, their amount
+// and the journal entry, whose credit to the lessor's reconciliation account is the lessor's open
+// item, due on `posting_date`, which a payment run pays.
+// Ref: #/components/schemas/LeaseRunPayment
+type LeaseRunPayment struct {
+	// The lease contract (`getLeaseContract`).
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number: the entry's reference.
+	DocumentNumber string `json:"document_number"`
+	// The lessor, whose open item the entry posted (`GET /v1/business-partners/{id}`).
+	LessorID uuid.UUID `json:"lessor_id"`
+	// The lessor's business partner number.
+	LessorNumber string `json:"lessor_number"`
+	// The lessor's name, as it is now.
+	LessorName string `json:"lessor_name"`
+	// The first payment posted (`getLeaseContract`'s `payments`).
+	FirstPaymentNo int32 `json:"first_payment_no"`
+	// The last payment posted: the payments from the first to it are posted, each once.
+	LastPaymentNo int32 `json:"last_payment_no"`
+	// The payments added up: debited to the lease liability, credited to the lessor's reconciliation
+	// account as one open item.
+	PaymentAmount Money `json:"payment_amount"`
+	// The entry's date and its open item's due date: the last payment's due date, or the period's first
+	// day for payments of earlier periods the run caught up.
+	PostingDate time.Time `json:"posting_date"`
+	// The journal entry (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// The entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// The entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseRunPayment) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseRunPayment) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseRunPayment) GetLessorID() uuid.UUID {
+	return s.LessorID
+}
+
+// GetLessorNumber returns the value of LessorNumber.
+func (s *LeaseRunPayment) GetLessorNumber() string {
+	return s.LessorNumber
+}
+
+// GetLessorName returns the value of LessorName.
+func (s *LeaseRunPayment) GetLessorName() string {
+	return s.LessorName
+}
+
+// GetFirstPaymentNo returns the value of FirstPaymentNo.
+func (s *LeaseRunPayment) GetFirstPaymentNo() int32 {
+	return s.FirstPaymentNo
+}
+
+// GetLastPaymentNo returns the value of LastPaymentNo.
+func (s *LeaseRunPayment) GetLastPaymentNo() int32 {
+	return s.LastPaymentNo
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseRunPayment) GetPaymentAmount() Money {
+	return s.PaymentAmount
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *LeaseRunPayment) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *LeaseRunPayment) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *LeaseRunPayment) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *LeaseRunPayment) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseRunPayment) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseRunPayment) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseRunPayment) SetLessorID(val uuid.UUID) {
+	s.LessorID = val
+}
+
+// SetLessorNumber sets the value of LessorNumber.
+func (s *LeaseRunPayment) SetLessorNumber(val string) {
+	s.LessorNumber = val
+}
+
+// SetLessorName sets the value of LessorName.
+func (s *LeaseRunPayment) SetLessorName(val string) {
+	s.LessorName = val
+}
+
+// SetFirstPaymentNo sets the value of FirstPaymentNo.
+func (s *LeaseRunPayment) SetFirstPaymentNo(val int32) {
+	s.FirstPaymentNo = val
+}
+
+// SetLastPaymentNo sets the value of LastPaymentNo.
+func (s *LeaseRunPayment) SetLastPaymentNo(val int32) {
+	s.LastPaymentNo = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseRunPayment) SetPaymentAmount(val Money) {
+	s.PaymentAmount = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *LeaseRunPayment) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *LeaseRunPayment) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *LeaseRunPayment) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *LeaseRunPayment) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
 
 // What a lease run posted for one lease contract: the schedule lines it posted, their interest and
 // depreciation, and the journal entry.
@@ -78134,6 +80190,10 @@ type LeaseSchedule struct {
 	// The lines, one per payment interval, in order.
 	Lines  []LeaseScheduleLine `json:"lines"`
 	Totals LeaseScheduleTotals `json:"totals"`
+	// The version of the stored schedule: 1 for a draft's and from the activation, one more with each
+	// modification or reassessment, whose lines from the interval its changes apply from are remeasured
+	// (ADR-0073 §12).
+	ScheduleVersion int32 `json:"schedule_version"`
 }
 
 // GetLeaseContractID returns the value of LeaseContractID.
@@ -78216,6 +80276,11 @@ func (s *LeaseSchedule) GetTotals() LeaseScheduleTotals {
 	return s.Totals
 }
 
+// GetScheduleVersion returns the value of ScheduleVersion.
+func (s *LeaseSchedule) GetScheduleVersion() int32 {
+	return s.ScheduleVersion
+}
+
 // SetLeaseContractID sets the value of LeaseContractID.
 func (s *LeaseSchedule) SetLeaseContractID(val uuid.UUID) {
 	s.LeaseContractID = val
@@ -78294,6 +80359,11 @@ func (s *LeaseSchedule) SetLines(val []LeaseScheduleLine) {
 // SetTotals sets the value of Totals.
 func (s *LeaseSchedule) SetTotals(val LeaseScheduleTotals) {
 	s.Totals = val
+}
+
+// SetScheduleVersion sets the value of ScheduleVersion.
+func (s *LeaseSchedule) SetScheduleVersion(val int32) {
+	s.ScheduleVersion = val
 }
 
 func (*LeaseSchedule) getLeaseScheduleRes() {}
@@ -78432,9 +80502,10 @@ func (s *LeaseScheduleLine) SetRightOfUseClosing(val Money) {
 type LeaseScheduleTotals struct {
 	// The sum of the lines' payments.
 	Payments Money `json:"payments"`
-	// The sum of the lines' interest: the payments less the right-of-use asset.
+	// The sum of the lines' interest: the payments less the right-of-use asset, until a modification
+	// remeasures the schedule.
 	Interest Money `json:"interest"`
-	// The sum of the lines' depreciation: the right-of-use asset.
+	// The sum of the lines' depreciation: the right-of-use asset, until a modification adjusts it.
 	Depreciation Money `json:"depreciation"`
 }
 
@@ -82553,6 +84624,14 @@ type ListCustomerInvoicesForbidden Problem
 
 func (*ListCustomerInvoicesForbidden) listCustomerInvoicesRes() {}
 
+type ListCustomerRefundsBadRequest Problem
+
+func (*ListCustomerRefundsBadRequest) listCustomerRefundsRes() {}
+
+type ListCustomerRefundsForbidden Problem
+
+func (*ListCustomerRefundsForbidden) listCustomerRefundsRes() {}
+
 type ListCustomerSalesDataBadRequest Problem
 
 func (*ListCustomerSalesDataBadRequest) listCustomerSalesDataRes() {}
@@ -82920,6 +84999,18 @@ func (*ListLeaseContractsBadRequest) listLeaseContractsRes() {}
 type ListLeaseContractsForbidden Problem
 
 func (*ListLeaseContractsForbidden) listLeaseContractsRes() {}
+
+type ListLeaseModificationsBadRequest Problem
+
+func (*ListLeaseModificationsBadRequest) listLeaseModificationsRes() {}
+
+type ListLeaseModificationsForbidden Problem
+
+func (*ListLeaseModificationsForbidden) listLeaseModificationsRes() {}
+
+type ListLeaseModificationsNotFound Problem
+
+func (*ListLeaseModificationsNotFound) listLeaseModificationsRes() {}
 
 type ListLeaseRunsBadRequest Problem
 
@@ -83995,6 +86086,183 @@ type MapCatalogItemMaterialsUnprocessableEntity Problem
 
 func (*MapCatalogItemMaterialsUnprocessableEntity) mapCatalogItemMaterialsRes() {}
 
+// A row's amount of an account group or a margin level (ADR-0075 As built V164), by the code of the
+// report's line it belongs to.
+// Ref: #/components/schemas/MarginLevelAmount
+type MarginLevelAmount struct {
+	// The group's or the level's code, as in the report's `lines`.
+	Code string `json:"code"`
+	// A revenue group's credits less debits, an expense group's debits less credits, a level the revenue
+	// groups less the expense groups up to it.
+	Amount Money `json:"amount"`
+}
+
+// GetCode returns the value of Code.
+func (s *MarginLevelAmount) GetCode() string {
+	return s.Code
+}
+
+// GetAmount returns the value of Amount.
+func (s *MarginLevelAmount) GetAmount() Money {
+	return s.Amount
+}
+
+// SetCode sets the value of Code.
+func (s *MarginLevelAmount) SetCode(val string) {
+	s.Code = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *MarginLevelAmount) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// What a margin level report's figures are compared with (ADR-0075 As built V165), and the
+// comparison's figures that are no line.
+// Ref: #/components/schemas/MarginLevelComparison
+type MarginLevelComparison struct {
+	// `plan`: a plan category's current plan of the same year and periods; `previous_year`: the ledger's
+	// figures of the same periods of the year before.
+	Basis string `json:"basis"`
+	// The fiscal year compared with: the report's for a plan, the one before for `previous_year`.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The plan category, set with `basis` `plan`.
+	PlanCategoryID OptUUID `json:"plan_category_id"`
+	// The plan category's code, set with `plan_category_id`.
+	PlanCategoryCode OptString `json:"plan_category_code"`
+	// The plan category's name, set with `plan_category_id`.
+	PlanCategoryName OptString `json:"plan_category_name"`
+	// Which of the plan's lines were compared, set with `plan_category_id`: those on cost centers, on
+	// profit centers or without a center.
+	PlanCenters OptString `json:"plan_centers"`
+	// The comparison's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The comparison's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetBasis returns the value of Basis.
+func (s *MarginLevelComparison) GetBasis() string {
+	return s.Basis
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *MarginLevelComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *MarginLevelComparison) GetPlanCategoryID() OptUUID {
+	return s.PlanCategoryID
+}
+
+// GetPlanCategoryCode returns the value of PlanCategoryCode.
+func (s *MarginLevelComparison) GetPlanCategoryCode() OptString {
+	return s.PlanCategoryCode
+}
+
+// GetPlanCategoryName returns the value of PlanCategoryName.
+func (s *MarginLevelComparison) GetPlanCategoryName() OptString {
+	return s.PlanCategoryName
+}
+
+// GetPlanCenters returns the value of PlanCenters.
+func (s *MarginLevelComparison) GetPlanCenters() OptString {
+	return s.PlanCenters
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *MarginLevelComparison) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *MarginLevelComparison) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetBasis sets the value of Basis.
+func (s *MarginLevelComparison) SetBasis(val string) {
+	s.Basis = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *MarginLevelComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *MarginLevelComparison) SetPlanCategoryID(val OptUUID) {
+	s.PlanCategoryID = val
+}
+
+// SetPlanCategoryCode sets the value of PlanCategoryCode.
+func (s *MarginLevelComparison) SetPlanCategoryCode(val OptString) {
+	s.PlanCategoryCode = val
+}
+
+// SetPlanCategoryName sets the value of PlanCategoryName.
+func (s *MarginLevelComparison) SetPlanCategoryName(val OptString) {
+	s.PlanCategoryName = val
+}
+
+// SetPlanCenters sets the value of PlanCenters.
+func (s *MarginLevelComparison) SetPlanCenters(val OptString) {
+	s.PlanCenters = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *MarginLevelComparison) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *MarginLevelComparison) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+// Margin levels of a part of a legal entity's figures (ADR-0075 As built V164): each group's and
+// level's amount, what no group holds and the result.
+// Ref: #/components/schemas/MarginLevelFigures
+type MarginLevelFigures struct {
+	// Each group's and level's amount, in the order of the report's `lines`.
+	Lines []MarginLevelAmount `json:"lines"`
+	// Credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// Credits less debits on every revenue and expense account: the last level plus `not_grouped`.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetLines returns the value of Lines.
+func (s *MarginLevelFigures) GetLines() []MarginLevelAmount {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *MarginLevelFigures) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *MarginLevelFigures) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetLines sets the value of Lines.
+func (s *MarginLevelFigures) SetLines(val []MarginLevelAmount) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *MarginLevelFigures) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *MarginLevelFigures) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
 // An account group with its amount, or a margin level (ADR-0075 As built V163).
 // Ref: #/components/schemas/MarginLevelLine
 type MarginLevelLine struct {
@@ -84012,6 +86280,15 @@ type MarginLevelLine struct {
 	// A revenue group's credits less debits, an expense group's debits less credits, a level the revenue
 	// groups less the expense groups up to it.
 	Amount Money `json:"amount"`
+	// Set with `compare_with`: the line's amount in the comparison, signed as `amount` (ADR-0075 As built
+	// V165).
+	ComparisonAmount OptMoney `json:"comparison_amount"`
+	// Set with `compare_with`: `amount` less `comparison_amount`; on an expense group a positive variance
+	// is more cost.
+	Variance OptMoney `json:"variance"`
+	// Set with `compare_with` when `comparison_amount` is not zero: `variance` in percent of the
+	// comparison's absolute value, two places, computed exactly and rounded half away from zero.
+	VariancePercent OptDecimal `json:"variance_percent"`
 }
 
 // GetKind returns the value of Kind.
@@ -84044,6 +86321,21 @@ func (s *MarginLevelLine) GetAmount() Money {
 	return s.Amount
 }
 
+// GetComparisonAmount returns the value of ComparisonAmount.
+func (s *MarginLevelLine) GetComparisonAmount() OptMoney {
+	return s.ComparisonAmount
+}
+
+// GetVariance returns the value of Variance.
+func (s *MarginLevelLine) GetVariance() OptMoney {
+	return s.Variance
+}
+
+// GetVariancePercent returns the value of VariancePercent.
+func (s *MarginLevelLine) GetVariancePercent() OptDecimal {
+	return s.VariancePercent
+}
+
 // SetKind sets the value of Kind.
 func (s *MarginLevelLine) SetKind(val string) {
 	s.Kind = val
@@ -84074,6 +86366,21 @@ func (s *MarginLevelLine) SetAmount(val Money) {
 	s.Amount = val
 }
 
+// SetComparisonAmount sets the value of ComparisonAmount.
+func (s *MarginLevelLine) SetComparisonAmount(val OptMoney) {
+	s.ComparisonAmount = val
+}
+
+// SetVariance sets the value of Variance.
+func (s *MarginLevelLine) SetVariance(val OptMoney) {
+	s.Variance = val
+}
+
+// SetVariancePercent sets the value of VariancePercent.
+func (s *MarginLevelLine) SetVariancePercent(val OptDecimal) {
+	s.VariancePercent = val
+}
+
 // A legal entity's margin by levels (ADR-0075 As built V163): the configured account groups and margin
 // levels in order, with what no group holds and the period's result.
 // Ref: #/components/schemas/MarginLevelReport
@@ -84098,6 +86405,8 @@ type MarginLevelReport struct {
 	NotGrouped Money `json:"not_grouped"`
 	// Credits less debits on every revenue and expense account: the last level plus `not_grouped`.
 	PeriodResult Money `json:"period_result"`
+	// Set with `compare_with`: what the figures are compared with (V165).
+	Comparison OptMarginLevelComparison `json:"comparison"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -84145,6 +86454,11 @@ func (s *MarginLevelReport) GetPeriodResult() Money {
 	return s.PeriodResult
 }
 
+// GetComparison returns the value of Comparison.
+func (s *MarginLevelReport) GetComparison() OptMarginLevelComparison {
+	return s.Comparison
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *MarginLevelReport) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -84188,6 +86502,11 @@ func (s *MarginLevelReport) SetNotGrouped(val Money) {
 // SetPeriodResult sets the value of PeriodResult.
 func (s *MarginLevelReport) SetPeriodResult(val Money) {
 	s.PeriodResult = val
+}
+
+// SetComparison sets the value of Comparison.
+func (s *MarginLevelReport) SetComparison(val OptMarginLevelComparison) {
+	s.Comparison = val
 }
 
 func (*MarginLevelReport) getMarginLevelReportRes() {}
@@ -86022,8 +88341,9 @@ type MaterialDocument struct {
 	// the cost of goods sold; it is not reversed yet (409 `inventory.reverse_stock_transport`). A
 	// customer's return received into stock (653, S2b4): the returns order's `document_number`
 	// (`GET /v1/returns-orders`), whose return receipt names this document (`listReturnReceipts`) and
-	// whose WA entry takes the cost of goods sold back; it is not reversed yet (409
-	// `inventory.reverse_customer_return`). Absent on every other document.
+	// whose WA entry takes the cost of goods sold back; it is reversed by reversing its return receipt
+	// (`reverseReturnReceipt`, V432; 409 `inventory.reverse_customer_return` here). Its reversal (654)
+	// likewise. Absent on every other document.
 	Reference OptString `json:"reference"`
 	// Its lines, in line order.
 	Lines []MaterialDocumentLine `json:"lines"`
@@ -99413,6 +101733,52 @@ func (o OptJournalEntryReverse) Or(d JournalEntryReverse) JournalEntryReverse {
 	return d
 }
 
+// NewOptLeasePaymentPosting returns new OptLeasePaymentPosting with value set to v.
+func NewOptLeasePaymentPosting(v LeasePaymentPosting) OptLeasePaymentPosting {
+	return OptLeasePaymentPosting{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptLeasePaymentPosting is optional LeasePaymentPosting.
+type OptLeasePaymentPosting struct {
+	Value LeasePaymentPosting
+	Set   bool
+}
+
+// IsSet returns true if OptLeasePaymentPosting was set.
+func (o OptLeasePaymentPosting) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptLeasePaymentPosting) Reset() {
+	var v LeasePaymentPosting
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptLeasePaymentPosting) SetTo(v LeasePaymentPosting) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptLeasePaymentPosting) Get() (v LeasePaymentPosting, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptLeasePaymentPosting) Or(d LeasePaymentPosting) LeasePaymentPosting {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptLiquidityForecastConverted returns new OptLiquidityForecastConverted with value set to v.
 func NewOptLiquidityForecastConverted(v LiquidityForecastConverted) OptLiquidityForecastConverted {
 	return OptLiquidityForecastConverted{
@@ -99545,6 +101911,52 @@ func (o OptLiquidityForecastVariancePeriod) Get() (v LiquidityForecastVariancePe
 
 // Or returns value if set, or given parameter if does not.
 func (o OptLiquidityForecastVariancePeriod) Or(d LiquidityForecastVariancePeriod) LiquidityForecastVariancePeriod {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMarginLevelComparison returns new OptMarginLevelComparison with value set to v.
+func NewOptMarginLevelComparison(v MarginLevelComparison) OptMarginLevelComparison {
+	return OptMarginLevelComparison{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMarginLevelComparison is optional MarginLevelComparison.
+type OptMarginLevelComparison struct {
+	Value MarginLevelComparison
+	Set   bool
+}
+
+// IsSet returns true if OptMarginLevelComparison was set.
+func (o OptMarginLevelComparison) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMarginLevelComparison) Reset() {
+	var v MarginLevelComparison
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMarginLevelComparison) SetTo(v MarginLevelComparison) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMarginLevelComparison) Get() (v MarginLevelComparison, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMarginLevelComparison) Or(d MarginLevelComparison) MarginLevelComparison {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -101951,6 +104363,98 @@ func (o OptReportTileWhere) Get() (v ReportTileWhere, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReportTileWhere) Or(d ReportTileWhere) ReportTileWhere {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReturnedGoodsReceipt returns new OptReturnedGoodsReceipt with value set to v.
+func NewOptReturnedGoodsReceipt(v ReturnedGoodsReceipt) OptReturnedGoodsReceipt {
+	return OptReturnedGoodsReceipt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReturnedGoodsReceipt is optional ReturnedGoodsReceipt.
+type OptReturnedGoodsReceipt struct {
+	Value ReturnedGoodsReceipt
+	Set   bool
+}
+
+// IsSet returns true if OptReturnedGoodsReceipt was set.
+func (o OptReturnedGoodsReceipt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReturnedGoodsReceipt) Reset() {
+	var v ReturnedGoodsReceipt
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReturnedGoodsReceipt) SetTo(v ReturnedGoodsReceipt) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReturnedGoodsReceipt) Get() (v ReturnedGoodsReceipt, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReturnedGoodsReceipt) Or(d ReturnedGoodsReceipt) ReturnedGoodsReceipt {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReturnedGoodsReceiptInput returns new OptReturnedGoodsReceiptInput with value set to v.
+func NewOptReturnedGoodsReceiptInput(v ReturnedGoodsReceiptInput) OptReturnedGoodsReceiptInput {
+	return OptReturnedGoodsReceiptInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReturnedGoodsReceiptInput is optional ReturnedGoodsReceiptInput.
+type OptReturnedGoodsReceiptInput struct {
+	Value ReturnedGoodsReceiptInput
+	Set   bool
+}
+
+// IsSet returns true if OptReturnedGoodsReceiptInput was set.
+func (o OptReturnedGoodsReceiptInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReturnedGoodsReceiptInput) Reset() {
+	var v ReturnedGoodsReceiptInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReturnedGoodsReceiptInput) SetTo(v ReturnedGoodsReceiptInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReturnedGoodsReceiptInput) Get() (v ReturnedGoodsReceiptInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReturnedGoodsReceiptInput) Or(d ReturnedGoodsReceiptInput) ReturnedGoodsReceiptInput {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -107656,12 +110160,14 @@ type Payment struct {
 	CreatedBy uuid.UUID `json:"created_by"`
 	// Payment run.
 	PaymentRunID uuid.UUID `json:"payment_run_id"`
-	// Supplier.
+	// The business partner paid: the supplier; for a payment of `kind` `refund`, the customer the refund
+	// pays back (V011), whose business partner the same id names.
 	SupplierID uuid.UUID `json:"supplier_id"`
-	// The supplier's name (its business partner's `name`), as it is now.
+	// The name of the business partner paid (its `name`), as it is now: the supplier's, or a refund's
+	// customer's.
 	SupplierName string `json:"supplier_name"`
-	// Supplier bank account valid on the run date. Given to every caller, as the payment's own reference;
-	// reading the account (`getBankAccount`) needs `partner.supplier.read`.
+	// The payee's bank account valid on the run date. Given to every caller, as the payment's own
+	// reference; reading the account (`getBankAccount`) needs `partner.supplier.read`.
 	BankAccountID uuid.UUID `json:"bank_account_id"`
 	// The bank account's `account_last4`, as the partner's bank account gives it: the last up to four
 	// characters of its number, which is never returned. Like every `bank_account_` field but
@@ -107708,13 +110214,20 @@ type Payment struct {
 	// What the payment pays: `items`, the supplier's open items netted (at most one such payment per
 	// supplier and run for its items that fix no payment method, and one per payment method its items fix,
 	// `payment_method_source`), or `down_payment`, one down payment request (ADR-0037), paid whole and
-	// never netted, whose posting puts the down payment on the down payment account. Open enumeration:
-	// clients must accept and preserve values not listed here; values may be added within /v1.
+	// never netted, whose posting puts the down payment on the down payment account, or `refund`, one
+	// customer refund (V011; `customer_refund_id`), paid whole to the customer (`supplier_id`), whose
+	// posting clears the refund's credit items on the customer's account against the house bank and
+	// records the refund paid. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	Kind OptString `json:"kind"`
 	// The down payment request a payment of kind `down_payment` pays.
 	DownPaymentRequestID OptUUID `json:"down_payment_request_id"`
 	// The request's document number; present exactly when `down_payment_request_id` is.
 	DownPaymentRequestNumber OptString `json:"down_payment_request_number"`
+	// The customer refund a payment of kind `refund` pays (`getCustomerRefund`).
+	CustomerRefundID OptUUID `json:"customer_refund_id"`
+	// The refund's document number; present exactly when `customer_refund_id` is.
+	CustomerRefundNumber OptString `json:"customer_refund_number"`
 	// House bank that pays it: the run's, or for a run proposed without one, the first ranked for its
 	// payment method and currency (T45c).
 	HouseBankID OptUUID `json:"house_bank_id"`
@@ -107726,10 +110239,14 @@ type Payment struct {
 	// `run_order`: the first method of the company's run order that the supplier may be paid by and a
 	// ranked house bank pays with. `item`: its items fix the method (their invoices' `payment_method`),
 	// which wins over the run order and over the supplier's `payment_methods`; such a payment holds the
-	// supplier's items fixing that method alone. Open enumeration: clients must accept and preserve values
-	// not listed here; values may be added within /v1.
+	// supplier's items fixing that method alone. `refund`: a payment of kind `refund`, paid by the method
+	// the customer refund names (its `payment_method`), which wins over the run order, or, when it names
+	// none, in a run without a house bank by the first method of the company's run order that a ranked
+	// house bank pays with. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	PaymentMethodSource OptString `json:"payment_method_source"`
-	// Settled open items; none on a down payment's payment.
+	// Settled open items; none on a down payment's payment; a refund's are the customer's credit items it
+	// pays out.
 	Items []PaymentItem `json:"items"`
 }
 
@@ -107846,6 +110363,16 @@ func (s *Payment) GetDownPaymentRequestID() OptUUID {
 // GetDownPaymentRequestNumber returns the value of DownPaymentRequestNumber.
 func (s *Payment) GetDownPaymentRequestNumber() OptString {
 	return s.DownPaymentRequestNumber
+}
+
+// GetCustomerRefundID returns the value of CustomerRefundID.
+func (s *Payment) GetCustomerRefundID() OptUUID {
+	return s.CustomerRefundID
+}
+
+// GetCustomerRefundNumber returns the value of CustomerRefundNumber.
+func (s *Payment) GetCustomerRefundNumber() OptString {
+	return s.CustomerRefundNumber
 }
 
 // GetHouseBankID returns the value of HouseBankID.
@@ -107988,6 +110515,16 @@ func (s *Payment) SetDownPaymentRequestNumber(val OptString) {
 	s.DownPaymentRequestNumber = val
 }
 
+// SetCustomerRefundID sets the value of CustomerRefundID.
+func (s *Payment) SetCustomerRefundID(val OptUUID) {
+	s.CustomerRefundID = val
+}
+
+// SetCustomerRefundNumber sets the value of CustomerRefundNumber.
+func (s *Payment) SetCustomerRefundNumber(val OptString) {
+	s.CustomerRefundNumber = val
+}
+
 // SetHouseBankID sets the value of HouseBankID.
 func (s *Payment) SetHouseBankID(val OptUUID) {
 	s.HouseBankID = val
@@ -108013,12 +110550,13 @@ func (s *Payment) SetItems(val []PaymentItem) {
 	s.Items = val
 }
 
-// A supplier excluded from a payment run, with the reason.
+// A supplier excluded from a payment run, with the reason; or a customer refund left out (V011), whose
+// customer `supplier_id` names.
 // Ref: #/components/schemas/PaymentExclusion
 type PaymentExclusion struct {
-	// Supplier.
+	// The supplier; for a refund's exclusion (`customer_refund_id`), the customer.
 	SupplierID uuid.UUID `json:"supplier_id"`
-	// The supplier's name (its business partner's `name`), as it is now.
+	// The business partner's `name`, as it is now: the supplier's, or a refund's customer's.
 	SupplierName string `json:"supplier_name"`
 	// Why the supplier was excluded. Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1. A release also excludes, with `item_reversed` or
@@ -108042,7 +110580,12 @@ type PaymentExclusion struct {
 	// `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method:
 	// propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a
 	// fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by
-	// it.
+	// it. A customer refund (V011; `customer_refund_id`) is left out, and stays requested for a later run,
+	// for the reasons a supplier's items would be, its customer's reasons named `customer_blocked` (not
+	// active, not set up in the company or blocked for posting there) where a supplier's are
+	// `supplier_blocked`; with `item_reversed` or `item_not_open` when one of its items can no longer be
+	// paid; and, when it names a payment method, with `method_not_active`, `no_house_bank` or
+	// `fixed_method_in_bank_run` as an item fixing that method would be.
 	ReasonCode string `json:"reason_code"`
 	// The payment method the items left out fix (their invoices' `payment_method`; ADR-0038): the
 	// exclusion is of the supplier's items fixing this method alone, and `amount` what they would have
@@ -108057,6 +110600,11 @@ type PaymentExclusion struct {
 	DownPaymentRequestID OptUUID `json:"down_payment_request_id"`
 	// The request's document number; present exactly when `down_payment_request_id` is.
 	DownPaymentRequestNumber OptString `json:"down_payment_request_number"`
+	// The customer refund left out, when the exclusion is a refund's (V011): one exclusion per refund,
+	// keyed by it.
+	CustomerRefundID OptUUID `json:"customer_refund_id"`
+	// The refund's document number; present exactly when `customer_refund_id` is.
+	CustomerRefundNumber OptString `json:"customer_refund_number"`
 	// Amount that would otherwise have been paid.
 	Amount Money `json:"amount"`
 	// The request's input tax code, when the request was left out with `tax_code_invalid` (absent on
@@ -108098,6 +110646,16 @@ func (s *PaymentExclusion) GetDownPaymentRequestID() OptUUID {
 // GetDownPaymentRequestNumber returns the value of DownPaymentRequestNumber.
 func (s *PaymentExclusion) GetDownPaymentRequestNumber() OptString {
 	return s.DownPaymentRequestNumber
+}
+
+// GetCustomerRefundID returns the value of CustomerRefundID.
+func (s *PaymentExclusion) GetCustomerRefundID() OptUUID {
+	return s.CustomerRefundID
+}
+
+// GetCustomerRefundNumber returns the value of CustomerRefundNumber.
+func (s *PaymentExclusion) GetCustomerRefundNumber() OptString {
+	return s.CustomerRefundNumber
 }
 
 // GetAmount returns the value of Amount.
@@ -108148,6 +110706,16 @@ func (s *PaymentExclusion) SetDownPaymentRequestID(val OptUUID) {
 // SetDownPaymentRequestNumber sets the value of DownPaymentRequestNumber.
 func (s *PaymentExclusion) SetDownPaymentRequestNumber(val OptString) {
 	s.DownPaymentRequestNumber = val
+}
+
+// SetCustomerRefundID sets the value of CustomerRefundID.
+func (s *PaymentExclusion) SetCustomerRefundID(val OptUUID) {
+	s.CustomerRefundID = val
+}
+
+// SetCustomerRefundNumber sets the value of CustomerRefundNumber.
+func (s *PaymentExclusion) SetCustomerRefundNumber(val OptString) {
+	s.CustomerRefundNumber = val
 }
 
 // SetAmount sets the value of Amount.
@@ -119277,10 +121845,15 @@ type PurchaseOrderItem struct {
 	ReceivedQuantity OptQuantity `json:"received_quantity"`
 	// Derived (S1e3): something of the item is received and at least its ordered quantity less its
 	// `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a
-	// reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on
-	// an order change's items. The supplier's invoices are still matched against `received_quantity`, not
-	// the ordered quantity.
+	// reversal (102) or a return (122) that takes it below opens it again; or set by hand
+	// (`delivery_completed_by_hand`, V381), whatever was received. On an order's read only, not on an
+	// order change's items. The supplier's invoices are still matched against `received_quantity`, not the
+	// ordered quantity.
 	DeliveryCompleted OptBool `json:"delivery_completed"`
+	// The item's delivery-completed indicator as a buyer last set it
+	// (`setPurchaseOrderItemDeliveryCompleted`, V381): true, nothing more of it is expected whatever was
+	// received. On an order's read only, not on an order change's items.
+	DeliveryCompletedByHand OptBool `json:"delivery_completed_by_hand"`
 	// Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else
 	// `quantity` less `received_quantity`. On an order's read only, not on an order change's items.
 	OpenQuantity OptQuantity `json:"open_quantity"`
@@ -119418,6 +121991,11 @@ func (s *PurchaseOrderItem) GetReceivedQuantity() OptQuantity {
 // GetDeliveryCompleted returns the value of DeliveryCompleted.
 func (s *PurchaseOrderItem) GetDeliveryCompleted() OptBool {
 	return s.DeliveryCompleted
+}
+
+// GetDeliveryCompletedByHand returns the value of DeliveryCompletedByHand.
+func (s *PurchaseOrderItem) GetDeliveryCompletedByHand() OptBool {
+	return s.DeliveryCompletedByHand
 }
 
 // GetOpenQuantity returns the value of OpenQuantity.
@@ -119558,6 +122136,11 @@ func (s *PurchaseOrderItem) SetReceivedQuantity(val OptQuantity) {
 // SetDeliveryCompleted sets the value of DeliveryCompleted.
 func (s *PurchaseOrderItem) SetDeliveryCompleted(val OptBool) {
 	s.DeliveryCompleted = val
+}
+
+// SetDeliveryCompletedByHand sets the value of DeliveryCompletedByHand.
+func (s *PurchaseOrderItem) SetDeliveryCompletedByHand(val OptBool) {
+	s.DeliveryCompletedByHand = val
 }
 
 // SetOpenQuantity sets the value of OpenQuantity.
@@ -121802,6 +124385,54 @@ func (*RedeliverWebhookDeliveryPreconditionRequired) redeliverWebhookDeliveryRes
 type RedeliverWebhookDeliveryUnprocessableEntity Problem
 
 func (*RedeliverWebhookDeliveryUnprocessableEntity) redeliverWebhookDeliveryRes() {}
+
+type RefundCreditMemoRequestBadRequest Problem
+
+func (*RefundCreditMemoRequestBadRequest) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestForbidden Problem
+
+func (*RefundCreditMemoRequestForbidden) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestNotFound Problem
+
+func (*RefundCreditMemoRequestNotFound) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestPreconditionFailed Problem
+
+func (*RefundCreditMemoRequestPreconditionFailed) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestPreconditionRequired Problem
+
+func (*RefundCreditMemoRequestPreconditionRequired) refundCreditMemoRequestRes() {}
+
+type RefundCreditMemoRequestUnprocessableEntity Problem
+
+func (*RefundCreditMemoRequestUnprocessableEntity) refundCreditMemoRequestRes() {}
+
+type RefundCustomerCreditMemoBadRequest Problem
+
+func (*RefundCustomerCreditMemoBadRequest) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoForbidden Problem
+
+func (*RefundCustomerCreditMemoForbidden) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoNotFound Problem
+
+func (*RefundCustomerCreditMemoNotFound) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoPreconditionFailed Problem
+
+func (*RefundCustomerCreditMemoPreconditionFailed) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoPreconditionRequired Problem
+
+func (*RefundCustomerCreditMemoPreconditionRequired) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoUnprocessableEntity Problem
+
+func (*RefundCustomerCreditMemoUnprocessableEntity) refundCustomerCreditMemoRes() {}
 
 // One case of a regression suite: a supplier invoice and the decision it got when the suite was
 // captured.
@@ -126333,7 +128964,8 @@ func (*RetryOutgoingEInvoiceTaxDataUnprocessableEntity) retryOutgoingEInvoiceTax
 // A return receipt (sales, ADR-0067, As built T85b): quantities of a returns order's items a person
 // confirmed as received on a date. Its items of materials kept in stock are received into stock by one
 // material document (653, ADR-0083 As built S2b4), which it names; its other items move no stock and
-// post nothing. It is written once and never changed.
+// post nothing. It is written once; a wrong one is reversed once (V432, `reverseReturnReceipt`), which
+// names the reversal and never changes the rest.
 // Ref: #/components/schemas/ReturnReceipt
 type ReturnReceipt struct {
 	// Identifier (UUIDv7).
@@ -126354,6 +128986,15 @@ type ReturnReceipt struct {
 	MaterialDocumentID OptUUID `json:"material_document_id"`
 	// That material document's number; absent with it.
 	MaterialDocumentNumber OptString `json:"material_document_number"`
+	// The day the receipt was reversed (V432): its quantities are no longer received; absent while it
+	// stands.
+	ReversalDate OptDate `json:"reversal_date"`
+	// The material document (654, `GET /v1/material-documents/{id}`) that reversed `material_document_id`,
+	// posted on `reversal_date`; absent while the receipt stands and for a receipt of no item kept in
+	// stock.
+	ReversalMaterialDocumentID OptUUID `json:"reversal_material_document_id"`
+	// That material document's number; absent with it.
+	ReversalMaterialDocumentNumber OptString `json:"reversal_material_document_number"`
 	// When the receipt was confirmed.
 	CreatedAt time.Time `json:"created_at"`
 	// The principal who confirmed it.
@@ -126398,6 +129039,21 @@ func (s *ReturnReceipt) GetMaterialDocumentID() OptUUID {
 // GetMaterialDocumentNumber returns the value of MaterialDocumentNumber.
 func (s *ReturnReceipt) GetMaterialDocumentNumber() OptString {
 	return s.MaterialDocumentNumber
+}
+
+// GetReversalDate returns the value of ReversalDate.
+func (s *ReturnReceipt) GetReversalDate() OptDate {
+	return s.ReversalDate
+}
+
+// GetReversalMaterialDocumentID returns the value of ReversalMaterialDocumentID.
+func (s *ReturnReceipt) GetReversalMaterialDocumentID() OptUUID {
+	return s.ReversalMaterialDocumentID
+}
+
+// GetReversalMaterialDocumentNumber returns the value of ReversalMaterialDocumentNumber.
+func (s *ReturnReceipt) GetReversalMaterialDocumentNumber() OptString {
+	return s.ReversalMaterialDocumentNumber
 }
 
 // GetCreatedAt returns the value of CreatedAt.
@@ -126448,6 +129104,21 @@ func (s *ReturnReceipt) SetMaterialDocumentID(val OptUUID) {
 // SetMaterialDocumentNumber sets the value of MaterialDocumentNumber.
 func (s *ReturnReceipt) SetMaterialDocumentNumber(val OptString) {
 	s.MaterialDocumentNumber = val
+}
+
+// SetReversalDate sets the value of ReversalDate.
+func (s *ReturnReceipt) SetReversalDate(val OptDate) {
+	s.ReversalDate = val
+}
+
+// SetReversalMaterialDocumentID sets the value of ReversalMaterialDocumentID.
+func (s *ReturnReceipt) SetReversalMaterialDocumentID(val OptUUID) {
+	s.ReversalMaterialDocumentID = val
+}
+
+// SetReversalMaterialDocumentNumber sets the value of ReversalMaterialDocumentNumber.
+func (s *ReturnReceipt) SetReversalMaterialDocumentNumber(val OptString) {
+	s.ReversalMaterialDocumentNumber = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
@@ -126535,6 +129206,11 @@ type ReturnReceiptItem struct {
 	// company's currency, the value its line of the receipt's material document put into the stock with
 	// any price difference; absent for another item.
 	Cost OptMoney `json:"cost"`
+	// The delivery the item returns, whose goods issue's cost it went back at (V433); absent when it names
+	// none.
+	DeliveryID OptUUID `json:"delivery_id"`
+	// That delivery's number within its sales order; absent with it.
+	DeliveryNo OptInt32 `json:"delivery_no"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -126567,6 +129243,16 @@ func (s *ReturnReceiptItem) GetCost() OptMoney {
 	return s.Cost
 }
 
+// GetDeliveryID returns the value of DeliveryID.
+func (s *ReturnReceiptItem) GetDeliveryID() OptUUID {
+	return s.DeliveryID
+}
+
+// GetDeliveryNo returns the value of DeliveryNo.
+func (s *ReturnReceiptItem) GetDeliveryNo() OptInt32 {
+	return s.DeliveryNo
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *ReturnReceiptItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -126597,6 +129283,16 @@ func (s *ReturnReceiptItem) SetCost(val OptMoney) {
 	s.Cost = val
 }
 
+// SetDeliveryID sets the value of DeliveryID.
+func (s *ReturnReceiptItem) SetDeliveryID(val OptUUID) {
+	s.DeliveryID = val
+}
+
+// SetDeliveryNo sets the value of DeliveryNo.
+func (s *ReturnReceiptItem) SetDeliveryNo(val OptInt32) {
+	s.DeliveryNo = val
+}
+
 // A quantity received of one item of the returns order.
 // Ref: #/components/schemas/ReturnReceiptItemCreate
 type ReturnReceiptItemCreate struct {
@@ -126619,6 +129315,18 @@ type ReturnReceiptItemCreate struct {
 	// `inventory.serial_repeated`) and in no stock (409 `inventory.serial_in_stock`); absent for another
 	// material (422 `inventory.serial_not_allowed`).
 	SerialNumbers []string `json:"serial_numbers"`
+	// Of an item received into stock, optionally (V433; ADR-0083 As built V433): the delivery it returns
+	// (`listSalesDeliveries`' `id`), one by an outbound delivery's goods issue of the sales order item the
+	// returns order item returns (422 `sales.invalid_returned_delivery`), not reversed (409
+	// `sales.returned_delivery_reversed`). The item then goes back at that goods issue's cost: its share
+	// by quantity of what the goods issue took of the order item, less what earlier receipts naming it
+	// took back, the last share the remainder, but at most what is left of the order item's goods issues'
+	// cost and all of it for the order item's last quantity, so the cost of goods sold gets back exactly
+	// what it was debited; it is refused beyond what that goods issue delivered and is not back (422
+	// `sales.exceeds_delivered_quantity` naming `items[i].quantity.value`). Absent: at the order item's
+	// goods issues' cost together, as before; named on an item not received into stock, refused (422
+	// `sales.return_not_stocked`).
+	DeliveryID OptUUID `json:"delivery_id"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -126646,6 +129354,11 @@ func (s *ReturnReceiptItemCreate) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetDeliveryID returns the value of DeliveryID.
+func (s *ReturnReceiptItemCreate) GetDeliveryID() OptUUID {
+	return s.DeliveryID
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *ReturnReceiptItemCreate) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -126669,6 +129382,11 @@ func (s *ReturnReceiptItemCreate) SetBatchNumber(val OptString) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *ReturnReceiptItemCreate) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetDeliveryID sets the value of DeliveryID.
+func (s *ReturnReceiptItemCreate) SetDeliveryID(val OptUUID) {
+	s.DeliveryID = val
 }
 
 // One page of a returns order's receipts.
@@ -126701,6 +129419,76 @@ func (s *ReturnReceiptPage) SetNextPageToken(val OptString) {
 }
 
 func (*ReturnReceiptPage) listReturnReceiptsRes() {}
+
+// The goods receipt item a return to the supplier gave goods back of (ADR-0082 As built V376).
+// Ref: #/components/schemas/ReturnedGoodsReceipt
+type ReturnedGoodsReceipt struct {
+	// The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).
+	GoodsReceiptID uuid.UUID `json:"goods_receipt_id"`
+	// Its item.
+	ItemNo int32 `json:"item_no"`
+	// The goods receipt's number.
+	DocumentNumber string `json:"document_number"`
+}
+
+// GetGoodsReceiptID returns the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceipt) GetGoodsReceiptID() uuid.UUID {
+	return s.GoodsReceiptID
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *ReturnedGoodsReceipt) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *ReturnedGoodsReceipt) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// SetGoodsReceiptID sets the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceipt) SetGoodsReceiptID(val uuid.UUID) {
+	s.GoodsReceiptID = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *ReturnedGoodsReceipt) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *ReturnedGoodsReceipt) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// The goods receipt item a return to the supplier gives goods back of (ADR-0082 As built V376).
+// Ref: #/components/schemas/ReturnedGoodsReceiptInput
+type ReturnedGoodsReceiptInput struct {
+	// The goods receipt (`GET /v1/goods-receipts/{id}`, movement type 101).
+	GoodsReceiptID uuid.UUID `json:"goods_receipt_id"`
+	// Its item (`items[].item_no`), of the return's order item.
+	ItemNo int32 `json:"item_no"`
+}
+
+// GetGoodsReceiptID returns the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceiptInput) GetGoodsReceiptID() uuid.UUID {
+	return s.GoodsReceiptID
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *ReturnedGoodsReceiptInput) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// SetGoodsReceiptID sets the value of GoodsReceiptID.
+func (s *ReturnedGoodsReceiptInput) SetGoodsReceiptID(val uuid.UUID) {
+	s.GoodsReceiptID = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *ReturnedGoodsReceiptInput) SetItemNo(val int32) {
+	s.ItemNo = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/ReturnsOrder
@@ -130295,6 +133083,69 @@ type ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity Problem
 
 func (*ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity) reverseOutboundDeliveryPartialGoodsIssueRes() {
 }
+
+type ReverseReturnReceiptBadRequest Problem
+
+func (*ReverseReturnReceiptBadRequest) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptForbidden Problem
+
+func (*ReverseReturnReceiptForbidden) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptNotFound Problem
+
+func (*ReverseReturnReceiptNotFound) reverseReturnReceiptRes() {}
+
+// ReverseReturnReceiptOKHeaders wraps ReturnReceipt with response headers.
+type ReverseReturnReceiptOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ReturnReceipt
+}
+
+// GetETag returns the value of ETag.
+func (s *ReverseReturnReceiptOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReverseReturnReceiptOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReverseReturnReceiptOKHeaders) GetResponse() ReturnReceipt {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReverseReturnReceiptOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReverseReturnReceiptOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReverseReturnReceiptOKHeaders) SetResponse(val ReturnReceipt) {
+	s.Response = val
+}
+
+func (*ReverseReturnReceiptOKHeaders) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptPreconditionFailed Problem
+
+func (*ReverseReturnReceiptPreconditionFailed) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptPreconditionRequired Problem
+
+func (*ReverseReturnReceiptPreconditionRequired) reverseReturnReceiptRes() {}
+
+type ReverseReturnReceiptUnprocessableEntity Problem
+
+func (*ReverseReturnReceiptUnprocessableEntity) reverseReturnReceiptRes() {}
 
 type ReverseRevenueRecognitionRunBadRequest Problem
 
@@ -139832,6 +142683,315 @@ func (s *SegmentHeaders) SetResponse(val Segment) {
 
 func (*SegmentHeaders) createSegmentRes() {}
 
+// One page of a legal entity's margin levels by profitability segment (ADR-0075 As built V164), with
+// the selection's figures on every page.
+// Ref: #/components/schemas/SegmentMarginLevelReport
+type SegmentMarginLevelReport struct {
+	// The rows on this page: segments by id, then the `unassigned` row.
+	Items []SegmentMarginLevelRow `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Fiscal year of the selection.
+	FiscalYear int32 `json:"fiscal_year"`
+	// First period of the selection.
+	FiscalPeriodFrom int32 `json:"fiscal_period_from"`
+	// Last period of the selection.
+	FiscalPeriodTo int32 `json:"fiscal_period_to"`
+	// The legal entity's local currency, which every amount is in.
+	Currency string `json:"currency"`
+	// Whether the configuration names account groups for the legal entity's chart; false: every `lines` is
+	// empty.
+	LevelsNamed bool `json:"levels_named"`
+	// The account groups and the margin levels in the configuration's order, a level after the group that
+	// closes it, each with the selection's amount: the same on every page.
+	Lines []MarginLevelLine `json:"lines"`
+	// The selection's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The selection's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetItems returns the value of Items.
+func (s *SegmentMarginLevelReport) GetItems() []SegmentMarginLevelRow {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *SegmentMarginLevelReport) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SegmentMarginLevelReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *SegmentMarginLevelReport) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriodFrom returns the value of FiscalPeriodFrom.
+func (s *SegmentMarginLevelReport) GetFiscalPeriodFrom() int32 {
+	return s.FiscalPeriodFrom
+}
+
+// GetFiscalPeriodTo returns the value of FiscalPeriodTo.
+func (s *SegmentMarginLevelReport) GetFiscalPeriodTo() int32 {
+	return s.FiscalPeriodTo
+}
+
+// GetCurrency returns the value of Currency.
+func (s *SegmentMarginLevelReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetLevelsNamed returns the value of LevelsNamed.
+func (s *SegmentMarginLevelReport) GetLevelsNamed() bool {
+	return s.LevelsNamed
+}
+
+// GetLines returns the value of Lines.
+func (s *SegmentMarginLevelReport) GetLines() []MarginLevelLine {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *SegmentMarginLevelReport) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *SegmentMarginLevelReport) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetItems sets the value of Items.
+func (s *SegmentMarginLevelReport) SetItems(val []SegmentMarginLevelRow) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *SegmentMarginLevelReport) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SegmentMarginLevelReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *SegmentMarginLevelReport) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriodFrom sets the value of FiscalPeriodFrom.
+func (s *SegmentMarginLevelReport) SetFiscalPeriodFrom(val int32) {
+	s.FiscalPeriodFrom = val
+}
+
+// SetFiscalPeriodTo sets the value of FiscalPeriodTo.
+func (s *SegmentMarginLevelReport) SetFiscalPeriodTo(val int32) {
+	s.FiscalPeriodTo = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *SegmentMarginLevelReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetLevelsNamed sets the value of LevelsNamed.
+func (s *SegmentMarginLevelReport) SetLevelsNamed(val bool) {
+	s.LevelsNamed = val
+}
+
+// SetLines sets the value of Lines.
+func (s *SegmentMarginLevelReport) SetLines(val []MarginLevelLine) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *SegmentMarginLevelReport) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *SegmentMarginLevelReport) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
+func (*SegmentMarginLevelReport) getSegmentMarginLevelReportRes() {}
+
+// A row of the margin levels by profitability segment (ADR-0075 As built V164): a segment's amount of
+// each group and level, or, as `unassigned`, those of the lines that carry no segment; in the legal
+// entity's local currency.
+// Ref: #/components/schemas/SegmentMarginLevelRow
+type SegmentMarginLevelRow struct {
+	// The profitability segment; absent on the `unassigned` row.
+	ProfitabilitySegmentID OptUUID `json:"profitability_segment_id"`
+	// The segment's customer (business partner); absent on the `unassigned` row and on a segment without
+	// one.
+	CustomerID OptUUID `json:"customer_id"`
+	// The customer's number, set with `customer_id`.
+	CustomerNumber OptString `json:"customer_number"`
+	// The customer's name as it is now, set with `customer_id`.
+	CustomerName OptString `json:"customer_name"`
+	// The segment's item key (ADR-0075 §6); absent on the `unassigned` row and on a segment without one.
+	ItemKey OptString `json:"item_key"`
+	// The segment's region (ADR-0075 As built V159); absent on the `unassigned` row and on a segment
+	// without one.
+	Region OptString `json:"region"`
+	// The segment's sales organization (ADR-0075 As built V159); absent on the `unassigned` row and on a
+	// segment without one.
+	SalesOrganizationID OptUUID `json:"sales_organization_id"`
+	// The sales organization's code as it is now, set with `sales_organization_id`.
+	SalesOrganizationCode OptString `json:"sales_organization_code"`
+	// The segment's product group (ADR-0075 As built V159); absent on the `unassigned` row and on a
+	// segment without one.
+	ProductGroup OptString `json:"product_group"`
+	// True on the one row of the lines that carry no segment.
+	Unassigned bool `json:"unassigned"`
+	// The row's amount of each group and level, in the order of the report's `lines`.
+	Lines []MarginLevelAmount `json:"lines"`
+	// The row's credits less debits on the revenue and expense accounts no group holds.
+	NotGrouped Money `json:"not_grouped"`
+	// The row's credits less debits on every revenue and expense account.
+	PeriodResult Money `json:"period_result"`
+}
+
+// GetProfitabilitySegmentID returns the value of ProfitabilitySegmentID.
+func (s *SegmentMarginLevelRow) GetProfitabilitySegmentID() OptUUID {
+	return s.ProfitabilitySegmentID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *SegmentMarginLevelRow) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *SegmentMarginLevelRow) GetCustomerNumber() OptString {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *SegmentMarginLevelRow) GetCustomerName() OptString {
+	return s.CustomerName
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *SegmentMarginLevelRow) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// GetRegion returns the value of Region.
+func (s *SegmentMarginLevelRow) GetRegion() OptString {
+	return s.Region
+}
+
+// GetSalesOrganizationID returns the value of SalesOrganizationID.
+func (s *SegmentMarginLevelRow) GetSalesOrganizationID() OptUUID {
+	return s.SalesOrganizationID
+}
+
+// GetSalesOrganizationCode returns the value of SalesOrganizationCode.
+func (s *SegmentMarginLevelRow) GetSalesOrganizationCode() OptString {
+	return s.SalesOrganizationCode
+}
+
+// GetProductGroup returns the value of ProductGroup.
+func (s *SegmentMarginLevelRow) GetProductGroup() OptString {
+	return s.ProductGroup
+}
+
+// GetUnassigned returns the value of Unassigned.
+func (s *SegmentMarginLevelRow) GetUnassigned() bool {
+	return s.Unassigned
+}
+
+// GetLines returns the value of Lines.
+func (s *SegmentMarginLevelRow) GetLines() []MarginLevelAmount {
+	return s.Lines
+}
+
+// GetNotGrouped returns the value of NotGrouped.
+func (s *SegmentMarginLevelRow) GetNotGrouped() Money {
+	return s.NotGrouped
+}
+
+// GetPeriodResult returns the value of PeriodResult.
+func (s *SegmentMarginLevelRow) GetPeriodResult() Money {
+	return s.PeriodResult
+}
+
+// SetProfitabilitySegmentID sets the value of ProfitabilitySegmentID.
+func (s *SegmentMarginLevelRow) SetProfitabilitySegmentID(val OptUUID) {
+	s.ProfitabilitySegmentID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *SegmentMarginLevelRow) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *SegmentMarginLevelRow) SetCustomerNumber(val OptString) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *SegmentMarginLevelRow) SetCustomerName(val OptString) {
+	s.CustomerName = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *SegmentMarginLevelRow) SetItemKey(val OptString) {
+	s.ItemKey = val
+}
+
+// SetRegion sets the value of Region.
+func (s *SegmentMarginLevelRow) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetSalesOrganizationID sets the value of SalesOrganizationID.
+func (s *SegmentMarginLevelRow) SetSalesOrganizationID(val OptUUID) {
+	s.SalesOrganizationID = val
+}
+
+// SetSalesOrganizationCode sets the value of SalesOrganizationCode.
+func (s *SegmentMarginLevelRow) SetSalesOrganizationCode(val OptString) {
+	s.SalesOrganizationCode = val
+}
+
+// SetProductGroup sets the value of ProductGroup.
+func (s *SegmentMarginLevelRow) SetProductGroup(val OptString) {
+	s.ProductGroup = val
+}
+
+// SetUnassigned sets the value of Unassigned.
+func (s *SegmentMarginLevelRow) SetUnassigned(val bool) {
+	s.Unassigned = val
+}
+
+// SetLines sets the value of Lines.
+func (s *SegmentMarginLevelRow) SetLines(val []MarginLevelAmount) {
+	s.Lines = val
+}
+
+// SetNotGrouped sets the value of NotGrouped.
+func (s *SegmentMarginLevelRow) SetNotGrouped(val Money) {
+	s.NotGrouped = val
+}
+
+// SetPeriodResult sets the value of PeriodResult.
+func (s *SegmentMarginLevelRow) SetPeriodResult(val Money) {
+	s.PeriodResult = val
+}
+
 // One page of a legal entity's contribution margin by profitability segment (ADR-0075 As built V157),
 // with the selection, the accounts counted as cost of sales and the totals on every page.
 // Ref: #/components/schemas/SegmentMarginReport
@@ -140759,6 +143919,7 @@ func (*ServiceUnavailableHeaders) cancelAssetRes()                           {}
 func (*ServiceUnavailableHeaders) cancelContractRes()                        {}
 func (*ServiceUnavailableHeaders) cancelCustomerDownPaymentRes()             {}
 func (*ServiceUnavailableHeaders) cancelCustomerInvoiceRes()                 {}
+func (*ServiceUnavailableHeaders) cancelCustomerRefundRes()                  {}
 func (*ServiceUnavailableHeaders) cancelDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) cancelMemoRecordRes()                      {}
 func (*ServiceUnavailableHeaders) cancelOperationRes()                       {}
@@ -140800,6 +143961,7 @@ func (*ServiceUnavailableHeaders) createConsolidationRunRes()                {}
 func (*ServiceUnavailableHeaders) createContractRes()                        {}
 func (*ServiceUnavailableHeaders) createCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) createCustomerDownPaymentRes()             {}
+func (*ServiceUnavailableHeaders) createCustomerRefundRes()                  {}
 func (*ServiceUnavailableHeaders) createDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) createEntryTemplateRes()                   {}
 func (*ServiceUnavailableHeaders) createExchangeRateRes()                    {}
@@ -140914,6 +144076,8 @@ func (*ServiceUnavailableHeaders) recordAgentToolCallRes()                   {}
 func (*ServiceUnavailableHeaders) redateCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) redateProfitCenterRes()                    {}
 func (*ServiceUnavailableHeaders) redeliverWebhookDeliveryRes()              {}
+func (*ServiceUnavailableHeaders) refundCreditMemoRequestRes()               {}
+func (*ServiceUnavailableHeaders) refundCustomerCreditMemoRes()              {}
 func (*ServiceUnavailableHeaders) rejectAccrualProposalRes()                 {}
 func (*ServiceUnavailableHeaders) rejectApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) rejectBankStatementLineProposalRes()       {}
@@ -141069,6 +144233,33 @@ func (s *SessionEndHeaders) SetResponse(val SessionEnd) {
 }
 
 func (*SessionEndHeaders) endCurrentSessionRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedBadRequest Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedBadRequest) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedForbidden Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedForbidden) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedNotFound Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedNotFound) setPurchaseOrderItemDeliveryCompletedRes() {}
+
+type SetPurchaseOrderItemDeliveryCompletedPreconditionFailed Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedPreconditionFailed) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
+type SetPurchaseOrderItemDeliveryCompletedPreconditionRequired Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedPreconditionRequired) setPurchaseOrderItemDeliveryCompletedRes() {
+}
+
+type SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity Problem
+
+func (*SetPurchaseOrderItemDeliveryCompletedUnprocessableEntity) setPurchaseOrderItemDeliveryCompletedRes() {
+}
 
 type SettleInternalOrderBadRequest Problem
 
@@ -149351,6 +152542,7 @@ func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) cancelCustomerInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) cancelCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
@@ -149423,6 +152615,7 @@ func (*TooManyRequestsHeaders) createCreditMemoRequestRes()                     
 func (*TooManyRequestsHeaders) createCustomerContactRes()                       {}
 func (*TooManyRequestsHeaders) createCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) createCustomerInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) createCustomerRefundRes()                        {}
 func (*TooManyRequestsHeaders) createCustomerSalesDataRes()                     {}
 func (*TooManyRequestsHeaders) createCycleCountAbcApplicationRes()              {}
 func (*TooManyRequestsHeaders) createCycleCountIndicatorRes()                   {}
@@ -149443,6 +152636,7 @@ func (*TooManyRequestsHeaders) createInternalOrderBudgetChangeRes()             
 func (*TooManyRequestsHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*TooManyRequestsHeaders) createInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseContractRes()                         {}
+func (*TooManyRequestsHeaders) createLeaseModificationRes()                     {}
 func (*TooManyRequestsHeaders) createLeaseRunRes()                              {}
 func (*TooManyRequestsHeaders) createLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) createLegalHoldRes()                             {}
@@ -149591,6 +152785,7 @@ func (*TooManyRequestsHeaders) getCustomerAccountStatementRes()                 
 func (*TooManyRequestsHeaders) getCustomerContactRes()                          {}
 func (*TooManyRequestsHeaders) getCustomerDownPaymentRes()                      {}
 func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          {}
+func (*TooManyRequestsHeaders) getCustomerRefundRes()                           {}
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
 func (*TooManyRequestsHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*TooManyRequestsHeaders) getCycleCountAbcApplicationRes()                 {}
@@ -149612,6 +152807,7 @@ func (*TooManyRequestsHeaders) getForecastVarianceCommentRes()                  
 func (*TooManyRequestsHeaders) getGoodsReceiptRes()                             {}
 func (*TooManyRequestsHeaders) getGrIrClearingRes()                             {}
 func (*TooManyRequestsHeaders) getGroupLiquidityForecastRes()                   {}
+func (*TooManyRequestsHeaders) getHierarchyMarginLevelReportRes()               {}
 func (*TooManyRequestsHeaders) getHierarchyNodeRes()                            {}
 func (*TooManyRequestsHeaders) getHierarchyRes()                                {}
 func (*TooManyRequestsHeaders) getIncomingPaymentRes()                          {}
@@ -149691,6 +152887,7 @@ func (*TooManyRequestsHeaders) getSalesOrderRes()                               
 func (*TooManyRequestsHeaders) getSalesOrderUploadRes()                         {}
 func (*TooManyRequestsHeaders) getSalesPriceRes()                               {}
 func (*TooManyRequestsHeaders) getSchemaRes()                                   {}
+func (*TooManyRequestsHeaders) getSegmentMarginLevelReportRes()                 {}
 func (*TooManyRequestsHeaders) getSegmentMarginReportRes()                      {}
 func (*TooManyRequestsHeaders) getSegmentRes()                                  {}
 func (*TooManyRequestsHeaders) getSerialNumberRes()                             {}
@@ -149782,6 +152979,7 @@ func (*TooManyRequestsHeaders) listCreditMemoRequestsRes()                      
 func (*TooManyRequestsHeaders) listCustomerContactsRes()                        {}
 func (*TooManyRequestsHeaders) listCustomerDownPaymentsRes()                    {}
 func (*TooManyRequestsHeaders) listCustomerInvoicesRes()                        {}
+func (*TooManyRequestsHeaders) listCustomerRefundsRes()                         {}
 func (*TooManyRequestsHeaders) listCustomerSalesDataRes()                       {}
 func (*TooManyRequestsHeaders) listCycleCountAbcApplicationsRes()               {}
 func (*TooManyRequestsHeaders) listCycleCountCalendarRes()                      {}
@@ -149821,6 +153019,7 @@ func (*TooManyRequestsHeaders) listInternalOrderSettlementsRes()                
 func (*TooManyRequestsHeaders) listInternalOrdersRes()                          {}
 func (*TooManyRequestsHeaders) listJournalEntriesRes()                          {}
 func (*TooManyRequestsHeaders) listLeaseContractsRes()                          {}
+func (*TooManyRequestsHeaders) listLeaseModificationsRes()                      {}
 func (*TooManyRequestsHeaders) listLeaseRunsRes()                               {}
 func (*TooManyRequestsHeaders) listLedgerGroupsRes()                            {}
 func (*TooManyRequestsHeaders) listLedgerReconciliationEntriesRes()             {}
@@ -149971,6 +153170,8 @@ func (*TooManyRequestsHeaders) recountPhysicalInventoryItemsRes()               
 func (*TooManyRequestsHeaders) redateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) redateProfitCenterRes()                          {}
 func (*TooManyRequestsHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*TooManyRequestsHeaders) refundCreditMemoRequestRes()                     {}
+func (*TooManyRequestsHeaders) refundCustomerCreditMemoRes()                    {}
 func (*TooManyRequestsHeaders) rejectAccrualProposalRes()                       {}
 func (*TooManyRequestsHeaders) rejectApprovalRequestRes()                       {}
 func (*TooManyRequestsHeaders) rejectBankStatementLineProposalRes()             {}
@@ -150030,6 +153231,7 @@ func (*TooManyRequestsHeaders) reverseJournalEntryRes()                         
 func (*TooManyRequestsHeaders) reverseMaterialDocumentRes()                     {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*TooManyRequestsHeaders) reverseReturnReceiptRes()                        {}
 func (*TooManyRequestsHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*TooManyRequestsHeaders) reverseSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) rotateWebhookSubscriptionSecretRes()             {}
@@ -150040,6 +153242,7 @@ func (*TooManyRequestsHeaders) runBalanceCarryForwardRes()                      
 func (*TooManyRequestsHeaders) runReportRes()                                   {}
 func (*TooManyRequestsHeaders) scheduleReportRes()                              {}
 func (*TooManyRequestsHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*TooManyRequestsHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*TooManyRequestsHeaders) settleInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) signOffPeriodCloseRes()                          {}
 func (*TooManyRequestsHeaders) signOffYearCloseRes()                            {}
@@ -150455,6 +153658,7 @@ func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) cancelCustomerInvoiceRes()                       {}
+func (*UnauthorizedHeaders) cancelCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
@@ -150527,6 +153731,7 @@ func (*UnauthorizedHeaders) createCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) createCustomerContactRes()                       {}
 func (*UnauthorizedHeaders) createCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) createCustomerInvoiceRes()                       {}
+func (*UnauthorizedHeaders) createCustomerRefundRes()                        {}
 func (*UnauthorizedHeaders) createCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) createCycleCountAbcApplicationRes()              {}
 func (*UnauthorizedHeaders) createCycleCountIndicatorRes()                   {}
@@ -150547,6 +153752,7 @@ func (*UnauthorizedHeaders) createInternalOrderBudgetChangeRes()             {}
 func (*UnauthorizedHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*UnauthorizedHeaders) createInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) createLeaseContractRes()                         {}
+func (*UnauthorizedHeaders) createLeaseModificationRes()                     {}
 func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
 func (*UnauthorizedHeaders) createLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) createLegalHoldRes()                             {}
@@ -150695,6 +153901,7 @@ func (*UnauthorizedHeaders) getCustomerAccountStatementRes()                 {}
 func (*UnauthorizedHeaders) getCustomerContactRes()                          {}
 func (*UnauthorizedHeaders) getCustomerDownPaymentRes()                      {}
 func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
+func (*UnauthorizedHeaders) getCustomerRefundRes()                           {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}
 func (*UnauthorizedHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*UnauthorizedHeaders) getCycleCountAbcApplicationRes()                 {}
@@ -150716,6 +153923,7 @@ func (*UnauthorizedHeaders) getForecastVarianceCommentRes()                  {}
 func (*UnauthorizedHeaders) getGoodsReceiptRes()                             {}
 func (*UnauthorizedHeaders) getGrIrClearingRes()                             {}
 func (*UnauthorizedHeaders) getGroupLiquidityForecastRes()                   {}
+func (*UnauthorizedHeaders) getHierarchyMarginLevelReportRes()               {}
 func (*UnauthorizedHeaders) getHierarchyNodeRes()                            {}
 func (*UnauthorizedHeaders) getHierarchyRes()                                {}
 func (*UnauthorizedHeaders) getIncomingPaymentRes()                          {}
@@ -150795,6 +154003,7 @@ func (*UnauthorizedHeaders) getSalesOrderRes()                               {}
 func (*UnauthorizedHeaders) getSalesOrderUploadRes()                         {}
 func (*UnauthorizedHeaders) getSalesPriceRes()                               {}
 func (*UnauthorizedHeaders) getSchemaRes()                                   {}
+func (*UnauthorizedHeaders) getSegmentMarginLevelReportRes()                 {}
 func (*UnauthorizedHeaders) getSegmentMarginReportRes()                      {}
 func (*UnauthorizedHeaders) getSegmentRes()                                  {}
 func (*UnauthorizedHeaders) getSerialNumberRes()                             {}
@@ -150886,6 +154095,7 @@ func (*UnauthorizedHeaders) listCreditMemoRequestsRes()                      {}
 func (*UnauthorizedHeaders) listCustomerContactsRes()                        {}
 func (*UnauthorizedHeaders) listCustomerDownPaymentsRes()                    {}
 func (*UnauthorizedHeaders) listCustomerInvoicesRes()                        {}
+func (*UnauthorizedHeaders) listCustomerRefundsRes()                         {}
 func (*UnauthorizedHeaders) listCustomerSalesDataRes()                       {}
 func (*UnauthorizedHeaders) listCycleCountAbcApplicationsRes()               {}
 func (*UnauthorizedHeaders) listCycleCountCalendarRes()                      {}
@@ -150925,6 +154135,7 @@ func (*UnauthorizedHeaders) listInternalOrderSettlementsRes()                {}
 func (*UnauthorizedHeaders) listInternalOrdersRes()                          {}
 func (*UnauthorizedHeaders) listJournalEntriesRes()                          {}
 func (*UnauthorizedHeaders) listLeaseContractsRes()                          {}
+func (*UnauthorizedHeaders) listLeaseModificationsRes()                      {}
 func (*UnauthorizedHeaders) listLeaseRunsRes()                               {}
 func (*UnauthorizedHeaders) listLedgerGroupsRes()                            {}
 func (*UnauthorizedHeaders) listLedgerReconciliationEntriesRes()             {}
@@ -151075,6 +154286,8 @@ func (*UnauthorizedHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*UnauthorizedHeaders) redateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) redateProfitCenterRes()                          {}
 func (*UnauthorizedHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*UnauthorizedHeaders) refundCreditMemoRequestRes()                     {}
+func (*UnauthorizedHeaders) refundCustomerCreditMemoRes()                    {}
 func (*UnauthorizedHeaders) rejectAccrualProposalRes()                       {}
 func (*UnauthorizedHeaders) rejectApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) rejectBankStatementLineProposalRes()             {}
@@ -151134,6 +154347,7 @@ func (*UnauthorizedHeaders) reverseJournalEntryRes()                         {}
 func (*UnauthorizedHeaders) reverseMaterialDocumentRes()                     {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+func (*UnauthorizedHeaders) reverseReturnReceiptRes()                        {}
 func (*UnauthorizedHeaders) reverseRevenueRecognitionRunRes()                {}
 func (*UnauthorizedHeaders) reverseSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) rotateWebhookSubscriptionSecretRes()             {}
@@ -151144,6 +154358,7 @@ func (*UnauthorizedHeaders) runBalanceCarryForwardRes()                      {}
 func (*UnauthorizedHeaders) runReportRes()                                   {}
 func (*UnauthorizedHeaders) scheduleReportRes()                              {}
 func (*UnauthorizedHeaders) sendOutgoingEInvoiceRes()                        {}
+func (*UnauthorizedHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*UnauthorizedHeaders) settleInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) signOffPeriodCloseRes()                          {}
 func (*UnauthorizedHeaders) signOffYearCloseRes()                            {}
@@ -153374,11 +156589,12 @@ func (s *UpdatePurchaseOrderOKHeaders) SetResponse(val PurchaseOrder) {
 	s.Response = val
 }
 
-func (*UpdatePurchaseOrderOKHeaders) cancelPurchaseOrderRes()        {}
-func (*UpdatePurchaseOrderOKHeaders) closePurchaseOrderRes()         {}
-func (*UpdatePurchaseOrderOKHeaders) postIntercompanyGoodsIssueRes() {}
-func (*UpdatePurchaseOrderOKHeaders) releasePurchaseOrderRes()       {}
-func (*UpdatePurchaseOrderOKHeaders) updatePurchaseOrderRes()        {}
+func (*UpdatePurchaseOrderOKHeaders) cancelPurchaseOrderRes()                   {}
+func (*UpdatePurchaseOrderOKHeaders) closePurchaseOrderRes()                    {}
+func (*UpdatePurchaseOrderOKHeaders) postIntercompanyGoodsIssueRes()            {}
+func (*UpdatePurchaseOrderOKHeaders) releasePurchaseOrderRes()                  {}
+func (*UpdatePurchaseOrderOKHeaders) setPurchaseOrderItemDeliveryCompletedRes() {}
+func (*UpdatePurchaseOrderOKHeaders) updatePurchaseOrderRes()                   {}
 
 type UpdatePurchaseOrderPreconditionFailed Problem
 

@@ -22,7 +22,8 @@ import (
 // statement (ledger.AssignmentBalances.SegmentMargin), so the rows, the
 // unassigned row and the totals add up at the moment of the read, and the
 // totals are the margin report's; customers are named as the
-// profitability report names them (Partners).
+// profitability report names them (Partners). The margin levels by
+// segment (V164, segmentlevels.go) select, page and name segments alike.
 
 // smCursor is where a page of the segment margin report starts: after the
 // segment with the id, or, with Tail, after the last of them, where only
@@ -32,64 +33,68 @@ type smCursor struct {
 	Tail bool      `json:"t,omitempty"`
 }
 
-// smQuery is a page's request, resolved.
-type smQuery struct {
+// segmentSelection is what a report by segment resolves alike: the
+// company and periods (marginBasis), the customer and item key selected,
+// and where the page starts.
+type segmentSelection struct {
 	marginBasis
-	margin ledger.SegmentMarginQuery
-	scope  string
-	tail   bool
+	customer *uuid.UUID
+	itemKey  *string
+	after    *uuid.UUID
+	tail     bool
+	scope    string
+}
+
+// segmentParams are a report by segment's parameters.
+type segmentParams struct {
+	operation          string
+	legalEntity        uuid.UUID
+	year               int32
+	from, to, size     gen.OptInt32
+	customer           gen.OptUUID
+	itemKey, pageToken gen.OptString
 }
 
 // GetSegmentMarginReport implements GET /v1/segment-margin-report.
 func (e *Endpoints) GetSegmentMarginReport(ctx context.Context, params gen.GetSegmentMarginReportParams) (gen.GetSegmentMarginReportRes, error) {
-	q, err := e.segmentMarginQuery(ctx, params)
+	s, err := e.segmentSelect(ctx, segmentParams{operation: "getSegmentMarginReport", legalEntity: params.LegalEntityID, year: params.FiscalYear,
+		from: params.FiscalPeriodFrom, to: params.FiscalPeriodTo, size: params.PageSize, customer: params.CustomerID, itemKey: params.ItemKey,
+		pageToken: params.PageToken})
 	if err != nil {
 		return nil, err
 	}
-	m, err := e.Ledger.SegmentMargin(ctx, q.margin)
+	q := ledger.SegmentMarginQuery{LegalEntityID: s.le.ID, FiscalYear: int16(params.FiscalYear), PeriodFrom: s.from, PeriodTo: s.to,
+		CostOfSales: s.numbers, CustomerID: s.customer, ItemKey: s.itemKey, After: s.after, Limit: s.limit()}
+	m, err := e.Ledger.SegmentMargin(ctx, q)
 	if err != nil {
-		return nil, fmt.Errorf("controlling: segment margin of %s: %w", q.le.ID, err)
+		return nil, fmt.Errorf("controlling: segment margin of %s: %w", s.le.ID, err)
 	}
-	rows, after, toTail := marginPage(m.Rows, q.size, q.tail, m.Unassigned)
-	names, err := e.segmentCustomers(ctx, rows)
+	rows, after, toTail := marginPage(m.Rows, s.size, s.tail, !zeroMargin(m.Unassigned))
+	segments := make([]ledger.ProfitabilitySegment, len(rows))
+	for i, r := range rows {
+		segments[i] = r.ProfitabilitySegment
+	}
+	names, err := e.segmentNames(ctx, segments)
 	if err != nil {
 		return nil, err
 	}
-	orgs, err := e.segmentOrgs(ctx, rows)
-	if err != nil {
-		return nil, err
+	out := &gen.SegmentMarginReport{LegalEntityID: s.le.ID, FiscalYear: params.FiscalYear, FiscalPeriodFrom: int32(s.from), FiscalPeriodTo: int32(s.to),
+		Currency: s.le.LocalCurrency, CostOfSalesNamed: s.named, CostOfSalesAccounts: s.numbers, Totals: s.totals(m.Company)}
+	var last *uuid.UUID
+	if after != nil {
+		last = &after.ID
 	}
-	out := &gen.SegmentMarginReport{LegalEntityID: q.le.ID, FiscalYear: params.FiscalYear, FiscalPeriodFrom: int32(q.from), FiscalPeriodTo: int32(q.to),
-		Currency: q.le.LocalCurrency, CostOfSalesNamed: q.named, CostOfSalesAccounts: q.numbers, Totals: q.totals(m.Company)}
-	if after != nil || toTail {
-		c := smCursor{Tail: toTail}
-		if after != nil {
-			c = smCursor{ID: after.ID}
-		}
-		tok, _ := e.Pages.Encode(q.scope, c) // a uuid and a flag always encode
+	if tok, ok := e.segmentToken(s, last, toTail); ok {
 		out.NextPageToken.SetTo(tok)
 	}
 	out.Items = make([]gen.SegmentMarginRow, 0, len(rows)+1)
 	for _, r := range rows {
-		item := q.segmentRow(r.MarginAmounts)
-		item.ProfitabilitySegmentID.SetTo(r.ID)
-		item.ItemKey, item.Region, item.ProductGroup = apitypes.OptString(r.ItemKey), apitypes.OptString(r.Region), apitypes.OptString(r.ProductGroup)
-		if r.SalesOrganizationID != nil {
-			item.SalesOrganizationID.SetTo(*r.SalesOrganizationID)
-			if u, ok := orgs[*r.SalesOrganizationID]; ok {
-				item.SalesOrganizationCode.SetTo(u.Code)
-			}
-		}
-		if r.CustomerID != nil {
-			n := names[*r.CustomerID]
-			item.CustomerID.SetTo(*r.CustomerID)
-			item.CustomerNumber.SetTo(n.Number)
-			item.CustomerName.SetTo(n.Name)
-		}
+		item := s.segmentRow(r.MarginAmounts)
+		names.set(&item, r.ProfitabilitySegment)
 		out.Items = append(out.Items, item)
 	}
 	if !out.NextPageToken.Set && !zeroMargin(m.Unassigned) {
-		item := q.segmentRow(m.Unassigned)
+		item := s.segmentRow(m.Unassigned)
 		item.Unassigned = true
 		out.Items = append(out.Items, item)
 	}
@@ -97,80 +102,128 @@ func (e *Endpoints) GetSegmentMarginReport(ctx context.Context, params gen.GetSe
 }
 
 // segmentRow is a row's amounts.
-func (q smQuery) segmentRow(a ledger.MarginAmounts) gen.SegmentMarginRow {
-	return gen.SegmentMarginRow{Revenue: q.amount(a.Revenue), CostOfSales: q.amount(a.CostOfSales), Margin: q.amount(a.Margin)}
+func (s segmentSelection) segmentRow(a ledger.MarginAmounts) gen.SegmentMarginRow {
+	return gen.SegmentMarginRow{Revenue: s.amount(a.Revenue), CostOfSales: s.amount(a.CostOfSales), Margin: s.amount(a.Margin)}
 }
 
-// segmentCustomers names the page's customers, once each.
-func (e *Endpoints) segmentCustomers(ctx context.Context, rows []ledger.SegmentRow) (map[uuid.UUID]partner.Named, error) {
-	seen := map[uuid.UUID]bool{}
-	var ids []uuid.UUID
-	for _, r := range rows {
-		if r.CustomerID != nil && !seen[*r.CustomerID] {
-			seen[*r.CustomerID] = true
-			ids = append(ids, *r.CustomerID)
+// limit is how many segments a page reads: one more than it shows, to know
+// whether more follow; none on the tail page, which holds the unassigned
+// row alone.
+func (s segmentSelection) limit() int {
+	if s.tail {
+		return 0
+	}
+	return s.size + 1
+}
+
+// segmentToken is the next page's token: after the segment the page ended
+// with, or the tail; none on the last page.
+func (e *Endpoints) segmentToken(s segmentSelection, after *uuid.UUID, toTail bool) (string, bool) {
+	if after == nil && !toTail {
+		return "", false
+	}
+	c := smCursor{Tail: toTail}
+	if after != nil {
+		c = smCursor{ID: *after}
+	}
+	tok, _ := e.Pages.Encode(s.scope, c) // a uuid and a flag always encode
+	return tok, true
+}
+
+// segmentNamer names a report's segment row: the gen types of the rows by
+// segment share these setters.
+type segmentNamer interface {
+	SetProfitabilitySegmentID(gen.OptUUID)
+	SetCustomerID(gen.OptUUID)
+	SetCustomerNumber(gen.OptString)
+	SetCustomerName(gen.OptString)
+	SetItemKey(gen.OptString)
+	SetRegion(gen.OptString)
+	SetProductGroup(gen.OptString)
+	SetSalesOrganizationID(gen.OptUUID)
+	SetSalesOrganizationCode(gen.OptString)
+}
+
+// segmentNaming is a page's customers and sales organizations, read once.
+type segmentNaming struct {
+	customers map[uuid.UUID]partner.Named
+	orgs      map[uuid.UUID]tenancy.Unit
+}
+
+// set names the row's segment: its id and characteristics, its customer's
+// number and name, and its sales organization's code.
+func (n segmentNaming) set(item segmentNamer, s ledger.ProfitabilitySegment) {
+	item.SetProfitabilitySegmentID(gen.NewOptUUID(s.ID))
+	item.SetItemKey(apitypes.OptString(s.ItemKey))
+	item.SetRegion(apitypes.OptString(s.Region))
+	item.SetProductGroup(apitypes.OptString(s.ProductGroup))
+	if s.SalesOrganizationID != nil {
+		item.SetSalesOrganizationID(gen.NewOptUUID(*s.SalesOrganizationID))
+		if u, ok := n.orgs[*s.SalesOrganizationID]; ok {
+			item.SetSalesOrganizationCode(gen.NewOptString(u.Code))
 		}
 	}
-	if len(ids) == 0 {
-		return nil, nil
+	if s.CustomerID != nil {
+		c := n.customers[*s.CustomerID]
+		item.SetCustomerID(gen.NewOptUUID(*s.CustomerID))
+		item.SetCustomerNumber(gen.NewOptString(c.Number))
+		item.SetCustomerName(gen.NewOptString(c.Name))
 	}
-	names, err := e.Partners.Names(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("controlling: customers of the segment margin: %w", err)
-	}
-	return names, nil
 }
 
-// segmentOrgs reads the page's sales organizations, once each, to name
-// them by code.
-func (e *Endpoints) segmentOrgs(ctx context.Context, rows []ledger.SegmentRow) (map[uuid.UUID]tenancy.Unit, error) {
-	var ids []uuid.UUID
-	for _, r := range rows {
-		if r.SalesOrganizationID != nil && !slices.Contains(ids, *r.SalesOrganizationID) {
-			ids = append(ids, *r.SalesOrganizationID)
+// segmentNames reads the page's customers and sales organizations, once
+// each.
+func (e *Endpoints) segmentNames(ctx context.Context, segments []ledger.ProfitabilitySegment) (segmentNaming, error) {
+	var customers, orgs []uuid.UUID
+	for _, s := range segments {
+		if s.CustomerID != nil && !slices.Contains(customers, *s.CustomerID) {
+			customers = append(customers, *s.CustomerID)
+		}
+		if s.SalesOrganizationID != nil && !slices.Contains(orgs, *s.SalesOrganizationID) {
+			orgs = append(orgs, *s.SalesOrganizationID)
 		}
 	}
-	if len(ids) == 0 {
-		return nil, nil
+	var n segmentNaming
+	var err error
+	if len(customers) > 0 {
+		if n.customers, err = e.Partners.Names(ctx, customers); err != nil {
+			return segmentNaming{}, fmt.Errorf("controlling: customers of the segments: %w", err)
+		}
 	}
-	units, err := e.LegalEntities.OrgUnits(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("controlling: sales organizations of the segment margin: %w", err)
+	if len(orgs) > 0 {
+		if n.orgs, err = e.LegalEntities.OrgUnits(ctx, orgs); err != nil {
+			return segmentNaming{}, fmt.Errorf("controlling: sales organizations of the segments: %w", err)
+		}
 	}
-	return units, nil
+	return n, nil
 }
 
-// segmentMarginQuery resolves the request: the selection, the page's
-// token and the company, as marginQuery does.
-func (e *Endpoints) segmentMarginQuery(ctx context.Context, params gen.GetSegmentMarginReportParams) (smQuery, error) {
-	b, err := marginSelection(params.PageSize, params.FiscalPeriodFrom, params.FiscalPeriodTo)
+// segmentSelect resolves a report by segment's request: the selection, the
+// page's token and the company, as marginQuery does.
+func (e *Endpoints) segmentSelect(ctx context.Context, p segmentParams) (segmentSelection, error) {
+	b, err := marginSelection(p.size, p.from, p.to)
 	if err != nil {
-		return smQuery{}, err
+		return segmentSelection{}, err
 	}
-	q := smQuery{marginBasis: b, scope: fmt.Sprintf("getSegmentMarginReport|%s|%d|%d|%d|%v|%v", params.LegalEntityID, params.FiscalYear, b.from, b.to,
-		params.CustomerID, params.ItemKey),
-		margin: ledger.SegmentMarginQuery{LegalEntityID: params.LegalEntityID, FiscalYear: int16(params.FiscalYear), PeriodFrom: b.from, PeriodTo: b.to,
-			Limit: b.size + 1}}
-	if c, ok := params.CustomerID.Get(); ok {
-		q.margin.CustomerID = &c
+	s := segmentSelection{marginBasis: b, scope: fmt.Sprintf("%s|%s|%d|%d|%d|%v|%v", p.operation, p.legalEntity, p.year, b.from, b.to,
+		p.customer, p.itemKey)}
+	if c, ok := p.customer.Get(); ok {
+		s.customer = &c
 	}
-	if k, ok := params.ItemKey.Get(); ok {
-		q.margin.ItemKey = &k
+	if k, ok := p.itemKey.Get(); ok {
+		s.itemKey = &k
 	}
-	if params.PageToken.Set {
+	if p.pageToken.Set {
 		var c smCursor
-		if err := e.Pages.Decode(q.scope, params.PageToken.Value, &c); err != nil {
-			return smQuery{}, err
+		if err := e.Pages.Decode(s.scope, p.pageToken.Value, &c); err != nil {
+			return segmentSelection{}, err
 		}
-		if q.tail = c.Tail; c.Tail {
-			q.margin.Limit = 0
-		} else {
-			q.margin.After = &c.ID
+		if s.tail = c.Tail; !c.Tail {
+			s.after = &c.ID
 		}
 	}
-	if err := e.marginCompany(ctx, &q.marginBasis, params.LegalEntityID); err != nil {
-		return smQuery{}, err
+	if err := e.marginCompany(ctx, &s.marginBasis, p.legalEntity); err != nil {
+		return segmentSelection{}, err
 	}
-	q.margin.CostOfSales = q.numbers
-	return q, nil
+	return s, nil
 }

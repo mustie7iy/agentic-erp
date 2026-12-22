@@ -22,34 +22,41 @@ import (
 // minor-unit digits: a listing's cursor names the run's id without a
 // table (pagination.Keyset).
 const runSelect = `SELECT r.id, r.legal_entity_id, r.fiscal_year, r.fiscal_period, r.posting_date, r.currency, r.exponent, r.contract_count,
-		r.posting_count, r.interest_amount, r.depreciation_amount, r.created_at, r.created_by
+		r.posting_count, r.interest_amount, r.depreciation_amount, r.payment_count, r.payment_amount, r.created_at, r.created_by
 	FROM (SELECT n.id, n.legal_entity_id, n.fiscal_year, n.fiscal_period, n.posting_date, n.currency, c.exponent, n.contract_count, n.posting_count,
-			n.interest_amount, n.depreciation_amount, n.created_at, n.created_by
+			n.interest_amount, n.depreciation_amount, n.payment_count, n.payment_amount, n.created_at, n.created_by
 		FROM leases.run n JOIN ref.currency c ON c.code = n.currency) AS r`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.LegalEntityID, &r.FiscalYear, &r.FiscalPeriod, &r.PostingDate, &r.Currency, &r.Exponent, &r.Contracts, &r.Posted,
-		&r.Interest, &r.Depreciation, &r.CreatedAt, &r.CreatedBy)
+		&r.Interest, &r.Depreciation, &r.PaymentCount, &r.PaymentAmount, &r.CreatedAt, &r.CreatedBy)
 	return r, errs.Wrapf(err, "scan lease run")
 }
 
 // runPostings reads the run's postings by their contracts' numbers.
 func runPostings(ctx context.Context, tx pgx.Tx, run uuid.UUID) ([]RunPosting, error) {
-	rows, _ := tx.Query(ctx, `SELECT p.id, p.contract_id, k.document_number, k.lessor_id, k.cost_center_id, p.first_line_no, p.last_line_no,
-			p.interest_amount, p.depreciation_amount, p.journal_entry_id, p.journal_entry_year, p.journal_entry_number
+	return runRows(ctx, tx, run, "postings", `SELECT p.id, p.contract_id, k.document_number, k.lessor_id, k.cost_center_id, p.first_line_no,
+			p.last_line_no, p.interest_amount, p.depreciation_amount, p.journal_entry_id, p.journal_entry_year, p.journal_entry_number
 		FROM leases.run_posting p JOIN leases.contract k ON k.tenant_id = p.tenant_id AND k.id = p.contract_id
-		WHERE p.run_id = $1 ORDER BY k.document_number, p.contract_id`, run)
-	postings, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunPosting, error) {
-		var p RunPosting
-		err := r.Scan(&p.ID, &p.ContractID, &p.DocumentNumber, &p.LessorID, &p.CostCenterID, &p.FirstLine, &p.LastLine, &p.Interest, &p.Depreciation,
-			&p.EntryID, &p.EntryYear, &p.EntryNumber)
-		return p, errs.Wrapf(err, "scan lease run posting")
-	})
+		WHERE p.run_id = $1 ORDER BY k.document_number, p.contract_id`,
+		func(r pgx.CollectableRow) (RunPosting, error) {
+			var p RunPosting
+			err := r.Scan(&p.ID, &p.ContractID, &p.DocumentNumber, &p.LessorID, &p.CostCenterID, &p.FirstLine, &p.LastLine, &p.Interest,
+				&p.Depreciation, &p.EntryID, &p.EntryYear, &p.EntryNumber)
+			return p, errs.Wrapf(err, "scan lease run posting")
+		})
+}
+
+// runRows reads the rows the query selects of the run ($1), each by scan;
+// what names them in an error.
+func runRows[T any](ctx context.Context, tx pgx.Tx, run uuid.UUID, what, query string, scan pgx.RowToFunc[T]) ([]T, error) {
+	rows, _ := tx.Query(ctx, query, run)
+	out, err := pgx.CollectRows(rows, scan)
 	if err != nil {
-		return nil, fmt.Errorf("leases: postings of lease run %s: %w", run, err)
+		return nil, fmt.Errorf("leases: %s of lease run %s: %w", what, run, err)
 	}
-	return postings, nil
+	return out, nil
 }
 
 // GetRun returns a lease run of a company the caller may act in with its
@@ -67,18 +74,25 @@ func GetRun(ctx context.Context, id uuid.UUID) (Run, error) {
 	if err := authz.Visible(err, access, r.LegalEntityID, problem.NotFoundOf("lease run"), "leases: read lease run %s", id); err != nil {
 		return Run{}, err
 	}
-	r.Postings, err = runPostings(ctx, tx, id)
+	if r.Postings, err = runPostings(ctx, tx, id); err != nil {
+		return Run{}, err
+	}
+	r.Payments, err = runPayments(ctx, tx, id)
 	return r, err
 }
 
 // runReferences reads what runs name by id: their companies, once each,
-// and their postings' lessors and cost centers.
+// and their postings' lessors and cost centers and their payment postings'
+// lessors.
 func (e *Endpoints) runReferences(ctx context.Context, runs []Run) (references, error) {
 	var companies, lessors, centers []uuid.UUID
 	for _, r := range runs {
 		companies = append(companies, r.LegalEntityID)
 		for _, p := range r.Postings {
 			lessors, centers = append(lessors, p.LessorID), append(centers, p.CostCenterID)
+		}
+		for _, p := range r.Payments {
+			lessors = append(lessors, p.LessorID)
 		}
 	}
 	return e.referencesOf(ctx, companies, lessors, centers)
@@ -91,13 +105,20 @@ func runAPI(r Run, refs references) gen.LeaseRun {
 	amount := func(m money.Minor) gen.Money { return apitypes.Money(m, r.Currency, r.Exponent) }
 	out := gen.LeaseRun{ID: r.ID, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code, CompanyName: le.Name, FiscalYear: int32(r.FiscalYear),
 		FiscalPeriod: int32(r.FiscalPeriod), PostingDate: r.PostingDate, Currency: r.Currency, ContractCount: r.Contracts, PostingCount: r.Posted,
-		InterestAmount: amount(r.Interest), DepreciationAmount: amount(r.Depreciation), CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy}
+		InterestAmount: amount(r.Interest), DepreciationAmount: amount(r.Depreciation), PaymentCount: r.PaymentCount, PaymentAmount: amount(r.PaymentAmount),
+		CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy}
 	for _, p := range r.Postings {
 		lessor := refs.lessors[p.LessorID]
 		out.Postings = append(out.Postings, gen.LeaseRunPosting{LeaseContractID: p.ContractID, DocumentNumber: p.DocumentNumber, LessorID: p.LessorID,
 			LessorNumber: lessor.Number, LessorName: lessor.Name, CostCenterID: p.CostCenterID, CostCenterCode: refs.costCenters[p.CostCenterID].Code,
 			FirstLineNo: p.FirstLine, LastLineNo: p.LastLine, InterestAmount: amount(p.Interest), DepreciationAmount: amount(p.Depreciation),
 			JournalEntryID: p.EntryID, JournalEntryYear: int32(p.EntryYear), JournalEntryNumber: p.EntryNumber})
+	}
+	for _, p := range r.Payments {
+		lessor := refs.lessors[p.LessorID]
+		out.Payments = append(out.Payments, gen.LeaseRunPayment{LeaseContractID: p.ContractID, DocumentNumber: p.DocumentNumber, LessorID: p.LessorID,
+			LessorNumber: lessor.Number, LessorName: lessor.Name, FirstPaymentNo: p.First, LastPaymentNo: p.Last, PaymentAmount: amount(p.Amount),
+			PostingDate: p.PostingDate, JournalEntryID: p.EntryID, JournalEntryYear: int32(p.EntryYear), JournalEntryNumber: p.EntryNumber})
 	}
 	return out
 }

@@ -3031,3 +3031,26 @@ transaction as a **price batch**.
   change as for a file; (6) a record whose customer can no longer be
   sold to refuses the change rather than being passed over silently.
   None is a money, tax or legal rule: the rounding is §11's.
+
+### As built V306: a posted credit memo request's credit paid out (po:2026-12-02 · po:2026-12-20)
+
+- `POST /v1/credit-memo-requests/{id}:refund` (`refundCreditMemoRequest`)
+  pays the credit a posted request gave the customer out to it instead of
+  leaving it to be cleared: the request's credit memo is refunded as
+  `refundCustomerCreditMemo` (V015, ADR-0063 As built V015) refunds one,
+  and the refund is answered. It is an entry point only, as the approved
+  variant says: the refund, its hold on the memo's credit and its payment
+  by a run are V011's.
+- Sales reads receivables through the port `sales.Refunds`
+  (`RefundCreditMemo`, `RefundAnswer`), wired to receivables' endpoints in
+  `internal/app`; sales imports receivables' published types only, as the
+  `Invoices` port already does.
+- Decided by default: the request's version (`If-Match`) is the one the
+  caller names; the request is not changed and stays `posted`. The
+  permission is accounts receivable's `receivables.refund.request`, not
+  the billing clerk's `sales.billing.post`: paying money out is
+  receivables' act, so a tenant can keep posting a credit and paying it
+  out apart (the walkthrough's Ruth holds both). A request not posted is refused (409 `sales.invalid_status`).
+- Tests: sales' `TestCreditMemoRequestRefund`,
+  `TestCreditMemoRequestRefundFailures`. Walkthrough step 191
+  (`step_credit_memo_request_refund`).

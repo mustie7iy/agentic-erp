@@ -600,6 +600,17 @@ type Invoker interface {
 	//
 	// POST /v1/customer-invoices/{id}:cancel
 	CancelCustomerInvoice(ctx context.Context, request *CustomerInvoiceCancel, params CancelCustomerInvoiceParams) (CancelCustomerInvoiceRes, error)
+	// CancelCustomerRefund invokes cancelCustomerRefund operation.
+	//
+	// Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`;
+	// status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's
+	// account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run
+	// paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first);
+	// `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/customer-refunds/{id}:cancel
+	CancelCustomerRefund(ctx context.Context, request *ReasonInput, params CancelCustomerRefundParams) (CancelCustomerRefundRes, error)
 	// CancelDownPaymentRequest invokes cancelDownPaymentRequest operation.
 	//
 	// Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -1363,14 +1374,15 @@ type Invoker interface {
 	// unit (422 `sales.unit_mismatch`) that is at most the item's open quantity, what is returned less
 	// what earlier receipts confirmed (422 `sales.exceeds_open_quantity` naming `items[i].quantity.value`,
 	// with the item and its open quantity in the message): of two receipts racing for an item's last
-	// quantity, one is recorded. The receipt is numbered within its returns order and written once; it is
-	// not changed or reversed in the first version. Each returns order item's `received_quantity` rises by
-	// what was received, its `open_quantity` falls by it, and the returns order's `version` moves, so
-	// `getReturnsOrder` shows what is received and what is still expected. The sales order is not changed:
-	// its delivered, billed and returned quantities stay. Into stock (S2b4; ADR-0083 As built S2b4): an
-	// item whose sales order item is of a material kept in stock names the `storage_location_id` it is
-	// received into (422 `sales.storage_location_required`), a storage location of the returns order's
-	// company (422 `sales.storage_location_invalid`) at which the material is kept (422
+	// quantity, one is recorded. The receipt is numbered within its returns order and written once; a
+	// wrong one is reversed whole (`reverseReturnReceipt`, V432), which takes its quantities off again.
+	// Each returns order item's `received_quantity` rises by what was received, its `open_quantity` falls
+	// by it, and the returns order's `version` moves, so `getReturnsOrder` shows what is received and what
+	// is still expected. The sales order is not changed: its delivered, billed and returned quantities
+	// stay. Into stock (S2b4; ADR-0083 As built S2b4): an item whose sales order item is of a material
+	// kept in stock names the `storage_location_id` it is received into (422
+	// `sales.storage_location_required`), a storage location of the returns order's company (422
+	// `sales.storage_location_invalid`) at which the material is kept (422
 	// `inventory.storage_location_not_extended`; its plant the location's, active and the material
 	// extended to it, 422 `inventory.plant_invalid`, `inventory.plant_not_extended`, both naming
 	// `items[i].storage_location_id`), with the batch and serial numbers of a tracked material; another
@@ -1383,20 +1395,24 @@ type Invoker interface {
 	// quantity of what the order item's goods issues not reversed cost, less what earlier receipts into
 	// stock took back, the last share taking the remainder; one beyond what those goods issues delivered
 	// and is not back in stock is refused (422 `sales.exceeds_issued_quantity` naming
-	// `items[i].quantity.value`). An order item no goods issue delivered goes back as a receipt is valued:
-	// at a standard price at the price, at a moving price its quantity at the moving price (422
-	// `inventory.no_price` when that is zero). Its value posts in one WA journal entry from the valuation
-	// class's cost of goods sold account back to its stock account (422 `inventory.no_inventory_account`
-	// when the class names none), at a standard price the rest on its price difference account, so the
-	// cost of goods sold falls by each item's `cost`; the ledger's refusals apply (such as 422
-	// `ledger.period_not_open`), as does a physical inventory count open on the material there (409
-	// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
-	// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
-	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-	// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
-	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
-	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-	// count's differences are posted whatever the status.
+	// `items[i].quantity.value`). An item naming the delivery it returns (`delivery_id`, V433) goes back
+	// at that delivery's goods issue's cost instead, shared by quantity with the receipts naming it
+	// before, within what is left of the order item's, and counts as taken back of its order item too;
+	// that goods issue is not reversed afterwards (409 `sales.delivery_returned`). An order item no goods
+	// issue delivered goes back as a receipt is valued: at a standard price at the price, at a moving
+	// price its quantity at the moving price (422 `inventory.no_price` when that is zero). Its value posts
+	// in one WA journal entry from the valuation class's cost of goods sold account back to its stock
+	// account (422 `inventory.no_inventory_account` when the class names none), at a standard price the
+	// rest on its price difference account, so the cost of goods sold falls by each item's `cost`; the
+	// ledger's refusals apply (such as 422 `ledger.period_not_open`), as does a physical inventory count
+	// open on the material there (409 `inventory.posting_blocked`). The 653 is reversed by reversing the
+	// receipt (`reverseReturnReceipt`, V432: a 654). The credit memo for the return is unchanged: a credit
+	// memo request's. Audited, and published as ReturnReceived and MaterialDocumentPosted. A retry with
+	// the same `Idempotency-Key` answers the receipt recorded. Human-only (`x-agent: false`). A material
+	// whose status at a plant the movement moves it at is in force on the posting date and refuses goods
+	// movements is refused, naming the material, the plant and the status (422
+	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+	// are posted whatever the status.
 	//
 	// POST /v1/returns-orders/{id}/receipts
 	ConfirmReturnReceipt(ctx context.Context, request *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error)
@@ -2193,13 +2209,15 @@ type Invoker interface {
 	// requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
 	// `returns_order_id` for a request for a returns order). The billing document's sales order is read
 	// under a row lock, so two requests against one order's billing documents are judged one after the
-	// other and no amount or quantity is requested twice. The request is created `open`, dated the
-	// company's date today in its time zone, with a document number from the company's
-	// `credit_memo_request` number range of that date's fiscal year. Amounts are net: the tax is the
-	// customer credit memo's, calculated when the request is posted. Nothing is posted, the customer's
-	// open items and credit exposure do not change, and no revenue contract is touched. Audited and
-	// published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the request
-	// created. Human-only (`x-agent: false`).
+	// other and no amount or quantity is requested twice. A request for a returns order reads it under its
+	// row lock first, before the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and
+	// the request are judged one after the other: no quantity is credited that is no longer received. The
+	// request is created `open`, dated the company's date today in its time zone, with a document number
+	// from the company's `credit_memo_request` number range of that date's fiscal year. Amounts are net:
+	// the tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+	// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
+	// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
+	// request created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests
 	CreateCreditMemoRequest(ctx context.Context, request *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (CreateCreditMemoRequestRes, error)
@@ -2291,6 +2309,31 @@ type Invoker interface {
 	//
 	// POST /v1/customer-invoices
 	CreateCustomerInvoice(ctx context.Context, request *CustomerInvoiceCreate, params CreateCustomerInvoiceParams) (CreateCustomerInvoiceRes, error)
+	// CreateCustomerRefund invokes createCustomerRefund operation.
+	//
+	// Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's
+	// credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the
+	// customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing
+	// itself (status `requested`). The customer is one that may be posted in the company (422
+	// `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`),
+	// is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary
+	// item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a
+	// credit (422 `receivables.refund_item_not_credit`), all in one currency (422
+	// `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its
+	// items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing,
+	// reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and
+	// one already reserved, by a payment run or another refund, is refused the same way. A payment method,
+	// when named, is an active payment method of the company (422 `receivables.unknown_payment_method`)
+	// that the refund is paid by, as an item fixing it is; without one the run chooses, as for a
+	// supplier's items. The number is from the company's `customer_refund` number range of the fiscal year
+	// of the company's today, the day the refund is requested on. The refund is paid by the next payment
+	// run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the
+	// customer's bank account valid on the run date, through the run's release, approval and bank file;
+	// the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited
+	// and published as CustomerRefundChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-refunds
+	CreateCustomerRefund(ctx context.Context, request *CustomerRefundCreate, params CreateCustomerRefundParams) (CreateCustomerRefundRes, error)
 	// CreateCustomerSalesData invokes createCustomerSalesData operation.
 	//
 	// Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a
@@ -2389,8 +2432,20 @@ type Invoker interface {
 	// white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening
 	// a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the
 	// case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by
-	// id and number. A retry with the same `Idempotency-Key` answers the case opened. Human-only
-	// (`x-agent: false`).
+	// id and number. A retry with the same `Idempotency-Key` answers the case opened. A case is also
+	// opened from a customer's short payment (V078; ADR-0065 As built V078): `incoming_payment_id` names
+	// an incoming payment of the company, checked before the company itself (else 422
+	// `request.reference_not_found` naming `incoming_payment_id`), and the case's items are the residual
+	// items the payment left of its customer's items it paid in part, by the payment itself or by an
+	// application of its credit on account (each a line of that application's clearing entry), those still
+	// open, each disputed at what is still owed of it: its open amount less what resolved cases accepted
+	// of it, a residual owing nothing being left out. The request then names no items of its own (422
+	// `collections.items_or_item`, naming `incoming_payment_id`); a payment that left its customer more
+	// than 50 residuals still open is refused (422 `collections.too_many_short_items`), and one that left
+	// it none still owed (422 `collections.no_short_payment`), both naming `incoming_payment_id`. The
+	// residuals of other customers the payment paid (`other_customer_ids`) are not taken: each customer's
+	// are a case of its own, opened by naming them. The case names the payment (`incoming_payment_id`,
+	// `incoming_payment_number`). Human-only (`x-agent: false`).
 	//
 	// POST /v1/dispute-cases
 	CreateDisputeCase(ctx context.Context, request *DisputeCaseCreate, params CreateDisputeCaseParams) (CreateDisputeCaseRes, error)
@@ -2816,17 +2871,74 @@ type Invoker interface {
 	// not supported yet). The annual discount rate is a percentage above zero and at most 100 with up to
 	// six decimals, given as a decimal string, never a number (422 `leases.invalid_discount_rate` naming
 	// `annual_discount_rate_percent`). The cost center is an active cost center of the company in force on
-	// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). The contract is
-	// numbered from the company's `lease_contract` number range of the fiscal year of its date today (422
-	// `config.no_number_range` when there is none) and created `draft` with one payment per interval,
-	// numbered from 1: the n-th interval starts n-1 intervals after the commencement date, on its day of
-	// the month or the month's last day when it has fewer, and ends the day before the next one starts; a
-	// payment in advance is due on its interval's first day, one in arrears on its last. Nothing is
-	// posted. Audited, and published as LeaseContractChanged. A retry with the same `Idempotency-Key`
-	// answers the contract created. Human-only (`x-agent: false`).
+	// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). `payment_posting`
+	// says how the payments reach the lessor's account (ADR-0073 §13): `invoice` (left out: this), a
+	// person posts the lessor's invoice against the lease liability; `run`, the company's lease run posts
+	// each payment due as the lessor's open item, which a payment run pays (another value is 422
+	// `leases.unknown_payment_posting`). The contract is numbered from the company's `lease_contract`
+	// number range of the fiscal year of its date today (422 `config.no_number_range` when there is none)
+	// and created `draft` with one payment per interval, numbered from 1: the n-th interval starts n-1
+	// intervals after the commencement date, on its day of the month or the month's last day when it has
+	// fewer, and ends the day before the next one starts; a payment in advance is due on its interval's
+	// first day, one in arrears on its last. Nothing is posted. Audited, and published as
+	// LeaseContractChanged. A retry with the same `Idempotency-Key` answers the contract created.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/lease-contracts
 	CreateLeaseContract(ctx context.Context, request *LeaseContractCreate, params CreateLeaseContractParams) (CreateLeaseContractRes, error)
+	// CreateLeaseModification invokes createLeaseModification operation.
+	//
+	// Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12,
+	// V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row
+	// lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the
+	// rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix
+	// A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44);
+	// or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a))
+	// or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)).
+	// `effective_date` is the date both parties agreed the modification, or the reassessment was made
+	// (IFRS 16 Appendix A, 45), on or after the commencement date (422
+	// `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms
+	// apply from `changes_from` (the effective date when left out), on or after it (422
+	// `leases.changes_before_effective_date`), which is the first day of one of the contract's payment
+	// intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease
+	// run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming
+	// the first interval that can still change). It sends the new `term_months`, counted from the
+	// commencement date, and or the new `payment_amount` of every payment from that interval on; a request
+	// that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that
+	// interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here),
+	// and the frequency must divide it (422 `leases.frequency_not_dividing_term`).
+	// `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a
+	// `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422
+	// `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate
+	// (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the
+	// kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of
+	// that interval (the schedule's opening liability of that line, a payment in advance due that day in
+	// it) is remeasured as the present value of the revised payments from that line on at the revised
+	// rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS
+	// 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the
+	// right-of-use asset and the liability are first reduced in the proportion of the payment intervals
+	// taken away to those that remained, the difference recognized as a gain or a loss, and the rest of
+	// the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and
+	// the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`):
+	// the lines before that interval as they were, the rest computed from the remeasured liability, the
+	// asset's carrying amount depreciated on a straight line over the remaining intervals; its payments
+	// are written again (the earlier revision kept, no longer read). Later lease runs post the new
+	// version's lines; the liability split reads it. One journal entry dated the effective date (document
+	// type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's
+	// `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a
+	// gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's
+	// cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`),
+	// and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement
+	// that moves nothing posts no entry. Only an active contract is modified (409
+	// `leases.invalid_status`). The answer is the modification with its figures before and after, its gain
+	// or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`);
+	// `Location` is the contract's modifications filtered to it. Audited with the reason, and published as
+	// LeaseContractChanged with the schedule version, the kind and the effective date (never the reason).
+	// A retry with the same `Idempotency-Key` answers the modification as the first answered it.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/lease-contracts/{id}/modifications
+	CreateLeaseModification(ctx context.Context, request *LeaseModificationCreate, params CreateLeaseModificationParams) (CreateLeaseModificationRes, error)
 	// CreateLeaseRun invokes createLeaseRun operation.
 	//
 	// Runs lease accounting for a company and one of its regular fiscal periods and posts it (ADR-0073
@@ -2842,22 +2954,31 @@ type Invoker interface {
 	// debited to the company's `lease_interest` account and credited to its `lease_liability` account, and
 	// their depreciation debited to its `right_of_use_depreciation` account and credited to its
 	// `right_of_use_accumulated_depreciation` account, both expenses on the contract's cost center; a
-	// contract without such lines posts nothing. The lease payment itself is not posted by the run: a
-	// person posts the lessor's invoice against the lease liability account. One run per company and
-	// period: a second is refused (409 `leases.run_exists`), and a retry with the same `Idempotency-Key`
-	// answers the run as the first answered it. A company's first run is for any open period; each later
-	// run is for a later period than its last (409 `leases.run_period_not_later`): a run is not reversed
-	// or repeated in the first version. `legal_entity_id` is a company the caller may act in (422
-	// `request.reference_not_found`); `fiscal_period` is a regular posting period of `fiscal_year` in the
-	// company's calendar (422 `ledger.no_fiscal_period` for a year that is not set up, 422
-	// `ledger.period_not_regular`); the company has the four accounts (422 `leases.no_lease_accounts`,
-	// naming the keys missing); the period is open in every ledger the company keeps (409
-	// `ledger.period_not_open`), also when nothing is to post; the company has at most 2,000 active
-	// contracts (422 `leases.run_too_large`: larger runs are not supported yet). What the ledger refuses
-	// of an entry refuses the run (for example a cost center no longer valid on the period's last day).
-	// The answer is the run with its counts, the interest and depreciation it posted and its postings, one
-	// per contract that posted, each naming its lines and its journal entry. Audited, and published as
-	// LeaseRunPosted. Human-only (`x-agent: false`).
+	// contract without such lines posts nothing. The lease payments of a contract whose `payment_posting`
+	// is `invoice` are not posted by the run: a person posts the lessor's invoice against the lease
+	// liability account. Of a contract whose `payment_posting` is `run` (ADR-0073 §13), the run also
+	// posts the payments due on or before the period's last day that no earlier run posted, as one journal
+	// entry (document type `KR`, `source_context` `leases`, the contract's number as its reference) dated
+	// the last payment's due date, or the period's first day for payments of earlier periods caught up:
+	// the payments debited to the `lease_liability` account and credited to the lessor's reconciliation
+	// account as one open item due that day, which a payment run pays; no tax is posted. The lessor must
+	// be a supplier that is set up and not blocked for posting in the company (422
+	// `leases.lessor_not_usable` naming the contract). One run per company and period: a second is refused
+	// (409 `leases.run_exists`), and a retry with the same `Idempotency-Key` answers the run as the first
+	// answered it. A company's first run is for any open period; each later run is for a later period than
+	// its last (409 `leases.run_period_not_later`): a run is not reversed or repeated in the first
+	// version. `legal_entity_id` is a company the caller may act in (422 `request.reference_not_found`);
+	// `fiscal_period` is a regular posting period of `fiscal_year` in the company's calendar (422
+	// `ledger.no_fiscal_period` for a year that is not set up, 422 `ledger.period_not_regular`); the
+	// company has the four accounts (422 `leases.no_lease_accounts`, naming the keys missing); the period
+	// is open in every ledger the company keeps (409 `ledger.period_not_open`), also when nothing is to
+	// post; the company has at most 2,000 active contracts (422 `leases.run_too_large`: larger runs are
+	// not supported yet). What the ledger refuses of an entry refuses the run (for example a cost center
+	// no longer valid on the period's last day). The answer is the run with its counts, the interest,
+	// depreciation and payments it posted, its postings, one per contract that posted lines, each naming
+	// its lines and its journal entry, and its payment postings, one per contract whose payments it
+	// posted, each naming its payments and its journal entry. Audited, and published as LeaseRunPosted.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/lease-runs
 	CreateLeaseRun(ctx context.Context, request *LeaseRunCreate, params CreateLeaseRunParams) (CreateLeaseRunRes, error)
@@ -5508,6 +5629,12 @@ type Invoker interface {
 	//
 	// GET /v1/customer-invoices/{id}
 	GetCustomerInvoice(ctx context.Context, params GetCustomerInvoiceParams) (GetCustomerInvoiceRes, error)
+	// GetCustomerRefund invokes getCustomerRefund operation.
+	//
+	// Returns one customer refund. One of a company the caller may not act in is not found.
+	//
+	// GET /v1/customer-refunds/{id}
+	GetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (GetCustomerRefundRes, error)
 	// GetCustomerSalesData invokes getCustomerSalesData operation.
 	//
 	// A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
@@ -5735,6 +5862,31 @@ type Invoker interface {
 	//
 	// GET /v1/hierarchies/{id}
 	GetHierarchy(ctx context.Context, params GetHierarchyParams) (GetHierarchyRes, error)
+	// GetHierarchyMarginLevelReport invokes getHierarchyMarginLevelReport operation.
+	//
+	// A legal entity's margin by levels per node of a profit center hierarchy over a range of periods of a
+	// fiscal year (ADR-0075 As built V164), from the general ledger's leading ledger, in the legal
+	// entity's local currency, exact at the moment of the read: the account groups and margin levels of
+	// `getMarginLevelReport` (`controlling.margin_report[].account_groups`), added up per node from the
+	// lines of the profit centers placed at the node and below it under today's tree, the profit center
+	// each line carries as `listProfitCenterBalances` shows it. The rows are the node asked for
+	// (`hierarchy_node_id`, by default the root) and every node below it, in tree order (each after its
+	// parent, siblings by position and then code in byte order), each with its parent and its level (the
+	// root's 1), the amount of each group and level by its code, in the order of `lines`, what no group
+	// holds and the result; every node has a row, with zeros when nothing is posted below it. A node's
+	// figures hold its children's, so the rows do not add up: `lines`, `not_grouped` and `period_result`
+	// are the legal entity's, as `getMarginLevelReport` gives them, and `outside_node` is what the node
+	// asked for does not hold of them (the lines without a profit center and the profit centers outside
+	// the node), so the node's row plus `outside_node` is the legal entity's. When the configuration names
+	// no group for the chart, `levels_named` is false and every `lines` is empty. A hierarchy that is not
+	// one of the tenant's profit center hierarchies, or a node that is not in it, is 422
+	// `request.reference_not_found` on `hierarchy_id` or `hierarchy_node_id`; a legal entity that does not
+	// exist or that the caller cannot act in is answered as missing (422 `request.reference_not_found` on
+	// `legal_entity_id`). The figures are ledger amounts, so besides `controlling.margin.read` the caller
+	// needs `ledger.entry.read`, as for `getMarginLevelReport` (`x-also-permissions`).
+	//
+	// GET /v1/hierarchy-margin-level-report
+	GetHierarchyMarginLevelReport(ctx context.Context, params GetHierarchyMarginLevelReportParams) (GetHierarchyMarginLevelReportRes, error)
 	// GetHierarchyNode invokes getHierarchyNode operation.
 	//
 	// Returns the hierarchy with the subtree below the node, the node first, in tree order, each node with
@@ -5900,9 +6052,11 @@ type Invoker interface {
 	// line to line; the last line's closing liability is zero. The depreciation's shares add up to the
 	// right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals`
 	// sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on
-	// read from its payments; an `active` contract's is the one stored when it was activated, which later
-	// runs post from. Amounts are in the contract's currency. One of a company the caller may not act in
-	// is not found (404), as one that does not exist.
+	// read from its payments; an `active` contract's is the version stored when it was activated, or when
+	// a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`),
+	// which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay
+	// what the activation measured. Amounts are in the contract's currency. One of a company the caller
+	// may not act in is not found (404), as one that does not exist.
 	//
 	// GET /v1/lease-contracts/{id}/schedule
 	GetLeaseSchedule(ctx context.Context, params GetLeaseScheduleParams) (GetLeaseScheduleRes, error)
@@ -6100,8 +6254,12 @@ type Invoker interface {
 	// `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
 	// configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
 	// entity that does not exist or that the caller cannot act in is answered as missing (422
-	// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
-	// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+	// `request.reference_not_found` on `legal_entity_id`). With `compare_with` (V165) the figures are
+	// compared with the same periods of the year before or with a plan category's current plan
+	// (`comparison`): each line also has its amount in the comparison, signed as its own, the variance
+	// (the line's amount less the comparison's) and the variance in percent of the comparison's absolute
+	// value, as a close's variance report gives them (ADR-0058 §9). The figures are ledger amounts, so
+	// besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
 	//
 	// GET /v1/margin-level-report
 	GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error)
@@ -6837,6 +6995,30 @@ type Invoker interface {
 	//
 	// GET /v1/segments/{id}
 	GetSegment(ctx context.Context, params GetSegmentParams) (GetSegmentRes, error)
+	// GetSegmentMarginLevelReport invokes getSegmentMarginLevelReport operation.
+	//
+	// A legal entity's margin by levels per profitability segment over a range of periods of a fiscal year
+	// (ADR-0075 As built V164), from the general ledger's leading ledger, in the legal entity's local
+	// currency, exact at the moment of the read: the account groups and margin levels of
+	// `getMarginLevelReport` (`controlling.margin_report[].account_groups`), added up per segment from the
+	// lines carrying it (V158) as that report adds them up for the company. `lines`, `not_grouped` and
+	// `period_result` are the selection's: the legal entity's figures, as `getMarginLevelReport` gives
+	// them, or with `customer_id` or `item_key` the selected segments' sum. Each row has the amount of
+	// each group and level by its code, in the order of `lines`, with what no group holds and the result
+	// of its lines. Rows come by the segment's id, as `getSegmentMarginReport`'s; a segment whose revenue
+	// and expense accounts all net to zero in the periods has no row. The lines that carry no segment (on
+	// an account whose lines carry none, posted before the configuration named the account, or deriving no
+	// characteristic) are one last row, `unassigned`, present when one of its figures is not zero, so the
+	// rows of every page add up to the selection's figures over the pages; with `customer_id` or
+	// `item_key` there is no `unassigned` row. When the configuration names no group for the chart,
+	// `levels_named` is false and every `lines` is empty. Customers are named as the profitability report
+	// names them. A legal entity that does not exist or that the caller cannot act in is answered as
+	// missing (422 `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts by
+	// customer, so besides `controlling.profitability.read` the caller needs `ledger.entry.read`, as for
+	// `getSegmentMarginReport` (`x-also-permissions`).
+	//
+	// GET /v1/segment-margin-level-report
+	GetSegmentMarginLevelReport(ctx context.Context, params GetSegmentMarginLevelReportParams) (GetSegmentMarginLevelReportRes, error)
 	// GetSegmentMarginReport invokes getSegmentMarginReport operation.
 	//
 	// Revenue, cost of sales and contribution margin by profitability segment of one legal entity over a
@@ -7854,6 +8036,14 @@ type Invoker interface {
 	//
 	// GET /v1/customer-invoices
 	ListCustomerInvoices(ctx context.Context, params ListCustomerInvoicesParams) (ListCustomerInvoicesRes, error)
+	// ListCustomerRefunds invokes listCustomerRefunds operation.
+	//
+	// The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As
+	// built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status.
+	// Sortable by: `requested_on`.
+	//
+	// GET /v1/customer-refunds
+	ListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (ListCustomerRefundsRes, error)
 	// ListCustomerSalesData invokes listCustomerSalesData operation.
 	//
 	// The sales data of customers in the companies the caller may act in (ADR-0067 §13, T80f), each as
@@ -8332,6 +8522,17 @@ type Invoker interface {
 	//
 	// GET /v1/lease-contracts
 	ListLeaseContracts(ctx context.Context, params ListLeaseContractsParams) (ListLeaseContractsRes, error)
+	// ListLeaseModifications invokes listLeaseModifications operation.
+	//
+	// The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each
+	// as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line,
+	// its term, payment and rate before and after, the liability and the right-of-use asset at the start
+	// of the interval of `changes_from` before and after, its gain or loss and its entry, with the
+	// contract's number and company. A contract of a company the caller cannot act in is not found (404).
+	// Sortable by: `schedule_version`.
+	//
+	// GET /v1/lease-contracts/{id}/modifications
+	ListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (ListLeaseModificationsRes, error)
 	// ListLeaseRuns invokes listLeaseRuns operation.
 	//
 	// The lease runs of the companies the caller may act in (ADR-0073 §9, T88c), latest posting date
@@ -10557,6 +10758,42 @@ type Invoker interface {
 	//
 	// POST /v1/webhook-subscriptions/{id}/deliveries/{delivery_id}:redeliver
 	RedeliverWebhookDelivery(ctx context.Context, params RedeliverWebhookDeliveryParams) (RedeliverWebhookDeliveryRes, error)
+	// RefundCreditMemoRequest invokes refundCreditMemoRequest operation.
+	//
+	// Pays the credit a posted credit memo request gave the customer out to it instead of leaving it to be
+	// cleared (V306; ADR-0067 As built V306): the request's credit memo (`customer_invoice_id`) is
+	// refunded as `refundCustomerCreditMemo` refunds one (V015), at the request's version (`If-Match`, its
+	// ETag; 412 `request.version_mismatch` otherwise), and the refund (`CustomerRefund`, naming the memo)
+	// is answered. The request itself is not changed: it stays `posted`. A request that is not `posted` is
+	// refused (409 `sales.invalid_status`); the rest is `refundCustomerCreditMemo`'s, answered with its
+	// codes: the memo's own open credit items held for the refund, which the next payment run pays to the
+	// customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another
+	// refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment
+	// method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`,
+	// not the billing clerk's. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-memo-requests/{id}:refund
+	RefundCreditMemoRequest(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCreditMemoRequestParams) (RefundCreditMemoRequestRes, error)
+	// RefundCustomerCreditMemo invokes refundCustomerCreditMemo operation.
+	//
+	// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built
+	// V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`,
+	// its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo
+	// itself is not changed): the memo's open credit items in the customer's account become the refund's
+	// items, held for it, and the next payment run pays them to the customer's bank account. The refund
+	// names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its
+	// own, takes the memo's number as its reference. The document is a credit memo (422
+	// `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose
+	// own credit items is open any longer, cleared against the invoice, netted with a payment or already
+	// refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part
+	// is a residual item of the payment's entry, not the memo's, refunded by naming it in
+	// `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused
+	// (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the
+	// company, the payment method, the number range. Audited and published as CustomerRefundChanged.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-invoices/{id}:refund
+	RefundCustomerCreditMemo(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (RefundCustomerCreditMemoRes, error)
 	// RejectAccrualProposal invokes rejectAccrualProposal operation.
 	//
 	// A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
@@ -11482,20 +11719,21 @@ type Invoker interface {
 	// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
 	// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
 	// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-	// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-	// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-	// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-	// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-	// naming the material, the location and both quantities). It is refused, as a posting is, while an
-	// open count document counts one of its materials at one of its storage locations (409
-	// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-	// posted. Each line is valued at what its original line was, given back: what the stock does not take
-	// of it at its price now is a price difference, and the value is posted through the ledger as the
-	// original's was, reversed. A document of a company the caller may not act in is not found (404). The
-	// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
-	// movement type, from memory): a reason of the reversal's own movement type in the active
-	// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
-	// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+	// `inventory.reverse_stock_transport`), nor a customer's return received into stock (653, S2b4; 409
+	// `inventory.reverse_customer_return`: its return receipt is reversed by `reverseReturnReceipt`, V432,
+	// which posts the 654), nor a count's differences (409 `inventory.reverse_count`: a new count corrects
+	// the stock); two reversals at once post one. The reversal moves the stock back, so it is refused when
+	// the stock the original received has gone (409 `inventory.insufficient_stock`, naming the material,
+	// the location and both quantities). It is refused, as a posting is, while an open count document
+	// counts one of its materials at one of its storage locations (409 `inventory.posting_blocked`). The
+	// material may have been blocked since; the reversal is still posted. Each line is valued at what its
+	// original line was, given back: what the stock does not take of it at its price now is a price
+	// difference, and the value is posted through the ledger as the original's was, reversed. A document
+	// of a company the caller may not act in is not found (404). The reversal may name why it is posted
+	// (`reason_code`, S1c5; SAP's reason for movement of the reversal movement type, from memory): a
+	// reason of the reversal's own movement type in the active configuration
+	// (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`, `312` or `302`,
+	// or of the other of a stock type pair, `322` reversing a `321`; 422
 	// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 	// (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 	// without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
@@ -11524,16 +11762,18 @@ type Invoker interface {
 	// reversed (`listSalesDeliveries`: its `reversal_date` and `reversal_material_document_id`): each
 	// order item's `delivered_quantity` falls by what the goods issue delivered, which is open again for
 	// another delivery, unless the order item is billed beyond what then stays delivered (409
-	// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). The
-	// reversal waits for, and is waited for by, the availability check of its materials at the plant, so a
-	// check never counts the stock given back against the demand before it. Each line of a batch-managed
-	// material gives its batch back what it issued, and one of a serial-managed material takes its serial
-	// numbers into stock at the storage location again, unless one is in stock again since (409
-	// `inventory.serial_in_stock`, naming it: received again by another document) (S2f2, S2g2). Trade
-	// compliance is not asked again. The delivery is `goods_issue_reversed` and changes no more but for
-	// its shipment. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
-	// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
-	// it. Human-only (`x-agent: false`); the goods issue's permission.
+	// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). A goods
+	// issue a return receipt names (`confirmReturnReceipt`'s `delivery_id`, V433) is not reversed (409
+	// `sales.delivery_returned`): its goods came back at its cost. The reversal waits for, and is waited
+	// for by, the availability check of its materials at the plant, so a check never counts the stock
+	// given back against the demand before it. Each line of a batch-managed material gives its batch back
+	// what it issued, and one of a serial-managed material takes its serial numbers into stock at the
+	// storage location again, unless one is in stock again since (409 `inventory.serial_in_stock`, naming
+	// it: received again by another document) (S2f2, S2g2). Trade compliance is not asked again. The
+	// delivery is `goods_issue_reversed` and changes no more but for its shipment. Audited, and published
+	// as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the
+	// same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods
+	// issue's permission.
 	//
 	// POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 	ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (ReverseOutboundDeliveryGoodsIssueRes, error)
@@ -11551,15 +11791,36 @@ type Invoker interface {
 	// cost of goods sold back. The order's delivery by it is reversed, so the order item's
 	// `delivered_quantity` falls by what it delivered, which is open again on the order for another
 	// delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
-	// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
-	// for, and is waited for by, the availability check of its materials at the plant. Whatever the
-	// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
-	// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
-	// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
-	// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+	// its billing document is cancelled first) or a return receipt names the issue's delivery (409
+	// `sales.delivery_returned`, V433); the delivery does not hold it again. The reversal waits for, and
+	// is waited for by, the availability check of its materials at the plant. Whatever the delivery's
+	// status, it changes nothing else of it: the issue in `partial_goods_issues` names its reversal, and
+	// the version moves. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+	// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
+	// it. Human-only (`x-agent: false`); the goods issue's permission.
 	//
 	// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
 	ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error)
+	// ReverseReturnReceipt invokes reverseReturnReceipt operation.
+	//
+	// Reverses a wrong return receipt of the returns order, once (V432; ADR-0083 As built V432), at the
+	// returns order's version the caller read (`If-Match`): what the receipt received is no longer
+	// received of the returns order's items, which take a new receipt of it, and the returns order's
+	// version moves. A receipt that received items into stock is reversed in stock too, on the company's
+	// date today: a material document of movement type `654` reverses its `653`, each line taking out of
+	// stock what its line put in at the value it put in, the cost of goods sold debited again; the stock
+	// must still hold it (409 `inventory.insufficient_stock`), and a standard price changed since puts the
+	// difference on the price difference account, as every reversal does. The cost it took back goes back
+	// into what the sales order's goods issues, and the delivery it names, give back to a later receipt. A
+	// receipt reversed already is refused (409 `sales.receipt_reversed`), as is one whose quantities
+	// credit memo requests not rejected credit beyond what then stays received (409
+	// `sales.receipt_credited`: reject the request first). The returns order is read under its row lock,
+	// the lock a credit memo request for it takes too. The reversal, its audit record and
+	// ReturnReceiptReversed are written in one transaction. The answer is the receipt with its reversal;
+	// its `ETag` is the returns order's new version.
+	//
+	// POST /v1/returns-orders/{id}/receipts/{receipt_id}:reverse
+	ReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (ReverseReturnReceiptRes, error)
 	// ReverseRevenueRecognitionRun invokes reverseRevenueRecognitionRun operation.
 	//
 	// Reverses a revenue recognition run (ADR-0068 As built V047): each of its postings' journal entries
@@ -11899,6 +12160,28 @@ type Invoker interface {
 	//
 	// POST /v1/outgoing-e-invoices/{id}:send
 	SendOutgoingEInvoice(ctx context.Context, request *OutgoingEInvoiceSend, params SendOutgoingEInvoiceParams) (SendOutgoingEInvoiceRes, error)
+	// SetPurchaseOrderItemDeliveryCompleted invokes setPurchaseOrderItemDeliveryCompleted operation.
+	//
+	// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+	// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+	// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+	// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+	// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+	// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+	// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+	// are still taken in and the supplier's invoices still matched against what was received; nothing is
+	// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+	// item takes the setting off, so an item added back under its number is a new one; one that raises its
+	// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+	// `procurement.invalid_status`), an intercompany order is refused (409
+	// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+	// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+	// the order does not have is not found (404), and a setting that changes nothing is refused (409
+	// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+	// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+	//
+	// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+	SetPurchaseOrderItemDeliveryCompleted(ctx context.Context, request *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (SetPurchaseOrderItemDeliveryCompletedRes, error)
 	// SettleInternalOrder invokes settleInternalOrder operation.
 	//
 	// Settles a released internal order's actual costs up to a fiscal period to the receiver of its
@@ -12657,15 +12940,15 @@ type Invoker interface {
 	// expenses on; what was posted stays as it was. `reason` is then required (422
 	// `leases.reason_required`), and a reason of white space alone is refused (422
 	// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
-	// payment, frequency, timing or discount rate) on an active contract is refused (409
-	// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
-	// after posting is not settled by the design and waits for the product owner; a change of the lease's
-	// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
-	// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
-	// contract's `version` moves; the correction is audited with each field before and after and the
-	// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
-	// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
-	// Human-only (`x-agent: false`).
+	// payment, frequency, timing or discount rate) or of how the payments are posted (`payment_posting`,
+	// ADR-0073 §13) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the
+	// field): how an entry error in those figures is corrected after posting is not settled by the design
+	// and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease
+	// modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the
+	// contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction
+	// is audited with each field before and after and the reason, and published as LeaseContractChanged
+	// with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key`
+	// answers the contract as the first answered it. Human-only (`x-agent: false`).
 	//
 	// PATCH /v1/lease-contracts/{id}
 	UpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error)
@@ -19132,6 +19415,171 @@ func (c *Client) sendCancelCustomerInvoice(ctx context.Context, request *Custome
 	return result, nil
 }
 
+// CancelCustomerRefund invokes cancelCustomerRefund operation.
+//
+// Cancels a requested refund, with the reason, not blank (422 `receivables.refund_reason_required`;
+// status `cancelled`), and frees its items in the ledger: the credit stays open on the customer's
+// account. Requires status `requested` (409 `receivables.invalid_status`) and no live payment run
+// paying it (409 `receivables.refund_in_payment_run`, naming the run: reject the run first);
+// `If-Match` is the refund's version. Audited and published as CustomerRefundChanged. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/customer-refunds/{id}:cancel
+func (c *Client) CancelCustomerRefund(ctx context.Context, request *ReasonInput, params CancelCustomerRefundParams) (CancelCustomerRefundRes, error) {
+	res, err := c.sendCancelCustomerRefund(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCancelCustomerRefund(ctx context.Context, request *ReasonInput, params CancelCustomerRefundParams) (res CancelCustomerRefundRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelCustomerRefund"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds/{id}:cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelCustomerRefundOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/customer-refunds/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCancelCustomerRefundRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CancelCustomerRefundOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelCustomerRefundResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // CancelDownPaymentRequest invokes cancelDownPaymentRequest operation.
 //
 // Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -25559,14 +26007,15 @@ func (c *Client) sendConfirmOutboundDeliveryProofOfDelivery(ctx context.Context,
 // unit (422 `sales.unit_mismatch`) that is at most the item's open quantity, what is returned less
 // what earlier receipts confirmed (422 `sales.exceeds_open_quantity` naming `items[i].quantity.value`,
 // with the item and its open quantity in the message): of two receipts racing for an item's last
-// quantity, one is recorded. The receipt is numbered within its returns order and written once; it is
-// not changed or reversed in the first version. Each returns order item's `received_quantity` rises by
-// what was received, its `open_quantity` falls by it, and the returns order's `version` moves, so
-// `getReturnsOrder` shows what is received and what is still expected. The sales order is not changed:
-// its delivered, billed and returned quantities stay. Into stock (S2b4; ADR-0083 As built S2b4): an
-// item whose sales order item is of a material kept in stock names the `storage_location_id` it is
-// received into (422 `sales.storage_location_required`), a storage location of the returns order's
-// company (422 `sales.storage_location_invalid`) at which the material is kept (422
+// quantity, one is recorded. The receipt is numbered within its returns order and written once; a
+// wrong one is reversed whole (`reverseReturnReceipt`, V432), which takes its quantities off again.
+// Each returns order item's `received_quantity` rises by what was received, its `open_quantity` falls
+// by it, and the returns order's `version` moves, so `getReturnsOrder` shows what is received and what
+// is still expected. The sales order is not changed: its delivered, billed and returned quantities
+// stay. Into stock (S2b4; ADR-0083 As built S2b4): an item whose sales order item is of a material
+// kept in stock names the `storage_location_id` it is received into (422
+// `sales.storage_location_required`), a storage location of the returns order's company (422
+// `sales.storage_location_invalid`) at which the material is kept (422
 // `inventory.storage_location_not_extended`; its plant the location's, active and the material
 // extended to it, 422 `inventory.plant_invalid`, `inventory.plant_not_extended`, both naming
 // `items[i].storage_location_id`), with the batch and serial numbers of a tracked material; another
@@ -25579,20 +26028,24 @@ func (c *Client) sendConfirmOutboundDeliveryProofOfDelivery(ctx context.Context,
 // quantity of what the order item's goods issues not reversed cost, less what earlier receipts into
 // stock took back, the last share taking the remainder; one beyond what those goods issues delivered
 // and is not back in stock is refused (422 `sales.exceeds_issued_quantity` naming
-// `items[i].quantity.value`). An order item no goods issue delivered goes back as a receipt is valued:
-// at a standard price at the price, at a moving price its quantity at the moving price (422
-// `inventory.no_price` when that is zero). Its value posts in one WA journal entry from the valuation
-// class's cost of goods sold account back to its stock account (422 `inventory.no_inventory_account`
-// when the class names none), at a standard price the rest on its price difference account, so the
-// cost of goods sold falls by each item's `cost`; the ledger's refusals apply (such as 422
-// `ledger.period_not_open`), as does a physical inventory count open on the material there (409
-// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
-// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
-// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
-// force on the posting date and refuses goods movements is refused, naming the material, the plant and
-// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// `items[i].quantity.value`). An item naming the delivery it returns (`delivery_id`, V433) goes back
+// at that delivery's goods issue's cost instead, shared by quantity with the receipts naming it
+// before, within what is left of the order item's, and counts as taken back of its order item too;
+// that goods issue is not reversed afterwards (409 `sales.delivery_returned`). An order item no goods
+// issue delivered goes back as a receipt is valued: at a standard price at the price, at a moving
+// price its quantity at the moving price (422 `inventory.no_price` when that is zero). Its value posts
+// in one WA journal entry from the valuation class's cost of goods sold account back to its stock
+// account (422 `inventory.no_inventory_account` when the class names none), at a standard price the
+// rest on its price difference account, so the cost of goods sold falls by each item's `cost`; the
+// ledger's refusals apply (such as 422 `ledger.period_not_open`), as does a physical inventory count
+// open on the material there (409 `inventory.posting_blocked`). The 653 is reversed by reversing the
+// receipt (`reverseReturnReceipt`, V432: a 654). The credit memo for the return is unchanged: a credit
+// memo request's. Audited, and published as ReturnReceived and MaterialDocumentPosted. A retry with
+// the same `Idempotency-Key` answers the receipt recorded. Human-only (`x-agent: false`). A material
+// whose status at a plant the movement moves it at is in force on the posting date and refuses goods
+// movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (c *Client) ConfirmReturnReceipt(ctx context.Context, request *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error) {
@@ -30431,13 +30884,15 @@ func (c *Client) sendCreateCreditLimit(ctx context.Context, request *CustomerCre
 // requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
 // `returns_order_id` for a request for a returns order). The billing document's sales order is read
 // under a row lock, so two requests against one order's billing documents are judged one after the
-// other and no amount or quantity is requested twice. The request is created `open`, dated the
-// company's date today in its time zone, with a document number from the company's
-// `credit_memo_request` number range of that date's fiscal year. Amounts are net: the tax is the
-// customer credit memo's, calculated when the request is posted. Nothing is posted, the customer's
-// open items and credit exposure do not change, and no revenue contract is touched. Audited and
-// published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the request
-// created. Human-only (`x-agent: false`).
+// other and no amount or quantity is requested twice. A request for a returns order reads it under its
+// row lock first, before the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and
+// the request are judged one after the other: no quantity is credited that is no longer received. The
+// request is created `open`, dated the company's date today in its time zone, with a document number
+// from the company's `credit_memo_request` number range of that date's fiscal year. Amounts are net:
+// the tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
+// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
+// request created. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests
 func (c *Client) CreateCreditMemoRequest(ctx context.Context, request *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (CreateCreditMemoRequestRes, error) {
@@ -31018,6 +31473,155 @@ func (c *Client) sendCreateCustomerInvoice(ctx context.Context, request *Custome
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateCustomerInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateCustomerRefund invokes createCustomerRefund operation.
+//
+// Requests that a customer's credit balance be paid back to it (V011; SAP F110 paying a customer's
+// credit, from memory; ADR-0063 and ADR-0038 As built V011): a receivables document naming the
+// customer's open credit items it pays out, a payment on account or a credit memo, that posts nothing
+// itself (status `requested`). The customer is one that may be posted in the company (422
+// `receivables.customer_not_usable`). Each item is named once (422 `receivables.refund_item_twice`),
+// is an open item of the customer in the company (422 `receivables.refund_item_not_open`), an ordinary
+// item, not a special G/L item such as a down payment (422 `receivables.refund_item_special`), and a
+// credit (422 `receivables.refund_item_not_credit`), all in one currency (422
+// `receivables.refund_currency_mismatch`); each refusal names `items[i]`. The refund's amount is its
+// items' credits. The items are reserved for the refund in the ledger: no incoming payment, clearing,
+// reversal or other run takes them while it waits (409 `ledger.item_reserved` naming the refund), and
+// one already reserved, by a payment run or another refund, is refused the same way. A payment method,
+// when named, is an active payment method of the company (422 `receivables.unknown_payment_method`)
+// that the refund is paid by, as an item fixing it is; without one the run chooses, as for a
+// supplier's items. The number is from the company's `customer_refund` number range of the fiscal year
+// of the company's today, the day the refund is requested on. The refund is paid by the next payment
+// run of the company in its currency (`proposePaymentRun`), as a payment of kind `refund` to the
+// customer's bank account valid on the run date, through the run's release, approval and bank file;
+// the payment's posting clears the items against the house bank and the refund becomes `paid`. Audited
+// and published as CustomerRefundChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-refunds
+func (c *Client) CreateCustomerRefund(ctx context.Context, request *CustomerRefundCreate, params CreateCustomerRefundParams) (CreateCustomerRefundRes, error) {
+	res, err := c.sendCreateCustomerRefund(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateCustomerRefund(ctx context.Context, request *CustomerRefundCreate, params CreateCustomerRefundParams) (res CreateCustomerRefundRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createCustomerRefund"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateCustomerRefundOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/customer-refunds"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateCustomerRefundRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateCustomerRefundOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateCustomerRefundResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -31619,8 +32223,20 @@ func (c *Client) sendCreateCycleCountMaterial(ctx context.Context, request *Cycl
 // white space (422 `request.validation_failed` naming the field). The case is created `open`. Opening
 // a case posts nothing and changes nothing on the item; a dunning run leaves the item out while the
 // case is open (T86b). Audited, and published as DisputeCaseChanged (`opened`), naming the customer by
-// id and number. A retry with the same `Idempotency-Key` answers the case opened. Human-only
-// (`x-agent: false`).
+// id and number. A retry with the same `Idempotency-Key` answers the case opened. A case is also
+// opened from a customer's short payment (V078; ADR-0065 As built V078): `incoming_payment_id` names
+// an incoming payment of the company, checked before the company itself (else 422
+// `request.reference_not_found` naming `incoming_payment_id`), and the case's items are the residual
+// items the payment left of its customer's items it paid in part, by the payment itself or by an
+// application of its credit on account (each a line of that application's clearing entry), those still
+// open, each disputed at what is still owed of it: its open amount less what resolved cases accepted
+// of it, a residual owing nothing being left out. The request then names no items of its own (422
+// `collections.items_or_item`, naming `incoming_payment_id`); a payment that left its customer more
+// than 50 residuals still open is refused (422 `collections.too_many_short_items`), and one that left
+// it none still owed (422 `collections.no_short_payment`), both naming `incoming_payment_id`. The
+// residuals of other customers the payment paid (`other_customer_ids`) are not taken: each customer's
+// are a case of its own, opened by naming them. The case names the payment (`incoming_payment_id`,
+// `incoming_payment_number`). Human-only (`x-agent: false`).
 //
 // POST /v1/dispute-cases
 func (c *Client) CreateDisputeCase(ctx context.Context, request *DisputeCaseCreate, params CreateDisputeCaseParams) (CreateDisputeCaseRes, error) {
@@ -33985,14 +34601,18 @@ func (c *Client) sendCreateInternalOrderBudgetTransfer(ctx context.Context, requ
 // not supported yet). The annual discount rate is a percentage above zero and at most 100 with up to
 // six decimals, given as a decimal string, never a number (422 `leases.invalid_discount_rate` naming
 // `annual_discount_rate_percent`). The cost center is an active cost center of the company in force on
-// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). The contract is
-// numbered from the company's `lease_contract` number range of the fiscal year of its date today (422
-// `config.no_number_range` when there is none) and created `draft` with one payment per interval,
-// numbered from 1: the n-th interval starts n-1 intervals after the commencement date, on its day of
-// the month or the month's last day when it has fewer, and ends the day before the next one starts; a
-// payment in advance is due on its interval's first day, one in arrears on its last. Nothing is
-// posted. Audited, and published as LeaseContractChanged. A retry with the same `Idempotency-Key`
-// answers the contract created. Human-only (`x-agent: false`).
+// the commencement date (422 `leases.cost_center_invalid` naming `cost_center_id`). `payment_posting`
+// says how the payments reach the lessor's account (ADR-0073 §13): `invoice` (left out: this), a
+// person posts the lessor's invoice against the lease liability; `run`, the company's lease run posts
+// each payment due as the lessor's open item, which a payment run pays (another value is 422
+// `leases.unknown_payment_posting`). The contract is numbered from the company's `lease_contract`
+// number range of the fiscal year of its date today (422 `config.no_number_range` when there is none)
+// and created `draft` with one payment per interval, numbered from 1: the n-th interval starts n-1
+// intervals after the commencement date, on its day of the month or the month's last day when it has
+// fewer, and ends the day before the next one starts; a payment in advance is due on its interval's
+// first day, one in arrears on its last. Nothing is posted. Audited, and published as
+// LeaseContractChanged. A retry with the same `Idempotency-Key` answers the contract created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/lease-contracts
 func (c *Client) CreateLeaseContract(ctx context.Context, request *LeaseContractCreate, params CreateLeaseContractParams) (CreateLeaseContractRes, error) {
@@ -34120,6 +34740,213 @@ func (c *Client) sendCreateLeaseContract(ctx context.Context, request *LeaseCont
 	return result, nil
 }
 
+// CreateLeaseModification invokes createLeaseModification operation.
+//
+// Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12,
+// V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row
+// lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the
+// rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix
+// A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44);
+// or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a))
+// or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)).
+// `effective_date` is the date both parties agreed the modification, or the reassessment was made
+// (IFRS 16 Appendix A, 45), on or after the commencement date (422
+// `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms
+// apply from `changes_from` (the effective date when left out), on or after it (422
+// `leases.changes_before_effective_date`), which is the first day of one of the contract's payment
+// intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease
+// run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming
+// the first interval that can still change). It sends the new `term_months`, counted from the
+// commencement date, and or the new `payment_amount` of every payment from that interval on; a request
+// that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that
+// interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here),
+// and the frequency must divide it (422 `leases.frequency_not_dividing_term`).
+// `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a
+// `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422
+// `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate
+// (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the
+// kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of
+// that interval (the schedule's opening liability of that line, a payment in advance due that day in
+// it) is remeasured as the present value of the revised payments from that line on at the revised
+// rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS
+// 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the
+// right-of-use asset and the liability are first reduced in the proportion of the payment intervals
+// taken away to those that remained, the difference recognized as a gain or a loss, and the rest of
+// the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and
+// the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`):
+// the lines before that interval as they were, the rest computed from the remeasured liability, the
+// asset's carrying amount depreciated on a straight line over the remaining intervals; its payments
+// are written again (the earlier revision kept, no longer read). Later lease runs post the new
+// version's lines; the liability split reads it. One journal entry dated the effective date (document
+// type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's
+// `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a
+// gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's
+// cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`),
+// and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement
+// that moves nothing posts no entry. Only an active contract is modified (409
+// `leases.invalid_status`). The answer is the modification with its figures before and after, its gain
+// or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`);
+// `Location` is the contract's modifications filtered to it. Audited with the reason, and published as
+// LeaseContractChanged with the schedule version, the kind and the effective date (never the reason).
+// A retry with the same `Idempotency-Key` answers the modification as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/lease-contracts/{id}/modifications
+func (c *Client) CreateLeaseModification(ctx context.Context, request *LeaseModificationCreate, params CreateLeaseModificationParams) (CreateLeaseModificationRes, error) {
+	res, err := c.sendCreateLeaseModification(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateLeaseModification(ctx context.Context, request *LeaseModificationCreate, params CreateLeaseModificationParams) (res CreateLeaseModificationRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createLeaseModification"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/lease-contracts/{id}/modifications"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateLeaseModificationOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/lease-contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/modifications"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateLeaseModificationRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateLeaseModificationOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateLeaseModificationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // CreateLeaseRun invokes createLeaseRun operation.
 //
 // Runs lease accounting for a company and one of its regular fiscal periods and posts it (ADR-0073
@@ -34135,22 +34962,31 @@ func (c *Client) sendCreateLeaseContract(ctx context.Context, request *LeaseCont
 // debited to the company's `lease_interest` account and credited to its `lease_liability` account, and
 // their depreciation debited to its `right_of_use_depreciation` account and credited to its
 // `right_of_use_accumulated_depreciation` account, both expenses on the contract's cost center; a
-// contract without such lines posts nothing. The lease payment itself is not posted by the run: a
-// person posts the lessor's invoice against the lease liability account. One run per company and
-// period: a second is refused (409 `leases.run_exists`), and a retry with the same `Idempotency-Key`
-// answers the run as the first answered it. A company's first run is for any open period; each later
-// run is for a later period than its last (409 `leases.run_period_not_later`): a run is not reversed
-// or repeated in the first version. `legal_entity_id` is a company the caller may act in (422
-// `request.reference_not_found`); `fiscal_period` is a regular posting period of `fiscal_year` in the
-// company's calendar (422 `ledger.no_fiscal_period` for a year that is not set up, 422
-// `ledger.period_not_regular`); the company has the four accounts (422 `leases.no_lease_accounts`,
-// naming the keys missing); the period is open in every ledger the company keeps (409
-// `ledger.period_not_open`), also when nothing is to post; the company has at most 2,000 active
-// contracts (422 `leases.run_too_large`: larger runs are not supported yet). What the ledger refuses
-// of an entry refuses the run (for example a cost center no longer valid on the period's last day).
-// The answer is the run with its counts, the interest and depreciation it posted and its postings, one
-// per contract that posted, each naming its lines and its journal entry. Audited, and published as
-// LeaseRunPosted. Human-only (`x-agent: false`).
+// contract without such lines posts nothing. The lease payments of a contract whose `payment_posting`
+// is `invoice` are not posted by the run: a person posts the lessor's invoice against the lease
+// liability account. Of a contract whose `payment_posting` is `run` (ADR-0073 §13), the run also
+// posts the payments due on or before the period's last day that no earlier run posted, as one journal
+// entry (document type `KR`, `source_context` `leases`, the contract's number as its reference) dated
+// the last payment's due date, or the period's first day for payments of earlier periods caught up:
+// the payments debited to the `lease_liability` account and credited to the lessor's reconciliation
+// account as one open item due that day, which a payment run pays; no tax is posted. The lessor must
+// be a supplier that is set up and not blocked for posting in the company (422
+// `leases.lessor_not_usable` naming the contract). One run per company and period: a second is refused
+// (409 `leases.run_exists`), and a retry with the same `Idempotency-Key` answers the run as the first
+// answered it. A company's first run is for any open period; each later run is for a later period than
+// its last (409 `leases.run_period_not_later`): a run is not reversed or repeated in the first
+// version. `legal_entity_id` is a company the caller may act in (422 `request.reference_not_found`);
+// `fiscal_period` is a regular posting period of `fiscal_year` in the company's calendar (422
+// `ledger.no_fiscal_period` for a year that is not set up, 422 `ledger.period_not_regular`); the
+// company has the four accounts (422 `leases.no_lease_accounts`, naming the keys missing); the period
+// is open in every ledger the company keeps (409 `ledger.period_not_open`), also when nothing is to
+// post; the company has at most 2,000 active contracts (422 `leases.run_too_large`: larger runs are
+// not supported yet). What the ledger refuses of an entry refuses the run (for example a cost center
+// no longer valid on the period's last day). The answer is the run with its counts, the interest,
+// depreciation and payments it posted, its postings, one per contract that posted lines, each naming
+// its lines and its journal entry, and its payment postings, one per contract whose payments it
+// posted, each naming its payments and its journal entry. Audited, and published as LeaseRunPosted.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/lease-runs
 func (c *Client) CreateLeaseRun(ctx context.Context, request *LeaseRunCreate, params CreateLeaseRunParams) (CreateLeaseRunRes, error) {
@@ -56960,6 +57796,137 @@ func (c *Client) sendGetCustomerInvoice(ctx context.Context, params GetCustomerI
 	return result, nil
 }
 
+// GetCustomerRefund invokes getCustomerRefund operation.
+//
+// Returns one customer refund. One of a company the caller may not act in is not found.
+//
+// GET /v1/customer-refunds/{id}
+func (c *Client) GetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (GetCustomerRefundRes, error) {
+	res, err := c.sendGetCustomerRefund(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCustomerRefund(ctx context.Context, params GetCustomerRefundParams) (res GetCustomerRefundRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCustomerRefund"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCustomerRefundOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/customer-refunds/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCustomerRefundOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCustomerRefundResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetCustomerSalesData invokes getCustomerSalesData operation.
 //
 // A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
@@ -60020,6 +60987,269 @@ func (c *Client) sendGetHierarchy(ctx context.Context, params GetHierarchyParams
 	return result, nil
 }
 
+// GetHierarchyMarginLevelReport invokes getHierarchyMarginLevelReport operation.
+//
+// A legal entity's margin by levels per node of a profit center hierarchy over a range of periods of a
+// fiscal year (ADR-0075 As built V164), from the general ledger's leading ledger, in the legal
+// entity's local currency, exact at the moment of the read: the account groups and margin levels of
+// `getMarginLevelReport` (`controlling.margin_report[].account_groups`), added up per node from the
+// lines of the profit centers placed at the node and below it under today's tree, the profit center
+// each line carries as `listProfitCenterBalances` shows it. The rows are the node asked for
+// (`hierarchy_node_id`, by default the root) and every node below it, in tree order (each after its
+// parent, siblings by position and then code in byte order), each with its parent and its level (the
+// root's 1), the amount of each group and level by its code, in the order of `lines`, what no group
+// holds and the result; every node has a row, with zeros when nothing is posted below it. A node's
+// figures hold its children's, so the rows do not add up: `lines`, `not_grouped` and `period_result`
+// are the legal entity's, as `getMarginLevelReport` gives them, and `outside_node` is what the node
+// asked for does not hold of them (the lines without a profit center and the profit centers outside
+// the node), so the node's row plus `outside_node` is the legal entity's. When the configuration names
+// no group for the chart, `levels_named` is false and every `lines` is empty. A hierarchy that is not
+// one of the tenant's profit center hierarchies, or a node that is not in it, is 422
+// `request.reference_not_found` on `hierarchy_id` or `hierarchy_node_id`; a legal entity that does not
+// exist or that the caller cannot act in is answered as missing (422 `request.reference_not_found` on
+// `legal_entity_id`). The figures are ledger amounts, so besides `controlling.margin.read` the caller
+// needs `ledger.entry.read`, as for `getMarginLevelReport` (`x-also-permissions`).
+//
+// GET /v1/hierarchy-margin-level-report
+func (c *Client) GetHierarchyMarginLevelReport(ctx context.Context, params GetHierarchyMarginLevelReportParams) (GetHierarchyMarginLevelReportRes, error) {
+	res, err := c.sendGetHierarchyMarginLevelReport(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetHierarchyMarginLevelReport(ctx context.Context, params GetHierarchyMarginLevelReportParams) (res GetHierarchyMarginLevelReportRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getHierarchyMarginLevelReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/hierarchy-margin-level-report"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetHierarchyMarginLevelReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/hierarchy-margin-level-report"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "hierarchy_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "hierarchy_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.HierarchyID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "hierarchy_node_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "hierarchy_node_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.HierarchyNodeID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetHierarchyMarginLevelReportOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetHierarchyMarginLevelReportResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetHierarchyNode invokes getHierarchyNode operation.
 //
 // Returns the hierarchy with the subtree below the node, the node first, in tree order, each node with
@@ -61642,9 +62872,11 @@ func (c *Client) sendGetLeaseRun(ctx context.Context, params GetLeaseRunParams) 
 // line to line; the last line's closing liability is zero. The depreciation's shares add up to the
 // right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals`
 // sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on
-// read from its payments; an `active` contract's is the one stored when it was activated, which later
-// runs post from. Amounts are in the contract's currency. One of a company the caller may not act in
-// is not found (404), as one that does not exist.
+// read from its payments; an `active` contract's is the version stored when it was activated, or when
+// a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`),
+// which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay
+// what the activation measured. Amounts are in the contract's currency. One of a company the caller
+// may not act in is not found (404), as one that does not exist.
 //
 // GET /v1/lease-contracts/{id}/schedule
 func (c *Client) GetLeaseSchedule(ctx context.Context, params GetLeaseScheduleParams) (GetLeaseScheduleRes, error) {
@@ -62741,8 +63973,12 @@ func (c *Client) sendGetLiquidityForecastVariance(ctx context.Context, params Ge
 // `period_result` on all of them, so the last level plus `not_grouped` is `period_result`. When the
 // configuration names no group for the chart, `levels_named` is false and `lines` is empty. A legal
 // entity that does not exist or that the caller cannot act in is answered as missing (422
-// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
-// `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+// `request.reference_not_found` on `legal_entity_id`). With `compare_with` (V165) the figures are
+// compared with the same periods of the year before or with a plan category's current plan
+// (`comparison`): each line also has its amount in the comparison, signed as its own, the variance
+// (the line's amount less the comparison's) and the variance in percent of the comparison's absolute
+// value, as a close's variance report gives them (ADR-0058 §9). The figures are ledger amounts, so
+// besides `controlling.margin.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
 //
 // GET /v1/margin-level-report
 func (c *Client) GetMarginLevelReport(ctx context.Context, params GetMarginLevelReportParams) (GetMarginLevelReportRes, error) {
@@ -62849,6 +64085,57 @@ func (c *Client) sendGetMarginLevelReport(ctx context.Context, params GetMarginL
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.FiscalPeriodTo.Get(); ok {
 				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "compare_with" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "compare_with",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CompareWith.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PlanCategoryID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "plan_centers" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_centers",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PlanCenters.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -72038,6 +73325,271 @@ func (c *Client) sendGetSegment(ctx context.Context, params GetSegmentParams) (r
 
 	stage = "DecodeResponse"
 	result, err := decodeGetSegmentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetSegmentMarginLevelReport invokes getSegmentMarginLevelReport operation.
+//
+// A legal entity's margin by levels per profitability segment over a range of periods of a fiscal year
+// (ADR-0075 As built V164), from the general ledger's leading ledger, in the legal entity's local
+// currency, exact at the moment of the read: the account groups and margin levels of
+// `getMarginLevelReport` (`controlling.margin_report[].account_groups`), added up per segment from the
+// lines carrying it (V158) as that report adds them up for the company. `lines`, `not_grouped` and
+// `period_result` are the selection's: the legal entity's figures, as `getMarginLevelReport` gives
+// them, or with `customer_id` or `item_key` the selected segments' sum. Each row has the amount of
+// each group and level by its code, in the order of `lines`, with what no group holds and the result
+// of its lines. Rows come by the segment's id, as `getSegmentMarginReport`'s; a segment whose revenue
+// and expense accounts all net to zero in the periods has no row. The lines that carry no segment (on
+// an account whose lines carry none, posted before the configuration named the account, or deriving no
+// characteristic) are one last row, `unassigned`, present when one of its figures is not zero, so the
+// rows of every page add up to the selection's figures over the pages; with `customer_id` or
+// `item_key` there is no `unassigned` row. When the configuration names no group for the chart,
+// `levels_named` is false and every `lines` is empty. Customers are named as the profitability report
+// names them. A legal entity that does not exist or that the caller cannot act in is answered as
+// missing (422 `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts by
+// customer, so besides `controlling.profitability.read` the caller needs `ledger.entry.read`, as for
+// `getSegmentMarginReport` (`x-also-permissions`).
+//
+// GET /v1/segment-margin-level-report
+func (c *Client) GetSegmentMarginLevelReport(ctx context.Context, params GetSegmentMarginLevelReportParams) (GetSegmentMarginLevelReportRes, error) {
+	res, err := c.sendGetSegmentMarginLevelReport(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetSegmentMarginLevelReport(ctx context.Context, params GetSegmentMarginLevelReportParams) (res GetSegmentMarginLevelReportRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getSegmentMarginLevelReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/segment-margin-level-report"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetSegmentMarginLevelReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/segment-margin-level-report"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "item_key" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "item_key",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ItemKey.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetSegmentMarginLevelReportOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetSegmentMarginLevelReportResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -91544,6 +93096,227 @@ func (c *Client) sendListCustomerInvoices(ctx context.Context, params ListCustom
 	return result, nil
 }
 
+// ListCustomerRefunds invokes listCustomerRefunds operation.
+//
+// The refunds of customers' credit balances in the companies the caller may act in (V011; ADR-0063 As
+// built V011), each as `getCustomerRefund` gives it. Filtered by company, customer and status.
+// Sortable by: `requested_on`.
+//
+// GET /v1/customer-refunds
+func (c *Client) ListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (ListCustomerRefundsRes, error) {
+	res, err := c.sendListCustomerRefunds(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCustomerRefunds(ctx context.Context, params ListCustomerRefundsParams) (res ListCustomerRefundsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCustomerRefunds"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/customer-refunds"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCustomerRefundsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/customer-refunds"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCustomerRefundsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCustomerRefundsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListCustomerSalesData invokes listCustomerSalesData operation.
 //
 // The sales data of customers in the companies the caller may act in (ADR-0067 §13, T80f), each as
@@ -100808,6 +102581,215 @@ func (c *Client) sendListLeaseContracts(ctx context.Context, params ListLeaseCon
 
 	stage = "DecodeResponse"
 	result, err := decodeListLeaseContractsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListLeaseModifications invokes listLeaseModifications operation.
+//
+// The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each
+// as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line,
+// its term, payment and rate before and after, the liability and the right-of-use asset at the start
+// of the interval of `changes_from` before and after, its gain or loss and its entry, with the
+// contract's number and company. A contract of a company the caller cannot act in is not found (404).
+// Sortable by: `schedule_version`.
+//
+// GET /v1/lease-contracts/{id}/modifications
+func (c *Client) ListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (ListLeaseModificationsRes, error) {
+	res, err := c.sendListLeaseModifications(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (res ListLeaseModificationsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listLeaseModifications"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/lease-contracts/{id}/modifications"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListLeaseModificationsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/lease-contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/modifications"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "schedule_version" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "schedule_version",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ScheduleVersion.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListLeaseModificationsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListLeaseModificationsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -132368,6 +134350,350 @@ func (c *Client) sendRedeliverWebhookDelivery(ctx context.Context, params Redeli
 	return result, nil
 }
 
+// RefundCreditMemoRequest invokes refundCreditMemoRequest operation.
+//
+// Pays the credit a posted credit memo request gave the customer out to it instead of leaving it to be
+// cleared (V306; ADR-0067 As built V306): the request's credit memo (`customer_invoice_id`) is
+// refunded as `refundCustomerCreditMemo` refunds one (V015), at the request's version (`If-Match`, its
+// ETag; 412 `request.version_mismatch` otherwise), and the refund (`CustomerRefund`, naming the memo)
+// is answered. The request itself is not changed: it stays `posted`. A request that is not `posted` is
+// refused (409 `sales.invalid_status`); the rest is `refundCustomerCreditMemo`'s, answered with its
+// codes: the memo's own open credit items held for the refund, which the next payment run pays to the
+// customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another
+// refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment
+// method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`,
+// not the billing clerk's. Human-only (`x-agent: false`).
+//
+// POST /v1/credit-memo-requests/{id}:refund
+func (c *Client) RefundCreditMemoRequest(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCreditMemoRequestParams) (RefundCreditMemoRequestRes, error) {
+	res, err := c.sendRefundCreditMemoRequest(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRefundCreditMemoRequest(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCreditMemoRequestParams) (res RefundCreditMemoRequestRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("refundCreditMemoRequest"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/credit-memo-requests/{id}:refund"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RefundCreditMemoRequestOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/credit-memo-requests/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":refund"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRefundCreditMemoRequestRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RefundCreditMemoRequestOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRefundCreditMemoRequestResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RefundCustomerCreditMemo invokes refundCustomerCreditMemo operation.
+//
+// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built
+// V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`,
+// its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo
+// itself is not changed): the memo's open credit items in the customer's account become the refund's
+// items, held for it, and the next payment run pays them to the customer's bank account. The refund
+// names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its
+// own, takes the memo's number as its reference. The document is a credit memo (422
+// `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose
+// own credit items is open any longer, cleared against the invoice, netted with a payment or already
+// refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part
+// is a residual item of the payment's entry, not the memo's, refunded by naming it in
+// `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused
+// (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the
+// company, the payment method, the number range. Audited and published as CustomerRefundChanged.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/customer-invoices/{id}:refund
+func (c *Client) RefundCustomerCreditMemo(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (RefundCustomerCreditMemoRes, error) {
+	res, err := c.sendRefundCustomerCreditMemo(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRefundCustomerCreditMemo(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (res RefundCustomerCreditMemoRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("refundCustomerCreditMemo"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-invoices/{id}:refund"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RefundCustomerCreditMemoOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/customer-invoices/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":refund"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRefundCustomerCreditMemoRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RefundCustomerCreditMemoOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRefundCustomerCreditMemoResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RejectAccrualProposal invokes rejectAccrualProposal operation.
 //
 // A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
@@ -141972,20 +144298,21 @@ func (c *Client) sendReverseJournalEntry(ctx context.Context, request OptJournal
 // `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
 // `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
 // `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-// naming the material, the location and both quantities). It is refused, as a posting is, while an
-// open count document counts one of its materials at one of its storage locations (409
-// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-// posted. Each line is valued at what its original line was, given back: what the stock does not take
-// of it at its price now is a price difference, and the value is posted through the ledger as the
-// original's was, reversed. A document of a company the caller may not act in is not found (404). The
-// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
-// movement type, from memory): a reason of the reversal's own movement type in the active
-// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
-// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+// `inventory.reverse_stock_transport`), nor a customer's return received into stock (653, S2b4; 409
+// `inventory.reverse_customer_return`: its return receipt is reversed by `reverseReturnReceipt`, V432,
+// which posts the 654), nor a count's differences (409 `inventory.reverse_count`: a new count corrects
+// the stock); two reversals at once post one. The reversal moves the stock back, so it is refused when
+// the stock the original received has gone (409 `inventory.insufficient_stock`, naming the material,
+// the location and both quantities). It is refused, as a posting is, while an open count document
+// counts one of its materials at one of its storage locations (409 `inventory.posting_blocked`). The
+// material may have been blocked since; the reversal is still posted. Each line is valued at what its
+// original line was, given back: what the stock does not take of it at its price now is a price
+// difference, and the value is posted through the ledger as the original's was, reversed. A document
+// of a company the caller may not act in is not found (404). The reversal may name why it is posted
+// (`reason_code`, S1c5; SAP's reason for movement of the reversal movement type, from memory): a
+// reason of the reversal's own movement type in the active configuration
+// (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`, `312` or `302`,
+// or of the other of a stock type pair, `322` reversing a `321`; 422
 // `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 // (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 // without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
@@ -142168,16 +144495,18 @@ func (c *Client) sendReverseMaterialDocument(ctx context.Context, request OptMat
 // reversed (`listSalesDeliveries`: its `reversal_date` and `reversal_material_document_id`): each
 // order item's `delivered_quantity` falls by what the goods issue delivered, which is open again for
 // another delivery, unless the order item is billed beyond what then stays delivered (409
-// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). The
-// reversal waits for, and is waited for by, the availability check of its materials at the plant, so a
-// check never counts the stock given back against the demand before it. Each line of a batch-managed
-// material gives its batch back what it issued, and one of a serial-managed material takes its serial
-// numbers into stock at the storage location again, unless one is in stock again since (409
-// `inventory.serial_in_stock`, naming it: received again by another document) (S2f2, S2g2). Trade
-// compliance is not asked again. The delivery is `goods_issue_reversed` and changes no more but for
-// its shipment. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
-// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
-// it. Human-only (`x-agent: false`); the goods issue's permission.
+// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). A goods
+// issue a return receipt names (`confirmReturnReceipt`'s `delivery_id`, V433) is not reversed (409
+// `sales.delivery_returned`): its goods came back at its cost. The reversal waits for, and is waited
+// for by, the availability check of its materials at the plant, so a check never counts the stock
+// given back against the demand before it. Each line of a batch-managed material gives its batch back
+// what it issued, and one of a serial-managed material takes its serial numbers into stock at the
+// storage location again, unless one is in stock again since (409 `inventory.serial_in_stock`, naming
+// it: received again by another document) (S2f2, S2g2). Trade compliance is not asked again. The
+// delivery is `goods_issue_reversed` and changes no more but for its shipment. Audited, and published
+// as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the
+// same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods
+// issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 func (c *Client) ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (ReverseOutboundDeliveryGoodsIssueRes, error) {
@@ -142346,12 +144675,13 @@ func (c *Client) sendReverseOutboundDeliveryGoodsIssue(ctx context.Context, para
 // cost of goods sold back. The order's delivery by it is reversed, so the order item's
 // `delivered_quantity` falls by what it delivered, which is open again on the order for another
 // delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
-// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
-// for, and is waited for by, the availability check of its materials at the plant. Whatever the
-// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
-// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
-// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
-// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+// its billing document is cancelled first) or a return receipt names the issue's delivery (409
+// `sales.delivery_returned`, V433); the delivery does not hold it again. The reversal waits for, and
+// is waited for by, the availability check of its materials at the plant. Whatever the delivery's
+// status, it changes nothing else of it: the issue in `partial_goods_issues` names its reversal, and
+// the version moves. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
+// it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
 func (c *Client) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error) {
@@ -142502,6 +144832,196 @@ func (c *Client) sendReverseOutboundDeliveryPartialGoodsIssue(ctx context.Contex
 
 	stage = "DecodeResponse"
 	result, err := decodeReverseOutboundDeliveryPartialGoodsIssueResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ReverseReturnReceipt invokes reverseReturnReceipt operation.
+//
+// Reverses a wrong return receipt of the returns order, once (V432; ADR-0083 As built V432), at the
+// returns order's version the caller read (`If-Match`): what the receipt received is no longer
+// received of the returns order's items, which take a new receipt of it, and the returns order's
+// version moves. A receipt that received items into stock is reversed in stock too, on the company's
+// date today: a material document of movement type `654` reverses its `653`, each line taking out of
+// stock what its line put in at the value it put in, the cost of goods sold debited again; the stock
+// must still hold it (409 `inventory.insufficient_stock`), and a standard price changed since puts the
+// difference on the price difference account, as every reversal does. The cost it took back goes back
+// into what the sales order's goods issues, and the delivery it names, give back to a later receipt. A
+// receipt reversed already is refused (409 `sales.receipt_reversed`), as is one whose quantities
+// credit memo requests not rejected credit beyond what then stays received (409
+// `sales.receipt_credited`: reject the request first). The returns order is read under its row lock,
+// the lock a credit memo request for it takes too. The reversal, its audit record and
+// ReturnReceiptReversed are written in one transaction. The answer is the receipt with its reversal;
+// its `ETag` is the returns order's new version.
+//
+// POST /v1/returns-orders/{id}/receipts/{receipt_id}:reverse
+func (c *Client) ReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (ReverseReturnReceiptRes, error) {
+	res, err := c.sendReverseReturnReceipt(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (res ReverseReturnReceiptRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("reverseReturnReceipt"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/returns-orders/{id}/receipts/{receipt_id}:reverse"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ReverseReturnReceiptOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/returns-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/receipts/"
+	{
+		// Encode "receipt_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "receipt_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ReceiptID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = ":reverse"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ReverseReturnReceiptOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeReverseReturnReceiptResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -144306,6 +146826,201 @@ func (c *Client) sendSendOutgoingEInvoice(ctx context.Context, request *Outgoing
 
 	stage = "DecodeResponse"
 	result, err := decodeSendOutgoingEInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SetPurchaseOrderItemDeliveryCompleted invokes setPurchaseOrderItemDeliveryCompleted operation.
+//
+// Sets a released order item delivery completed by hand, or takes that setting off (V381; ADR-0082 As
+// built V381; SAP's delivery completed indicator, EKPO-ELIKZ, set in ME22N, from memory), at the
+// order's version the caller read (`If-Match`): set, nothing more of the item is expected whatever was
+// received (the supplier will not deliver the rest), so it is `delivery_completed` with an
+// `open_quantity` of 0 and the planning run counts no receipt of it, as an item received within its
+// under-delivery tolerance (S1e3); taken off, it is complete again only as its receipts make it. The
+// item shows the setting (`delivery_completed_by_hand`). Receipts within the over-delivery tolerance
+// are still taken in and the supplier's invoices still matched against what was received; nothing is
+// posted, and the order stays `released` until the buyer closes it. An order change that removes the
+// item takes the setting off, so an item added back under its number is a new one; one that raises its
+// quantity keeps it. The order is read under its row lock; one that is not released is refused (409
+// `procurement.invalid_status`), an intercompany order is refused (409
+// `procurement.intercompany_delivery_completed`: its supplying plant plans and ships the whole order,
+// and the indicator is not set on one: the buyer closes such an order before its goods issue), an item
+// the order does not have is not found (404), and a setting that changes nothing is refused (409
+// `procurement.delivery_completed_unchanged`). The order's version moves. Audited, and published as
+// PurchaseOrderItemDeliveryCompleted. Human-only (`x-agent: false`).
+//
+// POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted
+func (c *Client) SetPurchaseOrderItemDeliveryCompleted(ctx context.Context, request *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (SetPurchaseOrderItemDeliveryCompletedRes, error) {
+	res, err := c.sendSetPurchaseOrderItemDeliveryCompleted(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSetPurchaseOrderItemDeliveryCompleted(ctx context.Context, request *DeliveryCompletedSetting, params SetPurchaseOrderItemDeliveryCompletedParams) (res SetPurchaseOrderItemDeliveryCompletedRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("setPurchaseOrderItemDeliveryCompleted"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SetPurchaseOrderItemDeliveryCompletedOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/purchase-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/items/"
+	{
+		// Encode "item_no" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "item_no",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.Int32ToString(params.ItemNo))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = ":setDeliveryCompleted"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSetPurchaseOrderItemDeliveryCompletedRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, SetPurchaseOrderItemDeliveryCompletedOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSetPurchaseOrderItemDeliveryCompletedResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -151512,15 +154227,15 @@ func (c *Client) sendUpdateInternalOrderSettlementRule(ctx context.Context, requ
 // expenses on; what was posted stays as it was. `reason` is then required (422
 // `leases.reason_required`), and a reason of white space alone is refused (422
 // `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
-// payment, frequency, timing or discount rate) on an active contract is refused (409
-// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
-// after posting is not settled by the design and waits for the product owner; a change of the lease's
-// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
-// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
-// contract's `version` moves; the correction is audited with each field before and after and the
-// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
-// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
-// Human-only (`x-agent: false`).
+// payment, frequency, timing or discount rate) or of how the payments are posted (`payment_posting`,
+// ADR-0073 §13) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the
+// field): how an entry error in those figures is corrected after posting is not settled by the design
+// and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease
+// modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the
+// contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction
+// is audited with each field before and after and the reason, and published as LeaseContractChanged
+// with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key`
+// answers the contract as the first answered it. Human-only (`x-agent: false`).
 //
 // PATCH /v1/lease-contracts/{id}
 func (c *Client) UpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error) {
