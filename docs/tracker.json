@@ -10582,10 +10582,17 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence: IBM's WOFF2 files, weights 400 and 600, Sans and Mono as Latin subsets by unicode-range, Arabic fetched only for Arabic text, served at the head of the tokens' stylesheet with content-hashed urls and a year's caching, the policy unchanged",
+      "r": "ADR-0085 As built (fonts) · internal/web/static/fonts · internal/web/assets.go · internal/web/fonts_test.go · internal/web/e2e/fonts_test.go",
+      "src": "po:2026-12-09 · po:2026-12-22",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence, and check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085)",
-      "r": "ADR-0085 Defaults · internal/web/static/css/tokens.css · internal/web/ui/ds/fluent-icons.LICENSE",
-      "src": "po:2026-12-09",
+      "t": "Check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085), split from the fonts' leaf: the upstream file is not on the machine",
+      "r": "ADR-0085 As built (dsfound), As built (fonts) · internal/web/ui/ds/fluent-icons.LICENSE",
+      "src": "po:2026-12-09 · adr:ADR-0085",
       "c": []
      },
      {

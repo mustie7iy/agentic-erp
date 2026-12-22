@@ -3,8 +3,9 @@
  * (ADR-0085), generated from the design system's tokens.json: the Paper,
  * Stone, Slate, Graphite and Indigo ramps, the semantic tokens mapped onto
  * them, the shell's Indigo default and the gradients' stops. The fonts are
- * named, not loaded: no request leaves this origin, so a machine without
- * IBM Plex shows its system font.
+ * IBM Plex, served from this origin (fonts/fonts.css, which the workspace
+ * serves at the head of this file); the system's fonts follow them in the
+ * stacks for a character they lack and until they have loaded.
  */
 :root, [data-theme="light"] {
   --paper-50: #f3f1ec;

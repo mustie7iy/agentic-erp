@@ -76,9 +76,9 @@ What the design already settles:
 - The brand colour is the design system's blue (`#0f62fe`) until there is
   a brand; there is no logo, the product's name stands in the header.
 - No pie, donut or dual-axis chart.
-- Fonts are not self-hosted yet: the stack names IBM Plex Sans (and Plex
-  Sans Arabic, Plex Mono) and falls back to the system's font. Serving
-  the font files from this origin is a tracker item.
+- The fonts are IBM Plex Sans, Plex Sans Arabic and Plex Mono, served
+  from this origin since 2026-12-22 (As built, fonts); the system's font
+  follows them in each stack.
 - The theme is the person's choice, light by default, kept in the
   browser's local storage (`erp-theme`), as is the navigation rail
   (`erp-nav`); the operating system's preference is not followed.
@@ -1879,3 +1879,66 @@ about 141 bytes, 183 before), every page 5,462 bytes lighter: 96,972,
 the limit. A row's floor is now its sprite reference (some 80 bytes of
 the 141, the path being the assets' wiring and not a screen's); the
 tables' cells are at the floor batch 123 set.
+
+## As built (fonts, 2026-12-22)
+
+The product owner's "yes, download the IBM Plex fonts" (PO 2026-12-22,
+asked 11–12 Dec): the workspace serves IBM Plex itself. Decided by
+default, for the product owner to overrule:
+
+- **The files.** IBM's own WOFF2 files of github.com/IBM/plex, as the
+  coordinator downloaded them (Plex Sans 1.3.6, Plex Mono 2.5.0, Plex Sans
+  Arabic 1.1.0), byte for byte, in `internal/web/static/fonts`, with
+  their licence, the SIL Open Font License 1.1 with IBM's copyright and
+  reserved font name, beside them (`IBM-Plex.LICENSE`, the three
+  families' licence files being one text; line ends made Unix). Like
+  htmx's, the licence is in the repository beside the files it covers
+  and is not served; the font files keep IBM's own name and licence
+  fields. The repository has no third-party notices file to name it in.
+- **Only what is drawn.** Weights 400 and 600, the only two the
+  stylesheets set (a `b` or `strong`, 700, is drawn with 600, the
+  nearest); no italic, which no stylesheet or component asks for (a
+  browser slants the regular face if one ever does). Mono has 600 too: a
+  code (`ds.Code`) stands in table heads, totals and titles, which are
+  600. Sans and Mono are IBM's split subsets Latin1 (English, French and
+  the western European languages, the euro), Latin2 (central European
+  letters, more currency signs) and Pi (spaces such as French's narrow
+  no-break space, arrows, maths), each with IBM's `unicode-range`, so a
+  page fetches only the files its text needs, usually the two Latin1
+  files. Cyrillic, Greek and Vietnamese (Latin3) are left out: their
+  characters fall to the system font. Arabic is one file a weight
+  (IBM ships no split), its range the Arabic blocks alone (U+0600–06FF,
+  0750–077F, 0870–08FF, FB50–FDFF, FE70–FEFF), so a page without Arabic
+  text never fetches it. Fourteen files, 331,676 bytes in all; a Latin
+  page fetches about 44 KB (Sans 400 and 600, Latin1).
+- **Served as the other static files.** `fonts/fonts.css` holds the
+  fourteen `@font-face` rules (`font-display: swap`: the text shows in
+  the system's font at once and changes when the font arrives; no
+  `local()`, so every machine draws the same files). It is not a file of
+  its own on a page: `loadAssets` serves it at the head of the tokens'
+  stylesheet, each `url()` rewritten to the font's content-hashed path,
+  so no template changed and a page makes no extra request before the
+  fonts. A `url()` naming anything but a WOFF2 file beside it fails
+  start-up, as does a `.woff2` file that is not WOFF2. The fonts are
+  `font/woff2`, `public, max-age=31536000, immutable`, with every
+  response's security headers. The Content Security Policy is
+  unchanged: `default-src 'self'` covers fonts. The stacks in
+  `tokens.css` are unchanged.
+- **Tests.** `TestFontsServed` walks the served tokens' stylesheet: every
+  face's family, weight, style, `swap` and range, every url served as
+  the embedded file with its headers, every embedded font named.
+  `TestFontFacesRefused`, `TestLoadAssetsRefuses` (a missing face file,
+  a missing font, a file that is not WOFF2), `TestNoFontHost` (no font
+  service named by the served files or any template or component),
+  `TestNoExternalRequests` (the faces' file too) and `TestFontLicence`;
+  in the browser, `TestFontsInTheBrowser`: the body's stack starts with
+  IBM Plex Sans, `document.fonts.check` holds, its 400 face loaded and
+  no Arabic face on a Latin page.
+- **What a person notices.** Every design-system page is drawn in IBM
+  Plex on every machine, as the design system shows it, rather than the
+  machine's own font (DejaVu Sans on Linux, the system font on macOS and
+  Windows); screens not yet moved keep `workspace.css`'s system fonts.
+- **Not done here:** the tracker's leaf also asked to check the Fluent
+  icons' licence copyright line (above, batch dsfound: from memory)
+  against the upstream repository; that needs the upstream file, which
+  is not on this machine, and is a leaf of its own.
