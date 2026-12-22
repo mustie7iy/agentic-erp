@@ -1879,3 +1879,68 @@ about 141 bytes, 183 before), every page 5,462 bytes lighter: 96,972,
 the limit. A row's floor is now its sprite reference (some 80 bytes of
 the 141, the path being the assets' wiring and not a screen's); the
 tables' cells are at the floor batch 123 set.
+
+## As built (shellnav, the side bar, 2026-12-21)
+
+The product owner approved the side bar's rework on 21 Dec 2026 ("proceed
+as recommended as part of the UI fixes and enhancements"). Screens-only
+part:
+
+- **Modules as an accordion.** Each module of the side bar is a
+  `<details>` sharing the name `erp-nav-module`, so the browser keeps one
+  open at a time without script; the page's module is drawn open (the
+  module of its row, or of the area's row of a pruned screen), the others
+  closed. The groups inside a module stay plain headings: no second
+  level. The summary is the module's name with a chevron that turns when
+  open; it is a button for the keyboard and exposes its expanded state
+  itself. In the rail the chevron alone stays. Rows of no module (home,
+  approvals) stay above the modules.
+- **Pruning.** A row whose screen belongs to a document or is a run, a
+  report or a setting of one area names that area's row in
+  `NavRow.Under` and has no line in the side bar. It stays in
+  `ui.Navigation` (so `NavFor` filters it, the search finds it and its
+  pages still mark where they are): on its page the area's row is marked
+  (`aria-current="true"`, the icon filled) and its module open, and over
+  the content of the area's page and of every screen reached from it the
+  shell draws the area's links (`.erp-subnav`: the area's page first, the
+  page's own marked `aria-current="page"`). `TestNavPruning` holds each
+  moved row to an area row of its own module that is itself in the side
+  bar, whose `Any` holds every permission of the moved row's `Any` and
+  whose `All` the moved row's `All` holds, so whoever could reach the
+  screen before reaches its area's page and its link. Thirty-three of
+  110 rows moved:
+  Finance: recurring entries (under journal entries); accruals, year-end
+  close (under the period-end close); acquisitions, the asset clearing
+  account's items, retirements, transfers, depreciation runs, the asset
+  history sheet (under fixed assets); lease runs (under leases);
+  recognition runs (under revenue contracts). Purchasing: delivery
+  performance (under purchase orders). Sales: orders blocked for credit
+  (under sales orders); aging and account statement (under customer
+  invoices). Stock: counts due (under count documents); planning runs
+  (under material plans). Controlling: segments (under profit centers);
+  hierarchies, center changes, center balances (under cost centers);
+  plan lines, plan comparison (under plan categories); settlement runs
+  (under internal orders); allocation runs (under allocation cycles);
+  report runs (under saved reports). Administration: segregation-of-
+  duties rules (under roles); regression suites (under change requests);
+  integration messages (under connectors); recommendations, agent runs
+  (under agent sessions); the control matrix (under controls); legal
+  holds (under retention).
+  Rows not moved because their permissions differ from the would-be
+  area's (exchange rates, valuation, dunning, disputes, metric alerts,
+  archiving runs, country packs, audit evidence) stay in the side bar.
+- **Search.** The header has a search field for a signed-in person: a
+  plain GET form to `/screens?q=…`. The words are matched, case and
+  accents aside, against each screen's name, its module's and its
+  group's names in the person's language; words that find one screen, or
+  are exactly one screen's name, go on to it (303), others list the
+  screens found (`ds.ListPage`), and no words list every screen the
+  person may open, which the shell's foot links as "All screens" (so the
+  crawl reaches it). The search's field takes "/" or Ctrl/Cmd+K, and the
+  module last opened is opened again on the home page, by the script
+  (`erpds.js`, its own step: a guarded path). The rows searched are `NavFor`'s, the side bar's
+  own, so the search shows no one a screen the side bar would not; it
+  calls getCurrentPrincipal alone.
+- Defaults decided for the product owner's demonstrations: no module is
+  open on a page of no module; the area's links are text without icons;
+  the search jumps on one match or one exact name.

@@ -461,5 +461,7 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, recordsScreens)
 	maps.Copy(screens, riskScreens)
 	maps.Copy(screens, oversightScreens)
+	// And the screens' search (lane shellnav, screens_search.go).
+	maps.Copy(screens, screenSearchScreens)
 	return screens
 }()

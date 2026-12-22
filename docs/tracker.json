@@ -10449,6 +10449,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "The side bar as the product owner approved it (lane shellnav, screens part): modules as an accordion, one open at a time and the page's open, groups plain headings inside; 33 screens that belong to a document or are a run, report or setting of one area reached from that area's page (its links over the content) and not from a line of their own; a search of the screens in the header (by name, module or group in the person's language, case and accents aside, the side bar's own rows only) that goes to the one screen its words name or lists those found, every screen listed from the foot",
+      "r": "ADR-0085 As built (shellnav) · internal/web/ui/ds/shell.go (sideBar, area) · internal/web/ui/nav.go (Under) · internal/web/ui/screens.go · internal/web/screens_search.go · internal/web/e2e/shellnav_test.go (TestShellNavInTheBrowser)",
+      "src": "po:2026-12-21",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence, and check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085)",
       "r": "ADR-0085 Defaults · internal/web/static/css/tokens.css · internal/web/ui/ds/fluent-icons.LICENSE",

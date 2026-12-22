@@ -99,6 +99,7 @@ func (s Shell) shell(sheet bool) ds.Shell {
 	}
 	if s.Person != nil {
 		out.CSRF = s.Person.CSRF
+		out.Search = ScreensPath
 	}
 	return out
 }
