@@ -24,7 +24,8 @@ func TestMain(m *testing.M) { pgtest.Main(m) }
 var perms = []string{"materials.material.read", "materials.material.write", "tenancy.org.manage", "inventory.movement.post", "inventory.stock.read",
 	"inventory.valuation.read", "inventory.valuation.write", "sales.order.read", "sales.order.write", "sales.order.confirm", "procurement.requisition.read",
 	"procurement.requisition.create", "mrp.plan.read", "mrp.plan.write", "mrp.run.start", "platform.operation.read", "platform.operation.cancel",
-	"mrp.sop.read", "mrp.sop.write", "mrp.sop.approve"}
+	"mrp.sop.read", "mrp.sop.write", "mrp.sop.approve", "agents.session.read", "agents.recommendation.decide", "procurement.order.create",
+	"procurement.order.read", "procurement.catalog.manage", "procurement.catalog.read"}
 
 const (
 	plans = "/v1/material-plans"
@@ -142,10 +143,17 @@ func (e env) ordered(t *testing.T, number, status, qty string) uuid.UUID {
 // none).
 func (e env) orderedBy(t *testing.T, number, status, qty string, delivery any) uuid.UUID {
 	t.Helper()
+	return e.orderedFrom(t, number, status, qty, delivery, nil)
+}
+
+// orderedFrom is orderedBy from the supplier (nil for one of its own).
+func (e env) orderedFrom(t *testing.T, number, status, qty string, delivery, supplier any) uuid.UUID {
+	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	pgtest.Exec(t, `INSERT INTO procurement.purchase_order (tenant_id, id, document_number, legal_entity_id, supplier_id, currency, order_date,
-		payment_term_code, status, created_by, updated_by) VALUES ($1, $2, $3, $4, gen_random_uuid(), 'EUR', '2026-11-01', 'NT30', 'draft', $5, $5)`,
-		e.Tenant.ID, id, number, e.DE, e.Tenant.Human.ID)
+		payment_term_code, status, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, coalesce($6::uuid, gen_random_uuid()), 'EUR', '2026-11-01', 'NT30', 'draft', $5, $5)`,
+		e.Tenant.ID, id, number, e.DE, e.Tenant.Human.ID, supplier)
 	pgtest.Exec(t, `INSERT INTO procurement.purchase_order_item (tenant_id, purchase_order_id, item_no, material_id, description, quantity, uom_code,
 		unit_price, price_unit, account_id, plant_id, storage_location_id, delivery_date)
 		VALUES ($1, $2, 1, $3, 'Bracket', $4::numeric, 'EA', 200, 1, $5, $6, $7, $8::date)`,

@@ -292,6 +292,15 @@ func (e *Endpoints) WithdrawProposal(ctx context.Context, id uuid.UUID, version 
 	if r.Status != Draft || r.Version != version {
 		return false, nil
 	}
-	_, err = e.setStatus(ctx, tx, p, r, Cancelled, nil, "requisition_cancelled", map[string]any{"requester_id": r.RequesterID, "workflow_request_id": nil})
-	return err == nil, err
+	if err := e.cancelProposal(ctx, tx, p, r); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// cancelProposal cancels a planning run's draft proposal, as the run's
+// replacement and an accepted order of it do (RequisitionCancelled).
+func (e *Endpoints) cancelProposal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Requisition) error {
+	_, err := e.setStatus(ctx, tx, p, r, Cancelled, nil, "requisition_cancelled", map[string]any{"requester_id": r.RequesterID, "workflow_request_id": nil})
+	return err
 }

@@ -2580,7 +2580,7 @@ components:
       x-webhook: true
       title: Requisition cancelled
       summary: "A requisition was cancelled before it was ordered."
-      description: "Emitted when a requisition moves to `cancelled` (from `draft`, `pending_approval` or `approved`); a pending approval request is cancelled with it. Subject is the requisition id."
+      description: "Emitted when a requisition moves to `cancelled` (from `draft`, `pending_approval` or `approved`); a pending approval request is cancelled with it. A planning run's proposal is also cancelled when the plant's next run replaces it, and when a person accepts the replenishment agent's order on it where the tenant orders accepted proposals (`purchasing.order_accepted_proposals`, V466), which orders it as a purchase order naming no requisition. Subject is the requisition id."
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:

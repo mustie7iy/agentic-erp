@@ -101131,6 +101131,52 @@ func (o OptQuantity) Or(d Quantity) Quantity {
 	return d
 }
 
+// NewOptRecommendationActed returns new OptRecommendationActed with value set to v.
+func NewOptRecommendationActed(v RecommendationActed) OptRecommendationActed {
+	return OptRecommendationActed{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRecommendationActed is optional RecommendationActed.
+type OptRecommendationActed struct {
+	Value RecommendationActed
+	Set   bool
+}
+
+// IsSet returns true if OptRecommendationActed was set.
+func (o OptRecommendationActed) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRecommendationActed) Reset() {
+	var v RecommendationActed
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRecommendationActed) SetTo(v RecommendationActed) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRecommendationActed) Get() (v RecommendationActed, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRecommendationActed) Or(d RecommendationActed) RecommendationActed {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReportCompare returns new OptReportCompare with value set to v.
 func NewOptReportCompare(v ReportCompare) OptReportCompare {
 	return OptReportCompare{
@@ -120423,6 +120469,10 @@ type Recommendation struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Time of the last change.
 	UpdatedAt time.Time `json:"updated_at"`
+	// What accepting it made (V466), absent for nothing: the draft purchase order (`purchase_order`) an
+	// accepted replenishment `order` became where the tenant orders accepted proposals
+	// (`decideRecommendation`).
+	Acted OptRecommendationActed `json:"acted"`
 }
 
 // GetID returns the value of ID.
@@ -120485,6 +120535,11 @@ func (s *Recommendation) GetUpdatedAt() time.Time {
 	return s.UpdatedAt
 }
 
+// GetActed returns the value of Acted.
+func (s *Recommendation) GetActed() OptRecommendationActed {
+	return s.Acted
+}
+
 // SetID sets the value of ID.
 func (s *Recommendation) SetID(val uuid.UUID) {
 	s.ID = val
@@ -120543,6 +120598,42 @@ func (s *Recommendation) SetCreatedAt(val time.Time) {
 // SetUpdatedAt sets the value of UpdatedAt.
 func (s *Recommendation) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
+}
+
+// SetActed sets the value of Acted.
+func (s *Recommendation) SetActed(val OptRecommendationActed) {
+	s.Acted = val
+}
+
+// What accepting it made (V466), absent for nothing: the draft purchase order (`purchase_order`) an
+// accepted replenishment `order` became where the tenant orders accepted proposals
+// (`decideRecommendation`).
+type RecommendationActed struct {
+	// Kind of object made, for example `purchase_order`. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	ObjectType string `json:"object_type"`
+	// The object made.
+	ObjectID uuid.UUID `json:"object_id"`
+}
+
+// GetObjectType returns the value of ObjectType.
+func (s *RecommendationActed) GetObjectType() string {
+	return s.ObjectType
+}
+
+// GetObjectID returns the value of ObjectID.
+func (s *RecommendationActed) GetObjectID() uuid.UUID {
+	return s.ObjectID
+}
+
+// SetObjectType sets the value of ObjectType.
+func (s *RecommendationActed) SetObjectType(val string) {
+	s.ObjectType = val
+}
+
+// SetObjectID sets the value of ObjectID.
+func (s *RecommendationActed) SetObjectID(val uuid.UUID) {
+	s.ObjectID = val
 }
 
 // A recommendation to record.

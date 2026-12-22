@@ -2598,7 +2598,8 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
     of hinges from Tyrell (on time) and from a second supplier (late),
     received; the read shows both, and the agent suggests Tyrell naming
     its measures.
-  - **Later** (the leaf's remainder): orders created on acceptance; a
+  - **Later** (the leaf's remainder): orders created on acceptance (built
+    as V466, ADR-0072 As built V466); a
     planned delivery time kept as master data (SAP's info record or
     material master, from memory) and the order dated back from the need
     by it (S2l2 below); a weighted supplier score with price, quantity

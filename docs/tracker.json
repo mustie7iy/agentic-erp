@@ -7042,8 +7042,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V466 Purchase orders created when a replenishment proposal is accepted: where the tenant orders accepted proposals (purchasing.order_accepted_proposals, tier 2, off by default), a person accepting the replenishment agent's order on a planning run's proposal creates, in the decision, a draft purchase order of its items from the recommended supplier at its source's price, each by its lot's day at the run's plant, naming no requisition, which the recommendation names (acted); the proposal is cancelled; what the order's path refuses is audited and the acceptance stands",
+      "r": "V466 · docs/design/plan-supply-chain.md §S2l, Later · ADR-0072 As built V466 · db/migrations/000599, 000600 · config purchasing.order_accepted_proposals · agents.Acting · procurement.Endpoints.OrderProposal · mrp.Plans.Proposed · replenishmentagent.OrderOf · decideRecommendation (description, problem codes), Recommendation.acted · TestAcceptedOrderFromTheCatalog, TestAcceptedOrderFromAContractAndAnOrder, TestAcceptedOrderOfLots, TestAcceptedOrderRefused, TestAcceptedNothingMade, TestAcceptedOrderDatabaseFailures, TestAcceptedOrderOutsideARequest, TestProposalOrderNotAsRead (mrp), TestOrderOf (replenishmentagent), TestRecommendationActedRules (db), TestDiffTiers (config) · walkthrough step_replenish_accepted (step 181)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0072",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: orders created on acceptance, a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17)",
+      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []

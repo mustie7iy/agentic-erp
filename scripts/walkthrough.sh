@@ -21639,6 +21639,53 @@ step_atp_receipts() {
   say "One of 5 asked for in five days, before Ben's order is due, has the stock alone, all of it promised: none:"
   bracket_order 5 "$(date_add "$TODAY" 5)"
   expect "the order before the receipt" "$(field '.items[0].confirmed_quantity.value')" 0
+  passed
+}
+
+# step_replenish_accepted is V466 (ADR-0072 As built V466): purchase
+# orders created when a replenishment proposal is accepted. Ada has Maple
+# order accepted proposals (tier 2, Priya approves). Ben accepts the
+# agent's order of the washer's three lots, which step 153 left open: the
+# decision creates a draft purchase order from Tyrell's catalog item, an
+# item of 40 for each lot at Montreal, naming no requisition, and the
+# recommendation names it; the proposal is cancelled.
+step_replenish_accepted() {
+  heading "Step 181 — Purchase orders created when a replenishment proposal is accepted: where Maple orders accepted proposals, Ben's acceptance of the agent's order of the washer's three lots creates a draft purchase order from Tyrell's catalog item, an item of 40 for each lot by its day at Montreal, naming no requisition, which the recommendation names; the proposal is cancelled"
+  local base cr po
+  [ -n "${WASHER_REC:-}" ] && [ -n "${WASHER_PROPOSAL:-}" ] || fail "step 153's order of the washer's lots is not there"
+  as ada
+  say "Ada has Maple order a planning run's proposal as soon as a person accepts the replenishment agent's order on it"
+  say "(purchasing.order_accepted_proposals, ADR-0072 As built V466): the buyer no longer types the accepted order in. It"
+  say "decides no amount and posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Accepted proposals ordered at once\", rationale: \"The buyer no longer retypes an accepted order (V466)\", base_version: $base,
+    proposed: (.items[0].document | .purchasing.order_accepted_proposals = true)}" "$WORK/last.json" >"$WORK/accepted-order.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @accepted-order.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Accepted orders need no retyping"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ben
+  say "Ben accepts the agent's order of the washer's three lots (step 153), which he left open. The decision orders it"
+  say "under his own permission to create orders, as a draft that goes through the release strategy as any order he"
+  say "creates, and the recommendation names the order:"
+  QUIET=1 api 200 '' getRecommendation -p "id=$WASHER_REC"
+  api 200 '"  recommendation \(.outcome) by a person: it made \(.acted.object_type // "nothing")"' decideRecommendation -p "id=$WASHER_REC" \
+    -if-match "$ETAG" -body '{"outcome": "accepted"}'
+  po=$(field '.acted.object_id // empty')
+  [ -n "$po" ] || fail "the acceptance made no purchase order"
+  api 200 '"purchase order \(.document_number), \(.status), requisition \(.requisition_id // "none"): \([.items[] | "\(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) \(.unit_price.currency) by \(.delivery_date)"] | join(", "))"' \
+    getPurchaseOrder -p "id=$po"
+  expect "the order" "$(field '"\(.status) \(.supplier_id) \(.requisition_id // "none") \([.items[] | "\(.quantity.value)@\(.plant_id == "'"$MONTREAL"'")"] | join(" "))"')" \
+    "draft $SUPPLIER none 40@true 40@true 40@true"
+  expect "each lot by its day" "$(field '[.items[].delivery_date] | unique | join(" ")')" "$WASHER_DAY"
+  api 200 '"requisition \(.document_number): \(.status)"' getRequisition -p "id=$WASHER_PROPOSAL"
+  expect "the proposal" "$(field .status)" cancelled
+  passed
 }
 
 # step_mrp is S2k (ADR-0084, plan-supply-chain.md §S2k): Mira creates the
@@ -22188,6 +22235,7 @@ replenish_lots() {
   expect "the order and its lots" "$(field '.content | split("\n")[0:4] | join("\n")')" "$want"
   QUIET=1 api 200 '' getRequisition -p "id=$proposal"
   expect "the washer's proposal, as the run left it" "$(field '"\(.status) \(.version)"')" "draft $version"
+  WASHER_REC=$rec WASHER_PROPOSAL=$proposal WASHER_DAY=$day
 }
 
 # step_intercompany_transport is S2i1 (ADR-0082 As built S2i,
@@ -27674,7 +27722,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_atp_receipts step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_atp_receipts step_replenish_accepted step_close'
 
 main() {
   stop_unseen

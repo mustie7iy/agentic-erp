@@ -953,6 +953,12 @@ type Purchasing struct {
 	// routine purchases. Off: every approved requisition waits for a
 	// buyer, as before.
 	OrderCatalogRequisitions bool `yaml:"order_catalog_requisitions,omitempty" json:"order_catalog_requisitions,omitempty"`
+	// OrderAcceptedProposals orders a planning run's proposal at once, as
+	// a draft purchase order from the supplier and source the replenishment
+	// agent recommended, when a person accepts that recommendation (V466,
+	// ADR-0072 As built V466): the buyer no longer types the accepted order
+	// in. Off: an acceptance records the decision alone, as before.
+	OrderAcceptedProposals bool `yaml:"order_accepted_proposals,omitempty" json:"order_accepted_proposals,omitempty"`
 }
 
 type ApprovalTier struct {

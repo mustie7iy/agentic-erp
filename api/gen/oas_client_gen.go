@@ -4037,6 +4037,23 @@ type Invoker interface {
 	// DecideRecommendation invokes decideRecommendation operation.
 	//
 	// Records what a person did with an open recommendation: accepted, overridden or ignored. Human-only.
+	// Where the tenant's purchasing configuration orders accepted proposals
+	// (`purchasing.order_accepted_proposals`, V466, ADR-0072 As built V466), accepting the replenishment
+	// agent's `order` on a planning run's proposal (a `requisition`), recommended by an agent of that
+	// type, also orders it, in the same transaction, as `POST /v1/purchase-orders` would for the caller
+	// holding `procurement.order.create`: a draft purchase order of the proposal's items from the supplier
+	// the recommendation names, in its source's currency at its price (the contract item's; the catalog
+	// item's on the company's date today, an active item of the company in its currency; or the item of an
+	// earlier order of the company not cancelled), dated the company's date today, each item delivered by
+	// its lot's day (else the proposal's) at the plant the run planned, into the first storage location
+	// the material is kept at there. The order names no requisition, so its release goes through the
+	// release strategy as any order a buyer creates; the proposal is cancelled (RequisitionCancelled) and
+	// the plant's next run counts the order instead. The recommendation names the order (`acted`). What
+	// the order's path refuses (that permission among it), a proposal no longer a draft or no longer of
+	// the recommended quantity, or a source no longer of the material from the supplier
+	// (`procurement.recommendation_stale`), leaves the proposal as it was for a buyer, audited as the
+	// automatic order's refusal, and is not the decision's refusal: the purchase order codes listed here
+	// are not returned for it; the acceptance stands and names nothing.
 	//
 	// POST /v1/recommendations/{id}:decide
 	DecideRecommendation(ctx context.Context, request *RecommendationDecide, params DecideRecommendationParams) (DecideRecommendationRes, error)
@@ -41815,6 +41832,23 @@ func (c *Client) sendCreateYearClose(ctx context.Context, request *YearCloseCrea
 // DecideRecommendation invokes decideRecommendation operation.
 //
 // Records what a person did with an open recommendation: accepted, overridden or ignored. Human-only.
+// Where the tenant's purchasing configuration orders accepted proposals
+// (`purchasing.order_accepted_proposals`, V466, ADR-0072 As built V466), accepting the replenishment
+// agent's `order` on a planning run's proposal (a `requisition`), recommended by an agent of that
+// type, also orders it, in the same transaction, as `POST /v1/purchase-orders` would for the caller
+// holding `procurement.order.create`: a draft purchase order of the proposal's items from the supplier
+// the recommendation names, in its source's currency at its price (the contract item's; the catalog
+// item's on the company's date today, an active item of the company in its currency; or the item of an
+// earlier order of the company not cancelled), dated the company's date today, each item delivered by
+// its lot's day (else the proposal's) at the plant the run planned, into the first storage location
+// the material is kept at there. The order names no requisition, so its release goes through the
+// release strategy as any order a buyer creates; the proposal is cancelled (RequisitionCancelled) and
+// the plant's next run counts the order instead. The recommendation names the order (`acted`). What
+// the order's path refuses (that permission among it), a proposal no longer a draft or no longer of
+// the recommended quantity, or a source no longer of the material from the supplier
+// (`procurement.recommendation_stale`), leaves the proposal as it was for a buyer, audited as the
+// automatic order's refusal, and is not the decision's refusal: the purchase order codes listed here
+// are not returned for it; the acceptance stands and names nothing.
 //
 // POST /v1/recommendations/{id}:decide
 func (c *Client) DecideRecommendation(ctx context.Context, request *RecommendationDecide, params DecideRecommendationParams) (DecideRecommendationRes, error) {

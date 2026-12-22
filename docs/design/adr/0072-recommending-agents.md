@@ -1762,7 +1762,7 @@ recommendation. Decided by default:
   within `createRecommendation`'s 10,000.
 - It still only recommends: nothing happens on acceptance (orders created
   on acceptance wait in "replenishment agent variants" for the product
-  owner); the never list and `TestNever` are unchanged.
+  owner; built as V466 below, off by default); the never list and `TestNever` are unchanged.
 - `evals/replenishment`, version 3: two cases change the hinge's plan
   (`updateMaterialPlan` in their setup) to fixed lots of 4 (three lots,
   12) and to a maximum stock level of 25 in lots of at most 10 (10, 10,
@@ -1862,6 +1862,88 @@ back from the day it is needed. Decided by default:
   lots with a planned delivery time of 2 days at P100, the order naming
   `Order by 2026-11-16`. Tests `TestReviewOrderBy`,
   `TestReviewOrderByRequisitionDay`.
+
+### V466, purchase orders created when a replenishment proposal is accepted (2026-12-21)
+
+An item of "later: replenishment agent variants" the product owner
+approved on 2026-12-02 and released for building on 2026-12-20 (V466, lane
+mrp; plan-supply-chain.md §S2l, Later: "orders created on acceptance").
+Until it, nothing happened on acceptance (S2l above): the buyer typed the
+accepted order in. Decided by default, for the product owner's review
+(SAP converts a purchase requisition into a purchase order with its
+source of supply, ME59N or the assignment list ME57, **from memory**):
+
+- **Off by default, per tenant**: the purchasing configuration's
+  `purchasing.order_accepted_proposals` (tier 2, operational, as V216's
+  `order_catalog_requisitions` is: it posts nothing and orders under the
+  order's own rules). Off, an acceptance records the decision alone.
+- **Where it acts**: in the decision's transaction (`decideRecommendation`,
+  human-only as before). The agents context gains a port, `Acting`, that
+  the composition root wires (`app.Acting`); agents imports no other
+  context. Only the replenishment agent's `order` on a `requisition`
+  acts, and only when the recommending agent is of the replenishment
+  agent's type (`identity.AgentKind`): any agent session may record a
+  recommendation, and only that agent's own run checks an order against
+  what the run read; any other recommendation, a first line that is not an order
+  (`replenishmentagent.OrderOf` reads it with the check's own pattern),
+  and a requisition no planning run proposed (`mrp.Plans.Proposed`) make
+  nothing.
+- **The order** (`procurement.Endpoints.OrderProposal`, through
+  `createOrder` as `POST /v1/purchase-orders` would order it for the
+  person deciding, who must hold `procurement.order.create` and write):
+  a draft of the proposal's company from the supplier the recommendation
+  names, in its source's currency at its price: the contract item's
+  (and the order names the contract, whose validity `createOrder`
+  checks), the catalog item's on the company's date today, taken as a
+  requisition takes one (`usableCatalogItem`: the company's, active, in
+  its currency; on its contract item where it names one), or the earlier
+  purchase order's first live item of the material in the unit, an order
+  of the company not cancelled;
+  dated the company's date today; one item per item of the proposal (its
+  lots, S2k2), each with the proposal item's material, description,
+  quantity, unit and account, the source's tax code else the proposal's,
+  delivered by its lot's day where the run sized it by period (S2k3,
+  `mrp.run_line_lot`), else the proposal's day, at the plant the run
+  planned (`mrp.proposal`) into the first storage location the material
+  is kept at there (a choice when there are several is Later).
+- **No requisition named**: the proposal is a draft nobody approved, and
+  an order within an approved requisition's total is released without
+  the release strategy (T47c); an order naming none goes through it, as
+  one a buyer creates. The proposal is cancelled (as the run's
+  replacement cancels one, audited, RequisitionCancelled); the plant's
+  next run closes it and counts the order as its open receipt.
+- **Refusals**: a proposal no longer a draft (409
+  `procurement.invalid_status`), no longer of the recommended quantity
+  and unit in items of one material or of the run's lots, a source no
+  longer of the material from the supplier (new code 409
+  `procurement.recommendation_stale`), and whatever the order's path
+  refuses (the permission, a currency other than the company's for stock
+  items, the supplier, the contract) leave the proposal as it was, rolled
+  back to a savepoint with the audit records the attempt wrote, and are
+  audited as the automatic order's refusal (`procurement.requisition.order`,
+  refused, automatic), as V216's are; the acceptance stands and names
+  nothing. V216's savepoint and refusal are now one helper
+  (`orderOrRefuse`) for both. The codes are listed on
+  `decideRecommendation` (TestProblemCodes follows the port) and its
+  description says they are not returned for it.
+- **What the recommendation names**: `acted` (`object_type`
+  `purchase_order`, `object_id`), stored on `agents.recommendation`
+  (migration 000599, validated by 000600: both or neither, only on an
+  accepted one; `TestRecommendationActedRules`), in the decision's audit
+  detail (`acted`). No new operation, permission or event; the
+  RecommendationDecided event is unchanged.
+- Tests: `TestAcceptedOrderFromTheCatalog`, `TestAcceptedOrderFromAContractAndAnOrder`,
+  `TestAcceptedOrderOfLots`, `TestAcceptedOrderRefused`,
+  `TestAcceptedNothingMade`, `TestAcceptedOrderDatabaseFailures`,
+  `TestAcceptedOrderOutsideARequest`, `TestProposalOrderNotAsRead` (mrp),
+  `TestOrderOf` (replenishmentagent), `TestRecommendationActedRules` (db);
+  the setting's tier in `TestDiffTiers` (config). Walkthrough
+  `step_replenish_accepted` (step 181): Maple orders accepted proposals
+  (tier 2); Ben accepts the agent's order of the washer's three lots left
+  open in step 153, which becomes a draft order of three items of 40 from
+  Tyrell's catalog item at Montreal; the proposal is cancelled.
+- Later ("replenishment agent variants"): the storage location chosen
+  when the material is kept at several.
 
 ### S2m, the demand forecasting agent (plan-supply-chain.md §S2m, 2026-11-22)
 
