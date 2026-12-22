@@ -68,15 +68,19 @@ func TestPartnerFunctions(t *testing.T) {
 			t.Errorf("listed: got %s, want %s", got, want)
 		}
 	})
+	grouped, tag := e.Must(200, "PATCH", path, `{"price_group": "02"}`, tag)
+	if got := functionsOf(t, grouped); got != want {
+		t.Errorf("a group set: got %s, want the functions kept, %s", got, want)
+	}
 	changed, tag := e.Must(200, "PATCH", path, `{"partner_functions": [`+party("ship_to", moncton, false)+`]}`, tag)
 	if got, want := functionsOf(t, changed), "ship_to BP70000012 Northwind Moncton true"; got != want {
 		t.Errorf("replaced: got %s, want %s", got, want)
 	}
-	if changed["version"] != float64(2) {
-		t.Errorf("replaced: got version %v, want 2", changed["version"])
+	if changed["version"] != float64(3) {
+		t.Errorf("replaced: got version %v, want 3", changed["version"])
 	}
-	if changed["price_group"] != nil {
-		t.Errorf("replaced: got price group %v, want it left as none", changed["price_group"])
+	if changed["price_group"] != "02" {
+		t.Errorf("replaced: got price group %v, want it kept, 02", changed["price_group"])
 	}
 	e.Problem(422, "sales.nothing_to_change", "PATCH", path, `{"partner_functions": [`+party("ship_to", moncton, true)+`]}`, tag)
 	e.Problem(422, "sales.nothing_to_change", "PATCH", path, `{}`, tag)
@@ -92,7 +96,7 @@ func TestPartnerFunctions(t *testing.T) {
 		pgtest.Scan(t, `SELECT string_agg(s, ' ' ORDER BY s) FROM (SELECT from_version || '-' || coalesce(until_version, 0) || ':' || count(*) AS s
 			FROM sales.customer_partner_function WHERE tenant_id = $1 AND sales_data_id = $2 GROUP BY from_version, until_version) v`,
 			[]any{e.Tenant.ID, id}, &got)
-		if want := "1-2:5 2-3:1"; got != want {
+		if want := "1-3:5 3-4:1"; got != want {
 			t.Errorf("rows by version: got %s, want %s", got, want)
 		}
 	})
@@ -104,12 +108,12 @@ func TestPartnerFunctions(t *testing.T) {
 				t.Errorf("event: got %v, want no party's name", ev)
 			}
 		}
-		want := fmt.Sprintf("v1 [map[default:true function:ship_to partner_id:%s partner_number:BP70000011] "+
+		first := fmt.Sprintf("[map[default:true function:ship_to partner_id:%s partner_number:BP70000011] "+
 			"map[default:false function:ship_to partner_id:%s partner_number:BP70000012] "+
 			"map[default:false function:ship_to partner_id:%s partner_number:BP70000014] "+
 			"map[default:true function:bill_to partner_id:%s partner_number:BP70000001] "+
-			"map[default:true function:payer partner_id:%s partner_number:BP70000013]], "+
-			"v2 [map[default:true function:ship_to partner_id:%s partner_number:BP70000012]], v3 []", halifax, moncton, truro, e.customer, payer, moncton)
+			"map[default:true function:payer partner_id:%s partner_number:BP70000013]]", halifax, moncton, truro, e.customer, payer)
+		want := fmt.Sprintf("v1 %s, v2 %s, v3 [map[default:true function:ship_to partner_id:%s partner_number:BP70000012]], v4 []", first, first, moncton)
 		if s := strings.Join(got, ", "); s != want {
 			t.Errorf("CustomerSalesDataChanged: got %s, want %s", s, want)
 		}
@@ -118,8 +122,10 @@ func TestPartnerFunctions(t *testing.T) {
 		var detail string
 		pgtest.Scan(t, `SELECT detail::text FROM audit.audit_event WHERE tenant_id = $1 AND action = 'sales.customer_sales_data.change'
 			AND object_id = $2 ORDER BY seq LIMIT 1`, []any{e.Tenant.ID, id}, &detail)
-		if want := `"partner_number": "BP70000012"`; !strings.Contains(detail, want) {
-			t.Errorf("audit detail: got %s, want it to hold %s", detail, want)
+		for _, want := range []string{`"partner_number": "BP70000012"`, `"partner_functions_before": [{`} {
+			if !strings.Contains(detail, want) {
+				t.Errorf("audit detail: got %s, want it to hold %s", detail, want)
+			}
 		}
 		if strings.Contains(detail, "Northwind") {
 			t.Errorf("audit detail: got %s, want no party's name", detail)
@@ -142,34 +148,39 @@ func TestPartnerFunctionRefusals(t *testing.T) {
 		n++
 		return e.partner(t, fmt.Sprintf("BP7100%04d", n), "Fabrikam", "active", "customer")
 	}
+	const invalid = "request.validation_failed"
 	cases := []struct {
-		name      string
-		functions []string
-		status    int
-		code      string
-		field     string
+		name       string
+		functions  []string
+		code       string
+		field, why string // why: the field error's code
 	}{
-		{"an unknown function", []string{party("sold_to", other, false)}, 422, "request.validation_failed", "partner_functions[0].function"},
-		{"a party twice", []string{party("ship_to", other, true), party("ship_to", other, false)}, 422, "request.validation_failed", "partner_functions[1]"},
-		{"a second payer", []string{party("payer", e.customer, false), party("payer", e.customer, false)}, 422, "request.validation_failed",
-			"partner_functions[1]"},
-		{"a second bill-to party", []string{party("bill_to", e.customer, false), party("bill_to", other, false)}, 422, "request.validation_failed",
-			"partner_functions[1]"},
-		{"two default ship-to parties", []string{party("ship_to", e.customer, true), party("ship_to", other, true)}, 422, "request.validation_failed",
-			"partner_functions[1]"},
-		{"ship-to parties without a default", []string{party("ship_to", e.customer, false), party("ship_to", other, false)}, 422,
-			"request.validation_failed", "partner_functions"},
-		{"an unknown party", []string{party("ship_to", uuid.New(), false)}, 422, "request.reference_not_found", "partner_functions[0].partner_id"},
-		{"a supplier", []string{party("bill_to", supplier, false)}, 422, "sales.customer_not_usable", "partner_functions[0].partner_id"},
-		{"an inactive customer", []string{party("ship_to", other, true), party("ship_to", inactive, false)}, 422, "sales.customer_not_usable",
-			"partner_functions[1].partner_id"},
-		{"a payer without company data", []string{party("payer", other, false)}, 422, "sales.customer_not_usable", "partner_functions[0].partner_id"},
+		{"an unknown function", []string{party("sold_to", other, false)}, invalid, "partner_functions[0].function", "unsupported"},
+		{"a party twice", []string{party("ship_to", other, true), party("ship_to", other, false)}, invalid, "partner_functions[1]", "duplicate"},
+		{"a second payer", []string{party("payer", e.customer, false), party("payer", e.customer, false)}, invalid, "partner_functions[1]", "duplicate"},
+		{"a second bill-to party", []string{party("bill_to", e.customer, false), party("bill_to", other, false)}, invalid, "partner_functions[1]",
+			"one_at_most"},
+		{"two default ship-to parties", []string{party("ship_to", e.customer, true), party("ship_to", other, true)}, invalid, "partner_functions[1]",
+			"second_default"},
+		{"ship-to parties without a default", []string{party("ship_to", e.customer, false), party("ship_to", other, false)}, invalid,
+			"partner_functions", "default_required"},
+		{"an unknown party", []string{party("ship_to", uuid.New(), false)}, "request.reference_not_found", "partner_functions[0].partner_id", "not_found"},
+		{"a supplier", []string{party("bill_to", supplier, false)}, "sales.customer_not_usable", "partner_functions[0].partner_id", "invalid"},
+		{"an inactive customer", []string{party("ship_to", other, true), party("ship_to", inactive, false)}, "sales.customer_not_usable",
+			"partner_functions[1].partner_id", "invalid"},
+		{"a payer without company data", []string{party("payer", other, false)}, "sales.customer_not_usable", "partner_functions[0].partner_id",
+			"invalid"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := e.In(t).Problem(c.status, c.code, "POST", "/v1/customer-sales-data", e.withFunctions(fresh(t), c.functions...), "")
+			got := e.In(t).Problem(422, c.code, "POST", "/v1/customer-sales-data", e.withFunctions(fresh(t), c.functions...), "")
 			if f := field(got); f != c.field {
 				t.Errorf("field: got %v, want %v", f, c.field)
+			}
+			errs, _ := got["errors"].([]any)
+			first, _ := errs[0].(map[string]any)
+			if first["code"] != c.why {
+				t.Errorf("field error code: got %v, want %v", first["code"], c.why)
 			}
 		})
 	}

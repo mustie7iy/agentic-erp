@@ -114,7 +114,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // schedule line changed or deleted) and of 000596 and 000595 (an order
 // item's catalog item), uaemust's of 000598 and 000597 (what an
 // e-invoice's customer document is) and partners' of 000599 (customers'
-// contact persons) revert what their ups added,
+// contact persons) and 000600 (customers' partner functions) revert what
+// their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).

@@ -112,7 +112,7 @@ func (e *Endpoints) SetUpSalesData(ctx context.Context, legalEntity, customer uu
 	if err != nil {
 		return SalesData{}, err
 	}
-	return d, recordSalesData(ctx, "sales.customer_sales_data.create", d, le, nil)
+	return d, recordSalesData(ctx, "sales.customer_sales_data.create", d, le, SalesData{})
 }
 
 // SalesDataChanges is a merge patch of a customer's sales data: nil
@@ -166,7 +166,7 @@ func (e *Endpoints) ChangeSalesData(ctx context.Context, id uuid.UUID, ifMatch f
 	if err != nil {
 		return SalesData{}, err
 	}
-	return after, recordSalesData(ctx, "sales.customer_sales_data.change", after, le, d.PriceGroup)
+	return after, recordSalesData(ctx, "sales.customer_sales_data.change", after, le, d)
 }
 
 // salesDataChange checks a change of the sales data d and returns the
@@ -230,14 +230,17 @@ func customerGroup(ctx context.Context, tx pgx.Tx, le, customer uuid.UUID) (*str
 // recordSalesData adds the audit record of sales data set up or changed
 // and publishes CustomerSalesDataChanged in the same transaction
 // (ADR-0007, ADR-0011), both with the price group after and before and
-// the partner functions after; before is nil for sales data just set up.
-// The event names the customer and the parties by id and number, never by
-// name (product owner, 2026-11-05).
-func recordSalesData(ctx context.Context, action string, d SalesData, le tenancy.Entity, before *string) error {
+// the partner functions after; before is the sales data before the
+// change, the zero value for sales data just set up. The audit record
+// carries the partner functions before too, so that one record shows a
+// change. Both name the customer and the parties by id and number, never
+// by name (product owner, 2026-11-05).
+func recordSalesData(ctx context.Context, action string, d SalesData, le tenancy.Entity, before SalesData) error {
 	detail := map[string]any{"legal_entity_id": d.LegalEntityID, "customer_id": d.CustomerID, "customer_number": d.CustomerNumber,
-		"price_group": d.PriceGroup, "price_group_before": before, "partner_functions": functionsPayload(d.Functions)}
+		"price_group": d.PriceGroup, "price_group_before": before.PriceGroup, "partner_functions": functionsPayload(d.Functions),
+		"partner_functions_before": functionsPayload(before.Functions)}
 	payload := map[string]any{"customer_sales_data_id": d.ID, "legal_entity_id": d.LegalEntityID, "legal_entity_code": le.Code,
-		"customer_id": d.CustomerID, "customer_number": d.CustomerNumber, "price_group": d.PriceGroup, "price_group_before": before, "version": d.Version,
-		"partner_functions": functionsPayload(d.Functions)}
+		"customer_id": d.CustomerID, "customer_number": d.CustomerNumber, "price_group": d.PriceGroup, "price_group_before": before.PriceGroup,
+		"version": d.Version, "partner_functions": functionsPayload(d.Functions)}
 	return record(ctx, action, "customer_sales_data", "customer_sales_data_changed", d.ID, detail, payload)
 }

@@ -2571,10 +2571,12 @@ func (UnimplementedHandler) CreateCustomerInvoice(ctx context.Context, req *Cust
 // also be named. Each party is an active business partner with the customer role, and a payer is also
 // set up in the company and not blocked for posting there (422 `request.reference_not_found` naming
 // `partner_functions[i].partner_id` for an unknown one, `sales.customer_not_usable` naming it
-// otherwise). A party named twice for a function, a second bill-to party or payer, several ship-to
-// parties none or more than one of them the default are refused (422 `request.validation_failed`
-// naming `partner_functions[i]`). A customer has one sales data per company: a second is refused (409
-// `sales.customer_sales_data_exists`), and the first is found with
+// otherwise). A function not listed here, a party named twice for a function, a second bill-to party
+// or payer and a second default are refused (422 `request.validation_failed` naming
+// `partner_functions[i]`, or its `function`, the field error's code `unsupported`, `duplicate`,
+// `one_at_most` or `second_default`), and so are several ship-to parties none of them the default
+// (naming `partner_functions`, code `default_required`). A customer has one sales data per company: a
+// second is refused (409 `sales.customer_sales_data_exists`), and the first is found with
 // `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 // `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
 // data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so

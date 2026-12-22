@@ -2714,8 +2714,11 @@ Decisions by default (for the product owner's digest):
 6. The response names each party by its current name, masked as the
    customer's is (`partner.Payees.Names`, ADR-0079 §11); the audit record
    and the event name the parties by id and number alone (product owner,
-   2026-11-05). The event carries the set after the change, not before;
-   the version before is the previous event.
+   2026-11-05). The event carries the set after the change, not before
+   (the version before is the previous event); the audit record carries
+   both, so that one record shows a change. A refused set's field error
+   says why in its code (`unsupported`, `duplicate`, `one_at_most`,
+   `second_default`, `default_required`; 04 §4.6).
 7. A party's status is checked when the set is named, not afterwards: a
    party blocked later stays named, and a sales order checks the parties
    it takes when it is created (V251).

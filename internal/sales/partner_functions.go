@@ -66,42 +66,46 @@ func (e *Endpoints) partnerFunctions(ctx context.Context, le tenancy.Entity, in 
 }
 
 // functionShape refuses a set of partner functions that no customer can
-// have (422 request.validation_failed naming the entry): a function not
-// known, a party named twice for a function, a second bill-to party or
-// payer, and several ship-to parties with no default or more than one.
+// have (422 request.validation_failed naming the entry, its code the
+// reason): a function not known (unsupported), a party named twice for a
+// function (duplicate), a second bill-to party or payer (one_at_most), a
+// second default (second_default), and several ship-to parties with no
+// default (default_required, naming partner_functions).
 func functionShape(in []PartnerFunction) error {
 	seen := map[PartnerFunction]bool{}
 	parties, defaults := map[string]int{}, map[string]int{}
 	for i, f := range in {
 		field := fmt.Sprintf("partner_functions[%d]", i)
 		if _, ok := functionRank[f.Function]; !ok {
-			return invalidFunction(field+".function", "ship_to, bill_to or payer")
+			return invalidFunction(field+".function", "unsupported", "ship_to, bill_to or payer")
 		}
 		key := PartnerFunction{Function: f.Function, PartnerID: f.PartnerID}
 		if seen[key] {
-			return invalidFunction(field, "the party is named for "+f.Function+" already")
+			return invalidFunction(field, "duplicate", "the party is named for "+f.Function+" already")
 		}
 		seen[key] = true
 		parties[f.Function]++
 		if f.Function != FunctionShipTo && parties[f.Function] > 1 {
-			return invalidFunction(field, "a customer has one "+f.Function+" party at most")
+			return invalidFunction(field, "one_at_most", "a customer has one "+f.Function+" party at most")
 		}
 		if f.Default {
 			defaults[f.Function]++
 		}
 		if defaults[f.Function] > 1 {
-			return invalidFunction(field, "a second default "+f.Function+" party")
+			return invalidFunction(field, "second_default", "a second default "+f.Function+" party")
 		}
 	}
 	if parties[FunctionShipTo] > 1 && defaults[FunctionShipTo] == 0 {
-		return invalidFunction("partner_functions", "one of the ship-to parties is the default")
+		return invalidFunction("partner_functions", "default_required", "one of the ship-to parties is the default")
 	}
 	return nil
 }
 
-func invalidFunction(field, message string) error {
+// invalidFunction is a refused set, the field error's code saying why
+// (04 §4.6), so that a client can tell the reasons apart.
+func invalidFunction(field, code, message string) error {
 	return problem.Unprocessable("request.validation_failed", "The partner functions are not valid: "+message+".",
-		problem.FieldError{Field: field, Code: "invalid", Message: message})
+		problem.FieldError{Field: field, Code: code, Message: message})
 }
 
 // functionParty reads a party of a partner function in the company:
