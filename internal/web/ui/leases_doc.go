@@ -29,7 +29,7 @@ func leaseDocument(lp LeasePage) ds.DocumentPage {
 			{Label: ds.M(i18n.LeaseEntry), Value: codeLink(lp.Entry.Number, lp.Entry.Path)}, {Label: ds.M(i18n.LeaseEntryYear), Value: number(lp.Entry.Year)}}}})
 	}
 	body = append(body, journalLinks(journalLink{lp.Edit, i18n.LeaseEditTitle}, journalLink{lp.Split, i18n.LeaseSplitTitle},
-		journalLink{lp.Runs, i18n.LeaseNavRuns})...)
+		journalLink{lp.Runs, i18n.LeaseNavRuns}, journalLink{lp.Modify, i18n.LeaseModTitle}, journalLink{lp.Modifications, i18n.LeaseModsTitle})...)
 	if lp.Tab == LeaseTabSchedule {
 		body = append(body, leaseScheduleCard(lp))
 	} else {

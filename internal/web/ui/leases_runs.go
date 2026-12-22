@@ -114,7 +114,8 @@ func leaseRunDocument(d LeaseRunPage) ds.DocumentPage {
 			{Label: ds.M(i18n.LeasePeriod), Value: leasePeriod(d.Year, d.Period)}, {Label: ds.M(i18n.LeasePostingDate), Value: ds.Date(d.Posted)},
 			{Label: ds.M(i18n.LeaseContracts), Value: ds.Count(d.Contracts)}, {Label: ds.M(i18n.LeasePostings), Value: ds.Count(d.Postings)},
 			{Label: ds.M(i18n.LeaseInterest), Value: money(d.Interest)}, {Label: ds.M(i18n.LeaseDepreciation), Value: money(d.Depreciation)},
+			{Label: ds.M(i18n.LeaseRunPaymentCount), Value: ds.Count(d.Payments.Count)}, {Label: ds.M(i18n.LeaseRunPaymentAmount), Value: money(d.Payments.Amount)},
 			{Label: ds.M(i18n.LeaseRunBy), Value: principal(d.By)}, {Label: ds.M(i18n.LeaseRunAt), Value: ds.DateTime(d.At)}}}},
-			ds.Card{Title: ds.M(i18n.LeasePostingsTitle), Body: t}),
+			ds.Card{Title: ds.M(i18n.LeasePostingsTitle), Body: t}, ds.Card{Title: ds.M(i18n.LeaseRunPaymentsTitle), Body: leaseRunPaymentsTable(d.Payments)}),
 	}
 }
