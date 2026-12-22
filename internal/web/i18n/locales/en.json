@@ -10452,5 +10452,12 @@
   "revrec.run.reverse.refused": "The run could not be reversed",
   "revrec.done.reversed": "The run was reversed: its entries were reversed and the period can be run again.",
   "revrec.problem.notlatest": "Only the company's latest run in force can be reversed: reverse the later runs first.",
-  "revrec.problem.reversed": "The run is already reversed."
+  "revrec.problem.reversed": "The run is already reversed.",
+  "arinvoice.cancel.title": "Cancel the draft",
+  "arinvoice.cancel.hint": "Nothing is posted: the draft becomes cancelled, keeps its number and the reason. This cannot be undone.",
+  "arinvoice.cancel.reason.hint": "Why the draft is cancelled, at most 200 characters; kept with it.",
+  "arinvoice.cancel.button": "Cancel the draft",
+  "arinvoice.cancelled.title": "Cancellation",
+  "arinvoice.done.cancelled": "The draft is cancelled.",
+  "arinvoice.status.cancelled": "Cancelled"
 }

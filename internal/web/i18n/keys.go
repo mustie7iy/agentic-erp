@@ -10735,4 +10735,13 @@ const (
 	RevRecDoneReversed      Key = "revrec.done.reversed"
 	RevRecProblemNotLatest  Key = "revrec.problem.notlatest"
 	RevRecProblemReversed   Key = "revrec.problem.reversed"
+
+	// ArInvoiceCancel: cancelling a draft customer document (lane scr141, arinvoices_document.go).
+	ArInvoiceCancelTitle      Key = "arinvoice.cancel.title"
+	ArInvoiceCancelHint       Key = "arinvoice.cancel.hint"
+	ArInvoiceCancelReasonHint Key = "arinvoice.cancel.reason.hint"
+	ArInvoiceCancelButton     Key = "arinvoice.cancel.button"
+	ArInvoiceCancelledTitle   Key = "arinvoice.cancelled.title"
+	ArInvoiceDoneCancelled    Key = "arinvoice.done.cancelled"
+	ArInvoiceStatusCancelled  Key = "arinvoice.status.cancelled"
 )

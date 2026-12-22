@@ -119,6 +119,7 @@ var formLedger = map[string]evidence{
 	"POST /customer-invoices/new":                                 {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customer-invoices/{id}/post":                           {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customer-invoices/{id}/reverse":                        {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
+	"POST /customer-invoices/{id}/cancel":                         {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customers/new":                                         {accepted: "TestRoundTripsOfCustomers", refused: "TestRoundTripsOfCustomers", trip: true},
 	"POST /customers/{id}/credit-limit":                           {accepted: "TestRoundTripsOfCustomers", refused: "TestRoundTripsOfCustomers", trip: true},
 	"POST /depreciation-runs/new":                                 {accepted: "TestRoundTripsOfADepreciationRun", trip: true},

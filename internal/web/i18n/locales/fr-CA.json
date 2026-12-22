@@ -10452,5 +10452,12 @@
   "revrec.run.reverse.refused": "L'exécution n'a pas pu être contrepassée",
   "revrec.done.reversed": "L'exécution a été contrepassée : ses écritures ont été contrepassées et la période peut être exécutée de nouveau.",
   "revrec.problem.notlatest": "Seule la dernière exécution en vigueur de la société peut être contrepassée : contrepassez d'abord les exécutions suivantes.",
-  "revrec.problem.reversed": "L'exécution est déjà contrepassée."
+  "revrec.problem.reversed": "L'exécution est déjà contrepassée.",
+  "arinvoice.cancel.title": "Annuler le brouillon",
+  "arinvoice.cancel.hint": "Rien n'est comptabilisé : le brouillon devient annulé et garde son numéro et le motif. Cette action est irréversible.",
+  "arinvoice.cancel.reason.hint": "Pourquoi le brouillon est annulé, 200 caractères au plus ; conservé avec lui.",
+  "arinvoice.cancel.button": "Annuler le brouillon",
+  "arinvoice.cancelled.title": "Annulation",
+  "arinvoice.done.cancelled": "Le brouillon est annulé.",
+  "arinvoice.status.cancelled": "Annulé"
 }

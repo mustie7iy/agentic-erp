@@ -25,6 +25,12 @@ func scr141Components() map[string]templ.Component {
 		"levels filter error":   CoReportMarginLevels(signedIn(), CoReportLevelPage{}),
 		"levels refused":        CoReportMarginLevels(signedIn(), CoReportLevelPage{State: CoReportState{NoCompany: true}}),
 	}
+	cancel := arInvoicePage(false)
+	cancel.Cancel = &ArInvoiceCancelForm{Action: "/customer-invoices/1/cancel", CSRF: "c", ETag: `"1"`, Key: "k", Reason: "x",
+		ReasonError: i18n.ActionReasonNeeded}
+	cancelled := arInvoicePage(false)
+	cancelled.CancellationReason = "Entered twice"
+	out["ArInvoice cancel"], out["ArInvoice cancelled"] = ArInvoice(signedIn(), cancel), ArInvoice(signedIn(), cancelled)
 	run := revRecRunOf(false)
 	run.Reversal, run.Refusal = nil, &r
 	run.Reverse = &RevRecReverseForm{Action: RevenueRunReversePath("1"), CSRF: "c", ETag: `"1"`, Key: "k", Reason: "", ReasonErr: i18n.ActionReasonNeeded}
@@ -115,6 +121,7 @@ func TestScr141Views(t *testing.T) {
 		"preview": {SalesPriceChangePage(signedIn(), priceBatchForms()["preview"]), []string{"Record the change", "12.50", "from 2026-11-01",
 			"Fixed discount", "The first 3 of 300 records are shown"}},
 		"upload":  {SalesPriceUploadPage(signedIn(), priceBatchForms()["preview"]), []string{`enctype="multipart/form-data"`, "Record the prices"}},
+		"cancel":  {scr141Components()["ArInvoice cancel"], []string{`action="/customer-invoices/1/cancel"`, "Cancel the draft", `name="comment"`}},
 		"reverse": {scr141Components()["RevRecRun reverse"], []string{`action="/revenue-runs/1/reverse"`, "Reverse the run", "Enter the reason"}},
 	} {
 		var b strings.Builder

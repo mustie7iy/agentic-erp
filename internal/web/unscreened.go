@@ -80,7 +80,7 @@ const (
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
 	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
-	uDraftInvoice  = "No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one)." + gapOfADR
+	uDraftInvoice  = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
 	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
@@ -271,7 +271,6 @@ var unscreened = map[string]noScreen{
 	"reverseCustomerDownPaymentClearing": {catUndecided, uCustomerDP, ""},
 	"resetIncomingPaymentApplication":    {catUndecided, uReset, ""},
 	"updateCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
-	"cancelCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},
