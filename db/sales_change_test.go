@@ -89,7 +89,7 @@ func TestSalesOrderChangeRules(t *testing.T) {
 		{"a draft blocked by a change", func(tx pgx.Tx, s scene) error {
 			return all(tx, draft(s, change(s, 1, 2, "none", "blocked"), step(changed, s.order, 1, 120, "blocked"))...)
 		}, "only a draft changes"},
-		// A change of a blocked order checks it again and lifts its block within the limit (V063, migration 000599).
+		// A change of a blocked order checks it again and lifts its block within the limit (V063, migration 000636).
 		{"a block lifted by a change", func(tx pgx.Tx, s scene) error {
 			return all(tx, confirmed(s, change(s, 1, 3, "none", "none"), step(changed, s.order, 1, 120, "blocked"),
 				change(s, 2, 4, "blocked", "none"), step(changed, s.order, 2, 120, "none"))...)

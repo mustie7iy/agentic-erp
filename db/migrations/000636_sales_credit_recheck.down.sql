@@ -1,5 +1,5 @@
--- Reverts 000599: the record of a credit block and the order's change
--- rule as 000538 made them. Nothing is refused: the moves 000599 admits
+-- Reverts 000636: the record of a credit block and the order's change
+-- rule as 000538 made them. Nothing is refused: the moves 000636 admits
 -- leave rows the rules of 000538 hold (a block lifted reads as never
 -- blocked, a block made at a delivery as one made at a confirmation, a
 -- re-checked block's value as one written with it), so no data is lost.

@@ -6228,7 +6228,7 @@ erDiagram
   company's confirmed blocked orders by `sales_order_credit_blocked`
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
-  update the record's three columns. V063 (migration 000599; ADR-0066
+  update the record's three columns. V063 (migration 000636; ADR-0066
   As built V063) adds two moves of the block: the change rule admits a
   confirmed order not blocked set to `blocked` without a change (the
   credit check at an outbound delivery's creation), and a kept change

@@ -3425,7 +3425,7 @@
        {
         "s": "D",
         "t": "A sales order's credit is checked again when an outbound delivery of it is created, the order blocked when its customer's exposure is over the limit so that its goods issue waits for a credit manager's release, and when a change moves the value of an order blocked for credit, the block lifted when the order now fits within the limit and kept with the value checked when it does not",
-        "r": "V063 · docs/design/adr/0066-credit-limits.md As built V063 · migration 000599 · internal/sales/credit.go deliveryCheck, blockedCheck · SalesOrderCreditBlocked occasion · sales.sales_order.check_credit · TestCreditCheckedAtDelivery, TestOrderChangeCreditCheck, TestSalesOrderCreditRecheckRules, TestSalesOrderCreditRecheckRecord, TestSalesOrderCreditRecheckDown · walkthrough step_credit_recheck",
+        "r": "V063 · docs/design/adr/0066-credit-limits.md As built V063 · migration 000636 · internal/sales/credit.go deliveryCheck, blockedCheck · SalesOrderCreditBlocked occasion · sales.sales_order.check_credit · TestCreditCheckedAtDelivery, TestOrderChangeCreditCheck, TestSalesOrderCreditRecheckRules, TestSalesOrderCreditRecheckRecord, TestSalesOrderCreditRecheckDown · walkthrough step_credit_recheck",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0066",
         "c": []
        },

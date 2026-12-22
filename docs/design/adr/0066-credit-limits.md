@@ -678,7 +678,7 @@ advance as booked, never its tax alone nor twice. Every reader of the
 exposure, the read, the check at confirmation and on a raising change,
 and the credit agent through the read, gets it from that one place.
 
-### As built V063: credit checked again at delivery and when an order changes (po:2026-12-02 · po:2026-12-20; migration 000599)
+### As built V063: credit checked again at delivery and when an order changes (po:2026-12-02 · po:2026-12-20; migration 000636)
 
 The approved list's V063 (product owner 2 December: "check credit again
 at delivery and when an order changes", a later slice then; built from 20
@@ -763,7 +763,7 @@ specialist); the choices below follow it where the ADRs leave room.
   the customer's key and the limit's row (`Check`), the order a
   confirmation takes them in; a change of a blocked order takes them as a
   change of any order does. Nothing takes them the other way round.
-- **Schema.** Migration 000599 admits the two new moves of the block
+- **Schema.** Migration 000636 admits the two new moves of the block
   (`sales_order_confirmed_once`: a confirmed order blocked without a
   change; a kept change lifting a block) and the record's (a lift clears
   it as a release does; a change keeping a block may give it a new value,
@@ -781,4 +781,4 @@ specialist); the choices below follow it where the ADRs leave room.
   (`TestOrderChangeCreditCheck`), the cross tests
   `TestRejectedRestOfABlockedOrder` and
   `TestWithdrawalOfABlockedOrReleasedOrder` read with the lift;
-  walkthrough `step_credit_recheck` (step 180).
+  walkthrough `step_credit_recheck` (step 193).

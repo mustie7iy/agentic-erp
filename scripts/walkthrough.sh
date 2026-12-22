@@ -25397,7 +25397,7 @@ step_uae_advance_invoice() {
 # The delivery and the order are then cancelled and the limit put back,
 # with Carla's approval.
 step_credit_recheck() {
-  heading "Step 180 — Credit checked again: an order confirmed within Northwind's limit is blocked when its outbound delivery is created after the limit was lowered, its goods issue refused; a raise keeps the block with the new value, a cut within the limit lifts it"
+  heading "Step 193 — Credit checked again: an order confirmed within Northwind's limit is blocked when its outbound delivery is created after the limit was lowered, its goods issue refused; a raise keeps the block with the new value, a cut within the limit lifts it"
   local customer=$CUSTOMER limit amount exposure sales order number delivery dtag blocked_at
   [ -n "$customer" ] && [ -n "$MATERIAL" ] && [ -n "$MAIN_STORE" ] && [ -n "$PLANT" ] || fail "the customer, material and plant of steps 47 and 122 are not there"
   accounts

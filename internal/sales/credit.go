@@ -553,7 +553,7 @@ func (e *Endpoints) deliveryCheck(ctx context.Context, tx pgx.Tx, o Order) (atDe
 // block blocks the order, read under its row lock, when the check found
 // its customer over the limit, recording the block (As built T77e) at
 // instant now; the change rule admits a confirmed order's block without a
-// change (sales_order_confirmed_once, migration 000599).
+// change (sales_order_confirmed_once, migration 000636).
 func (d atDelivery) block(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, now time.Time) error {
 	if !d.blocked() {
 		return nil

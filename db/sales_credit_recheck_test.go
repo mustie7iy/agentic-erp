@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The statements of the credit block's moves of migration 000599.
+// The statements of the credit block's moves of migration 000636.
 const (
 	// recheckChange keeps change 1 of the order, blocked before it, with
 	// the block it leaves ($3).
@@ -29,7 +29,7 @@ const (
 		credit_block_gross_local = 11900, version = version + 1 WHERE id = $1`
 )
 
-// TestSalesOrderCreditRecheckRules (V063; migration 000599; ADR-0066, As
+// TestSalesOrderCreditRecheckRules (V063; migration 000636; ADR-0066, As
 // built V063): a confirmed order not blocked is blocked without a change,
 // as the check at a delivery blocks it, dated by its transaction when no
 // time is given; a draft or a released order is not. A blocked order's
@@ -91,7 +91,7 @@ func TestSalesOrderCreditRecheckRules(t *testing.T) {
 	}
 }
 
-// TestSalesOrderCreditRecheckRecord (migration 000599): a block made at a
+// TestSalesOrderCreditRecheckRecord (migration 000636): a block made at a
 // delivery without a time is dated by its transaction; a block lifted by
 // a change has no record left; one a change keeps has the value given
 // and its first date.
@@ -154,12 +154,12 @@ func TestSalesOrderCreditRecheckRecord(t *testing.T) {
 	}
 }
 
-// TestSalesOrderCreditRecheckDown (migration 000599): its down restores
+// TestSalesOrderCreditRecheckDown (migration 000636): its down restores
 // 000538's rules, under which a change no longer lifts a block nor a
 // confirmed order is blocked without one.
 func TestSalesOrderCreditRecheckDown(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000599_sales_credit_recheck").Down
+	down := migrationNamed(t, "000636_sales_credit_recheck").Down
 	for name, c := range map[string]struct {
 		rows func(s blockScene) []stmt
 		want string
