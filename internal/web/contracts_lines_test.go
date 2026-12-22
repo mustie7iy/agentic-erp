@@ -118,6 +118,8 @@ func TestScheduleLineStubbed(t *testing.T) {
 	status(t, "the line unread", b.get(path), http.StatusServiceUnavailable)
 	c.st.routes["GET /v1/contracts/"+c.agreement.String()] = answer(403, problemJSON(403, "auth.forbidden"))
 	status(t, "the agreement refused", b.get(path), http.StatusForbidden)
+	c.st.routes["GET /v1/contracts/"+c.agreement.String()] = answer(404, problemJSON(404, "request.not_found"))
+	status(t, "no such agreement", b.get(path), http.StatusNotFound)
 	c.st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "who am I, unavailable", b.get(path), http.StatusServiceUnavailable)
 }
