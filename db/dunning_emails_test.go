@@ -13,7 +13,7 @@ import (
 const dunningRecipient = `INSERT INTO collections.dunning_recipient (tenant_id, id, legal_entity_id, customer_id, customer_number, email, created_by,
 	updated_by) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', $3, 'BP1', $4, $1, $1)`
 
-// TestDunningRecipientRules (V071, migration 000621): an address is an
+// TestDunningRecipientRules (V071, migration 000644): an address is an
 // address alone, one per customer and company; the application changes
 // the address alone and deletes none.
 func TestDunningRecipientRules(t *testing.T) {
@@ -75,7 +75,7 @@ const dunningEmail = `INSERT INTO collections.dunning_email (tenant_id, id, dunn
 	VALUES ($1, $4, $2, $3, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), 'BP1', 'ap@northwind.example', 'en', 'Reminder', 'Dear',
 	'pending', now(), $1, $1)`
 
-// TestDunningEmailRules (V071, migration 000621): an e-mail is one per
+// TestDunningEmailRules (V071, migration 000644): an e-mail is one per
 // notice; only a pending one is due and only a sent one has gone; a
 // failed one names why; what it is for never changes, nor how a sent or
 // withdrawn one ended; a failed one goes back to pending from no attempt,
@@ -144,11 +144,11 @@ func TestDunningEmailRules(t *testing.T) {
 	}
 }
 
-// TestDunningEmailsDownRefused (V071, migration 000621): the down refuses,
+// TestDunningEmailsDownRefused (V071, migration 000644): the down refuses,
 // rather than drops, an address or an e-mail, reading every tenant's rows.
 func TestDunningEmailsDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000621_dunning_emails").Down
+	down := migrationNamed(t, "000644_dunning_emails").Down
 	tenant, run, notice := id(), id(), id()
 	for name, rows := range map[string][]stmt{
 		"an address": {step(dunningRecipient, tenant, id(), id(), "ap@northwind.example")},

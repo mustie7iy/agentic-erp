@@ -731,7 +731,7 @@ wms_stub() {
   export ERP_WALKTHROUGH_WMS="$WMS_ADDR" ERP_WALKTHROUGH_WMS_CA="$WORK/wms/wms.pem"
 }
 
-# smtp_stub starts the stand-in of Maple's own mail server (step 190,
+# smtp_stub starts the stand-in of Maple's own mail server (step 199,
 # V071) on this machine and names it to erp-server, with the certificate
 # it made (ERP_WALKTHROUGH_SMTP, _CA; development only): an SMTP
 # submission server offering STARTTLS, signing in the account
@@ -26106,7 +26106,7 @@ step_recognition_reversal() {
 # each with the notice's values and an item line per invoice. Reading a
 # letter changes nothing and sends nothing.
 step_dunning_letters() {
-  heading "Step 189 — Dunning letters: the company's letters per dunning level and language through a governed change, one with an unknown placeholder refused; a proposed notice written out in its customer's language, another in the level's first letter, the notice's values in place of the placeholders"
+  heading "Step 198 — Dunning letters: the company's letters per dunning level and language through a governed change, one with an unknown placeholder refused; a proposed notice written out in its customer's language, another in the level's first letter, the notice's values in place of the placeholders"
   local due key base cr request cote harbour run notice
   due=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 30 * 86400 | strftime("%Y-%m-%d")')
   key=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 40 * 86400 | strftime("%Y-%m-%d")')
@@ -26190,7 +26190,7 @@ step_dunning_letters() {
 # keeps the customers' dunning addresses: Côte Marine's, and Harbour
 # Tools' at a domain the server refuses; a name with the address is
 # refused, and so is a second address. A proposed run is not sent. Ruth
-# confirms a run on step 189's key date and sends it: each notice with an
+# confirms a run on step 198's key date and sends it: each notice with an
 # address is queued, the others listed without one. The mailer sends
 # them after the commit: Côte Marine's letter goes, in French, plain
 # text; Harbour Tools' is refused by the server (550) and failed, not
@@ -26200,9 +26200,9 @@ step_dunning_letters() {
 # cancels the run, so the story's later steps meet the receivables as
 # they were.
 step_dunning_emails() {
-  heading "Step 190 — Dunning e-mails: the tenant's own mail server connected, its password a tenant secret, mail in the clear refused; customers' dunning addresses kept; a confirmed run's letters e-mailed after the commit, one refused by the server recorded failed and sent again to a corrected address"
+  heading "Step 199 — Dunning e-mails: the tenant's own mail server connected, its password a tenant secret, mail in the clear refused; customers' dunning addresses kept; a confirmed run's letters e-mailed after the commit, one refused by the server recorded failed and sent again to a corrected address"
   local key run tag harbour recipient i eml server
-  [ -n "${LETTER_COTE:-}" ] && [ -n "${LETTER_HARBOUR:-}" ] || fail "step 189's customers are not there"
+  [ -n "${LETTER_COTE:-}" ] && [ -n "${LETTER_HARBOUR:-}" ] || fail "step 198's customers are not there"
   key=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 40 * 86400 | strftime("%Y-%m-%d")')
   server="\"host\": \"${SMTP_ADDR%:*}\", \"port\": ${SMTP_ADDR##*:}, \"username\": \"dunning@maple.example\", \"from_address\": \"dunning@maple.example\""
   as ada
@@ -26227,7 +26227,7 @@ step_dunning_emails() {
   harbour=$(field .id) recipient=$ETAG
   say "A customer has one dunning address in a company; it is changed, not added again:"
   refused 409 collections.recipient_exists createDunningRecipient -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_HARBOUR\", \"email\": \"ap@harbour-tools.example\"}"
-  say "Ruth proposes a run on $key, as in step 189. Only a confirmed run's notices are sent:"
+  say "Ruth proposes a run on $key, as in step 198. Only a confirmed run's notices are sent:"
   QUIET=1 api 201 '' createDunningRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$key\"}"
   run=$(field .id) tag=$ETAG
   refused 409 collections.invalid_status sendDunningRun -p "id=$run" -if-match "$tag"

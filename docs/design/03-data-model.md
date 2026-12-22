@@ -5451,7 +5451,7 @@ T76h (migration 000400) posts a confirmed run's charges and interest: a
 customer debit memo per notice charged anything, which `dunning_charge`
 names. T76i (migrations 000401, 000402) cancels a confirmed run: its
 recorded levels no longer count and its memos are reversed.
-V071 (migration 000621) e-mails a confirmed run's notices over the
+V071 (migration 000644) e-mails a confirmed run's notices over the
 tenant's own mail server (an integration connector of the kind `email`):
 `dunning_recipient` is a customer's dunning address per company, one,
 an address alone, its address the only column the application changes;

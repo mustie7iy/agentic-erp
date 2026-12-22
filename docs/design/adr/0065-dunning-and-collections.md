@@ -1509,7 +1509,7 @@ owner's digest:
   gains `Languages`, read through collections' `Partners` port.
 - **No migration, no event, no audit record** in slice 1: nothing is
   stored or changed.
-- **Walkthrough.** `step_dunning_letters` (step 189): Ada's letters of
+- **Walkthrough.** `step_dunning_letters` (step 198): Ada's letters of
   level 1 in English and French through a tier 2 change, one naming an
   unknown placeholder refused when submitted; Côte Marine (French) and
   Harbour Tools (no language) each invoiced; a run ten days past their
@@ -1537,7 +1537,7 @@ decision, each listed for the product owner's digest:
   development alone), the transport `platform/smtpclient` (AUTH PLAIN
   over TLS only, the server's certificate verified for its host).
 - **Addresses.** A customer's dunning address per company is
-  `collections.dunning_recipient` (migration 000621): an address alone,
+  `collections.dunning_recipient` (migration 000644): an address alone,
   one per customer and company (409 `collections.recipient_exists`),
   changed at the version read (`createDunningRecipient`,
   `updateDunningRecipient`, `listDunningRecipients`;
@@ -1590,7 +1590,7 @@ decision, each listed for the product owner's digest:
   the address or the text; no event is published, so no event carries
   more than the dunning events do. The address, the subject and the body
   as sent are personal data in the inventory (`records.Inventory`).
-- **Walkthrough.** `step_dunning_emails` (step 190): Ada connects Maple's
+- **Walkthrough.** `step_dunning_emails` (step 199): Ada connects Maple's
   mail server, the stand-in (`smtptest/smtpstub`, STARTTLS with its own
   certificate, on a loopback port), mail in the clear and a second server
   refused; Ruth keeps Côte Marine's and Harbour Tools' addresses, the

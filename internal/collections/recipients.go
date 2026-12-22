@@ -18,7 +18,7 @@ import (
 )
 
 func init() {
-	// A second address of a customer in a company (migration 000621).
+	// A second address of a customer in a company (migration 000644).
 	problem.RegisterConstraint("dunning_recipient_once", func() *problem.Problem {
 		return problem.Conflict("collections.recipient_exists", "The customer has a dunning address in the company already: it is changed "+
 			"(updateDunningRecipient), not added again.")
