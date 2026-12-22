@@ -21,7 +21,8 @@ type Exhibit struct {
 func Gallery() []Exhibit {
 	s := newSamples()
 	return slices.Concat(s.basics(), s.parts(), s.pages(), s.actions(),
-		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit(), signedChartExhibit(), statementExhibit()})
+		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit(), signedChartExhibit(), statementExhibit()},
+		complexCharts())
 }
 
 // samples are the sample data the exhibits share.
@@ -275,4 +276,9 @@ func sampleCharts() (bars, line Chart) {
 	line = Chart{Kind: LineChart, Title: Raw("Cash balance at month end"), Sub: Raw("2026, AED"), Category: Raw("Month"), Series: Raw("Cash"),
 		Points: append([]Point{{Label: "Dec 2025", Value: 820_000, Exact: "820,000.00"}}, points...), Span: 6}
 	return bars, line
+}
+
+// complexCharts are the design system's second set of charts (figure.go).
+func complexCharts() []Exhibit {
+	return []Exhibit{sankeyExhibit(), treemapExhibit(), donutExhibit(), funnelExhibit(), bulletExhibit(), scatterExhibit(), ganttExhibit(), boxPlotExhibit()}
 }

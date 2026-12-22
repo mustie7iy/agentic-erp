@@ -33,9 +33,28 @@ func leasesPage(l LeaseList) ds.ListPage {
 	case l.LessorError != "":
 		p.Notice = ds.Message{Tone: ds.Warning, ID: "lease-lessor-error", Title: ds.M(i18n.LeaseListRefused), Body: ds.M(l.LessorError)}
 	default:
-		p.Table = leasesTable(l)
+		p.Notice, p.Table = leaseTerms(l.Rows), leasesTable(l)
 	}
 	return p
+}
+
+// leaseTerms are the page's contracts from commencement to end on one
+// time axis, as a Gantt chart (PO 11 Dec 2026, the design system's
+// complex charts): which run together, which end first and which have not
+// begun, that a column of dates does not show at a glance. A contract is
+// its number and lessor; its status is in its tooltip and the chart's
+// table, all in one colour. Without a contract, nothing.
+func leaseTerms(rows []LeaseRow) ds.Gantt {
+	g := ds.Gantt{Title: ds.M(i18n.LeaseTermsChart), Sub: ds.M(i18n.LeaseTermsChartSub), Category: ds.M(i18n.LeaseNumber), Start: ds.M(i18n.LeaseStart),
+		End: ds.M(i18n.LeaseEnd), State: ds.M(i18n.LeaseStatus), Span: 12}
+	for _, r := range rows {
+		label := r.Number
+		if r.Lessor.Name != "" {
+			label += " " + r.Lessor.Name
+		}
+		g.Rows = append(g.Rows, ds.GanttBar{Label: label, Start: r.Start, End: r.End, State: labelMsg(r.Status)})
+	}
+	return g
 }
 
 // leaseFilters are the list's filters, a plain GET form keeping the

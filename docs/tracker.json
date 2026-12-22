@@ -10611,6 +10611,13 @@
      },
      {
       "s": "D",
+      "t": "The design system's complex charts as ds components drawn by the server as SVG in whole units, no chart library (dsrest): Sankey, Treemap, Donut, Funnel, Bullet, Scatter, Gantt and BoxPlot, each with its gallery entry, tab stops, tooltips, words beside the colours and its numbers as a table",
+      "r": "ADR-0085 As built (dsrest) · internal/web/ui/ds/{figure,sankey,treemap,donut,funnel,bullet,scatter,gantt,boxplot}.go · internal/web/static/css/erpds.css",
+      "src": "po:2026-12-11 · po:2026-12-21",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "Controlling's screens on the design system (batch 121), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: cost centers and profit centers with segments (lists, pages with hierarchy paths and pending changes, requests that wait in Approvals as center changes); hierarchies, their nodes and the center changes' list and page; plan versions (new, lock, unlock, copy) and plan lines (by batch and by upload); plan/actual, plan comparison, center balances, margin and profitability reports; internal orders (list, page with budget, settlement rule and balances, release, close, budget changes and transfers); their settlement, one order or by run (preview, start, reverse); allocation cycles, runs and statistical key figures with their postings. Scaffold: eight lanes' files, routes and inventories, seventeen Planned rows in five groups, the shared paths (TestControllingPaths) and permissions. Built: the seventeen rows, every page and form of ADR-0085 As built (batch 121); one rule for a form's Idempotency-Key (kept after the screen's own refusal, fresh after the API's: keptOrNew), one constant per permission, one helper where two lanes wrote the same, a cost center linked wherever an order or an allocation names one",
       "r": "ADR-0085 As built (batch 121 scaffold), As built (batch 121) · internal/web/{centers,profitcenters,hierarchies,costplans,coreports,intorders,settlements,allocations}*.go · internal/web/entry_form.go (keptOrNew) · internal/web/ui · internal/web/e2e",
       "src": "po:2026-12-09",
