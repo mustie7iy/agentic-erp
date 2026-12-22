@@ -22,4 +22,7 @@ var TaxProblems = map[string]Key{
 	"tax.invalid_filed_on":       TaxProblemInvalidFiledOn,
 	"tax.confirmation_required":  TaxProblemConfirmation,
 	"request.version_mismatch":   TaxProblemVersion,
+	"tax.audit_file_not_fta":     TaxProblemAuditNotFTA,
+	"tax.audit_file_not_ready":   TaxProblemAuditNotReady,
+	"tax.audit_file_changed":     TaxProblemAuditChanged,
 }
