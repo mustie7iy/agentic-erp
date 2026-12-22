@@ -168,12 +168,13 @@ func employeeAssignable(ctx context.Context, principal uuid.UUID, le tenancy.Ent
 	if err != nil {
 		return fmt.Errorf("payables: person %s: %w", principal, err)
 	}
-	return employeeUnassignable.Refusal(a, le.Code, SubmitPermission)
+	if want := a.Requirement(le.Code, SubmitPermission); want != "" {
+		return problem.Unprocessable("payables.expense_employee_invalid", "An employee for expense reports is an active person of the tenant who "+
+			"may act in the company and may use "+SubmitPermission+", not an agent, a service, a blocked or an unknown principal, or a person "+
+			"without the company's access or the permission.", problem.FieldError{Field: "principal_id", Code: "invalid", Message: want})
+	}
+	return nil
 }
-
-var employeeUnassignable = authz.Unassignable{Code: "payables.expense_employee_invalid", Field: "principal_id",
-	Detail: "An employee for expense reports is an active person of the tenant who may act in the company and may use " + SubmitPermission +
-		", not an agent, a service, a blocked or an unknown principal, or a person without the company's access or the permission."}
 
 // RemoveEmployee removes an assignment in force once, with the caller's
 // version of it (ADR-0008): the assignment is read under its row lock,

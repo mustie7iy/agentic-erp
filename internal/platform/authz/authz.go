@@ -463,31 +463,23 @@ func AssignableWith(ctx context.Context, principal, legalEntity uuid.UUID, permi
 	return Assignable, nil
 }
 
-// Unassignable is how a context refuses a principal who may not be handed
-// its work that needs a permission (a customer's collector, an expense
-// report's employee): its problem code and detail, and the request field
-// that names the principal.
-type Unassignable struct {
-	Code, Detail, Field string
-}
-
-// Refusal answers a judgement of AssignableWith: nil when the principal is
-// Assignable, else a 422 with u's code and detail whose field error says
-// which rule the principal fails, naming the company by its code and the
-// permission the work needs.
-func (u Unassignable) Refusal(a Assignability, company, permission string) error {
-	var want string
+// Requirement is the rule a principal AssignableWith did not judge
+// Assignable fails, as the field error naming the principal says it, and
+// "" for an Assignable one: the company it may not act in, by its code,
+// or the permission the work needs that it may not use. Each context
+// refuses with its own problem code (a customer's collector, an expense
+// report's employee), so the code stays where the contract can trace it.
+func (a Assignability) Requirement(company, permission string) string {
 	switch a {
 	case Assignable:
-		return nil
+		return ""
 	case NoCompanyAccess:
-		want = "a person with access to company " + company
+		return "a person with access to company " + company
 	case LacksPermission:
-		want = "a person who may use " + permission
+		return "a person who may use " + permission
 	default:
-		want = "an active person of the tenant"
+		return "an active person of the tenant"
 	}
-	return problem.Unprocessable(u.Code, u.Detail, problem.FieldError{Field: u.Field, Code: "invalid", Message: want})
 }
 
 // Holders reports, in one read in the request's transaction, which of the

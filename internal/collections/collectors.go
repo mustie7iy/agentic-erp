@@ -170,12 +170,13 @@ func collectorAssignable(ctx context.Context, collector uuid.UUID, le tenancy.En
 	if err != nil {
 		return fmt.Errorf("collections: collector %s: %w", collector, err)
 	}
-	return collectorUnassignable.Refusal(a, le.Code, CollectorPermission)
+	if want := a.Requirement(le.Code, CollectorPermission); want != "" {
+		return problem.Unprocessable("collections.collector_invalid", "A customer is assigned to a collector who is an active person of the tenant, "+
+			"may act in the company and may use "+CollectorPermission+", not to an agent, a service, a blocked or an unknown principal, or a person "+
+			"without the company's access or the permission.", problem.FieldError{Field: "collector_id", Code: "invalid", Message: want})
+	}
+	return nil
 }
-
-var collectorUnassignable = authz.Unassignable{Code: "collections.collector_invalid", Field: "collector_id",
-	Detail: "A customer is assigned to a collector who is an active person of the tenant, may act in the company and may use " +
-		CollectorPermission + ", not to an agent, a service, a blocked or an unknown principal, or a person without the company's access or the permission."}
 
 // RemoveAssignment removes an assignment in force once, with the
 // caller's version of it (ADR-0008): the assignment is read under its row
