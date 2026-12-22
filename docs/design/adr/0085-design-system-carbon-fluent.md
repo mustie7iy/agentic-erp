@@ -1918,3 +1918,4 @@ enhancments").
   - Treemap, on the spend analysis (`/purchasing/spend`): every supplier of the answer by its number and name with its share of the suppliers' spend, per currency, in place of the bar chart of the eight largest.
   - Donut, on the spend analysis (`/purchasing/spend`): each currency's spend under and off contract, the two parts the API divides it into, with their shares (contract compliance).
   - Bullet, on the delivery performance (`/purchasing/delivery-performance`): each supplier's observed lead time against the planned one, in whole days.
+  - Funnel, on the process maps (`/process-maps`): the cases at each step of the most frequent variant (each activity's case count, whatever the variant), with the share of the first step.

@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"context"
+	"io"
+	"slices"
 	"time"
 
 	"github.com/a-h/templ"
@@ -93,13 +96,54 @@ func exploreProcessPage(e ExploreProcess) ds.DashboardPage {
 		{Label: ds.M(i18n.ExploreProcessPeriod), Value: ds.Group(ds.Date(m.From), ds.Value(" – "), ds.Date(m.To))}}}
 	p.Tiles = []ds.Stat{{Label: ds.M(i18n.ExploreCases), Value: number(m.Cases), Span: 4}, {Label: ds.M(i18n.ExploreOpenCases), Value: number(m.OpenCases), Span: 4},
 		{Label: ds.M(i18n.ExploreVariants), Value: number(m.Variants), Span: 4}}
-	p.Cards = []templ.Component{
+	p.Cards = []templ.Component{exploreFunnel(m),
 		ds.Card{Title: ds.M(i18n.ExploreActivitiesTitle), Body: exploreActivities(m.Activities), Span: 12},
 		ds.Card{Title: ds.M(i18n.ExplorePairsTitle), Body: explorePairs(m.Pairs), Foot: ds.Note{Body: ds.M(i18n.ExplorePairsNote), Muted: true}, Span: 12},
 		ds.Card{Title: ds.M(i18n.ExploreVariantsTitle), Body: exploreVariants(m.Paths), Foot: ds.Note{Body: ds.M(i18n.ExploreVariantsNote, m.Variants), Muted: true},
 			Span: 12},
 	}
 	return p
+}
+
+// exploreFunnel is how many cases reach each step of the most frequent
+// variant, in its order, as a funnel (PO 11 Dec 2026, the design system's
+// complex charts): a step's cases are every case with the activity,
+// whatever its variant (the API's case count of the activity), so the
+// funnel shows where cases fall away from the usual path. A step the
+// variant repeats is counted once, at its first place; without a variant
+// that has an activity, nothing.
+func exploreFunnel(m ExploreProcessMap) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		if len(m.Paths) == 0 {
+			return nil
+		}
+		f := ds.Funnel{Title: ds.M(i18n.ExploreFunnelTitle), Sub: ds.M(i18n.ExploreFunnelSub), Category: ds.M(i18n.ExploreActivity),
+			Series: ds.M(i18n.ExploreCases), Share: ds.M(i18n.ExploreFunnelShare), Span: 12}
+		var seen []Label
+		for _, step := range m.Paths[0].Activities {
+			if slices.ContainsFunc(seen, func(l Label) bool { return sameActivity(l, step) }) {
+				continue
+			}
+			seen = append(seen, step)
+			var cases int32
+			for _, a := range m.Activities {
+				if sameActivity(a.Name, step) {
+					cases = a.Cases
+				}
+			}
+			f.Steps = append(f.Steps, ds.Datum{Label: labelMsg(step).String(ctx), Value: int64(cases)})
+		}
+		return f.Render(ctx, w)
+	})
+}
+
+// sameActivity reports whether two labels name one activity: by the
+// catalog's key when the workspace knows it, else by the API's value.
+func sameActivity(a, b Label) bool {
+	if a.Key != "" || b.Key != "" {
+		return a.Key == b.Key
+	}
+	return a.Raw == b.Raw
 }
 
 // exploreProcessBar is the company and the period, a plain GET form. The
