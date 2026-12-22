@@ -359,7 +359,7 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	case o.Status != Confirmed:
 		return nil
 	case o.CreditBlock == Blocked && c.net != o.Net:
-		check, err = e.blockedCheck(ctx, tx, o, c.items, le)
+		check, err = e.blockedCheck(ctx, tx, o, c.items, le, onChange)
 	case o.CreditBlock != Blocked && c.net > o.Net:
 		check, err = e.increaseCheck(ctx, tx, o, c.items, le)
 	default:

@@ -134326,11 +134326,12 @@ type SalesOrder struct {
 	// confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed
 	// over the limit, or found over it when an outbound delivery of it was created or a change checked it
 	// again (V063), taking no delivery or goods issue until it is released; a change checking a blocked
-	// order again within the limit lifts the block (`none`); `released`: the block was released
-	// (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled
-	// (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open
-	// enumeration: clients must accept and preserve values not listed here; values may be added within
-	// /v1.
+	// order again within the limit lifts the block (`none`), and so does a payment of the customer that
+	// brings the order within it (V064: the customer's blocked orders checked the longest blocked first,
+	// until one is over the limit); `released`: the block was released (`:releaseCreditBlock`);
+	// `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked
+	// order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
 	CreditBlock string `json:"credit_block"`
 	// The principal who released the credit block (`GET /v1/principals/{id}`), as `created_by` names one;
 	// absent unless `credit_block` is `released`.

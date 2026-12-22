@@ -6236,7 +6236,12 @@ erDiagram
   order checked again within the limit); the record's trigger clears the
   record when a block is lifted, as a release does, and lets a kept change
   that keeps an order blocked give its record a new value, never a new
-  time.
+  time. V064 (migration 000600; ADR-0066 As built V064) adds one more:
+  a confirmed order's block lifted from `blocked` to `none` without a
+  change (the check after an incoming payment of its customer, by the
+  consumer `sales-credit-releases`, which records the events it read in
+  `sales.inbox`); the record's trigger clears the record, as for any
+  lift. A released, rejected or cancelled order is not moved by it.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`

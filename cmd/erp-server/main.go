@@ -68,6 +68,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/provisioning"
 	"github.com/mustie7iy/agentic-erp/internal/records"
 	"github.com/mustie7iy/agentic-erp/internal/revenue"
+	"github.com/mustie7iy/agentic-erp/internal/sales"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 	"github.com/mustie7iy/agentic-erp/internal/taxfiling"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
@@ -1079,14 +1080,16 @@ func (s *server) startRelay(ctx, runCtx context.Context, bus *natsbus.Bus) error
 	// confirmed sales order's event its revenue contract (ADR-0068 §4),
 	// and an outbound delivery's creation or a purchase order's release its
 	// message to the warehouse system managing its plant (ADR-0082 As
-	// built S2q, S2q2), each in its
-	// tenant's transaction, so neither consumer needs a role
+	// built S2q, S2q2), and an incoming payment's the credit blocks it
+	// makes room for lifted (ADR-0066, As built V064), each in its
+	// tenant's transaction, so no consumer needs a role
 	// beyond the app's. The durable consumers are created before the relay
 	// starts: a new one is given only the events published after it, so
 	// what the outbox still holds must not reach the bus before them.
 	fanout := &integration.Fanout{Pool: s.pool, AppRole: s.cfg.AppRole, Log: s.log}
 	contracts := &revenue.Consumer{Endpoints: app.Revenue(s.apiCfg), Pool: s.pool, AppRole: s.cfg.AppRole, Log: s.log}
 	wmsQueue := &integration.WMSQueue{Pool: s.pool, AppRole: s.cfg.AppRole, Orders: app.WMSOrders(s.apiCfg), Log: s.log}
+	releases := &sales.CreditReleases{Endpoints: app.Sales(s.apiCfg), Pool: s.pool, AppRole: s.cfg.AppRole, Log: s.log}
 	for _, c := range []struct {
 		name, durable string
 		contexts      []string
@@ -1095,6 +1098,7 @@ func (s *server) startRelay(ctx, runCtx context.Context, bus *natsbus.Bus) error
 		{"webhook fan-out", integration.FanoutConsumer, integration.WebhookContexts(), fanout.Handle},
 		{"revenue contracts", revenue.ContractConsumer, revenue.ConsumedContexts(), contracts.Handle},
 		{"wms queue", integration.WMSConsumer, integration.WMSContexts(), wmsQueue.Handle},
+		{"sales credit releases", sales.BlockReleaseConsumer, sales.PaymentContexts(), releases.Handle},
 	} {
 		consumer, err := bus.Consume(ctx, s.cfg.Cell, c.durable, c.contexts, c.handle)
 		if err != nil {

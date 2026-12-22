@@ -3430,8 +3430,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A credit block is released by itself when an incoming payment brings the customer back within its limit: the customer's orders blocked for credit are checked again after the payment, the longest blocked first, each that fits within the limit lifted and the run stopped at the first that does not; each lift audited by the system naming the payment and published, the event read once",
+        "r": "V064 · docs/design/adr/0066-credit-limits.md As built V064 · migration 000600 · internal/sales/credit_release.go CreditReleases, releaseWithin · consumer sales-credit-releases of IncomingPaymentApplied (cmd/erp-server startRelay) · sales.sales_order.check_credit occasion payment · TestCreditReleasedByPayment, TestCreditReleaseSkipsAndRefuses, TestCreditReleaseDatabaseFailures, TestSalesOrderCreditReleaseRules, TestSalesOrderCreditReleaseRecord, TestSalesOrderCreditReleaseDown · walkthrough step_credit_release",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0066",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order credit block variants: automatic release when a payment brings the customer within the limit, approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: order credit block variants: approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T77b, Later · ADR-0066 As built T77e, T77f",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

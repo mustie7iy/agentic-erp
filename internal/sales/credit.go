@@ -304,12 +304,14 @@ func (v *valuation) convert(ctx context.Context, o openOrder, amount money.Minor
 }
 
 // What checked an order's credit (V063): its confirmation, a change of
-// it, or the creation of an outbound delivery of it. The audit record of
+// it, the creation of an outbound delivery of it, or an incoming payment
+// of its customer (V064), which only lifts a block. The audit record of
 // the check and SalesOrderCreditBlocked name it as `occasion`.
 const (
 	onConfirmation = "confirmation"
 	onChange       = "change"
 	onDelivery     = "delivery"
+	onPayment      = "payment"
 )
 
 // checked is the credit check of an order: the block it gives, what
@@ -373,14 +375,15 @@ func (e *Endpoints) creditCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 	return c, e.ask(ctx, tx, o, le, &c)
 }
 
-// blockedCheck checks an order blocked for credit again when a change
-// moves its value (V063; ADR-0066, As built V063): what is open of the
-// order after the change (valueOpen), with the customer's exposure,
-// which does not hold a blocked order and holds its billed part as open
-// items while unpaid. Within the limit the block is lifted; over it the
-// order stays blocked, recording its whole value.
-func (e *Endpoints) blockedCheck(ctx context.Context, tx pgx.Tx, o Order, after []OrderItem, le tenancy.Entity) (checked, error) {
-	c := checked{block: NoBlock, occasion: onChange, again: true}
+// blockedCheck checks an order blocked for credit again (V063, V064;
+// ADR-0066, As built V063 and V064), on the occasion of a change that
+// moves its value or of a payment by its customer: what is open of the
+// order with items (valueOpen), with the customer's exposure, which does
+// not hold a blocked order and holds its billed part as open items while
+// unpaid. Within the limit the block is lifted; over it the order stays
+// blocked, recording its whole value.
+func (e *Endpoints) blockedCheck(ctx context.Context, tx pgx.Tx, o Order, after []OrderItem, le tenancy.Entity, occasion string) (checked, error) {
+	c := checked{block: NoBlock, occasion: occasion, again: true}
 	if err := e.valueOpen(ctx, tx, o, after, le, &c); err != nil {
 		return checked{}, err
 	}

@@ -4818,8 +4818,11 @@ components:
         the items, which equal it, net of the residual items it left and the
         payment difference it wrote off (T75f). It carries the amount and the
         number of items, not the items, and names the customer by id and
-        number, never by name. `GET /v1/incoming-payments/{id}` returns the
-        document, which never changes. Subject is the incoming payment id.
+        number, never by name. The sales context reads it (the durable
+        consumer `sales-credit-releases`, V064) and checks the customers'
+        sales orders blocked for credit again.
+        `GET /v1/incoming-payments/{id}` returns the document, which never
+        changes. Subject is the incoming payment id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -4931,7 +4934,9 @@ components:
         `none` or `blocked` for an order just confirmed (T77b); a blocked
         one is also published as SalesOrderCreditBlocked. A blocked order a
         credit manager rejects is published `cancelled` with `credit_block`
-        `rejected` (T77f).
+        `rejected` (T77f). A blocked order whose block a change (V063) or a
+        payment of its customer (V064, by the system's principal) lifts is
+        published with `credit_block` `none`, its status kept.
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -6851,7 +6856,7 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
-        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). Always sent from V063; optional, as events published before it lack it."}
+        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). The check after a payment of the customer (`payment`, V064) only lifts a block and is never sent here. Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
         checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
         limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
