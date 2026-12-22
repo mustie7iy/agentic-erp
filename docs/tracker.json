@@ -3355,7 +3355,7 @@
        {
         "s": "D",
         "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
-        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · no reverse action on the screens (unscreened.go: reverseRevenueRecognitionRun undecided) · ADR-0068 As built V047",
+        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · the reversal's form on the run's page since lane scr141 (revrec_runs.go revRecRunReverse, TestRevRecRunReverseStubbed, e2e TestRoundTripsOfRevenueContracts) · ADR-0068 As built V047",
         "src": "po:2026-12-09 · adr:ADR-0068",
         "c": []
        },

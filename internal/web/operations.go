@@ -464,5 +464,6 @@ var Screens = func() map[string][]Operation {
 	// And the screens of what batches 140 and 141 built (lane scr141).
 	maps.Copy(screens, coSegmentScreens)
 	maps.Copy(screens, priceBatchScreens)
+	maps.Copy(screens, scheduleLineScreens)
 	return screens
 }()

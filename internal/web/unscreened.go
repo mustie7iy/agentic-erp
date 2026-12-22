@@ -243,8 +243,6 @@ var unscreened = map[string]noScreen{
 	"mapCatalogItemMaterials":        {catUndecided, uCatalogManage, ""},
 	"updateContract":                 {catLater, rPurchasingLater, lPurchasing},
 	"createScheduleLine":             {catLater, rPurchasingLater, lPurchasing},
-	"updateScheduleLine":             {catLater, rPurchasingLater, lPurchasing},
-	"deleteScheduleLine":             {catLater, rPurchasingLater, lPurchasing},
 	"cancelContract":                 {catUndecided, uContract, ""},
 	"renewContract":                  {catLater, rPurchasingLater, lPurchasing},
 	"createGrIrClearing":             {catLater, rPurchasingLater, lPurchasing},

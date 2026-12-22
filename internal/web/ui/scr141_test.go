@@ -35,6 +35,15 @@ func scr141Components() map[string]templ.Component {
 	run.Reversal, run.Refusal = nil, &r
 	run.Reverse = &RevRecReverseForm{Action: RevenueRunReversePath("1"), CSRF: "c", ETag: `"1"`, Key: "k", Reason: "", ReasonErr: i18n.ActionReasonNeeded}
 	out["RevRecRun reverse"] = RevRecRun(signedIn(), run)
+	out["ScheduleLinePage"] = ScheduleLinePage(signedIn(), ScheduleLineForm{Contract: "5100000123", ContractPath: ContractPath("c1"), Line: 2, Item: 1,
+		Key: "CHAIR-01", Description: "Office chairs", Unit: "EA", CSRF: "c", ETag: `"2"`, Date: "x", Quantity: "y", DateError: i18n.ActionDateInvalid,
+		QuantityError: i18n.EntryQuantityInvalid, Refusal: &r})
+	out["ScheduleLinePage barred"] = ScheduleLinePage(signedIn(), ScheduleLineForm{Barred: true, ContractPath: ContractPath("c1"), Line: 2})
+	schedule := contractPageOf(true)
+	for i := range schedule.Schedule {
+		schedule.Schedule[i].Edit = ScheduleLinePath("c1", schedule.Schedule[i].No)
+	}
+	out["Contract lines to change"] = Contract(signedIn(), schedule)
 	for name, f := range priceBatchForms() {
 		out["SalesPriceChangePage "+name] = SalesPriceChangePage(signedIn(), f)
 		out["SalesPriceUploadPage "+name] = SalesPriceUploadPage(signedIn(), f)
@@ -122,6 +131,7 @@ func TestScr141Views(t *testing.T) {
 			"Fixed discount", "The first 3 of 300 records are shown"}},
 		"upload":  {SalesPriceUploadPage(signedIn(), priceBatchForms()["preview"]), []string{`enctype="multipart/form-data"`, "Record the prices"}},
 		"cancel":  {scr141Components()["ArInvoice cancel"], []string{`action="/customer-invoices/1/cancel"`, "Cancel the draft", `name="comment"`}},
+		"line":    {scr141Components()["ScheduleLinePage"], []string{"Schedule line 2", "CHAIR-01", `action="/purchasing/contracts/c1/lines/2/delete"`}},
 		"reverse": {scr141Components()["RevRecRun reverse"], []string{`action="/revenue-runs/1/reverse"`, "Reverse the run", "Enter the reason"}},
 	} {
 		var b strings.Builder
