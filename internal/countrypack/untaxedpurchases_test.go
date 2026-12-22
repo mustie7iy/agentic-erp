@@ -19,8 +19,7 @@ import (
 // reading the adviser has not confirmed (packs/ae/TAX-PENDING-A013.md);
 // every file but pack.yaml and tax.yaml is 2026.14's byte for byte, and
 // so is the rest of tax.yaml's content; no earlier UAE version has the
-// reading. It is the latest UAE pack by number. Applied to a company, the
-// document validates with the reading.
+// reading. Applied to a company, the document validates with the reading.
 func TestUAEPack2026_15(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -34,7 +33,7 @@ func TestUAEPack2026_15(t *testing.T) {
 		t.Errorf("sign-off: got %+v, want none: the reading waits for the tax adviser", next.Manifest.SignOff)
 	}
 	for _, p := range lib.All() {
-		if p.Manifest.Country == "AE" && p != next && p.Tax.Settings.AuditFile != nil {
+		if p.Manifest.Country == "AE" && p != next && p != lib.Get("AE", "2026.16") && p.Tax.Settings.AuditFile != nil { // 2026.16 is 2026.15 plus V294
 			t.Errorf("%s's audit file readings: got %+v, want none", p.Dir(), p.Tax.Settings.AuditFile)
 		}
 	}
@@ -55,8 +54,8 @@ func TestUAEPack2026_15(t *testing.T) {
 		t.Errorf("tax codes: got %+v, want 2026.14's", next.Tax.TaxCodes)
 	}
 	sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
-	if got := lib.Latest("AE"); got != next {
-		t.Errorf("Latest(AE): got %s, want %s", got.Dir(), next.Dir())
+	if next.Tax.Settings.TaxDate != nil {
+		t.Errorf("2026.15's tax date rule: got %+v, want none (V294 came with 2026.16)", next.Tax.Settings.TaxDate)
 	}
 	o := Options{Company: "1000", On: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), FiscalYear: 2026}
 	doc, _, err := Apply(companyIn(t, "AE", "AED"), next, lib, o)

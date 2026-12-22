@@ -114,7 +114,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // schedule line changed or deleted) and of 000596 and 000595 (an order
 // item's catalog item), and uaemust's of 000598 and 000597 (what an
 // e-invoice's customer document is), and billing's of 000600 and 000599
-// (an item billed as ordered) revert what their ups added,
+// (an item billed as ordered), and taxdate's of 000602 and 000601 (a
+// billing document's and a customer invoice's tax date) revert what their
+// ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -223,6 +225,8 @@ func TestDownsRevert(t *testing.T) {
 			"customer_document", ""},
 		{[]string{"000600_validate_sales_billing_basis", "000599_sales_billing_basis"}, "sales", "sales_order_item", "billing_basis", ""},
 		{[]string{"000600_validate_sales_billing_basis", "000599_sales_billing_basis"}, "sales", "quotation_item", "billing_basis", ""},
+		{[]string{"000602_validate_billing_tax_date", "000601_billing_tax_date"}, "sales", "billing_document", "tax_date", ""},
+		{[]string{"000602_validate_billing_tax_date", "000601_billing_tax_date"}, "receivables", "customer_invoice", "tax_date", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

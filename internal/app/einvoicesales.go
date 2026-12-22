@@ -240,7 +240,8 @@ func coded(l *einvoicing.SaleLine, taxCode string, c ledger.TaxCode, exemptions 
 }
 
 // saleLines are the document's items with their codes' categories and
-// rates on its date, each code read once, and the exemption reason the
+// rates on its tax date (its invoice date unless billing gave a date of
+// supply, V294), the rates its tax was posted at, each code read once, and the exemption reason the
 // company's configuration names for an exempt code (IBT-186, config
 // TaxCode.ExemptionReason; ADR-0061 As built V029).
 func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]einvoicing.SaleLine, error) {
@@ -261,7 +262,7 @@ func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]ei
 		if it.TaxCode != nil {
 			c, ok := codes[*it.TaxCode]
 			if !ok {
-				if c, _, err = (ledger.Accounts{}).TaxCode(ctx, v.LegalEntityID, *it.TaxCode, v.InvoiceDate); err != nil {
+				if c, _, err = (ledger.Accounts{}).TaxCode(ctx, v.LegalEntityID, *it.TaxCode, v.TaxDate); err != nil {
 					return nil, err
 				}
 				codes[*it.TaxCode] = c // a code without a rate that day is the zero TaxCode: no category, which the rules name

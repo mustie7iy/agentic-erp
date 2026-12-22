@@ -621,6 +621,16 @@ settings cannot simply overwrite their document.
   version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_15`).
   The setting changes nothing in 2026.10 to 2026.14 (ADR-0061 As built
   A013).
+- **As built (V294, the tax date of a billing document): UAE 2026.16 and
+  Canada 2026.15** are 2026.15 and 2026.14 plus `tax_settings.tax_date`
+  (the UAE's `earliest_supply` with an invoice late after 14 days,
+  Canada's `invoice_date` with one late after the end of the following
+  month; product owner 2026-12-21), unsigned (`packs/*/TAX-PENDING-V294.md`;
+  the legal references to be confirmed by the tax adviser): production
+  refuses them until the adviser signs, and 2026.10 and 2026.13 stay the
+  latest signed versions; only `pack.yaml` and `tax.yaml` differ
+  (`TestTaxDatePacks`). Without the setting the billing date stays the
+  tax date (ADR-0067 As built V294).
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -34,6 +35,48 @@ type TaxSettings struct {
 	// specification leaves open (ADR-0061 As built A013); nil: as the
 	// specification alone says, which refuses what it does not cover.
 	AuditFile *AuditFileSettings `yaml:"audit_file,omitempty" json:"audit_file,omitempty"`
+	// TaxDate is how a billing document's tax date is set and when its
+	// invoice is late (ADR-0067 As built V294); nil: the billing date, and
+	// no warning.
+	TaxDate *TaxDateRule `yaml:"tax_date,omitempty" json:"tax_date,omitempty"`
+}
+
+// TaxDateRule is the country's rule for the tax date (the date of supply)
+// of what a billing document bills (ADR-0067 As built V294).
+type TaxDateRule struct {
+	// Basis is TaxDateInvoice (the billing date) or TaxDateEarliestSupply
+	// (the earlier of the billing date and the first goods issue or
+	// delivery of what the document bills).
+	Basis string `yaml:"basis" json:"basis"`
+	// LateInvoice is when an invoice is late after its supply; nil: never.
+	LateInvoice *LateInvoice `yaml:"late_invoice,omitempty" json:"late_invoice,omitempty"`
+	// Source is the law the rule rests on.
+	Source string `yaml:"source" json:"source"`
+	// PendingSignOff marks a rule the tax specialist has not confirmed yet.
+	PendingSignOff bool `yaml:"pending_sign_off,omitempty" json:"pending_sign_off,omitempty"`
+}
+
+// Bases of TaxDateRule.Basis.
+const (
+	TaxDateInvoice        = "invoice_date"
+	TaxDateEarliestSupply = "earliest_supply"
+)
+
+// LateInvoice is the last day an invoice of a supply is on time: so many
+// days after the supply (WithinDays), or the end of the so manieth month
+// after the supply's month (ByEndOfMonthAfter); exactly one is set.
+type LateInvoice struct {
+	WithinDays        int `yaml:"within_days,omitempty" json:"within_days,omitempty"`
+	ByEndOfMonthAfter int `yaml:"by_end_of_month_after,omitempty" json:"by_end_of_month_after,omitempty"`
+}
+
+// DueBy is the last day an invoice of a supply made on supply is on time.
+func (l LateInvoice) DueBy(supply time.Time) time.Time {
+	if l.WithinDays > 0 {
+		return supply.AddDate(0, 0, l.WithinDays)
+	}
+	y, m, _ := supply.Date()
+	return time.Date(y, m+time.Month(l.ByEndOfMonthAfter)+1, 0, 0, 0, 0, 0, time.UTC) // day 0: the month's last day
 }
 
 // AuditFileSettings are a country pack's readings of its tax audit file's
@@ -158,7 +201,7 @@ func (s TaxSettings) RateTypeOrAverage() string {
 
 // IsZero reports whether the settings are all defaults.
 func (s TaxSettings) IsZero() bool {
-	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil && s.AuditFile == nil
+	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil && s.AuditFile == nil && s.TaxDate == nil
 }
 
 // Threshold is the tier's amount and whether a total equal to it is in the
@@ -228,17 +271,42 @@ func (v *validator) auditFile(path string, a AuditFileSettings) {
 	}
 }
 
+// taxDate checks the tax date rule: a known basis, at most one way an
+// invoice is late, within a year, and the law it rests on.
+func (v *validator) taxDate(path string, r TaxDateRule) {
+	if r.Basis != TaxDateInvoice && r.Basis != TaxDateEarliestSupply {
+		v.err(path+".basis", "basis %q must be %s or %s", r.Basis, TaxDateInvoice, TaxDateEarliestSupply)
+	}
+	if l := r.LateInvoice; l != nil {
+		days, months := l.WithinDays, l.ByEndOfMonthAfter
+		if (days == 0) == (months == 0) || days < 0 || days > 366 || months < 0 || months > 12 {
+			v.err(path+".late_invoice", "exactly one of within_days (1 to 366) and by_end_of_month_after (1 to 12) is required")
+		}
+	}
+	if strings.TrimSpace(r.Source) == "" {
+		v.err(path+".source", "the law the tax date rests on is required")
+	}
+}
+
 func twoCapitals(s string) bool {
 	return len(s) == 2 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'A' && s[1] <= 'Z'
 }
 
-func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
+// taxSections checks the settings' optional sections, each when given.
+func (v *validator) taxSections(path string, s TaxSettings) {
 	if s.DownPayments != nil {
 		v.downPayments(path+".down_payments", *s.DownPayments)
 	}
 	if s.AuditFile != nil {
 		v.auditFile(path+".audit_file", *s.AuditFile)
 	}
+	if s.TaxDate != nil {
+		v.taxDate(path+".tax_date", *s.TaxDate)
+	}
+}
+
+func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
+	v.taxSections(path, s)
 	if !slices.Contains(rateTypes, s.RateTypeOrAverage()) {
 		v.err(path+".rate_type", "rate type %q must be one of %v", s.RateType, rateTypes)
 	}

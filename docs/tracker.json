@@ -5999,8 +5999,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V294: the billing clerk's billing document carries a tax date, the date of supply its company's tax date rule gives (UAE: the earlier of the first goods issue or delivery billed and the billing date; Canada: the billing date), which the customer invoice takes for its rates and return period, and a warning when the invoice is late after the supply (UAE 14 days; Canada after the end of the following month); unsigned pack content (POST /v1/billing-documents)",
+        "r": "V294 · migrations 000601, 000602 · config TaxSettings.TaxDate · packs ae/2026.16, ca/2026.15 (no sign_off; packs/*/TAX-PENDING-V294.md) · internal/sales/taxdate.go, billing.go, billing_post.go · receivables Input.TaxDate, customer_invoice.tax_date · BillingDocument tax_date, supply_date, tax_date_warnings; CustomerInvoice tax_date · ADR-0067 As built V294 · scripts/walkthrough.sh step_billing_tax_date",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: billing posting variants: revenue account determination by customer and item group, credit and debit memos from billing, posting to a profit center or segment derived from the sales organization, cost of goods sold, rebate accruals, a tax date other than the billing date (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: billing posting variants: revenue account determination by customer and item group, credit and debit memos from billing, posting to a profit center or segment derived from the sales organization, cost of goods sold, rebate accruals (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T79b, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

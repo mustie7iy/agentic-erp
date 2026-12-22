@@ -27175,7 +27175,7 @@ paths:
       tags:
         - sales
       summary: Create a billing document for a sales order
-      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier documents billed, with no delivery. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item billed as ordered, with nothing else to bill, is refused as its delivery would be (409 `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
+      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier documents billed, with no delivery. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item billed as ordered, with nothing else to bill, is refused as its delivery would be (409 `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message); so too on the document's tax date, when it is earlier. The tax date (V294) is the company's tax date rule's (its `tax_settings.tax_date`, from its country pack): under the basis `earliest_supply` the earlier of the billing date and the first goods issue or delivery of the quantities billed (`supply_date`), else the billing date; a billing date after the rule's last day for the supply's invoice is warned of in `tax_date_warnings` (`invoice_late`), never refused. The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
       x-permission: sales.billing.write
       x-agent: false
       x-problem-codes:
@@ -33806,7 +33806,7 @@ paths:
       tags:
         - sales
       summary: Post a billing document as a customer invoice
-      description: "Posts a `created` billing document, once (ADR-0067 §9, T79b), at the version the caller read (`If-Match`): a customer invoice is entered in accounts receivable and posted, in the same transaction as the document's change, so either all of it happens or none. The invoice has the document's company, customer and currency, the billing date as its invoice date, which is its tax date, the sales order's payment term, and the document's items one for one, each with its description, account, amount and tax code; it names the billing document as its source (`source_document_id`, `source_document_number`). Accounts receivable calculates the output tax at the billing date's rates and posts the entry (document type `DR`, `source_context` `receivables`): it debits the customer's reconciliation account in the company with the invoice's gross amount, which is the customer's open item (`GET /v1/open-items`) with the order's payment term, and credits each item's account with its amount and output tax per tax code. The invoice's net amount is the document's to the minor unit, and its gross is net and tax exactly. Revenue is recognized as billed. The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The document becomes `posted` and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the invoice's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; an audit record and BillingDocumentPosted are written with it, beside the invoice's own (CustomerInvoiceChanged, CustomerInvoicePosted). The document's row is read under a lock: of two requests to post one document, one posts it and the other meets another version (412). One that is not `created` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted document. What accounts receivable or the ledger refuses leaves the document `created` and nothing posted, and is answered with their code, the document's number leading the detail and the document's own fields named: a customer that is not active, no longer a customer or blocked for posting in the company (422 `receivables.customer_not_usable`, `customer_id`) or whose data in the company is no longer there (the same code, without a field); an item's account that can no longer be posted (422 `receivables.account_not_postable`, `items[i].account_id`) or asks for a cost center the item does not carry (422 `ledger.cost_center_required`, `items[i].account_id`); a tax code that is no longer an output tax code of the company with a rate on the billing date (422 `receivables.unknown_tax_code`, `items[i].tax_code`); a company without the `customer_invoice` or `journal_dr` number range (422 `config.no_number_range`). A document refused for an item's account or tax code is posted once the configuration allows it again, or cancelled (`cancelBillingDocument`). A posted billing document is cancelled by `cancelBillingDocument`, which posts a credit memo; the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`). Human-only (`x-agent: false`)."
+      description: "Posts a `created` billing document, once (ADR-0067 §9, T79b), at the version the caller read (`If-Match`): a customer invoice is entered in accounts receivable and posted, in the same transaction as the document's change, so either all of it happens or none. The invoice has the document's company, customer and currency, the billing date as its invoice date, the document's `tax_date` as its tax date (the billing date unless the company's tax date rule gave an earlier date of supply, V294), the sales order's payment term, and the document's items one for one, each with its description, account, amount and tax code; it names the billing document as its source (`source_document_id`, `source_document_number`). Accounts receivable calculates the output tax at the tax date's rates, reported in the tax return period of the tax date, and posts the entry (document type `DR`, `source_context` `receivables`): it debits the customer's reconciliation account in the company with the invoice's gross amount, which is the customer's open item (`GET /v1/open-items`) with the order's payment term, and credits each item's account with its amount and output tax per tax code. The invoice's net amount is the document's to the minor unit, and its gross is net and tax exactly. Revenue is recognized as billed. The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The document becomes `posted` and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the invoice's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; an audit record and BillingDocumentPosted are written with it, beside the invoice's own (CustomerInvoiceChanged, CustomerInvoicePosted). The document's row is read under a lock: of two requests to post one document, one posts it and the other meets another version (412). One that is not `created` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted document. What accounts receivable or the ledger refuses leaves the document `created` and nothing posted, and is answered with their code, the document's number leading the detail and the document's own fields named: a customer that is not active, no longer a customer or blocked for posting in the company (422 `receivables.customer_not_usable`, `customer_id`) or whose data in the company is no longer there (the same code, without a field); an item's account that can no longer be posted (422 `receivables.account_not_postable`, `items[i].account_id`) or asks for a cost center the item does not carry (422 `ledger.cost_center_required`, `items[i].account_id`); a tax code that is no longer an output tax code of the company with a rate on the document's tax date (422 `receivables.unknown_tax_code`, `items[i].tax_code`); a company without the `customer_invoice` or `journal_dr` number range (422 `config.no_number_range`). A document refused for an item's account or tax code is posted once the configuration allows it again, or cancelled (`cancelBillingDocument`). A posted billing document is cancelled by `cancelBillingDocument`, which posts a credit memo; the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`). Human-only (`x-agent: false`)."
       x-permission: sales.billing.post
       x-agent: false
       x-problem-codes:
@@ -72851,7 +72851,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, kind, invoice_date,
-            currency, net_amount, tax_amount, gross_amount, status, items]
+            tax_date, currency, net_amount, tax_amount, gross_amount, status, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `customer_invoice` number range, which numbers credit and debit memos too.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that issued the invoice.", readOnly: true}
@@ -72867,7 +72867,8 @@ components:
               readOnly: true
             reference_invoice_id: {type: string, format: uuid, description: "The posted invoice a credit memo credits (`GET /v1/customer-invoices/{id}`). Absent on an invoice and on a credit memo naming none.", readOnly: true}
             reference_invoice_number: {type: string, description: "That invoice's document number; absent with `reference_invoice_id`.", readOnly: true}
-            invoice_date: {type: string, format: date, description: "The invoice date, its tax date.", readOnly: true}
+            invoice_date: {type: string, format: date, description: "The invoice date.", readOnly: true}
+            tax_date: {type: string, format: date, description: "The tax date, which decides the tax rates and the tax return period the invoice's tax is reported in: its invoice date, unless it was entered from a billing document whose company's tax date rule gave an earlier date of supply (the billing document's `tax_date`, V294).", readOnly: true}
             posting_date: {type: string, format: date, description: "The posting date entered; once posted, the date the invoice posted on. Absent on a draft entered without one.", readOnly: true}
             currency: {type: string, pattern: "^[A-Z]{3}$", description: "The invoice's currency (ISO 4217).", readOnly: true}
             net_amount: {$ref: "#/components/schemas/Money", description: "The sum of the items' net amounts."}
@@ -72911,6 +72912,7 @@ components:
           customer_name: Northwind Traders
           kind: invoice
           invoice_date: "2026-11-11"
+          tax_date: "2026-11-11"
           currency: CAD
           net_amount: {amount: "1000.00", currency: CAD}
           tax_amount: {amount: "50.00", currency: CAD}
@@ -75416,7 +75418,7 @@ components:
       additionalProperties: false
       properties:
         sales_order_id: {type: string, format: uuid, description: "The sales order to bill: one of a company the caller may act in."}
-        billing_date: {type: string, format: date, description: "The billing date, which the customer invoice it posts as takes as its invoice and tax date; absent: the company's date today in its time zone."}
+        billing_date: {type: string, format: date, description: "The billing date, which the customer invoice it posts as takes as its invoice date, and as its tax date unless the company's tax date rule gives an earlier date of supply (the document's `tax_date`, V294); absent: the company's date today in its time zone."}
     BillingDocumentPost:
       type: object
       description: Options for posting a billing document.
@@ -75467,7 +75469,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, sales_order_id,
-            sales_order_number, payment_term_code, billing_date, currency, net_amount, status, items]
+            sales_order_number, payment_term_code, billing_date, tax_date, tax_date_warnings, currency, net_amount, status, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `billing_document` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that bills.", readOnly: true}
@@ -75480,6 +75482,14 @@ components:
             sales_order_number: {type: string, description: "The sales order's document number.", readOnly: true}
             payment_term_code: {type: string, description: "The sales order's payment term, which the document is billed with.", readOnly: true}
             billing_date: {type: string, format: date, description: "The billing date: the one given, else the company's date in its time zone when the document was created.", readOnly: true}
+            tax_date: {type: string, format: date, description: "The tax date (the date of supply), set when the document was created by the company's tax date rule (its `tax_settings.tax_date`, from its country pack; V294) and taken by the customer invoice it posts as: it decides the tax rates and the tax return period. Under the basis `earliest_supply` (the UAE's pack) the earlier of the billing date and `supply_date`; under `invoice_date` (Canada's pack), or without a rule, the billing date. Never after the billing date. A document created before the rule existed shows its billing date.", readOnly: true}
+            supply_date: {type: string, format: date, description: "The first goods issue or confirmed delivery of the quantities the document bills, taken first in, first billed: of each order item, the earliest delivery not reversed whose quantity earlier documents have not billed. Absent when the document bills nothing delivered (an item billed as ordered, V287, beyond what is delivered), and on a document created before V294.", readOnly: true}
+            tax_date_warnings:
+              type: array
+              maxItems: 10
+              items: {$ref: "#/components/schemas/TaxDateWarning"}
+              description: "What the company's tax date rule warned of when the document was created: warnings, never refusals. Empty when it warned of nothing, without a rule, and on a document created before V294."
+              readOnly: true
             currency: {type: string, pattern: "^[A-Z]{3}$", description: "The document's currency (ISO 4217), the sales order's.", readOnly: true}
             net_amount: {$ref: "#/components/schemas/Money", description: "The sum of the items' amounts."}
             status:
@@ -75517,6 +75527,9 @@ components:
           sales_order_number: SO100001
           payment_term_code: NT30
           billing_date: "2026-11-20"
+          tax_date: "2026-11-20"
+          supply_date: "2026-11-18"
+          tax_date_warnings: []
           currency: CAD
           net_amount: {amount: "1500.00", currency: CAD}
           status: created
@@ -75534,6 +75547,21 @@ components:
               tax_code: GO5
               order_item_no: 1
               credited_amount: {amount: "0.00", currency: CAD}
+    TaxDateWarning:
+      type: object
+      description: "A warning of the company's tax date rule on a billing document (V294): its invoice is issued after the last day the rule gives for its supply."
+      required: [code, supply_date, due_by, source, pending_sign_off, message]
+      properties:
+        code:
+          type: string
+          x-extensible-enum: [invoice_late]
+          description: "What the rule warns of. `invoice_late`: the billing date is after `due_by`, the last day the invoice of the supply on `supply_date` is issued on time (the UAE's pack: 14 days after the date of supply; Canada's: the end of the month after the month of the delivery). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        supply_date: {type: string, format: date, description: "The supply the warning is about: the document's `supply_date`.", readOnly: true}
+        due_by: {type: string, format: date, description: "The last day the rule gives for the invoice.", readOnly: true}
+        source: {type: string, description: "The law the company's rule cites, as its country pack states it.", readOnly: true}
+        pending_sign_off: {type: boolean, description: "Whether the rule is one the tax specialist has not confirmed yet (an unsigned pack's).", readOnly: true}
+        message: {type: string, description: "The warning in words, for a person.", readOnly: true}
     IntercompanyBillingCreate:
       type: object
       description: "Bill an intercompany stock transport order's posted goods issue to the business partner that is the receiving company (S2i2): every item of the order once, with the supplying company's revenue account and output tax."

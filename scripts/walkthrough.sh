@@ -5894,9 +5894,10 @@ step_uae() {
   say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
   say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md). 2026.14 adds the tax invoice of an advance (step 178),"
   say "unsigned too (A005, packs/ae/TAX-PENDING-A005.md), and 2026.15 how the audit file lists a purchase line without a"
-  say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
+  say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md), and 2026.16 the tax date rule of a billing"
+  say "document (step 181), unsigned too (V294, packs/ae/TAX-PENDING-V294.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false, 2026.16 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -25267,6 +25268,105 @@ step_billing_without_delivery() {
   passed
 }
 
+# step_billing_tax_date is V294 (ADR-0067 As built V294; po:2026-12-21):
+# the tax date of a billing document, unsigned pack content
+# (packs/*/TAX-PENDING-V294.md). Ada applies UAE pack 2026.16 to $AE and
+# Canada 2026.15 to $CC. Desert Rose's installation in Dubai was
+# completed twenty days ago and is billed today: its tax date is the
+# completion's, the earlier date of supply, the invoice is warned late
+# after 14 days, and the customer invoice and its entry take that date.
+# Northwind's delivery of seventy days ago is billed today in Canada: its
+# tax date stays the billing date, and the invoice is warned late after
+# the end of the month following the delivery's.
+step_billing_tax_date() {
+  heading "Step 181 — The tax date of a billing document: UAE pack 2026.16 and Canada 2026.15 applied (unsigned); in the UAE the earlier date of supply, the invoice warned late after 14 days, the customer invoice and its entry dated so; in Canada the billing date, warned after the end of the following month"
+  local ae cr customer sales order doc invoice entry day past older
+  as ada
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  say "UAE pack 2026.16 adds the tax date rule the product owner decided on 2026-12-21: a billing document's tax date is the"
+  say "earlier of its first goods issue or delivery and its billing date, and an invoice more than 14 days after that supply"
+  say "is warned of. Its legal references are to be confirmed by the tax adviser (packs/ae/TAX-PENDING-V294.md); Ada"
+  say "applies it here, outside production:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.16\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.16 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the rule in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$AE"'") | .tax_settings.tax_date | "\(.basis) \(.late_invoice.within_days)"')" "earliest_supply 14"
+  tax_setting_governed "$cr" "UAE pack 2026.16" "Billing documents dated by the date of supply"
+  say "Canada 2026.15 keeps the invoice date as the tax date and warns when the invoice is issued after the end of the month"
+  say "following the delivery's (packs/ca/TAX-PENDING-V294.md); Ada applies it to $CC:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.15\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "Canada's rule in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$CC"'") | .tax_settings.tax_date | "\(.basis) \(.late_invoice.by_end_of_month_after)"')" "invoice_date 1"
+  tax_setting_governed "$cr" "Canada pack 2026.15" "Late invoices warned of"
+  as sally
+  day=$(ZONE=Asia/Dubai company_day)
+  past=$(date -u -d "$day -20 days" +%F 2>/dev/null || date -u -j -v-20d -f %F "$day" +%F)
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose"
+  customer=$(field '.items[0].id')
+  [ -n "$customer" ] || fail "step 145's customer Desert Rose Retail is not there"
+  sales=$(company_account "$ae" 4000)
+  say "Desert Rose ordered the installation of its new showroom shelving, which $AE's fitters completed on $past:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): net \(.net_amount.amount) \(.net_amount.currency)"' createSalesOrder \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"currency\": \"AED\", \"items\": [{\"item_key\": \"SHELF-INSTALL\", \"description\": \"Showroom shelving installation\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2000.00\", \"currency\": \"AED\"}, \"account_id\": \"$sales\", \"tax_code\": \"S5\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    local tag=$ETAG
+    as ruth
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$past\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  as ruth
+  say "Ruth bills it only today. The date of supply is the completion, the earlier date, so it is the document's tax date;"
+  say "twenty days is more than the 14 the rule gives, so the document is warned of, not refused:"
+  api 201 '"billing document \(.document_number): billed \(.billing_date), tax date \(.tax_date), supply \(.supply_date)", (.tax_date_warnings[] | "  warning \(.code): \(.message)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\", \"billing_date\": \"$day\"}"
+  doc=$(field .id)
+  expect "the document's dating" "$(field '"\(.tax_date) \(.supply_date) \([.tax_date_warnings[] | "\(.code) \(.pending_sign_off)"] | join(","))"')" "$past $past invoice_late true"
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  invoice=$(field .customer_invoice_id)
+  say "The customer invoice is dated today and taxed at the date of supply, which its entry carries into the VAT return:"
+  api 200 '"customer invoice \(.document_number): invoice date \(.invoice_date), tax date \(.tax_date), tax \(.tax_amount.amount) \(.currency)"' \
+    getCustomerInvoice -p "id=$invoice"
+  expect "the invoice's dates and tax" "$(field '"\(.invoice_date) \(.tax_date) \(.tax_amount.amount)"')" "$day $past 100.00"
+  entry=$(field .journal_entry_id)
+  api 200 '"journal entry \(.document_number): tax date \(.tax_date)"' getJournalEntry -p "id=$entry"
+  expect "the entry's tax date" "$(field .tax_date)" "$past"
+  as sally
+  day=$(company_day)
+  older=$(date -u -d "$day -70 days" +%F 2>/dev/null || date -u -j -v-70d -f %F "$day" +%F)
+  sales=$(account 4000)
+  say "In Canada, Northwind's survey report was delivered on $older and is billed only today:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): net \(.net_amount.amount) \(.net_amount.currency)"' createSalesOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"SURVEY-REPORT\", \"description\": \"Survey report\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"300.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    local tag=$ETAG
+    as ruth
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$older\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  as ruth
+  say "Canada's tax date stays the billing date; the invoice comes after the end of the month following the delivery's:"
+  api 201 '"billing document \(.document_number): billed \(.billing_date), tax date \(.tax_date), supply \(.supply_date)", (.tax_date_warnings[] | "  warning \(.code): \(.message)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\", \"billing_date\": \"$day\"}"
+  expect "the Canadian document's dating" "$(field '"\(.tax_date) \(.supply_date) \([.tax_date_warnings[] | .code] | join(","))"')" "$day $older invoice_late"
+  doc=$(field .id)
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  invoice=$(field .customer_invoice_id)
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  expect "the Canadian invoice's dates" "$(field '"\(.invoice_date) \(.tax_date)"')" "$day $day"
+  passed
+}
+
 # step_uae_untaxed_purchase is A013 (ADR-0061 As built A013; po:2026-12-06,
 # po:2026-12-20): a supplier invoice line without a tax code in the FTA VAT
 # Audit File, read from the specification and unsigned
@@ -27670,7 +27770,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_billing_without_delivery step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_billing_without_delivery step_billing_tax_date step_close'
 
 main() {
   stop_unseen

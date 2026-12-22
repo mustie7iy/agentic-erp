@@ -62,6 +62,15 @@ type BillingDocument struct {
 	OrderNumber     string
 	PaymentTermCode string
 	BillingDate     time.Time
+	// TaxDate is the date of supply the company's tax date rule gave when
+	// the document was created, which its customer invoice takes (V294);
+	// SupplyDate the first goods issue or delivery of what it bills, nil
+	// when it bills nothing delivered; TaxDateWarnings what the rule
+	// warned of. A document created before V294 has its billing date, no
+	// supply date and no warning.
+	TaxDate         time.Time
+	SupplyDate      *time.Time
+	TaxDateWarnings []TaxDateWarning
 	Currency        string
 	Exponent        int
 	Net             money.Minor
@@ -100,7 +109,7 @@ type BillingInput struct {
 const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.customer_id, b.sales_order_id,
 		(SELECT o.document_number FROM sales.sales_order o WHERE o.tenant_id = b.tenant_id AND o.id = b.sales_order_id),
 		(SELECT o.payment_term_code FROM sales.sales_order o WHERE o.tenant_id = b.tenant_id AND o.id = b.sales_order_id),
-		b.billing_date, b.currency, c.exponent, b.net_amount, b.status, b.posting_date, b.customer_invoice_id, b.customer_invoice_number,
+		b.billing_date, coalesce(b.tax_date, b.billing_date), b.supply_date, b.tax_date_warnings, b.currency, c.exponent, b.net_amount, b.status, b.posting_date, b.customer_invoice_id, b.customer_invoice_number,
 		b.journal_entry_year, b.journal_entry_id,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'item_key', t.item_key, 'material_id', t.material_id, 'description', t.description,
 			'quantity', trim_scale(i.quantity)::text, 'unit', t.uom_code, 'unit_price', i.unit_price, 'price_unit', i.price_unit,
@@ -123,7 +132,7 @@ const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.cust
 func scanBilling(row pgx.Row) (BillingDocument, error) {
 	var b BillingDocument
 	err := row.Scan(&b.ID, &b.DocumentNumber, &b.LegalEntityID, &b.CustomerID, &b.OrderID, &b.OrderNumber, &b.PaymentTermCode, &b.BillingDate,
-		&b.Currency, &b.Exponent, &b.Net, &b.Status, &b.PostingDate, &b.InvoiceID, &b.InvoiceNumber, &b.EntryYear, &b.EntryID, &b.Items, &b.Cancellation, &b.Version, &b.CreatedAt, &b.CreatedBy, &b.UpdatedAt, &b.UpdatedBy)
+		&b.TaxDate, &b.SupplyDate, &b.TaxDateWarnings, &b.Currency, &b.Exponent, &b.Net, &b.Status, &b.PostingDate, &b.InvoiceID, &b.InvoiceNumber, &b.EntryYear, &b.EntryID, &b.Items, &b.Cancellation, &b.Version, &b.CreatedAt, &b.CreatedBy, &b.UpdatedAt, &b.UpdatedBy)
 	return b, errs.Wrapf(err, "scan billing document")
 }
 
@@ -181,7 +190,11 @@ func (e *Endpoints) CreateBilling(ctx context.Context, in BillingInput) (Billing
 	if err != nil {
 		return BillingDocument{}, err
 	}
-	if err := e.billableOn(ctx, o, items, date); err != nil {
+	dating, err := e.dateTax(ctx, tx, le.Code, o, items, date)
+	if err != nil {
+		return BillingDocument{}, err
+	}
+	if err := e.billableBy(ctx, o, items, date, dating.date); err != nil {
 		return BillingDocument{}, err
 	}
 	number, err := e.number(ctx, le.ID, BillingRange, date)
@@ -192,7 +205,7 @@ func (e *Endpoints) CreateBilling(ctx context.Context, in BillingInput) (Billing
 	if err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
-	b, err := insertBilling(ctx, tx, p, o, number, date, items)
+	b, err := insertBilling(ctx, tx, p, o, number, date, dating, items)
 	if err != nil {
 		return BillingDocument{}, err
 	}
@@ -303,11 +316,20 @@ func billedAmounts(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) (map[int32
 	return out, nil
 }
 
-// billableOn refuses a billing document of the order dated date one of
-// whose items can no longer be billed on that date (422
+// billableBy refuses a billing document of the order dated date whose
+// items cannot be billed on that date or, when it is earlier, on its tax
+// date (billableOn): their codes' rates are the tax date's (V294).
+func (e *Endpoints) billableBy(ctx context.Context, o Order, items []BillingItem, date, taxDate time.Time) error {
+	if err := e.billableOn(ctx, o, items, date); err != nil || taxDate.Equal(date) {
+		return err
+	}
+	return e.billableOn(ctx, o, items, taxDate)
+}
+
+// billableOn refuses a billing document of the order one of whose items
+// can no longer be billed on date, its billing or its tax date (422
 // sales.order_item_not_billable naming sales_order_id, with the order
-// item in the message): recheck's rules, the billing date being the tax
-// date (ADR-0063 §4). An order's items were checked when they were
+// item in the message): recheck's rules. An order's items were checked when they were
 // entered, on the order's or the quotation's date, and are not changed in
 // the first version, so such an order cannot be billed on that date; the
 // document is refused here rather than created and never posted.
@@ -329,7 +351,8 @@ func (e *Endpoints) billableOn(ctx context.Context, o Order, items []BillingItem
 // insertBilling writes the billing document with its items and returns
 // it as it reads. Its net value is the sum of its items' amounts, at most
 // the order's.
-func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, number string, date time.Time, items []BillingItem) (BillingDocument, error) {
+func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, number string, date time.Time, dating taxDating,
+	items []BillingItem) (BillingDocument, error) {
 	id := uuid.Must(uuid.NewV7())
 	n := len(items)
 	nos, orderNos, quantities, amounts := make([]int32, n), make([]int32, n), make([]string, n), make([]money.Minor, n)
@@ -338,9 +361,9 @@ func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, 
 	}
 	net, _ := money.Sum(amounts...) // at most the order's net value, which is in range
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.billing_document (tenant_id, id, document_number, legal_entity_id, customer_id, sales_order_id,
-			billing_date, currency, net_amount, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
-		p.TenantID, id, number, o.LegalEntityID, o.CustomerID, o.ID, date, o.Currency, net, Created, p.ID); err != nil {
+			billing_date, currency, net_amount, status, created_by, updated_by, tax_date, supply_date, tax_date_warnings)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13, $14)`,
+		p.TenantID, id, number, o.LegalEntityID, o.CustomerID, o.ID, date, o.Currency, net, Created, p.ID, dating.date, dating.supply, dating.warnings); err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: insert billing document %s: %w", id, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount)
@@ -367,6 +390,7 @@ func recordBilling(ctx context.Context, b BillingDocument, le tenancy.Entity, cu
 		"legal_entity_code": le.Code, "customer_id": b.CustomerID, "customer_number": customerNumber, "sales_order_id": b.OrderID,
 		"sales_order_number": b.OrderNumber, "billing_date": date, "net_amount": net, "status": b.Status, "status_before": nil, "version": b.Version}
 	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "sales_order_id": b.OrderID,
-		"sales_order_number": b.OrderNumber, "billing_date": date, "status": b.Status, "net_amount": net, "items": len(b.Items)}
+		"sales_order_number": b.OrderNumber, "billing_date": date, "tax_date": b.TaxDate.Format(time.DateOnly), "tax_date_warnings": len(b.TaxDateWarnings),
+		"status": b.Status, "net_amount": net, "items": len(b.Items)}
 	return record(ctx, "sales.billing_document.create", "billing_document", "billing_document_changed", b.ID, detail, payload)
 }

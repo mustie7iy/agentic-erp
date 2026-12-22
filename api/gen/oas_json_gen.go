@@ -42686,6 +42686,24 @@ func (s *BillingDocument) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.BillingDate)
 	}
 	{
+		e.FieldStart("tax_date")
+		json.EncodeDate(e, s.TaxDate)
+	}
+	{
+		if s.SupplyDate.Set {
+			e.FieldStart("supply_date")
+			s.SupplyDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		e.FieldStart("tax_date_warnings")
+		e.ArrStart()
+		for _, elem := range s.TaxDateWarnings {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
 		e.FieldStart("currency")
 		e.Str(s.Currency)
 	}
@@ -42749,7 +42767,7 @@ func (s *BillingDocument) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfBillingDocument = [28]string{
+var jsonFieldsNameOfBillingDocument = [31]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -42767,17 +42785,20 @@ var jsonFieldsNameOfBillingDocument = [28]string{
 	14: "sales_order_number",
 	15: "payment_term_code",
 	16: "billing_date",
-	17: "currency",
-	18: "net_amount",
-	19: "status",
-	20: "posting_date",
-	21: "customer_invoice_id",
-	22: "customer_invoice_number",
-	23: "journal_entry_id",
-	24: "journal_entry_year",
-	25: "journal_entry_number",
-	26: "cancellation",
-	27: "items",
+	17: "tax_date",
+	18: "supply_date",
+	19: "tax_date_warnings",
+	20: "currency",
+	21: "net_amount",
+	22: "status",
+	23: "posting_date",
+	24: "customer_invoice_id",
+	25: "customer_invoice_number",
+	26: "journal_entry_id",
+	27: "journal_entry_year",
+	28: "journal_entry_number",
+	29: "cancellation",
+	30: "items",
 }
 
 // Decode decodes BillingDocument from json.
@@ -42991,8 +43012,48 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"billing_date\"")
 			}
-		case "currency":
+		case "tax_date":
 			requiredBitSet[2] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.TaxDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_date\"")
+			}
+		case "supply_date":
+			if err := func() error {
+				s.SupplyDate.Reset()
+				if err := s.SupplyDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_date\"")
+			}
+		case "tax_date_warnings":
+			requiredBitSet[2] |= 1 << 3
+			if err := func() error {
+				s.TaxDateWarnings = make([]TaxDateWarning, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem TaxDateWarning
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.TaxDateWarnings = append(s.TaxDateWarnings, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_date_warnings\"")
+			}
+		case "currency":
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -43004,7 +43065,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -43014,7 +43075,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -43096,7 +43157,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancellation\"")
 			}
 		case "items":
-			requiredBitSet[3] |= 1 << 3
+			requiredBitSet[3] |= 1 << 6
 			if err := func() error {
 				s.Items = make([]BillingDocumentItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -43125,8 +43186,8 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 	for i, mask := range [4]uint8{
 		0b11011111,
 		0b11111111,
-		0b00001111,
-		0b00001000,
+		0b01111011,
+		0b01000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -116083,6 +116144,10 @@ func (s *CustomerInvoice) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.InvoiceDate)
 	}
 	{
+		e.FieldStart("tax_date")
+		json.EncodeDate(e, s.TaxDate)
+	}
+	{
 		if s.PostingDate.Set {
 			e.FieldStart("posting_date")
 			s.PostingDate.Encode(e, json.EncodeDate)
@@ -116190,7 +116255,7 @@ func (s *CustomerInvoice) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCustomerInvoice = [36]string{
+var jsonFieldsNameOfCustomerInvoice = [37]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -116208,25 +116273,26 @@ var jsonFieldsNameOfCustomerInvoice = [36]string{
 	14: "reference_invoice_id",
 	15: "reference_invoice_number",
 	16: "invoice_date",
-	17: "posting_date",
-	18: "currency",
-	19: "net_amount",
-	20: "tax_amount",
-	21: "gross_amount",
-	22: "status",
-	23: "payment_term_code",
-	24: "net_due_date",
-	25: "journal_entry_id",
-	26: "journal_entry_year",
-	27: "journal_entry_number",
-	28: "source_document_id",
-	29: "source_document_number",
-	30: "reversal_entry_id",
-	31: "reversal_entry_year",
-	32: "reversal_entry_number",
-	33: "reversal_posting_date",
-	34: "reversal_reason",
-	35: "items",
+	17: "tax_date",
+	18: "posting_date",
+	19: "currency",
+	20: "net_amount",
+	21: "tax_amount",
+	22: "gross_amount",
+	23: "status",
+	24: "payment_term_code",
+	25: "net_due_date",
+	26: "journal_entry_id",
+	27: "journal_entry_year",
+	28: "journal_entry_number",
+	29: "source_document_id",
+	30: "source_document_number",
+	31: "reversal_entry_id",
+	32: "reversal_entry_year",
+	33: "reversal_entry_number",
+	34: "reversal_posting_date",
+	35: "reversal_reason",
+	36: "items",
 }
 
 // Decode decodes CustomerInvoice from json.
@@ -116436,6 +116502,18 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"invoice_date\"")
 			}
+		case "tax_date":
+			requiredBitSet[2] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.TaxDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_date\"")
+			}
 		case "posting_date":
 			if err := func() error {
 				s.PostingDate.Reset()
@@ -116447,7 +116525,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"posting_date\"")
 			}
 		case "currency":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -116459,7 +116537,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -116469,7 +116547,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "tax_amount":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -116479,7 +116557,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "gross_amount":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				if err := s.GrossAmount.Decode(d); err != nil {
 					return err
@@ -116489,7 +116567,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"gross_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -116621,7 +116699,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reversal_reason\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 3
+			requiredBitSet[4] |= 1 << 4
 			if err := func() error {
 				s.Items = make([]CustomerInvoiceItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -116650,9 +116728,9 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 	for i, mask := range [5]uint8{
 		0b11011111,
 		0b00111111,
-		0b01111101,
+		0b11111011,
 		0b00000000,
-		0b00001000,
+		0b00010000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -351778,6 +351856,187 @@ func (s *TaxAuditFilePage) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *TaxAuditFilePage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *TaxDateWarning) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *TaxDateWarning) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("code")
+		e.Str(s.Code)
+	}
+	{
+		e.FieldStart("supply_date")
+		json.EncodeDate(e, s.SupplyDate)
+	}
+	{
+		e.FieldStart("due_by")
+		json.EncodeDate(e, s.DueBy)
+	}
+	{
+		e.FieldStart("source")
+		e.Str(s.Source)
+	}
+	{
+		e.FieldStart("pending_sign_off")
+		e.Bool(s.PendingSignOff)
+	}
+	{
+		e.FieldStart("message")
+		e.Str(s.Message)
+	}
+}
+
+var jsonFieldsNameOfTaxDateWarning = [6]string{
+	0: "code",
+	1: "supply_date",
+	2: "due_by",
+	3: "source",
+	4: "pending_sign_off",
+	5: "message",
+}
+
+// Decode decodes TaxDateWarning from json.
+func (s *TaxDateWarning) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode TaxDateWarning to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "code":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Code = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"code\"")
+			}
+		case "supply_date":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.SupplyDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_date\"")
+			}
+		case "due_by":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.DueBy = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"due_by\"")
+			}
+		case "source":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.Source = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"source\"")
+			}
+		case "pending_sign_off":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Bool()
+				s.PendingSignOff = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pending_sign_off\"")
+			}
+		case "message":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.Message = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"message\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode TaxDateWarning")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00111111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfTaxDateWarning) {
+					name = jsonFieldsNameOfTaxDateWarning[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *TaxDateWarning) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *TaxDateWarning) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

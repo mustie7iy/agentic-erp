@@ -2741,3 +2741,89 @@ service or a charge had to be confirmed as delivered by hand
   quantity is ever left above an item's quantity; (10) tax follows the
   existing determination: the billing date is the tax date (ADR-0063 §4),
   nothing new.
+
+### V294 The tax date of a billing document: the date of supply (migrations 000601, 000602)
+Approved list item V294 (product owner 2026-12-02, 2026-12-20), built as
+the product owner decided on 2026-12-21 ("approved ... proceed with all
+seven recommendations"): a tax date on the billing document. UAE: the
+earliest of goods issue or service completion, payment received, invoice
+date; a warning when the invoice is more than 14 days after it. Canada:
+the invoice date; a warning when the invoice is issued after the end of
+the month following delivery. Until V294 the billing date was the tax
+date (As built V287 (10); ADR-0063 §4).
+- **The rule is the country pack's, unsigned.** `config.TaxSettings.TaxDate`
+  (`tax_settings.tax_date`: `basis` `earliest_supply` or `invoice_date`,
+  `late_invoice` `within_days` or `by_end_of_month_after`, `source`,
+  `pending_sign_off`; validated, tier 3 as every tax setting) is brought
+  by UAE pack 2026.16 (`earliest_supply`, 14 days) and Canada 2026.15
+  (`invoice_date`, the end of the month after), both without `sign_off`
+  (packs/ae/TAX-PENDING-V294.md, packs/ca/TAX-PENDING-V294.md): production
+  refuses to apply them until the tax adviser signs. Their legal
+  references (UAE Decree-Law No. 8 of 2017 Art. 25 and 67(1), Executive
+  Regulation Art. 59(13); Canada's Excise Tax Act s. 168) were the
+  coordinator's from memory, not read again for V294 (Art. 67(1) and
+  59(13) were read for A005): every one is to be confirmed by the tax
+  adviser. A company without a rule, every company on an earlier pack,
+  keeps the billing date as the tax date and has no warning.
+- **The document's dating** (`internal/sales/taxdate.go`): when a billing
+  document is created, its `supply_date` is the first goods issue or
+  confirmed delivery of what it bills: per order item, its deliveries not
+  reversed taken first in, first billed by date and number, the quantity
+  earlier documents billed covering the earliest (`firstSupply`); its
+  `tax_date` is, under `earliest_supply`, the earlier of that and the
+  billing date, else the billing date (`dated`); a billing date after the
+  rule's last day for the supply (`config.LateInvoice.DueBy`) adds a
+  `tax_date_warnings` entry `invoice_late` with the supply date, the last
+  day, the rule's source and whether it is pending sign-off. A warning
+  never refuses. All three are kept with the document (migration 000601;
+  none is updated by the application) and shown on `BillingDocument`; a
+  document created before shows its billing date, no supply date and no
+  warning. The items are checked as billable on the tax date too, when it
+  is earlier (`billableOn`, 422 `sales.order_item_not_billable`).
+- **The invoice takes it.** `PostBilling` enters the customer invoice with
+  `receivables.Input.TaxDate`, which only an invoice entered from a source
+  document may give and never after its invoice date (a caller's error
+  otherwise; `customer_invoice_tax_date`); receivables calculates the tax
+  at that date's rates when the invoice is entered and posted, and the
+  ledger posting's `TaxDate` is it, so the tax items carry it into that
+  date's return period. It is the document's date, not a person's choice,
+  so a date in a period whose return is prepared or filed is not refused:
+  the tax is that period's late item, for its amendment or the next
+  return (ADR-0049 P7), as an invoice's is. `CustomerInvoice.tax_date`
+  shows it (the invoice date when none was given). The PINT AE rendering
+  reads the lines' categories and rates at the tax date
+  (`internal/app/einvoicesales.go`).
+- Contract: `tax_date`, `supply_date`, `tax_date_warnings`
+  (`TaxDateWarning`) on `BillingDocument`; `tax_date` on
+  `CustomerInvoice`; `createBillingDocument`'s and `postBillingDocument`'s
+  descriptions. No new operation, permission, event or problem code; the
+  audit record of the creation carries the tax date and the number of
+  warnings; BillingDocumentChanged is unchanged.
+- Walkthrough `step_billing_tax_date` (step 181): Ada applies UAE 2026.16
+  and Canada 2026.15 as governed changes; Desert Rose's installation
+  completed twenty days ago and billed today has that day as its tax
+  date, is warned `invoice_late`, and its customer invoice and entry
+  carry the tax date; Northwind's delivery of seventy days ago billed in
+  Canada keeps the billing date, warned `invoice_late`.
+- **Decided by default:** (1) "payment received" moves no billing
+  document's tax date: a payment received before the invoice is a
+  customer advance, taxed at its own receipt (ADR-0063 As built V005,
+  A005), and no other payment reaches a sales order before its invoice;
+  (2) "service completion" is the service's confirmed delivery
+  (`confirmSalesDelivery`); an item billed as ordered (V287) beyond what
+  is delivered has none, so its tax date is the billing date; (3) one tax
+  date per document, its earliest supply's, as the ledger keeps one per
+  entry (several deliveries billed together take the earliest; billing
+  them apart gives each its own); (4) the rule is read when the document
+  is created and kept, so a later change of the company's rule does not
+  re-date a created document; (5) a billing date given before the supply
+  is the tax date, with no warning; (6) 14 days are calendar days;
+  (7) intercompany billing (S2i2), credit memos and cancellations keep
+  their dates as before (a cancellation's credit memo gives back the tax
+  the invoice bore, at its own date). Open for the tax adviser: the
+  questions in the two TAX-PENDING-V294 files, and whether the e-invoice
+  must state the tax point date (PINT AE IBT-007), which is not sent,
+  and whether a foreign-currency invoice's VAT is converted to AED at the
+  date of supply's rate (the ledger converts at the posting date's, as
+  for every entry with its own tax date; review:taxdate). Default (1) is
+  listed for the product owner to overrule.
