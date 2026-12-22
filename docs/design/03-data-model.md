@@ -2914,6 +2914,22 @@ reading one's own reports need `payables.expense.submit`, naming and
 removing employees `payables.expense.employee.assign`; the submission
 reads the caller's assignment `FOR SHARE`, so a removal waits for it.
 
+Since V111b (ADR-0074 As built; migrations 000601 and 000602) a report
+its employee submits goes to its approval: it is created `submitted`,
+naming its approval request (`workflow_request_id`, object type
+`expense_report`; `expense_report_request_check` refuses a submitted
+report without one), or `approved` when its company's
+`expense_approval_tiers` ask no step for its amount. A submitted report
+becomes `approved`, `rejected` or `withdrawn` once, as its request
+completes, at its row lock; only an `entered` or an `approved` report is
+posted (`expense_report_posted_once` widened again: it also refuses a
+change of the request named and of `submitted_by_employee`), and every
+status but `entered` and `posted` is the employee's
+(`expense_report_submitted_check`). Deciding needs the approval
+permission `payables.expense.approve`, which agents never hold; the down
+of 000601 refuses rather than changes a report approved, rejected,
+withdrawn or waiting.
+
 The purchase-to-pay event log (T103a, ADR-0080) pages a company's supplier documents on no order by date and id through `supplier_invoice_without_order` (`tenant_id, legal_entity_id, invoice_date, id` where `purchase_order_id` is null; migration 000341).
 
 ## 3.10 Payments (`payments`)

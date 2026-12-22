@@ -3758,8 +3758,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V111 a manager approves what employees submit: a report its employee submits opens an approval request (object type expense_report) routed by its gross amount through the company's expense_approval_tiers (none: the controller approves every one; a tier without steps approves it at once); it waits submitted and becomes approved, rejected or withdrawn as the request completes, the employee never deciding it; only an entered or approved report is posted (409 payables.invalid_status for a submitted one)",
+        "r": "V111b · db/migrations/000601, 000602 · expense_report.workflow_request_id · expense_report_request_check · companies[].expense_approval_tiers · approvals.ExpenseReport · payables.expense.approve · payables.ExpenseApprovals · TestExpenseApprovalRouting · TestExpenseReportRules · TestExpenseApprovalDownRefused · TestCompanyTierSteps · TestExpenseApprovalTiersValid · walkthrough step_expense_report (step 97), step_expense_submission (step 180) · ADR-0074 As built V111b",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0074",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: expense posting variants: approval by a manager, receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, expenses in another currency, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: expense posting variants: receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, expenses in another currency, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T87a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

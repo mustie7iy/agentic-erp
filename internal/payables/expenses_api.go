@@ -84,7 +84,8 @@ func expenseAPI(r ExpenseReport, refs expenseRefs) gen.ExpenseReport {
 		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, EmployeeID: r.EmployeeID, EmployeeNumber: employee.Number, EmployeeName: employee.Name, ReportDate: r.ReportDate,
 		Description: apitypes.OptString(r.Description), GrossAmount: amount(gross), TaxAmount: amount(tax), NetAmount: amount(net), Status: r.Status,
-		SubmittedByEmployee: r.SubmittedByEmployee, PostingDate: apitypes.OptDate(r.PostingDate), JournalEntryID: apitypes.OptUUID(r.JournalEntryID), JournalEntryYear: apitypes.OptInt32(year),
+		SubmittedByEmployee: r.SubmittedByEmployee, WorkflowRequestID: apitypes.OptUUID(r.WorkflowRequestID), PostingDate: apitypes.OptDate(r.PostingDate),
+		JournalEntryID: apitypes.OptUUID(r.JournalEntryID), JournalEntryYear: apitypes.OptInt32(year),
 		PaymentTermCode: apitypes.OptString(r.PaymentTermCode), NetDueDate: apitypes.OptDate(r.NetDueDate), Lines: make([]gen.ExpenseReportLine, len(r.Lines))}
 	co := refs.settings[r.LegalEntityID]
 	for i, l := range r.Lines {
@@ -128,7 +129,7 @@ func (e *Endpoints) CreateExpenseReport(ctx context.Context, req *gen.ExpenseRep
 	if err != nil {
 		return nil, err
 	}
-	return &gen.ExpenseReportHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Location: gen.NewOptString("/v1/expense-reports/" + r.ID.String()),
+	return &gen.ExpenseReportHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Location: gen.NewOptString(expensePath + r.ID.String()),
 		Response: out}, nil
 }
 

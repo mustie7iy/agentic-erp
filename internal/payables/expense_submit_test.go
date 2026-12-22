@@ -12,8 +12,12 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/approvals"
+	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/payables"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
 // Employees submit their own expense reports (V111a, ADR-0074 As built):
@@ -58,11 +62,14 @@ func numbers(page map[string]any) string {
 	return strings.Join(out, " ")
 }
 
-// TestExpenseSubmittedByTheEmployee (V111a acceptance): Ben is named the
-// employee BP90000001 of company 2000; he submits his own report, which
-// is created submitted and marked his, reads it among his reports with
-// the one an accountant entered for him, never another employee's, and
-// an accountant posts it, audited and published with its status before.
+// TestExpenseSubmittedByTheEmployee (V111a and V111b acceptance): Ben is
+// named the employee BP90000001 of company 2000; he submits his own
+// report, which is created submitted and marked his, waiting for the
+// controller's approval (a company without expense_approval_tiers),
+// reads it among his reports with the one an accountant entered for him,
+// never another employee's; an accountant cannot post it until an
+// approver approves it, then posts it, each change audited and published
+// with its status before.
 // Someone who is no employee of the company is refused; once Ben's
 // assignment is removed he submits nothing more and reads none.
 func TestExpenseSubmittedByTheEmployee(t *testing.T) {
@@ -74,6 +81,11 @@ func TestExpenseSubmittedByTheEmployee(t *testing.T) {
 	want := fmt.Sprintf("status submitted, submitted_by_employee true, employee_id %s, employee_number BP90000001, created_by %s, version 1", e.Supplier, ben.ID)
 	if got := fieldsOf(r, "status", "submitted_by_employee", "employee_id", "employee_number", "created_by", "version"); got != want || rtag != `"1"` {
 		t.Errorf("submitted: got %s %s, want %s \"1\"", got, rtag, want)
+	}
+	request := e.Pending(t, id(r))
+	if got, want := fmt.Sprintf("%v %v %v", request["id"], request["title"], request["requester_id"]),
+		fmt.Sprintf("%v Expense report %v of employee BP90000001: 169.00 EUR %s", r["workflow_request_id"], r["document_number"], ben.ID); got != want {
+		t.Errorf("approval request: got %s, want %s", got, want)
 	}
 	if got := expenseLines(r); got != "1 TRAVEL Travel 520000 Office Supplies 119.00 V1 19.00 100.00 Train ticket, 2 MEALS Meals 530000 IT Services 50.00 - 0.00 50.00 -" {
 		t.Errorf("lines: got %s, want the tax taken out of the gross as an entered report's", got)
@@ -95,9 +107,16 @@ func TestExpenseSubmittedByTheEmployee(t *testing.T) {
 	if page, _ := e.Must(200, "GET", "/v1/me/expense-reports", "", ""); numbers(page) != "" {
 		t.Errorf("an accountant who is no employee: got %q, want none", numbers(page))
 	}
-	posted, _ := e.Must(200, "POST", "/v1/expense-reports/"+id(r)+":post", "", rtag)
-	if got := fieldsOf(posted, "status", "submitted_by_employee", "version"); got != "status posted, submitted_by_employee true, version 2" {
-		t.Errorf("posted: got %s, want posted, still the employee's, version 2", got)
+	e.Problem(409, "payables.invalid_status", "POST", "/v1/expense-reports/"+id(r)+":post", "", rtag)
+	e.As(ben).Problem(403, "workflow.own_request", "POST", "/v1/approval-requests/"+request["id"].(string)+":approve", `{"comment": "mine"}`, `"1"`)
+	e.Approve(t, id(r))
+	approved, atag := e.Must(200, "GET", "/v1/expense-reports/"+id(r), "", "")
+	if got := fieldsOf(approved, "status", "version", "updated_by"); got != "status approved, version 2, updated_by "+e.Approver.ID.String() {
+		t.Errorf("approved: got %s, want approved by the approver, version 2", got)
+	}
+	posted, _ := e.Must(200, "POST", "/v1/expense-reports/"+id(r)+":post", "", atag)
+	if got := fieldsOf(posted, "status", "submitted_by_employee", "version"); got != "status posted, submitted_by_employee true, version 3" {
+		t.Errorf("posted: got %s, want posted, still the employee's, version 3", got)
 	}
 	var published []map[string]any
 	for _, p := range apitest.Published(t, e.Tenant, outbox.Event{Context: "payables", Name: "expense_report_changed"}) {
@@ -105,12 +124,16 @@ func TestExpenseSubmittedByTheEmployee(t *testing.T) {
 			published = append(published, p)
 		}
 	}
-	if len(published) != 2 || published[0]["status"] != "submitted" || published[1]["status_before"] != "submitted" {
-		t.Errorf("events: got %v, want submitted, then posted from submitted", published)
+	changes := make([]string, len(published))
+	for i, p := range published {
+		changes[i] = fmt.Sprintf("%v>%v", p["status_before"], p["status"])
+	}
+	if got, want := strings.Join(changes, " "), "<nil>>submitted submitted>approved approved>posted"; got != want {
+		t.Errorf("events: got %s, want %s", got, want)
 	}
 	audits, _ := e.Must(200, "GET", "/v1/audit-events?object_type=payables.expense_report&object_id="+id(r), "", "")
-	if got := actions(audits); got != "payables.expense_report.post payables.expense_report.submit" {
-		t.Errorf("audit trail: got %s, want submit and post", got)
+	if got := actions(audits); got != "payables.expense_report.approve payables.expense_report.post payables.expense_report.submit" {
+		t.Errorf("audit trail: got %s, want submit, approve and post", got)
 	}
 
 	e.Problem(422, "payables.not_an_employee", "POST", "/v1/me/expense-reports", e.own(ownLines...), "")
@@ -158,6 +181,54 @@ func TestExpenseSubmissionRefused(t *testing.T) {
 	}
 	if page, _ := e.Must(200, "GET", "/v1/expense-reports", "", ""); len(page["items"].([]any)) != 0 {
 		t.Errorf("reports submitted: got %v, want none", page["items"])
+	}
+}
+
+// TestExpenseApprovalRouting (V111b): company 2000's
+// expense_approval_tiers approve a report up to 100.00 at once, created
+// approved without a request and posted as it is; a larger one waits for
+// the controller, whose rejection makes it rejected and whose withdrawal
+// by Ben makes it withdrawn, neither ever posted. A report no longer
+// submitted refuses the request's outcome.
+func TestExpenseApprovalRouting(t *testing.T) {
+	e := setupExpensesWith(t, func(doc *config.Config) {
+		expenseTypes(doc)
+		doc.Company("2000").ExpenseApprovalTiers = []config.ApprovalTier{{UpTo: "100.00"},
+			{Steps: []config.ApprovalStep{{Role: approvals.DefaultExpenseApprovalRole, Approvals: 1}}}}
+	})
+	ben := e.Person(t, "Ben Buyer")
+	e.name(t, ben.ID)
+	small, stag := e.As(ben).Must(201, "POST", "/v1/me/expense-reports", e.own(expenseLine(e.today, "MEALS", "100.00", "")), "")
+	if got := fieldsOf(small, "status", "workflow_request_id"); got != "status approved, workflow_request_id <nil>" {
+		t.Errorf("within the first tier: got %s, want approved at once, no request", got)
+	}
+	if posted, _ := e.Must(200, "POST", "/v1/expense-reports/"+id(small)+":post", "", stag); posted["status"] != "posted" {
+		t.Errorf("posting an approved report: got %v, want posted", posted["status"])
+	}
+	large := expenseLine(e.today, "MEALS", "100.01", "")
+	rejected, _ := e.As(ben).Must(201, "POST", "/v1/me/expense-reports", e.own(large), "")
+	request := e.Pending(t, id(rejected))
+	e.As(e.Approver).Must(200, "POST", "/v1/approval-requests/"+request["id"].(string)+":reject", `{"comment": "No receipt"}`, `"1"`)
+	withdrawn, _ := e.As(ben).Must(201, "POST", "/v1/me/expense-reports", e.own(large), "")
+	request = e.Pending(t, id(withdrawn))
+	e.As(ben).Must(200, "POST", "/v1/approval-requests/"+request["id"].(string)+":cancel", `{"comment": "Wrong trip"}`, `"1"`)
+	for name, c := range map[string]struct {
+		report map[string]any
+		want   string
+	}{"rejected": {rejected, "rejected"}, "withdrawn": {withdrawn, "withdrawn"}} {
+		t.Run(name, func(t *testing.T) {
+			got, tag := e.In(t).Must(200, "GET", "/v1/expense-reports/"+id(c.report), "", "")
+			if got["status"] != c.want || got["workflow_request_id"] == nil {
+				t.Errorf("status: got %v %v, want %s, naming its request", got["status"], got["workflow_request_id"], c.want)
+			}
+			e.In(t).Problem(409, "payables.invalid_status", "POST", "/v1/expense-reports/"+id(c.report)+":post", "", tag)
+		})
+	}
+	err := apitest.InRequest(t, e.Tenant, e.Approver, func(ctx context.Context) error {
+		return payables.ExpenseApprovals{Endpoints: endpoints(nil)}.Approved(ctx, uuid.MustParse(id(small)), uuid.New())
+	})
+	if p := problem.From(err); err == nil || p.Code != "payables.invalid_status" {
+		t.Errorf("a posted report approved: got %v, want 409 payables.invalid_status", err)
 	}
 }
 
@@ -305,6 +376,9 @@ func TestExpenseSubmissionDatabaseFailures(t *testing.T) {
 		"submit": {ben, func(ctx context.Context) error {
 			_, err := h.SubmitExpenseReport(ctx, &gen.ExpenseReportSubmit{LegalEntityID: e.DE, Lines: lines}, gen.SubmitExpenseReportParams{})
 			return err
+		}},
+		"approve": {e.Approver, func(ctx context.Context) error {
+			return payables.ExpenseApprovals{Endpoints: h}.Approved(ctx, uuid.MustParse(id(r)), uuid.New())
 		}},
 		"list mine": {ben, func(ctx context.Context) error {
 			_, err := h.ListMyExpenseReports(ctx, gen.ListMyExpenseReportsParams{})

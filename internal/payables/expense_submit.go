@@ -26,16 +26,28 @@ type SubmitInput struct {
 }
 
 // SubmitExpense has an employee submit their own expense report (ADR-0074
-// As built V111a): the caller's assignment in force in the company names
-// the employee (callerEmployee), and the report is then checked, numbered
-// and written as an accountant's entry is (enterExpense), created
-// ExpenseSubmitted and marked SubmittedByEmployee. Nothing is posted.
+// As built V111a and V111b): the caller's assignment in force in the
+// company names the employee (callerEmployee); the report is checked and
+// numbered as an accountant's entry is (numberExpense), an employee who
+// cannot be paid refused on legal_entity_id, the one field the submitter
+// names; its approval is opened (requestExpenseApproval), and it is
+// written marked SubmittedByEmployee, submitted or approved at once.
+// Nothing is posted.
 func (e *Endpoints) SubmitExpense(ctx context.Context, in SubmitInput) (ExpenseReport, error) {
 	employee, err := callerEmployee(ctx, in.LegalEntityID)
 	if err != nil {
 		return ExpenseReport{}, err
 	}
-	return e.enterExpense(ctx, ExpenseInput{LegalEntityID: in.LegalEntityID, EmployeeID: employee, Description: in.Description, Lines: in.Lines}, true)
+	report := ExpenseInput{LegalEntityID: in.LegalEntityID, EmployeeID: employee, Description: in.Description, Lines: in.Lines}
+	n, err := e.numberExpense(ctx, report, "legal_entity_id")
+	if err != nil {
+		return ExpenseReport{}, err
+	}
+	w, err := e.requestExpenseApproval(ctx, n)
+	if err != nil {
+		return ExpenseReport{}, err
+	}
+	return e.writeExpense(ctx, report, n, w, "payables.expense_report.submit")
 }
 
 // callerEmployee is the employee the caller submits as in the company:

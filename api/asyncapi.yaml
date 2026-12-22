@@ -1817,12 +1817,16 @@ components:
     ExpenseReportChanged:
       name: ExpenseReportChanged
       title: Expense report changed
-      summary: An employee's expense report was entered or posted.
+      summary: An employee's expense report was entered, submitted, approved, rejected, withdrawn or posted.
       description: |
         Emitted at each change of an expense report's status (ADR-0074):
-        when it is entered (`entered`, status_before null) and when it is
-        posted (`posted`), which names its journal entry, posting date and
-        the open item's net due date. It carries the report's totals, not
+        when it is created, entered by an accountant (`entered`), submitted
+        by its employee (`submitted`) or approved at once (`approved`),
+        status_before null; when its approval request completes
+        (`approved`, `rejected` or `withdrawn`, status_before `submitted`,
+        As built V111b); and when it is posted (`posted`, status_before
+        `entered` or `approved`), which names its journal entry, posting
+        date and the open item's net due date. It carries the report's totals, not
         its lines, and names the employee by id and business partner
         number, never by name. It is not offered as a webhook event
         (product owner 2026-11-12: none until a consumer asks).
@@ -8693,8 +8697,8 @@ components:
         journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: 'The journal entry posted; null until posted.'}
         journal_entry_year: {type: [integer, 'null'], description: 'The fiscal year of `journal_entry_id`; null until posted.'}
         net_due_date: {$ref: '#/components/schemas/NullableDate', description: "When the employee's open item is due; null until posted."}
-        status: {type: string, description: "The report's status after the change. Open enum: entered, submitted, posted."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered or submitted.'}
+        status: {type: string, description: "The report's status after the change. Open enum: entered, submitted, approved, rejected, withdrawn, posted."}
+        status_before: {type: [string, 'null'], description: 'Its status before; null when the report was created (entered, submitted or approved at once).'}
         version: {type: integer, description: "The report's version after the change."}
     DownPaymentRequestedV1:
       type: object

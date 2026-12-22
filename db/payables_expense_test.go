@@ -29,23 +29,37 @@ func (s expenseScene) header(number string, description any, status string) stmt
 
 func (s expenseScene) entered() stmt { return s.header("ER1", "Trip", "entered") }
 
-// submitted is ER1 submitted, marked as its employee's own or not.
+// submitted is ER1 submitted, marked as its employee's own or not,
+// waiting for an approval request.
 func (s expenseScene) submitted(byEmployee bool) stmt {
+	return s.created("submitted", byEmployee, id())
+}
+
+// created is ER1 created in the status, marked as its employee's own or
+// not, naming the request (nil: none).
+func (s expenseScene) created(status string, byEmployee bool, request any) stmt {
 	return step(`INSERT INTO payables.expense_report (tenant_id, id, document_number, legal_entity_id, employee_id, report_date, currency, status,
-		submitted_by_employee, created_by, updated_by) VALUES ($1, $2, 'ER1', $3, $4, '2026-03-20', 'EUR', 'submitted', $5, $6, $6)`,
-		s.tenant, s.report, s.company, s.employee, byEmployee, s.actor)
+		submitted_by_employee, workflow_request_id, created_by, updated_by) VALUES ($1, $2, 'ER1', $3, $4, '2026-03-20', 'EUR', $5, $6, $7, $8, $8)`,
+		s.tenant, s.report, s.company, s.employee, status, byEmployee, request, s.actor)
+}
+
+// decided is ER1's request completed with the status.
+func (s expenseScene) decided(status string) stmt {
+	return step(`UPDATE payables.expense_report SET status = $2, version = version + 1 WHERE id = $1`, s.report, status)
 }
 
 func (s expenseScene) line(no int, expenseType string, amount int, code any, tax int, text any) stmt {
 	return step(expenseLineSQL, s.tenant, s.report, no, expenseType, amount, code, tax, text)
 }
 
-// TestExpenseReportRules (T87a, migrations 000329, 000599 and 000600;
+// TestExpenseReportRules (T87a, migrations 000329 and 000599 to 000602;
 // ADR-0074): a report is numbered once per company, entered by an
-// accountant or submitted marked as its employee's own (V111a), and
+// accountant, or submitted marked as its employee's own (V111a) naming
+// its approval request, or approved at once (V111b); a submitted one is
+// approved, rejected or withdrawn once, and an entered or approved one
 // posted once, naming its entry, posting date and terms then and not
-// before; posting is its only change, for the tables' owner too, and
-// never changes whose report it is; it is never deleted. Its lines have
+// before. Nothing else changes it, for the tables' owner too: never whose
+// report it is nor its request; it is never deleted. Its lines have
 // a number from 1 to 999, a type code, a gross above zero and the
 // tax it holds below the gross, none without a code; they are never
 // changed or deleted. Texts are not blank and at most 200 characters.
@@ -63,9 +77,39 @@ func TestExpenseReportRules(t *testing.T) {
 		{"entered with its lines, then posted", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), s.line(1, "TRAVEL", 11900, "V1", 1900, "Train"), s.line(2, "MEALS", 5000, nil, 0, nil), step(postExpense, s.report))
 		}, ""},
-		{"submitted by the employee with its lines, then posted", func(tx pgx.Tx, s expenseScene) error {
-			return all(tx, s.submitted(true), s.line(1, "TRAVEL", 11900, "V1", 1900, "Train"), step(postExpense, s.report))
+		{"submitted by the employee with its lines, approved, then posted", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.submitted(true), s.line(1, "TRAVEL", 11900, "V1", 1900, "Train"), s.decided("approved"), step(postExpense, s.report))
 		}, ""},
+		{"approved at once by its tier, then posted", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.created("approved", true, nil), s.line(1, "TRAVEL", 100, nil, 0, nil), step(postExpense, s.report))
+		}, ""},
+		{"submitted, then rejected", func(tx pgx.Tx, s expenseScene) error { return all(tx, s.submitted(true), s.decided("rejected")) }, ""},
+		{"submitted, then withdrawn", func(tx pgx.Tx, s expenseScene) error { return all(tx, s.submitted(true), s.decided("withdrawn")) }, ""},
+		{"submitted, then posted unapproved", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.submitted(true), s.line(1, "TRAVEL", 100, nil, 0, nil), step(postExpense, s.report))
+		}, "an entered or approved report is posted"},
+		{"rejected, then posted", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.submitted(true), s.line(1, "TRAVEL", 100, nil, 0, nil), s.decided("rejected"), step(postExpense, s.report))
+		}, "an entered or approved report is posted"},
+		{"approved twice", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.submitted(true), s.decided("approved"), s.decided("approved"))
+		}, "an entered or approved report is posted"},
+		{"submitted without its request", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.created("submitted", true, nil))
+		}, "expense_report_request_check"},
+		{"approved, not by the employee", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.created("approved", false, nil))
+		}, "expense_report_submitted_check"},
+		{"created rejected", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.created("rejected", true, id()))
+		}, "an expense report is entered, submitted or approved first"},
+		{"its request changed", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.submitted(true), step(`UPDATE payables.expense_report SET workflow_request_id = gen_random_uuid() WHERE id = $1`, s.report))
+		}, "permission denied"},
+		{"its request changed on approval, by the tables' owner", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.submitted(true), owner, step(`UPDATE payables.expense_report SET status = 'approved', workflow_request_id = gen_random_uuid()
+				WHERE id = $1`, s.report))
+		}, "nothing else changes"},
 		{"submitted, not by the employee", func(tx pgx.Tx, s expenseScene) error { return all(tx, s.submitted(false)) }, "expense_report_submitted_check"},
 		{"entered, as by the employee", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, step(`INSERT INTO payables.expense_report (tenant_id, id, document_number, legal_entity_id, employee_id, report_date, currency,
@@ -74,7 +118,7 @@ func TestExpenseReportRules(t *testing.T) {
 		}, "expense_report_submitted_check"},
 		{"a submitted report entered instead", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.submitted(true), step(`UPDATE payables.expense_report SET status = 'entered', version = version + 1 WHERE id = $1`, s.report))
-		}, "only an entered or submitted report changes"},
+		}, "an entered or approved report is posted"},
 		{"a number issued twice in the company", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), step(expenseHeader, s.tenant, id(), "ER1", s.company, s.employee, nil, "entered", s.actor))
 		}, "expense_report_number_once"},
@@ -90,7 +134,7 @@ func TestExpenseReportRules(t *testing.T) {
 			return all(tx, append(replica, s.header("ER1", nil, "paid"))...)
 		},
 			"expense_report_status_check"},
-		{"entered as posted", func(tx pgx.Tx, s expenseScene) error { return all(tx, s.header("ER1", nil, "posted")) }, "an expense report is entered or submitted first"},
+		{"entered as posted", func(tx pgx.Tx, s expenseScene) error { return all(tx, s.header("ER1", nil, "posted")) }, "an expense report is entered, submitted or approved first"},
 		{"posted without its entry, the triggers off", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, append(replica, s.header("ER1", nil, "posted"))...)
 		}, "expense_report_posted"},
@@ -99,7 +143,7 @@ func TestExpenseReportRules(t *testing.T) {
 				currency, status, posting_date, journal_entry_year, journal_entry_id, payment_term_code, net_due_date, created_by, updated_by)
 				VALUES ($1, $2, 'ER1', $3, $4, '2026-03-20', 'EUR', 'posted', '2026-03-21', 2026, gen_random_uuid(), 'NT30', '2026-04-19', $5, $5)`,
 				s.tenant, s.report, s.company, s.employee, s.actor))
-		}, "an expense report is entered or submitted first"},
+		}, "an expense report is entered, submitted or approved first"},
 		{"posted without its terms", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), step(`UPDATE payables.expense_report SET status = 'posted', posting_date = '2026-03-21', journal_entry_year = 2026,
 				journal_entry_id = gen_random_uuid(), version = version + 1 WHERE id = $1`, s.report))
@@ -111,19 +155,19 @@ func TestExpenseReportRules(t *testing.T) {
 		}, "expense_report_posted"},
 		{"posted twice", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), step(postExpense, s.report), step(postExpense, s.report))
-		}, "only an entered or submitted report changes"},
+		}, "an entered or approved report is posted"},
 		{"an entered report's version moved without posting it", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), step(`UPDATE payables.expense_report SET version = version + 1 WHERE id = $1`, s.report))
-		}, "only an entered or submitted report changes"},
+		}, "an entered or approved report is posted"},
 		{"a posted report entered again, by the tables' owner", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), step(postExpense, s.report), owner, step(`UPDATE payables.expense_report SET status = 'entered', posting_date = NULL,
 				journal_entry_year = NULL, journal_entry_id = NULL, payment_term_code = NULL, net_due_date = NULL WHERE id = $1`, s.report))
-		}, "only an entered or submitted report changes"},
+		}, "an entered or approved report is posted"},
 		{"a submitted report made the accountant's", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.submitted(true), step(`UPDATE payables.expense_report SET submitted_by_employee = false WHERE id = $1`, s.report))
 		}, "permission denied"},
 		{"a submitted report posted as the accountant's, by the tables' owner", func(tx pgx.Tx, s expenseScene) error {
-			return all(tx, s.submitted(true), owner, step(`UPDATE payables.expense_report SET status = 'posted', submitted_by_employee = false,
+			return all(tx, s.submitted(true), s.decided("approved"), owner, step(`UPDATE payables.expense_report SET status = 'posted', submitted_by_employee = false,
 				posting_date = '2026-03-21', journal_entry_year = 2026, journal_entry_id = gen_random_uuid(), payment_term_code = 'NT30',
 				net_due_date = '2026-04-19', version = version + 1 WHERE id = $1`, s.report))
 		}, "stays whose it was"},
@@ -315,6 +359,59 @@ func TestExpenseEmployeeRemovedForTheOwner(t *testing.T) {
 	failsWith(t, err, "a removed assignment is not changed")
 }
 
+// TestExpenseApprovalDownRefused (V111b, migration 000601): the down
+// refuses, rather than changes, a report waiting for its approval and
+// one approved, rejected or withdrawn, posted or not, reading every
+// tenant's rows.
+func TestExpenseApprovalDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000601_expense_approval").Down
+	tenant := id()
+	s := expenseScene{tenant: tenant, actor: id(), company: id(), employee: id(), report: id()}
+	const refused = "expense reports approved, rejected, withdrawn or waiting for approval exist"
+	for name, rows := range map[string][]stmt{
+		"a submitted report":         {s.submitted(true)},
+		"an approved report":         {s.submitted(true), s.decided("approved")},
+		"a report approved at once":  {s.created("approved", true, nil)},
+		"a rejected report":          {s.submitted(true), s.decided("rejected")},
+		"a withdrawn report":         {s.submitted(true), s.decided("withdrawn")},
+		"an approved report, posted": {s.submitted(true), s.line(1, "TRAVEL", 100, nil, 0, nil), s.decided("approved"), step(postExpense, s.report)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			downRefused(t, down, tenant, rows, refused)
+		})
+	}
+}
+
+// TestExpenseApprovePermission (V111b, migration 000601): approving an
+// employee's expense report is an approval permission, so the database
+// refuses it to a role an agent holds (ADR-0010).
+func TestExpenseApprovePermission(t *testing.T) {
+	need(t)
+	var approval bool
+	if err := testDB.QueryRow(context.Background(), `SELECT is_approval FROM ref.permission WHERE code = 'payables.expense.approve'`).Scan(&approval); err != nil {
+		t.Fatal(err)
+	}
+	if !approval {
+		t.Errorf("payables.expense.approve: got is_approval %v, want true", approval)
+	}
+	f := newFixture(t)
+	agent, clerk := id(), id()
+	mustApp(t, f.tenant, func(tx pgx.Tx) error {
+		return all(tx,
+			step("INSERT INTO identity.principal (tenant_id, id, kind, display_name, status, created_by, updated_by) VALUES ($1,$2,'agent','Expense agent','active',$3,$3)",
+				f.tenant, agent, f.actor),
+			step("INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1,$2,'clerk','clerk','active',$3,$3)",
+				f.tenant, clerk, f.actor),
+			step("INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by) VALUES ($1,gen_random_uuid(),$2,$3,'2026-01-01',$4)",
+				f.tenant, agent, clerk, f.actor))
+	})
+	failsWith(t, asApp(t, f.tenant, func(tx pgx.Tx) error {
+		return exec(tx, "INSERT INTO identity.role_permission (tenant_id, id, role_id, permission_code, valid_from, created_by) VALUES ($1,$2,$3,'payables.expense.approve',current_date,$4)",
+			f.tenant, id(), clerk, f.actor)
+	}), "agents may not hold approval permission")
+}
+
 // TestExpenseSubmissionDownRefused (V111a, migration 000599): the down
 // refuses, rather than drops, an assignment, in force or removed, and a
 // report its employee submitted, posted or not (06 §6.4: a down migration
@@ -331,7 +428,7 @@ func TestExpenseSubmissionDownRefused(t *testing.T) {
 		"an assignment in force": {[]stmt{step(expenseEmployee, tenant, a, id(), id())}, "expense employees or reports submitted by employees exist"},
 		"a removed assignment":   {[]stmt{step(expenseEmployee, tenant, a, id(), id()), step(removeEmployee, tenant, a)}, "expense employees or reports submitted by employees exist"},
 		"a submitted report":     {[]stmt{s.submitted(true)}, "expense employees or reports submitted by employees exist"},
-		"a submitted report, posted": {[]stmt{s.submitted(true), s.line(1, "TRAVEL", 100, nil, 0, nil), step(postExpense, s.report)},
+		"a submitted report, posted": {[]stmt{s.submitted(true), s.line(1, "TRAVEL", 100, nil, 0, nil), s.decided("approved"), step(postExpense, s.report)},
 			"expense employees or reports submitted by employees exist"},
 	} {
 		t.Run(name, func(t *testing.T) {

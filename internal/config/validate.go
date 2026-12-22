@@ -310,6 +310,7 @@ func (v *validator) company(p string, co *Company) {
 	v.operations(p, co)
 	v.closes(p, co, exp, known)
 	v.approvalSteps(p+".sop_approval", co.SopApproval.Steps)
+	v.expenseApproval(p, co, exp, known)
 }
 
 // companyAmounts checks the company's tolerances and limits, read with

@@ -349,6 +349,11 @@ type Company struct {
 	// on expense reports, each posting to its expense account (ADR-0074
 	// §2). None: the company takes no expense reports.
 	ExpenseTypes []ExpenseType `yaml:"expense_types,omitempty" json:"expense_types,omitempty"`
+	// ExpenseApprovalTiers route a report an employee submitted by its
+	// amount in the company's currency (ADR-0074 As built V111b); a tier
+	// without steps approves it at once. None: the controller approves
+	// every one (approvals.DefaultExpenseApprovalRole).
+	ExpenseApprovalTiers []ApprovalTier `yaml:"expense_approval_tiers,omitempty" json:"expense_approval_tiers,omitempty"`
 	// Receivables is how the company applies its customers' incoming
 	// payments (ADR-0063 §6): the payment differences it writes off
 	// (T75f). None: a receipt is applied exactly.

@@ -58200,12 +58200,19 @@ type ExpenseReport struct {
 	// `gross_amount` less `tax_amount`.
 	NetAmount Money `json:"net_amount"`
 	// `entered`: entered by an accountant, nothing posted; `submitted`: submitted by the employee
-	// (`submitExpenseReport`), nothing posted; `posted`: posted, once (`:post`). Open enumeration: clients
-	// must accept and preserve values not listed here; values may be added within /v1.
+	// (`submitExpenseReport`), waiting for its approval request (`workflow_request_id`), nothing posted;
+	// `approved`: approved (ADR-0074 As built V111b), nothing posted yet; `rejected`: its approval was
+	// rejected, never posted; `withdrawn`: its employee withdrew the request (`cancelApprovalRequest`),
+	// never posted; `posted`: posted, once (`:post`), from `entered` or `approved`. Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// Whether the employee submitted the report themselves (`submitExpenseReport`, its `created_by` the
 	// employee's person) rather than an accountant entering it; kept once it is posted.
 	SubmittedByEmployee bool `json:"submitted_by_employee"`
+	// The approval request (object type `expense_report`, `GET /v1/approval-requests/{id}`) the submitted
+	// report was created with, kept once it is decided; absent for an entered report and for one its
+	// company's `expense_approval_tiers` approved at once.
+	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// The date the report posted on; absent until it is posted.
 	PostingDate OptDate `json:"posting_date"`
 	// The journal entry the report posted (`GET /v1/journal-entries/{id}`); absent until it is posted.
@@ -58320,6 +58327,11 @@ func (s *ExpenseReport) GetStatus() string {
 // GetSubmittedByEmployee returns the value of SubmittedByEmployee.
 func (s *ExpenseReport) GetSubmittedByEmployee() bool {
 	return s.SubmittedByEmployee
+}
+
+// GetWorkflowRequestID returns the value of WorkflowRequestID.
+func (s *ExpenseReport) GetWorkflowRequestID() OptUUID {
+	return s.WorkflowRequestID
 }
 
 // GetPostingDate returns the value of PostingDate.
@@ -58450,6 +58462,11 @@ func (s *ExpenseReport) SetStatus(val string) {
 // SetSubmittedByEmployee sets the value of SubmittedByEmployee.
 func (s *ExpenseReport) SetSubmittedByEmployee(val bool) {
 	s.SubmittedByEmployee = val
+}
+
+// SetWorkflowRequestID sets the value of WorkflowRequestID.
+func (s *ExpenseReport) SetWorkflowRequestID(val OptUUID) {
+	s.WorkflowRequestID = val
 }
 
 // SetPostingDate sets the value of PostingDate.

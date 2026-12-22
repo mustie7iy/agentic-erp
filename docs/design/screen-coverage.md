@@ -36,7 +36,7 @@ An operation without a screen is in one of four categories:
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 14 | 8 | 0 | 0 | 4 | 2 |
-| payables | 26 | 16 | 2 | 0 | 1 | 7 |
+| payables | 31 | 17 | 2 | 0 | 1 | 11 |
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 791 | 598 | 22 | 5 | 20 | 146 |
+| **All** | 796 | 599 | 22 | 5 | 20 | 150 |
 
 ## agents
 
@@ -786,11 +786,12 @@ An operation without a screen is in one of four categories:
 
 ## payables
 
-### With a screen (16)
+### With a screen (17)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listDownPaymentRequests` | List down payment requests | `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, `GET /purchasing/orders/{id}`, and 3 more |
+| `getExpenseReport` | Get an expense report | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listSupplierInvoices` | List supplier invoices | `GET /invoices`, `GET /purchasing/orders/{id}/match` |
 | `getSupplierInvoice` | Get a supplier invoice | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 14 more |
 | `updateSupplierInvoice` | Update a parked supplier invoice | `POST /invoices/{id}/edit` |
@@ -807,19 +808,23 @@ An operation without a screen is in one of four categories:
 | `createUpload` | Start a direct upload | `POST /invoices/capture` |
 | `getUpload` | Get an upload | `POST /invoices/capture` |
 
-### Without a screen (10)
+### Without a screen (14)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `createDownPaymentRequest` | Request a down payment | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `getDownPaymentRequest` | Get a down payment request | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `cancelDownPaymentRequest` | Cancel a down payment request | undecided | No screen yet, and no tracker leaf plans one: cancelling a down payment request. |
-| `listExpenseReports` | List expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
-| `createExpenseReport` | Enter an employee's expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
-| `getExpenseReport` | Get an expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
-| `postExpenseReport` | Post an expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
+| `listExpenseEmployees` | List expense employees | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `createExpenseEmployee` | Name the person who is an employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `removeExpenseEmployee` | Remove an expense employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `listExpenseReports` | List expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `createExpenseReport` | Enter an employee's expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `postExpenseReport` | Post an expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 | `enterIntercompanySupplierInvoice` | Enter the receiving company's supplier invoice from an intercompany billing | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `getMatchResult` | Get a match result | machine | Its list's screen shows it; reading one by its id serves API consumers. |
+| `listMyExpenseReports` | List my expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `submitExpenseReport` | Submit my own expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 | `createSupplierInvoice` | Enter a supplier invoice | undecided | No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document). |
 
 ## payments

@@ -14211,12 +14211,16 @@ step_expense_report() {
   local base cr request ap employee center day report number tag entry run etag due
   as ada
   say "Maple reimburses its people's travel. Ada proposes two expense types for $CC (ADR-0074): travel on 6000"
-  say "and lodging on 6100. What a type posts to is posting-related (tier 3):"
+  say "and lodging on 6100. What a type posts to is posting-related (tier 3). With them go the approval tiers of the"
+  say "reports employees will submit themselves (step 180): up to CAD 50.00 approved at once, above it by the"
+  say "purchasing manager:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq --arg cc "$CC" --argjson base "$base" '{title: "Expense types", rationale: "Employees'"'"' expense reports (T87a)", base_version: $base,
     proposed: (.items[0].document | .companies |= map(if .code == $cc then .expense_types = [{code: "TRAVEL", name: "Travel", account: "6000"},
-      {code: "LODGING", name: "Lodging", account: "6100"}] else . end))}' "$WORK/last.json" >"$WORK/expense_types.json"
+      {code: "LODGING", name: "Lodging", account: "6100"}]
+      | .expense_approval_tiers = [{up_to: "50.00", steps: []}, {steps: [{role: "Z_PURCH_MGR", approvals: 1}]}] else . end))}' \
+    "$WORK/last.json" >"$WORK/expense_types.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @expense_types.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -25382,16 +25386,19 @@ step_uae_advance_invoice() {
   passed
 }
 
-# step_expense_submission is V111 (ADR-0074 As built V111a): Ben, the
-# employee of step 97, submits his own expense report. Ada gives the
-# staff's role the right to submit their own reports and names Ben's
-# person employee BP of Maple: Ben then submits as that employee alone,
-# reads his reports, step 97's among them, and cannot read the company's
-# others; Ada, who is no employee, is refused. Carla posts his report as
-# an accountant's.
+# step_expense_submission is V111 (ADR-0074 As built V111a and V111b):
+# Ben, the employee of step 97, submits his own expense reports. Ada
+# gives the staff's role the right to submit their own reports and names
+# Ben's person employee BP of Maple: Ben then submits as that employee
+# alone, reads his reports, step 97's among them, and cannot read the
+# company's others; Ada, who is no employee, is refused. By step 97's
+# approval tiers a taxi of CAD 30.00 is approved at once, and a train
+# ticket of CAD 84.00 waits for Priya, the purchasing manager: Carla
+# cannot post it before. Priya approves it, and Carla posts it as an
+# accountant's.
 step_expense_submission() {
-  heading "Step 180 — Employees submit their own expense reports: a person named a company's employee; Ben submits a report of his own, created submitted and marked his, and reads his reports; someone who is no employee refused; the report posted to his open item"
-  local ben employee role assignment day report number tag
+  heading "Step 180 — Employees submit their own expense reports: a person named a company's employee; Ben submits reports of his own, marked his, and reads them; someone who is no employee refused; a small one approved at once, a larger one approved by his manager before it is posted to his open item"
+  local ben employee role assignment day report number tag request
   ben=$(awk -F'\t' '$2 == "Ben Buyer" { print $1 }' "$WORK/names")
   [ -n "$ben" ] || fail "Ben's person is not there"
   as ada
@@ -25423,20 +25430,34 @@ step_expense_submission() {
   number=$(field .document_number)
   expect "the submitted report" "$(field '"\(.status) \(.submitted_by_employee) \(.employee_id) \(.gross_amount.amount) \(.tax_amount.amount) \(.net_amount.amount)"')" \
     "submitted true $employee 84.00 4.00 80.00"
+  request=$(field .workflow_request_id)
+  [ -n "$request" ] && [ "$request" != null ] || fail "the submitted report names no approval request"
+  say "Above CAD 50.00 it waits for the purchasing manager's approval (companies[].expense_approval_tiers), never his"
+  say "own as its requester. A taxi of CAD 30.00 is within the first tier, approved at once:"
+  api 201 '"expense report \(.document_number): \(.status), gross \(.gross_amount.amount) \(.gross_amount.currency), approval request: \(.workflow_request_id // "none")"' \
+    submitExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Taxi, Ottawa\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}}]}"
+  expect "the taxi" "$(field '"\(.status) \(.workflow_request_id)"')" "approved null"
   say "He reads his own reports, the one Alex entered for him in step 97 among them, but not the company's others:"
   api 200 '.items[] | "  \(.document_number): \(.status), \(.gross_amount.amount) \(.gross_amount.currency), by the employee: \(.submitted_by_employee)"' \
     listMyExpenseReports -p order_by=document_number
   expect "Ben's reports, all of his employee" "$(field '[.items[].employee_id] | unique | join(" ")')" "$employee"
-  expect "his submitted one among them" "$(field '[.items[] | select(.submitted_by_employee) | .document_number] | join(" ")')" "$number"
+  expect "his one waiting among them" "$(field '[.items[] | select(.status == "submitted") | .document_number] | join(" ")')" "$number"
   refused 403 identity.permission_missing getExpenseReport -p "id=$report"
   as carla
-  say "Carla posts it as she posts an entered report: the expense on 6000, the GST on V1, Ben's open item:"
+  say "Carla cannot post the train ticket before it is approved:"
   QUIET=1 api 200 '' getExpenseReport -p "id=$report"
+  refused 409 payables.invalid_status postExpenseReport -p "id=$report" -if-match "$ETAG"
+  approve priya "$request" "The Ottawa visit was planned."
+  as carla
+  QUIET=1 api 200 '' getExpenseReport -p "id=$report"
+  expect "the approved report" "$(field '"\(.status) \(.version)"')" "approved 2"
   tag=$ETAG
+  say "Approved, Carla posts it as she posts an entered report: the expense on 6000, the GST on V1, Ben's open item:"
   api 200 '"expense report \(.document_number): \(.status) on \(.posting_date), due \(.net_due_date)"' postExpenseReport -p "id=$report" -if-match "$tag"
-  expect "the posted report, still his" "$(field '"\(.status) \(.submitted_by_employee) \(.version)"')" "posted true 2"
+  expect "the posted report, still his" "$(field '"\(.status) \(.submitted_by_employee) \(.version)"')" "posted true 3"
   QUIET=1 api 200 '' listAuditEvents -p object_type=payables.expense_report -p "object_id=$report"
-  expect "the report's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "payables.expense_report.post payables.expense_report.submit"
+  expect "the report's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "payables.expense_report.approve payables.expense_report.post payables.expense_report.submit"
   as ada
   api 200 '.items[] | "  \(.company_code): \(.principal_name) as \(.employee_number), \(.status)"' listExpenseEmployees -p "principal=$ben"
   expect "Ben's assignments" "$(field '[.items[].id] | join(" ")')" "$assignment"

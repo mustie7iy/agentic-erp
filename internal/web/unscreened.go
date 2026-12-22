@@ -70,7 +70,7 @@ const (
 	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy       = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
 	uDownPayment   = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
-	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports."
+	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
 	uDirectInvoice = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
 	uBankFile      = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
@@ -222,8 +222,12 @@ var unscreened = map[string]noScreen{
 	"cancelDownPaymentRequest":         {catUndecided, uDownPayment, ""},
 	"listExpenseReports":               {catUndecided, uExpenses, ""},
 	"createExpenseReport":              {catUndecided, uExpenses, ""},
-	"getExpenseReport":                 {catUndecided, uExpenses, ""},
 	"postExpenseReport":                {catUndecided, uExpenses, ""},
+	"submitExpenseReport":              {catUndecided, uExpenses, ""},
+	"listMyExpenseReports":             {catUndecided, uExpenses, ""},
+	"createExpenseEmployee":            {catUndecided, uExpenses, ""},
+	"listExpenseEmployees":             {catUndecided, uExpenses, ""},
+	"removeExpenseEmployee":            {catUndecided, uExpenses, ""},
 	"enterIntercompanySupplierInvoice": {catUndecided, uIntercompany, ""},
 	"getMatchResult":                   {catMachine, rOneByID, ""},
 	"createSupplierInvoice":            {catUndecided, uDirectInvoice, ""},

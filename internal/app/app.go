@@ -531,6 +531,7 @@ func approvalHandlers(cfg Config) map[string]approvals.Handler {
 		approvals.CreditLimitChange:   credit.Approvals{Endpoints: Credit(cfg)},
 		approvals.InventoryDifference: inventory.Approvals{Endpoints: Inventory(cfg)},
 		approvals.SopPlan:             mrp.SopApprovals{},
+		approvals.ExpenseReport:       payables.ExpenseApprovals{Endpoints: Payables(cfg)},
 	}
 }
 

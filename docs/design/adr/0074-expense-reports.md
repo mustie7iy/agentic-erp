@@ -158,6 +158,41 @@ mean, or what happens when the tax changes between entry and posting.
   `payables.expense_report.submit`; ExpenseReportChanged's status names
   `submitted`.
 
+- **V111b, a manager approves what employees submit (2026-12-21,
+  approved list V111, po:2026-12-02 · po:2026-12-20).** Migrations 000601
+  and 000602; `internal/payables` (`expense_approval.go`,
+  `ExpenseApprovals`), `internal/approvals` (object type
+  `expense_report`, permission `payables.expense.approve`, an approval
+  permission agents never hold), `internal/config`
+  (`companies[].expense_approval_tiers`); no new operation; walkthrough
+  steps 97 (the tiers, in the expense types' governed change) and 180.
+  Decided by default, as a matched bank statement line's posting is
+  routed (ADR-0047): a report its employee submits opens an approval
+  request routed by its gross amount in the company's currency through
+  the company's `expense_approval_tiers`; a tier without steps approves
+  it at once (created `approved`, no request), and a company without
+  tiers has the `controller` role approve every one, so no report is
+  posted unapproved for want of a setting. "A manager" is the role the
+  tier names: the product has no reporting lines (human capital stays
+  outside the scope), so no person's own manager is found. The report
+  waits `submitted`, naming its request (`workflow_request_id`, kept
+  once decided); approval makes it `approved`, rejection `rejected`, and
+  its employee's withdrawal of the request (`cancelApprovalRequest`)
+  `withdrawn`, each at its row lock, audited
+  (`payables.expense_report.approve`, `.reject`, `.withdraw`) and
+  published with its status before. The employee, as the requester,
+  never decides it. Only an `entered` or an `approved` report is posted
+  (409 `payables.invalid_status` for one `submitted`); a rejected or
+  withdrawn one never is, and the employee submits a new one. The
+  decision reads the report as every other read does, so an approver
+  must be able to act in the report's company. The tiers' change is
+  posting-related (tier 3), the default for a path the change tiers do
+  not name, as for the bank statements' tiers. The database refuses any
+  other transition, a change of the request named, and a submitted
+  report without one (`expense_report_request_check`); the down of 000601
+  refuses rather than changes any report approved, rejected, withdrawn
+  or waiting.
+
 ## Defaults for the product owner's digest
 
 - Each expense's own date is its tax date; the report date is the
@@ -176,4 +211,11 @@ mean, or what happens when the tax changes between entry and posting.
   approval, a person who holds both `payables.expense.submit` and
   `payables.expense.post` can post their own report; no
   segregation-of-duties rule is added here (security posture, listed for
-  the product owner).
+  the product owner). Since V111b a report its employee submits is
+  posted only once someone else approved it, except where the company's
+  `expense_approval_tiers` give its amount a tier without steps: such a
+  report is approved at once, and an employee who also holds
+  `payables.expense.post` can post it (the company chose that amount).
+- V111b: "a manager" is the role the company's tier names, since the
+  product has no reporting lines; a company without tiers has the
+  `controller` role approve every report its employees submit.

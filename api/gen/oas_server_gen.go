@@ -9653,14 +9653,15 @@ type Handler interface {
 	PostCustomerInvoice(ctx context.Context, req OptCustomerInvoicePost, params PostCustomerInvoiceParams) (PostCustomerInvoiceRes, error)
 	// PostExpenseReport implements postExpenseReport operation.
 	//
-	// Posts an `entered` expense report, or one its employee submitted (`submitted`,
-	// `submitExpenseReport`), to the ledger, once (ADR-0074), at the version the caller read (`If-Match`):
-	// the report is read under a row lock and moves to `posted` once (409 `payables.invalid_status`
-	// otherwise). Each line debits its expense account with its net amount, and with the tax its code does
-	// not let the company recover, on its cost center; the input tax goes to its codes' accounts, one line
-	// per code, component and expense date, as a supplier invoice's does; the employee's reconciliation
-	// account is credited with the report's gross amount, naming the employee. The entry has the document
-	// type `KR`, the report's number as its reference, the report date as its document and tax date and
+	// Posts an `entered` expense report, or one its employee submitted and its approver approved
+	// (`approved`, `submitExpenseReport`; a `submitted` one waits for its approval, ADR-0074 As built
+	// V111b), to the ledger, once (ADR-0074), at the version the caller read (`If-Match`): the report is
+	// read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each
+	// line debits its expense account with its net amount, and with the tax its code does not let the
+	// company recover, on its cost center; the input tax goes to its codes' accounts, one line per code,
+	// component and expense date, as a supplier invoice's does; the employee's reconciliation account is
+	// credited with the report's gross amount, naming the employee. The entry has the document type `KR`,
+	// the report's number as its reference, the report date as its document and tax date and
 	// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
 	// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
 	// which a payment run pays as a supplier's, kept with the employee's payment term in the company
@@ -12087,11 +12088,20 @@ type Handler interface {
 	// checks them: the date not after the company's date today, an expense type of the company whose
 	// account is postable there, a gross amount above zero in the company's currency, an optional input
 	// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
-	// center. The report is created `submitted`, marked `submitted_by_employee`, dated the company's date
-	// today in its time zone and numbered from the company's `expense_report` range, as an entered one; it
-	// is then posted once (`postExpenseReport`). Nothing is posted here. Audited, and published as
-	// ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report submitted.
-	// Human-only (`x-agent: false`).
+	// center. The report is marked `submitted_by_employee`, dated the company's date today in its time
+	// zone and numbered from the company's `expense_report` range, as an entered one, and goes to its
+	// approval (ADR-0074 As built V111b): it is routed by its gross amount in the company's currency
+	// through the company's `expense_approval_tiers` (none: the `controller` role approves every report).
+	// Where the tier names steps, the report is created `submitted` with an approval request (object type
+	// `expense_report`, `workflow_request_id`; approval permission `payables.expense.approve`, never the
+	// employee's own: the requester cannot decide it), whose approval makes it `approved`, whose rejection
+	// makes it `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it
+	// `withdrawn`; where the tier names none, it is created `approved`. An approved report is then posted
+	// once (`postExpenseReport`). A policy naming a role that is not an active role is 422
+	// `workflow.unknown_role`. Whoever approves a report must be able to act in its company: to another
+	// approver the decision answers 404, as every read of the report does. Nothing is posted here.
+	// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
+	// report submitted. Human-only (`x-agent: false`).
 	//
 	// POST /v1/me/expense-reports
 	SubmitExpenseReport(ctx context.Context, req *ExpenseReportSubmit, params SubmitExpenseReportParams) (SubmitExpenseReportRes, error)

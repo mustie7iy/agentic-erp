@@ -142060,6 +142060,12 @@ func (s *ExpenseReport) encodeFields(e *jx.Encoder) {
 		e.Bool(s.SubmittedByEmployee)
 	}
 	{
+		if s.WorkflowRequestID.Set {
+			e.FieldStart("workflow_request_id")
+			s.WorkflowRequestID.Encode(e)
+		}
+	}
+	{
 		if s.PostingDate.Set {
 			e.FieldStart("posting_date")
 			s.PostingDate.Encode(e, json.EncodeDate)
@@ -142099,7 +142105,7 @@ func (s *ExpenseReport) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfExpenseReport = [26]string{
+var jsonFieldsNameOfExpenseReport = [27]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -142120,12 +142126,13 @@ var jsonFieldsNameOfExpenseReport = [26]string{
 	17: "net_amount",
 	18: "status",
 	19: "submitted_by_employee",
-	20: "posting_date",
-	21: "journal_entry_id",
-	22: "journal_entry_year",
-	23: "payment_term_code",
-	24: "net_due_date",
-	25: "lines",
+	20: "workflow_request_id",
+	21: "posting_date",
+	22: "journal_entry_id",
+	23: "journal_entry_year",
+	24: "payment_term_code",
+	25: "net_due_date",
+	26: "lines",
 }
 
 // Decode decodes ExpenseReport from json.
@@ -142367,6 +142374,16 @@ func (s *ExpenseReport) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"submitted_by_employee\"")
 			}
+		case "workflow_request_id":
+			if err := func() error {
+				s.WorkflowRequestID.Reset()
+				if err := s.WorkflowRequestID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"workflow_request_id\"")
+			}
 		case "posting_date":
 			if err := func() error {
 				s.PostingDate.Reset()
@@ -142418,7 +142435,7 @@ func (s *ExpenseReport) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_due_date\"")
 			}
 		case "lines":
-			requiredBitSet[3] |= 1 << 1
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				s.Lines = make([]ExpenseReportLine, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -142448,7 +142465,7 @@ func (s *ExpenseReport) Decode(d *jx.Decoder) error {
 		0b11011111,
 		0b10111111,
 		0b00001111,
-		0b00000010,
+		0b00000100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
