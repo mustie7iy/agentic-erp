@@ -15,8 +15,8 @@ import (
 )
 
 // PickInput is a quantity picked of a delivery's item ItemNo, in its
-// unit, and the batches it leaves from (V400), none when they are named
-// at the goods issue.
+// unit, and the batches and serial numbers it leaves from (V400, V415),
+// none when they are named at the goods issue.
 type PickInput struct {
 	ItemNo         int32
 	Quantity, Unit string
@@ -33,8 +33,9 @@ type PickInput struct {
 // items of the material, what is picked of it and not issued is at most
 // what the storage location holds now in the base unit (422
 // shipping.insufficient_stock); nothing is reserved. An item of a
-// batch-managed material may name the batches what is picked and not
-// issued leaves from (pickedLines, V400); each named item's pick is
+// batch-managed or serial-managed material may name the batches and
+// serial numbers what is picked and not issued leaves from (pickedLines,
+// V400, V415); each named item's pick is
 // numbered anew, so lines an earlier pick named are dropped
 // (writePicked). The version moves; the audit record and
 // OutboundDeliveryChanged are written in the request's transaction.

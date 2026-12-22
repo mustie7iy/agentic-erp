@@ -85,13 +85,14 @@ type Shipments interface {
 	CancelDelivery(ctx context.Context, in sales.DeliveryCancellation) error
 }
 
-// Stock reads what a storage location holds of a material and of its
-// batches and posts a delivery's goods issue and its reversal
-// (inventory's Endpoints.Held, HeldBatches, IssueForDelivery and
-// ReverseForDelivery).
+// Stock reads what a storage location holds of a material, of its
+// batches and of its serial numbers and posts a delivery's goods issue
+// and its reversal (inventory's Endpoints.Held, HeldBatches, HeldSerials,
+// IssueForDelivery and ReverseForDelivery).
 type Stock interface {
 	Held(ctx context.Context, material, plant, storageLocation uuid.UUID) (string, error)
 	HeldBatches(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) (map[string]inventory.BatchOnHand, error)
+	HeldSerials(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) ([]string, error)
 	IssueForDelivery(ctx context.Context, reference string, in []inventory.DeliveryItem) (inventory.Document, error)
 	ReverseForDelivery(ctx context.Context, id uuid.UUID, reference string) (inventory.Document, error)
 }

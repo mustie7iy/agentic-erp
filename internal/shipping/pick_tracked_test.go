@@ -123,8 +123,9 @@ func TestPickBatchesReplaced(t *testing.T) {
 }
 
 // TestPickBatchesRefused: a pick's lines are of an item of a
-// batch-managed material without a serial number profile, each a quantity more than zero in the item's
-// unit from a batch of the material named once, together what the pick
+// batch-managed or serial-managed material, each a quantity more than
+// zero in the item's unit from a batch of the material named once (with
+// one serial number per unit of a serial-managed one), together what the pick
 // leaves to issue, and with the delivery's other lines at most what the
 // batch holds at the storage location. Nothing changes.
 func TestPickBatchesRefused(t *testing.T) {
@@ -141,7 +142,8 @@ func TestPickBatchesRefused(t *testing.T) {
 		field            any
 	}{
 		{"lines on the bracket", body(pickLines(t, "2 1 BOX", "L1 1")), "shipping.item_not_tracked", "items[0].lines"},
-		{"lines on the valve, with serial numbers too", body(pickLines(t, "4 1 EA", "V1 1")), "shipping.item_not_tracked", "items[0].lines"},
+		{"the valve's line naming no serial numbers", body(pickLines(t, "4 1 EA", "V1 1")), "shipping.serial_count_mismatch",
+			"items[0].lines[0].serial_numbers"},
 		{"a line of none", body(pickLines(t, "1 6 EA", "L1 6", "L2 0")), "shipping.invalid_quantity", "items[0].lines[1].quantity.value"},
 		{"another unit", body(unit), "shipping.unit_mismatch", "items[0].lines[0].quantity.unit"},
 		{"a batch twice", body(pickLines(t, "1 6 EA", "L1 3", "L1 3")), "shipping.batch_repeated", "items[0].lines[1].batch_number"},
@@ -252,8 +254,8 @@ func TestPickBatchesDatabaseFailures(t *testing.T) {
 	e := setupTracked(t)
 	h := endpoints(t)
 	id, tag := e.delivered(t, e.order(t, false, e.ofMaterial(e.sealant, "2 EA")))
-	lines := []gen.OutboundDeliveryPickLine{{Quantity: gen.Quantity{Value: "1", Unit: "EA"}, BatchNumber: "L1"},
-		{Quantity: gen.Quantity{Value: "1", Unit: "EA"}, BatchNumber: "L2"}}
+	lines := []gen.OutboundDeliveryPickLine{{Quantity: gen.Quantity{Value: "1", Unit: "EA"}, BatchNumber: gen.NewOptString("L1")},
+		{Quantity: gen.Quantity{Value: "1", Unit: "EA"}, BatchNumber: gen.NewOptString("L2")}}
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "pick naming batches", func(ctx context.Context) error {
 		_, err := h.PickOutboundDelivery(ctx, &gen.OutboundDeliveryPick{Items: []gen.OutboundDeliveryPickItem{{ItemNo: 1,
 			Quantity: gen.Quantity{Value: "2", Unit: "EA"}, Lines: lines}}}, gen.PickOutboundDeliveryParams{ID: uuid.MustParse(id), IfMatch: tag})

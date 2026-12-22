@@ -103560,8 +103560,8 @@ type OutboundDeliveryItem struct {
 	// S2g2): what each of its lines issued, by line, one per batch; its reversal gives them back. Absent
 	// before, on another item and on one picked at nothing.
 	IssueLines []OutboundDeliveryIssueLine `json:"issue_lines"`
-	// For an item whose latest pick named its batches (V400): the batches what is picked and not issued
-	// leaves from, by line, which the goods issue issues unless its body names the item; kept after it.
+	// For an item whose latest pick named its batches or serial numbers (V400, V415): what is picked and
+	// not issued, by line, which the goods issue issues unless its body names the item; kept after it.
 	// Absent on an item whose pick named none, and after a partial goods issue of the item, which issued
 	// part of it (the rest is named again by a pick or at the goods issue).
 	PickedLines []OutboundDeliveryPickedLine `json:"picked_lines"`
@@ -103967,11 +103967,12 @@ type OutboundDeliveryPickItem struct {
 	ItemNo int32 `json:"item_no"`
 	// The quantity picked of it, zero or more, in its unit; it replaces what was recorded before.
 	Quantity Quantity `json:"quantity"`
-	// For an item of a batch-managed material without a serial number profile (V400; ADR-0083 As built
-	// V400): the batches what is picked and not issued leaves from, one line per batch, adding up to the
-	// quantity picked less what its partial goods issues took; its goods issue then issues them unless its
-	// body names the item. Absent: the batches are named at the goods issue, and any named by an earlier
-	// pick are dropped.
+	// For an item of a batch-managed or serial-managed material (V400, V415; ADR-0083 As built V400,
+	// V415): what is picked and not issued, one line per batch it leaves from (one or more lines for a
+	// material without batches), each with its units' serial numbers for a serial-managed material, adding
+	// up to the quantity picked less what its partial goods issues took; its goods issue then issues them
+	// unless its body names the item. Absent: the batches and serial numbers are named at the goods issue,
+	// and any named by an earlier pick are dropped.
 	Lines []OutboundDeliveryPickLine `json:"lines"`
 }
 
@@ -104005,14 +104006,22 @@ func (s *OutboundDeliveryPickItem) SetLines(val []OutboundDeliveryPickLine) {
 	s.Lines = val
 }
 
-// A batch a picked item leaves from, named at picking (V400): its quantity, from the batch.
+// What a picked item leaves from, named at picking (V400, V415): a quantity, from one batch of a
+// batch-managed material, with the serial numbers of its units for a serial-managed material.
 // Ref: #/components/schemas/OutboundDeliveryPickLine
 type OutboundDeliveryPickLine struct {
-	// The quantity picked from the batch, more than zero, in the item's unit.
+	// The quantity picked, more than zero, in the item's unit.
 	Quantity Quantity `json:"quantity"`
-	// The batch, by its number, one of the material's, at most once per item
-	// (`GET /v1/batch-stock?material_id=`).
-	BatchNumber string `json:"batch_number"`
+	// The batch of a batch-managed material, by its number, one of the material's, at most once per item
+	// (`GET /v1/batch-stock?material_id=`); required for such a material (422 `shipping.batch_required`),
+	// refused for another (422 `shipping.batch_not_allowed`).
+	BatchNumber OptString `json:"batch_number"`
+	// The serial numbers of the units of a serial-managed material (V415), one for each unit of the base
+	// unit (422 `shipping.serial_count_mismatch`), each in stock at the delivery's storage location (422
+	// `shipping.serial_not_in_stock`; `GET /v1/serial-numbers?material_id=`) and named once in the
+	// delivery's picks (422 `shipping.serial_repeated`); refused for another material (422
+	// `shipping.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
 }
 
 // GetQuantity returns the value of Quantity.
@@ -104021,8 +104030,13 @@ func (s *OutboundDeliveryPickLine) GetQuantity() Quantity {
 }
 
 // GetBatchNumber returns the value of BatchNumber.
-func (s *OutboundDeliveryPickLine) GetBatchNumber() string {
+func (s *OutboundDeliveryPickLine) GetBatchNumber() OptString {
 	return s.BatchNumber
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *OutboundDeliveryPickLine) GetSerialNumbers() []string {
+	return s.SerialNumbers
 }
 
 // SetQuantity sets the value of Quantity.
@@ -104031,12 +104045,17 @@ func (s *OutboundDeliveryPickLine) SetQuantity(val Quantity) {
 }
 
 // SetBatchNumber sets the value of BatchNumber.
-func (s *OutboundDeliveryPickLine) SetBatchNumber(val string) {
+func (s *OutboundDeliveryPickLine) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
 }
 
-// A batch an outbound delivery's item was picked from (V400): what its latest pick named of what is
-// picked and not issued.
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *OutboundDeliveryPickLine) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
+}
+
+// What an outbound delivery's item was picked from (V400, V415): a line of its latest pick, naming
+// what is picked and not issued by batch and serial number.
 // Ref: #/components/schemas/OutboundDeliveryPickedLine
 type OutboundDeliveryPickedLine struct {
 	// The line's number in the pick, from 1, in the order the pick named them.
@@ -104047,6 +104066,9 @@ type OutboundDeliveryPickedLine struct {
 	BatchID OptUUID `json:"batch_id"`
 	// That batch's number; absent with it.
 	BatchNumber OptString `json:"batch_number"`
+	// The serial numbers of its units, of a serial-managed material (V415,
+	// `GET /v1/serial-numbers?number=`), sorted by number; absent for another material.
+	SerialNumbers []string `json:"serial_numbers"`
 }
 
 // GetLineNo returns the value of LineNo.
@@ -104069,6 +104091,11 @@ func (s *OutboundDeliveryPickedLine) GetBatchNumber() OptString {
 	return s.BatchNumber
 }
 
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *OutboundDeliveryPickedLine) GetSerialNumbers() []string {
+	return s.SerialNumbers
+}
+
 // SetLineNo sets the value of LineNo.
 func (s *OutboundDeliveryPickedLine) SetLineNo(val int32) {
 	s.LineNo = val
@@ -104087,6 +104114,11 @@ func (s *OutboundDeliveryPickedLine) SetBatchID(val OptUUID) {
 // SetBatchNumber sets the value of BatchNumber.
 func (s *OutboundDeliveryPickedLine) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *OutboundDeliveryPickedLine) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
 }
 
 // An outbound delivery's proof of delivery (S2a2; ADR-0083 As built S2a2): the customer's receipt of

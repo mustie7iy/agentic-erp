@@ -58,7 +58,7 @@ func TestDeliveryPickLines(t *testing.T) {
 			"outbound_delivery_pick_line_quantity_check"},
 		{"an item the delivery lacks", func(s shippingScene) []stmt { return append(s.made(), write(s, line{2, 1, 1, "2", b1, "B1"})) },
 			"outbound_delivery_pick_line_item_fkey"},
-		{"no batch number", func(s shippingScene) []stmt { return append(s.made(), write(s, line{1, 1, 1, "2", b1, nil})) }, "batch_number"},
+		{"no batch number", func(s shippingScene) []stmt { return append(s.made(), write(s, line{1, 1, 1, "2", b1, nil})) }, "outbound_delivery_pick_line_batch_pair"},
 		{"a line changed", func(s shippingScene) []stmt {
 			return append(s.made(), write(s, line{1, 1, 1, "2", b1, "B1"}), step(`UPDATE shipping.outbound_delivery_pick_line SET quantity = 1`))
 		}, "permission denied"},

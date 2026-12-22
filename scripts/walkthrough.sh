@@ -19679,17 +19679,19 @@ goods_issue_tracked() {
   expect "the wrenches in stock" "$(field '[.items[] | "\(.number):\(.in_stock)"] | sort | join(" ")')" "TW-5001:true TW-5002:true"
 }
 
-# step_picking_tracked is V400 (ADR-0083 As built V400): Wade receives
-# two more lots of step 130's cutting oil, CO-2701 (8 cans) and CO-2702
-# (4 cans), and Sally sells Northwind 10 cans. Wade picks them naming the
-# lots they leave from, 7 cans from CO-2701 and 3 from CO-2702; a pick
-# naming a lot the oil has not, lots that do not add up to what is picked
-# and more than a lot holds are refused first. The goods issue names
-# nothing: it issues the lots the pick named, which hold a can each after.
+# step_picking_tracked is V400 and V415 (ADR-0083 As built V400, V415):
+# Wade receives two more lots of step 130's cutting oil, CO-2701 (8 cans)
+# and CO-2702 (4 cans), and Sally sells Northwind 10 cans and a torque
+# wrench. Wade picks them naming the lots they leave from, 7 cans from
+# CO-2701 and 3 from CO-2702, and the wrench TW-5002; a pick naming a lot
+# the oil has not, lots that do not add up to what is picked, more than a
+# lot holds and a wrench not in the main store are refused first. The
+# goods issue names nothing: it issues what the pick named; the lots hold
+# a can each after and TW-5002 is out of stock.
 step_picking_tracked() {
-  heading "Step 180 — Batches named at picking: the oil picked naming the lots it leaves from, a lot the oil has not, lots not adding up to what is picked and more than a lot holds refused; the goods issue, naming nothing, issues the lots the pick named"
+  heading "Step 180 — Batches and serial numbers named at picking: the oil picked naming the lots it leaves from and the wrench naming its serial number; a lot the oil has not, lots not adding up to what is picked, more than a lot holds and a wrench not in stock refused; the goods issue, naming nothing, issues what the pick named"
   local sales order delivery tag made lot_a lot_b
-  [ -n "${OIL:-}" ] || fail "step 130's oil is not there"
+  [ -n "${OIL:-}" ] && [ -n "${WRENCH:-}" ] || fail "step 130's oil and wrenches are not there"
   as wade
   made=$(date_add "$TODAY" -10)
   say "Wade creates two more lots of the cutting oil and receives them into the main store without an order (501):"
@@ -19704,10 +19706,12 @@ step_picking_tracked() {
       \"quantity\": {\"value\": \"4\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"48.00\", \"currency\": \"CAD\"}}]}"
   as sally
   sales=$(account 4000)
-  say "Sally sells Northwind 10 cans of the oil:"
+  say "Sally sells Northwind 10 cans of the oil and a torque wrench:"
   api 201 '"sales order \(.document_number)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit)")' \
     createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\", \"items\": [
       {\"material_id\": \"$OIL\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"18.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$sales\", \"tax_code\": \"GO5\"},
+      {\"material_id\": \"$WRENCH\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"80.00\", \"currency\": \"CAD\"},
        \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
   order=$(field .id)
   QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
@@ -19718,7 +19722,7 @@ step_picking_tracked() {
   fi
   as wade
   QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
-    \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+    \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}, {\"order_item_no\": 2, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
   delivery=$(field .id) tag=$ETAG
   say "Wade picks the 10 cans naming the lots they leave from; a lot the oil has not, lots that do not add up to the 10"
   say "cans and more cans than CO-2702 holds are refused, naming the field:"
@@ -19733,15 +19737,24 @@ step_picking_tracked() {
     "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "5", "unit": "EA"}},
     {"batch_number": "CO-2702", "quantity": {"value": "5", "unit": "EA"}}]}]}'
   expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[1].quantity.value"
-  say "7 cans from CO-2701 and 3 from CO-2702 are picked; the delivery's item names them:"
-  api 200 '"outbound delivery \(.number): \(.picking_status)", (.items[] | "  item \(.item_no) \(.material_number): picked \(.picked_quantity.value) \(.picked_quantity.unit), \([.picked_lines[] | "\(.quantity.value) from batch \(.batch_number)"] | join(", "))")' \
+  say "The wrench's line names the serial number of the unit picked; one not in the main store is refused:"
+  refused 422 shipping.serial_not_in_stock pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 2,
+    "quantity": {"value": "1", "unit": "EA"}, "lines": [{"quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["TW-5009"]}]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[0].serial_numbers[0]"
+  say "7 cans from CO-2701 and 3 from CO-2702 are picked, and the wrench TW-5002; the delivery's items name them:"
+  api 200 '"outbound delivery \(.number): \(.picking_status)", (.items[] | "  item \(.item_no) \(.material_number): picked \(.picked_quantity.value) \(.picked_quantity.unit), \([.picked_lines[] | "\(.quantity.value)\(if .batch_number then " from batch \(.batch_number)" else "" end)\(if .serial_numbers then ", serial numbers \(.serial_numbers | join(", "))" else "" end)"] | join(", "))")' \
     pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1, "quantity": {"value": "10", "unit": "EA"},
-    "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}}, {"batch_number": "CO-2702", "quantity": {"value": "3", "unit": "EA"}}]}]}'
+    "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}}, {"batch_number": "CO-2702", "quantity": {"value": "3", "unit": "EA"}}]},
+    {"item_no": 2, "quantity": {"value": "1", "unit": "EA"}, "lines": [{"quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["TW-5002"]}]}]}'
   expect "the picked lines" "$(field '[.items[0].picked_lines[] | "\(.batch_number) \(.quantity.value)"] | join(", ")')" "CO-2701 7, CO-2702 3"
-  say "The goods issue names nothing: it issues the lots the pick named, a line of the 601 each:"
-  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number)", (.items[] | "  item \(.item_no) \(.material_number): \([.issue_lines[] | "line \(.line_no) \(.quantity.value) \(.quantity.unit) from batch \(.batch_number)"] | join(", ")), cost \(.cost.amount)")' \
+  expect "the wrench's picked serial numbers" "$(field '[.items[1].picked_lines[].serial_numbers[]] | join(",")')" TW-5002
+  say "The goods issue names nothing: it issues the lots and the wrench the pick named, a line of the 601 each:"
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number)", (.items[] | "  item \(.item_no) \(.material_number): \([.issue_lines[] | "line \(.line_no) \(.quantity.value) \(.quantity.unit)\(if .batch_number then " from batch \(.batch_number)" else "" end)\(if .serial_numbers then ", serial numbers \(.serial_numbers | join(", "))" else "" end)"] | join(", ")), cost \(.cost.amount)")' \
     postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
   expect "the oil's issue lines" "$(field '[.items[0].issue_lines[] | "\(.batch_number) \(.quantity.value)"] | join(", ")')" "CO-2701 7, CO-2702 3"
+  expect "the wrench's issue lines" "$(field '[.items[1].issue_lines[].serial_numbers[]] | join(",")')" TW-5002
+  QUIET=1 api 200 '' listSerialNumbers -p "material_id=$WRENCH"
+  expect "the wrenches in stock" "$(field '[.items[] | "\(.number):\(.in_stock)"] | sort | join(" ")')" "TW-5001:true TW-5002:false"
   api 200 '.items[] | select(.batch_number == "CO-2701" or .batch_number == "CO-2702") | "  \(.storage_location_code) batch \(.batch_number): \(.quantity.value) \(.quantity.unit)"' \
     listBatchStock -p "material_id=$OIL" -p "storage_location_id=$MAIN_STORE"
   expect "the lots' stock" "$(field '[.items[] | select(.batch_number == "CO-2701" or .batch_number == "CO-2702") | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \

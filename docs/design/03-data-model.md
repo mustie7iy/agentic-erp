@@ -8068,14 +8068,15 @@ erDiagram
     numeric picked_quantity "0 to quantity"
     bigint cost_amount "the goods issue's, not below 0"
     integer pick_no "its current pick (V400), 0 before" }
-  outbound_delivery_item ||--o{ outbound_delivery_pick_line : "batches named at picking (V400)"
+  outbound_delivery_item ||--o{ outbound_delivery_pick_line : "batches and serial numbers named at picking (V400, V415)"
   outbound_delivery_pick_line { uuid outbound_delivery_id PK
     integer item_no PK "the delivery's item"
     integer pick_no PK "from 1"
     smallint line_no PK "1 to 100"
     numeric quantity "above 0, the item's unit"
-    uuid batch_id "inventory: the batch, once per pick"
-    text batch_number }
+    uuid batch_id "inventory: the batch, once per pick; null without batches (V415)"
+    text batch_number "with batch_id"
+    text_array serial_numbers "1 to 1000, sorted; null without them (V415)" }
   outbound_delivery_item ||--o{ outbound_delivery_issue_line : "goods issue lines (S2f2)"
   outbound_delivery_issue_line { uuid outbound_delivery_id PK
     smallint line_no PK "the 601's line, 1 to 200"
@@ -8155,7 +8156,8 @@ erDiagram
 - `shipping.outbound_delivery_pick_line` (V400, migration 000599;
   ADR-0083 As built V400): a batch a pick of a delivery's item
   (`outbound_delivery_pick_line_item_fkey`) named, by id and number
-  (`batch_id`, `batch_number`, both required), once per pick of the item
+  (`batch_id`, `batch_number`; both null on a line of a material without
+  batches since V415), once per pick of the item
   (`outbound_delivery_pick_line_batch_once`), with a quantity above zero
   in the item's unit (`outbound_delivery_pick_line_quantity_check`); the
   pick is numbered from 1 (`outbound_delivery_pick_line_pick_no_check`),
@@ -8164,7 +8166,12 @@ erDiagram
   are those of its current pick, `outbound_delivery_item.pick_no` (0
   before its first, which the application moves with each pick of the
   item and each partial goods issue of it), so earlier picks' lines are
-  kept as they were.
+  kept as they were. V415 (migrations 000600, 000601; ADR-0083 As built
+  V415): a line names the serial numbers of its units (`serial_numbers`,
+  1 to 1000, `outbound_delivery_pick_line_serial_numbers`), its batch by
+  id and number together or neither
+  (`outbound_delivery_pick_line_batch_pair`), and at least one of the two
+  (`outbound_delivery_pick_line_tracked`).
 - `sales.sales_order_item` gains `in_delivery_quantity`, 0 by default:
   what outbound deliveries not yet issued hold of the item, never below
   zero and, while above zero, with what is delivered at most what was

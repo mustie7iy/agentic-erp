@@ -127,7 +127,7 @@ func issueLinesAPI(unit string, lines []IssueLine) []gen.OutboundDeliveryIssueLi
 	return out
 }
 
-// pickedLinesAPI is the batches an item's latest pick named, in its
+// pickedLinesAPI is the lines an item's latest pick named, in its
 // unit, as the API gives them; nil when it named none, so the field is
 // absent.
 func pickedLinesAPI(unit string, lines []PickedLine) []gen.OutboundDeliveryPickedLine {
@@ -137,7 +137,7 @@ func pickedLinesAPI(unit string, lines []PickedLine) []gen.OutboundDeliveryPicke
 	out := make([]gen.OutboundDeliveryPickedLine, len(lines))
 	for i, l := range lines {
 		out[i] = gen.OutboundDeliveryPickedLine{LineNo: int32(l.LineNo), Quantity: gen.Quantity{Value: l.Quantity, Unit: unit},
-			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber)}
+			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber), SerialNumbers: l.SerialNumbers}
 	}
 	return out
 }
@@ -194,7 +194,8 @@ func (e *Endpoints) PickOutboundDelivery(ctx context.Context, req *gen.OutboundD
 	for i, it := range req.Items {
 		in[i] = PickInput{ItemNo: it.ItemNo, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit}
 		for _, l := range it.Lines {
-			in[i].Lines = append(in[i].Lines, PickLine{Quantity: l.Quantity.Value, Unit: l.Quantity.Unit, Batch: l.BatchNumber})
+			in[i].Lines = append(in[i].Lines, PickLine{Quantity: l.Quantity.Value, Unit: l.Quantity.Unit, Batch: l.BatchNumber.Value,
+				SerialNumbers: l.SerialNumbers})
 		}
 	}
 	d, err := e.Pick(ctx, params.ID, etag.IfMatch(params.IfMatch), in)

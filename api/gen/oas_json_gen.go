@@ -252273,14 +252273,27 @@ func (s *OutboundDeliveryPickLine) encodeFields(e *jx.Encoder) {
 		s.Quantity.Encode(e)
 	}
 	{
-		e.FieldStart("batch_number")
-		e.Str(s.BatchNumber)
+		if s.BatchNumber.Set {
+			e.FieldStart("batch_number")
+			s.BatchNumber.Encode(e)
+		}
+	}
+	{
+		if s.SerialNumbers != nil {
+			e.FieldStart("serial_numbers")
+			e.ArrStart()
+			for _, elem := range s.SerialNumbers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
 	}
 }
 
-var jsonFieldsNameOfOutboundDeliveryPickLine = [2]string{
+var jsonFieldsNameOfOutboundDeliveryPickLine = [3]string{
 	0: "quantity",
 	1: "batch_number",
+	2: "serial_numbers",
 }
 
 // Decode decodes OutboundDeliveryPickLine from json.
@@ -252303,16 +252316,33 @@ func (s *OutboundDeliveryPickLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"quantity\"")
 			}
 		case "batch_number":
-			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				v, err := d.Str()
-				s.BatchNumber = string(v)
-				if err != nil {
+				s.BatchNumber.Reset()
+				if err := s.BatchNumber.Decode(d); err != nil {
 					return err
 				}
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
+			}
+		case "serial_numbers":
+			if err := func() error {
+				s.SerialNumbers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SerialNumbers = append(s.SerialNumbers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -252324,7 +252354,7 @@ func (s *OutboundDeliveryPickLine) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000011,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -252399,13 +252429,24 @@ func (s *OutboundDeliveryPickedLine) encodeFields(e *jx.Encoder) {
 			s.BatchNumber.Encode(e)
 		}
 	}
+	{
+		if s.SerialNumbers != nil {
+			e.FieldStart("serial_numbers")
+			e.ArrStart()
+			for _, elem := range s.SerialNumbers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfOutboundDeliveryPickedLine = [4]string{
+var jsonFieldsNameOfOutboundDeliveryPickedLine = [5]string{
 	0: "line_no",
 	1: "quantity",
 	2: "batch_id",
 	3: "batch_number",
+	4: "serial_numbers",
 }
 
 // Decode decodes OutboundDeliveryPickedLine from json.
@@ -252458,6 +252499,25 @@ func (s *OutboundDeliveryPickedLine) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
+			}
+		case "serial_numbers":
+			if err := func() error {
+				s.SerialNumbers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SerialNumbers = append(s.SerialNumbers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
 		default:
 			return d.Skip()

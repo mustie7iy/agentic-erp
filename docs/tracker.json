@@ -6643,6 +6643,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V415 Serial numbers named at picking: a pick line of a delivery's item of a serial-managed material names its units' serial numbers (with its batch for a batch-managed one, on one or more lines without a batch otherwise), one per unit of the base unit, each in stock at the storage location (a read, nothing reserved) and named once in the delivery's picks; the goods issue issues them unless its body names the item, inventory taking each under its lock",
+      "r": "V415 · ADR-0083 As built V415 · db/migrations/000600, 000601 · outbound_delivery_pick_line.serial_numbers, batch nullable · serial_numbers on POST /v1/outbound-deliveries/{id}:pick's lines, on picked_lines and on OutboundDeliveryChanged · inventory.Endpoints.HeldSerials · shipping.batch_required, .batch_not_allowed, .serial_count_mismatch, .serial_not_allowed, .serial_not_in_stock, .serial_repeated · TestPickSerials, TestPickSerialsRefused, TestHeldSerials, TestDeliveryPickSerials · walkthrough step_picking_tracked (step 180)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5, batches named at picking as V400)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
@@ -6686,7 +6693,7 @@
      },
      {
       "s": "T",
-      "t": "later: serial number variants: a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3, the SAP stock take-over as S2g4, counts as S2c6)",
+      "t": "later: serial number variants: a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3, the SAP stock take-over as S2g4, counts as S2c6; serial numbers named at picking as V415)",
       "r": "docs/design/plan-supply-chain.md §S2g, Later",
       "src": "baseline",
       "c": []

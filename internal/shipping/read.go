@@ -34,7 +34,7 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 			 FROM shipping.outbound_delivery_issue_line l
 			 WHERE l.tenant_id = i.tenant_id AND l.outbound_delivery_id = i.outbound_delivery_id AND l.item_no = i.item_no),
 			'picked_lines', (SELECT json_agg(json_build_object('line_no', k.line_no, 'quantity', trim_scale(k.quantity)::text, 'batch_id', k.batch_id,
-				'batch_number', k.batch_number) ORDER BY k.line_no)
+				'batch_number', k.batch_number, 'serial_numbers', k.serial_numbers) ORDER BY k.line_no)
 			 FROM shipping.outbound_delivery_pick_line k
 			 WHERE k.tenant_id = i.tenant_id AND k.outbound_delivery_id = i.outbound_delivery_id AND k.item_no = i.item_no AND k.pick_no = i.pick_no))
 			ORDER BY i.item_no)
@@ -263,14 +263,14 @@ func issueLinesEvent(it Item) []map[string]any {
 	return out
 }
 
-// pickedLinesEvent is the batches an item's latest pick named as
+// pickedLinesEvent is the lines an item's latest pick named as
 // OutboundDeliveryChanged gives them: each line's quantity in the item's
-// unit and its batch.
+// unit, its batch and its serial numbers.
 func pickedLinesEvent(it Item) []map[string]any {
 	out := make([]map[string]any, len(it.PickedLines))
 	for i, l := range it.PickedLines {
 		out[i] = map[string]any{"line_no": l.LineNo, "quantity": map[string]string{"value": l.Quantity, "unit": it.Unit}, "batch_id": l.BatchID,
-			"batch_number": l.BatchNumber}
+			"batch_number": l.BatchNumber, "serial_numbers": l.SerialNumbers}
 	}
 	return out
 }
