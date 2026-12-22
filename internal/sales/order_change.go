@@ -435,7 +435,11 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := notBelowDelivered(o, plan.item, after.Quantity, fmt.Sprintf("items[%d].quantity.value", plan.i)); err != nil {
+		field := fmt.Sprintf("items[%d].quantity.value", plan.i)
+		if err := notBelowDelivered(o, plan.item, after.Quantity, field); err != nil {
+			return nil, nil, err
+		}
+		if err := wholeChange(o, plan.item, after.Quantity, field); err != nil {
 			return nil, nil, err
 		}
 		after.ItemNo = plan.item.ItemNo

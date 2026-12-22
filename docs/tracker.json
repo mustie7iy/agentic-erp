@@ -5803,8 +5803,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V260: a sales representative sets a customer's partial delivery rule in its sales data for a company, allowed or complete_item, and each order of the customer there takes the rule it had when created and keeps it: under complete_item an item is delivered in full in one delivery, by a confirmation, an outbound delivery or a goods issue, and keeps its quantity once something of it is delivered or held",
+        "r": "V260 · migration 000600 · internal/sales/partial_delivery.go, sales_data.go, orders.go, deliveries.go, shipments.go, order_change.go · partial_delivery on createCustomerSalesData, updateCustomerSalesData, CustomerSalesData, SalesOrder · CustomerSalesDataChanged.partial_delivery, partial_delivery_before · 422 sales.unknown_partial_delivery, 422/409 sales.partial_delivery_not_allowed · TestPartialDeliveryRule, TestPartialDeliveryRuleRefused, TestPartialDeliveryRules, TestSalesPartialDeliveryRules, TestSalesPartialDeliveryRevert · ADR-0067 As built V260 (complete delivery of the whole order and the delivery tolerances not built: tolerances wait for the product owner) · scripts/walkthrough.sh step_order_partial_delivery",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order-to-delivery variants: the outbound delivery document, picking, packing and goods issue with their stock movement and cost of goods sold (Supply chain, outside the required scope), availability check, partial delivery rules and tolerances, reversing a confirmation, proof of delivery, delivery notes (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: order-to-delivery variants: the outbound delivery document, picking, packing and goods issue with their stock movement and cost of goods sold (Supply chain, outside the required scope), availability check, complete delivery of the whole order, delivery tolerances, reversing a confirmation, proof of delivery, delivery notes (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78c, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

@@ -146,7 +146,10 @@ type Order struct {
 	// both nil while it has none: it then takes no delivery.
 	DeliveryBlockCode *string
 	DeliveryBlock     *string
-	Items             []OrderItem
+	// Partial is the order's partial delivery rule (V260; PartialAllowed
+	// or PartialItem), its customer's when it was created.
+	Partial string
+	Items   []OrderItem
 	// Capture is what order capture read, nil for an order created by
 	// hand (T90a).
 	Capture   *Captured
@@ -183,7 +186,8 @@ func orderQuery(extra string) string {
 	return `SELECT o.id, o.document_number, o.legal_entity_id, o.customer_id, o.quotation_id,
 		(SELECT q.document_number FROM sales.quotation q WHERE q.tenant_id = o.tenant_id AND q.id = o.quotation_id), o.order_date, o.currency,
 		c.exponent, o.payment_term_code, o.requested_delivery_date, o.plant_id, o.net_amount, o.status, o.changes, o.cancellation_reason, o.cancelled_at,
-		o.cancelled_by, o.cancelled_by_name, o.credit_block, o.credit_released_by, o.credit_released_by_name, o.credit_released_at, o.delivery_block_code, o.delivery_block, ` +
+		o.cancelled_by, o.cancelled_by_name, o.credit_block, o.credit_released_by, o.credit_released_by_name, o.credit_released_at, o.delivery_block_code, o.delivery_block,
+		o.partial_delivery, ` +
 		itemsJSON("sales_order_item", "sales_order_id", "o",
 			`, 'delivered_quantity', trim_scale(t.delivered_quantity)::text, 'in_delivery_quantity', trim_scale(t.in_delivery_quantity)::text,
 				'confirmed_quantity', trim_scale(t.confirmed_quantity)::text, 'lead_time', CASE WHEN t.lead_time_quantity IS NOT NULL THEN
@@ -209,7 +213,7 @@ func scanOrder(row pgx.Row) (Order, error) {
 	var o Order
 	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
-		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt, &o.DeliveryBlockCode, &o.DeliveryBlock}
+		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt, &o.DeliveryBlockCode, &o.DeliveryBlock, &o.Partial}
 	err := row.Scan(append(header, &o.Items, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
 	return o, errs.Wrapf(err, "scan sales order")
 }
@@ -324,7 +328,8 @@ type ordered struct {
 // dated the company's date today, numbered from the company's sales_order
 // range of that date's fiscal year, and blocked for delivery with the
 // block given, a configured one (V259; 422 sales.unknown_delivery_block).
-// It publishes SalesOrderChanged with its audit record. Nothing is
+// It takes the partial delivery rule of the customer's sales data in the
+// company, allowed without sales data (V260). It publishes SalesOrderChanged with its audit record. Nothing is
 // posted.
 func (e *Endpoints) MakeOrder(ctx context.Context, in OrderInput) (Order, error) {
 	block, err := e.deliveryBlock(ctx, in.DeliveryBlockCode)
@@ -368,8 +373,9 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_id, order_date,
 			currency, payment_term_code, net_amount, status, capture_upload_id, capture, created_by, updated_by, requested_delivery_date, plant_id,
-			delivery_block_code, delivery_block)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18)`,
+			delivery_block_code, delivery_block, partial_delivery)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18,
+			coalesce((SELECT d.partial_delivery FROM sales.customer_sales_data d WHERE d.legal_entity_id = $4 AND d.customer_id = $5), 'allowed'))`,
 		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, term, src.net, Draft, upload, captured,
 		p.ID, in.DeliveryDate, unitID(src.doc.plant), block.code, block.description); err != nil {
 		return Order{}, fmt.Errorf("sales: insert sales order %s: %w", id, err)

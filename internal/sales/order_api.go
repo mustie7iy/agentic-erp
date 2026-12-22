@@ -53,7 +53,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		Currency: o.Currency, PaymentTermCode: o.PaymentTermCode, NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), Status: o.Status,
 		CreditBlock: o.CreditBlock, CreditReleasedBy: apitypes.OptUUID(o.CreditReleasedBy),
 		CreditReleasedByName: apitypes.OptString(o.CreditReleasedByName), RequestedDeliveryDate: apitypes.OptDate(o.DeliveryDate),
-		DeliveryBlockCode: apitypes.OptString(o.DeliveryBlockCode), DeliveryBlock: apitypes.OptString(o.DeliveryBlock),
+		DeliveryBlockCode: apitypes.OptString(o.DeliveryBlockCode), DeliveryBlock: apitypes.OptString(o.DeliveryBlock), PartialDelivery: o.Partial,
 		Changes: o.Changes, CancellationReason: apitypes.OptString(o.CancellationReason), CancelledBy: apitypes.OptUUID(o.CancelledBy),
 		CancelledByName: apitypes.OptString(o.CancelledByName),
 		CancelledAt:     apitypes.OptDateTime(o.CancelledAt), Items: make([]gen.SalesOrderItem, len(o.Items)), Complete: o.Complete()}

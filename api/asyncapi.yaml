@@ -4994,8 +4994,9 @@ components:
       description: |
         Emitted when a customer's sales data in a company is set up
         (`price_group_before` null and `version` 1) and at each change of
-        its price group (ADR-0067 §13, T80f), with the group after the
-        change and the one before; null is no group. It names the
+        its price group (ADR-0067 §13, T80f) or of its partial delivery
+        rule (V260), with the group and the rule after the change and the
+        ones before; null is no group. It names the
         customer by id and number, never by name.
         `GET /v1/customer-sales-data/{id}` returns the sales data at
         `version` or later. Subject is the sales data's id.
@@ -5009,10 +5010,10 @@ components:
       examples:
         - name: set_up
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001025, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:20:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, version: 1}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, partial_delivery: allowed, partial_delivery_before: null, version: 1}
         - name: group_changed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001026, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:25:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', version: 2}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', partial_delivery: allowed, partial_delivery_before: allowed, version: 2}
     SalesOrderDelivered:
       name: SalesOrderDelivered
       x-webhook: true
@@ -6908,6 +6909,8 @@ components:
         customer_number: {type: string, description: "The customer's business partner number."}
         price_group: {type: [string, 'null'], description: "The customer's price group after the change (`pricing.price_groups`); null: none."}
         price_group_before: {type: [string, 'null'], description: 'The price group before the change; null when there was none or the sales data was just set up.'}
+        partial_delivery: {type: string, description: "The customer's partial delivery rule after the change (V260): allowed or complete_item; absent from events published before V260. Open enumeration: consumers accept values not listed."}
+        partial_delivery_before: {type: [string, 'null'], description: 'The partial delivery rule before the change (V260); null when the sales data was just set up.'}
         version: {type: integer, description: "The sales data's version after the change."}
     SalesOrderDeliveredV1:
       type: object

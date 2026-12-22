@@ -5950,6 +5950,7 @@ erDiagram
     date requested_delivery_date "optional, on order_date or later (T78d)"
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
     text delivery_block_code "optional, a configured block: no delivery while set (V259)"
+    text partial_delivery "allowed, complete_item: the customer's rule when created (V260)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
     int version
@@ -6244,7 +6245,11 @@ erDiagram
   company's blocked orders by `sales_order_delivery_blocked`
   (`tenant_id, legal_entity_id, order_date, id` where
   `delivery_block_code IS NOT NULL`). The application may also update the
-  two columns.
+  two columns. V260 (migration 000600; ADR-0067 As built V260) adds
+  `partial_delivery`, the order's partial delivery rule (`allowed` or
+  `complete_item`, `sales_order_partial_delivery_check`,
+  `allowed` by default): the customer's sales data's rule in the company
+  when the order was created. The application does not update it.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
@@ -6635,6 +6640,10 @@ erDiagram
   (`customer_sales_data_version_check`). The application may change the
   group, the version and `updated_by` alone and deletes nothing. The list
   reads it by customer number (`customer_sales_data_by_customer_number`).
+  V260 (migration 000600) adds `partial_delivery`, the customer's partial
+  delivery rule in the company (`allowed` or `complete_item`,
+  `customer_sales_data_partial_delivery_check`,
+  `allowed` by default), which the application may change too.
 - `conditions` on `sales.quotation_item` and `sales.sales_order_item`
   (T80b): a JSON array (`quotation_item_conditions_array`,
   `sales_order_item_conditions_array`), empty by default, of the

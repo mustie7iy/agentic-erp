@@ -47206,6 +47206,15 @@ type CustomerSalesData struct {
 	PriceGroup OptString `json:"price_group"`
 	// The price group's name in the active configuration; absent without a group.
 	PriceGroupName OptString `json:"price_group_name"`
+	// The customer's partial delivery rule in the company (V260), which its sales orders there take when
+	// they are created. `allowed`: an item is delivered in as many deliveries as it takes;
+	// `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery
+	// per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is
+	// refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its
+	// delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	PartialDelivery string `json:"partial_delivery"`
 }
 
 // GetID returns the value of ID.
@@ -47278,6 +47287,11 @@ func (s *CustomerSalesData) GetPriceGroupName() OptString {
 	return s.PriceGroupName
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesData) GetPartialDelivery() string {
+	return s.PartialDelivery
+}
+
 // SetID sets the value of ID.
 func (s *CustomerSalesData) SetID(val uuid.UUID) {
 	s.ID = val
@@ -47348,6 +47362,11 @@ func (s *CustomerSalesData) SetPriceGroupName(val OptString) {
 	s.PriceGroupName = val
 }
 
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesData) SetPartialDelivery(val string) {
+	s.PartialDelivery = val
+}
+
 // Set up a customer's sales data in a company.
 // Ref: #/components/schemas/CustomerSalesDataCreate
 type CustomerSalesDataCreate struct {
@@ -47359,6 +47378,15 @@ type CustomerSalesDataCreate struct {
 	// The customer's price group, one of the active configuration's (`pricing.price_groups`); absent:
 	// none, and the customer takes the general price records.
 	PriceGroup OptString `json:"price_group"`
+	// The customer's partial delivery rule in the company (V260), which each of its sales orders there
+	// takes when it is created; absent: `allowed`. `allowed`: an item is delivered in as many deliveries
+	// as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's
+	// partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking
+	// part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing
+	// part of what its delivery holds (409), and an item something of which is delivered or held keeps its
+	// quantity. Open enumeration: a value not listed here is refused (422
+	// `sales.unknown_partial_delivery`).
+	PartialDelivery OptString `json:"partial_delivery"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -47376,6 +47404,11 @@ func (s *CustomerSalesDataCreate) GetPriceGroup() OptString {
 	return s.PriceGroup
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesDataCreate) GetPartialDelivery() OptString {
+	return s.PartialDelivery
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CustomerSalesDataCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -47389,6 +47422,11 @@ func (s *CustomerSalesDataCreate) SetCustomerID(val uuid.UUID) {
 // SetPriceGroup sets the value of PriceGroup.
 func (s *CustomerSalesDataCreate) SetPriceGroup(val OptString) {
 	s.PriceGroup = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesDataCreate) SetPartialDelivery(val OptString) {
+	s.PartialDelivery = val
 }
 
 // CustomerSalesDataHeaders wraps CustomerSalesData with response headers.
@@ -47472,21 +47510,36 @@ func (s *CustomerSalesDataPage) SetNextPageToken(val OptString) {
 
 func (*CustomerSalesDataPage) listCustomerSalesDataRes() {}
 
-// Merge patch of a customer's sales data: its price group.
+// Merge patch of a customer's sales data: its price group, its partial delivery rule or both; what is
+// absent stays as it is.
 // Ref: #/components/schemas/CustomerSalesDataUpdate
 type CustomerSalesDataUpdate struct {
 	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none.
-	PriceGroup NilString `json:"price_group"`
+	PriceGroup OptNilString `json:"price_group"`
+	// The new partial delivery rule (V260); the customer's orders created from now on take it, those
+	// created before keep theirs. Open enumeration: a value not listed here is refused (422
+	// `sales.unknown_partial_delivery`).
+	PartialDelivery OptString `json:"partial_delivery"`
 }
 
 // GetPriceGroup returns the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) GetPriceGroup() NilString {
+func (s *CustomerSalesDataUpdate) GetPriceGroup() OptNilString {
 	return s.PriceGroup
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesDataUpdate) GetPartialDelivery() OptString {
+	return s.PartialDelivery
+}
+
 // SetPriceGroup sets the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) SetPriceGroup(val NilString) {
+func (s *CustomerSalesDataUpdate) SetPriceGroup(val OptNilString) {
 	s.PriceGroup = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesDataUpdate) SetPartialDelivery(val OptString) {
+	s.PartialDelivery = val
 }
 
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3).
@@ -134294,6 +134347,15 @@ type SalesOrder struct {
 	// That block's description as the configuration gave it when it was set; absent, as
 	// `delivery_block_code` is, when the order has none.
 	DeliveryBlock OptString `json:"delivery_block"`
+	// The order's partial delivery rule (V260), the one the customer's sales data in the company had when
+	// the order was created (`allowed` without sales data); it stays as it was. `allowed`: an item is
+	// delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one
+	// delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or
+	// an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`),
+	// as is a goods issue issuing part of what its delivery holds (409), and an item something of which is
+	// delivered or held keeps its quantity. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	PartialDelivery string `json:"partial_delivery"`
 	// The plant the order delivers from (`plant_id` of `createSalesOrder`, S2j): where its items of a
 	// material kept in stock are checked for availability and shipped from. Absent when it names none.
 	PlantID OptUUID `json:"plant_id"`
@@ -134452,6 +134514,11 @@ func (s *SalesOrder) GetDeliveryBlockCode() OptString {
 // GetDeliveryBlock returns the value of DeliveryBlock.
 func (s *SalesOrder) GetDeliveryBlock() OptString {
 	return s.DeliveryBlock
+}
+
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *SalesOrder) GetPartialDelivery() string {
+	return s.PartialDelivery
 }
 
 // GetPlantID returns the value of PlantID.
@@ -134642,6 +134709,11 @@ func (s *SalesOrder) SetDeliveryBlockCode(val OptString) {
 // SetDeliveryBlock sets the value of DeliveryBlock.
 func (s *SalesOrder) SetDeliveryBlock(val OptString) {
 	s.DeliveryBlock = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *SalesOrder) SetPartialDelivery(val string) {
+	s.PartialDelivery = val
 }
 
 // SetPlantID sets the value of PlantID.

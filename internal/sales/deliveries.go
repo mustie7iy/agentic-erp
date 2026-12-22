@@ -131,8 +131,9 @@ func scanDelivery(row pgx.Row) (Delivery, error) {
 // for delivery (409 sales.order_delivery_blocked; V259); the date is
 // not after the company's date today (422 sales.delivery_date_in_future);
 // each item is one of the order's, named once, with a quantity in its
-// unit of at most what is open (422, naming the request's field). The
-// database adds each quantity to the order item's delivered quantity and
+// unit of at most what is open (422, naming the request's field), and
+// of an order delivered complete_item all of the item at once (422
+// sales.partial_delivery_not_allowed; V260, whole). The database adds each quantity to the order item's delivered quantity and
 // moves the order's version (migration 000292). An item of a material
 // kept in stock is delivered by an outbound delivery's goods issue, not
 // by hand (422 sales.delivery_by_goods_issue; ADR-0083 §5). The audit
@@ -169,6 +170,9 @@ func (e *Endpoints) ConfirmDelivery(ctx context.Context, orderID uuid.UUID, in D
 		return Delivery{}, err
 	}
 	if err := deliverable(o, in.Items); err != nil {
+		return Delivery{}, err
+	}
+	if err := whole(o, in.Items, "A delivery"); err != nil {
 		return Delivery{}, err
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
