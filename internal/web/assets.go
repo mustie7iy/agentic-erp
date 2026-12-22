@@ -141,7 +141,7 @@ func readStatic(fsys fs.FS) (map[string][]byte, error) {
 }
 
 // fontURL is a url() of a stylesheet and what it names.
-var fontURL = regexp.MustCompile(`url\(\s*["']?([^"')]*)["']?\s*\)`)
+var fontURL = regexp.MustCompile(`(?i)url\(\s*["']?([^"')]*)["']?\s*\)`)
 
 // fontFaces is the font faces' stylesheet with each url, a font's name
 // beside it, rewritten to that font's content-hashed path in paths; a url

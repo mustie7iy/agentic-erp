@@ -47,7 +47,7 @@ func TestFontsServed(t *testing.T) {
 	for _, face := range faces {
 		body := face[1]
 		family, weight := declaration(body, "font-family"), declaration(body, "font-weight")
-		t.Run(family+" "+weight+" "+declaration(body, "src"), func(t *testing.T) {
+		t.Run(family+" "+weight+" "+strings.SplitN(declaration(body, "unicode-range"), ",", 2)[0], func(t *testing.T) {
 			checkFace(t, body, family, weight)
 			u := regexp.MustCompile(`^url\("([^"]+)"\) format\("woff2"\)$`).FindStringSubmatch(declaration(body, "src"))
 			if u == nil {
@@ -133,6 +133,7 @@ func TestFontFacesRefused(t *testing.T) {
 		"protocol-less":   `src: url(//fonts.example/a.woff2)`,
 		"no name":         `src: url()`,
 		"one of two gone": `src: url("a.woff2"), url("c.woff2")`,
+		"upper case":      `src: URL("https://fonts.example/a.woff2")`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := fontFaces([]byte(css), paths); err == nil || !strings.Contains(err.Error(), "no embedded font") {

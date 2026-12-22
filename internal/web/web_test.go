@@ -317,7 +317,7 @@ func TestNoExternalRequests(t *testing.T) {
 		}
 		text := strings.ReplaceAll(string(body), "http://www.w3.org/2000/svg", "") // an XML namespace, never fetched
 		for _, banned := range []string{"@import", "http://", "https://", "url(//"} {
-			if strings.Contains(text, banned) {
+			if strings.Contains(strings.ToLower(text), banned) {
 				t.Errorf("%s: holds %q", file, banned)
 			}
 		}
