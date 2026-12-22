@@ -1915,10 +1915,26 @@ enhancments").
   product owner; a chart only where the screen already has its data, no
   API change):
   - Sankey, on the liquidity forecast (`/cash/forecast`, the coordinator's default for the cash flow view): per currency, the opening balance and the top liquidity items (level 0, which add up to the total, so nothing counts twice) that bring cash in, through the periods' flows, to the items that take it out and the balance at the last period's end; a negative opening balance stands with what goes out, a negative closing balance with what comes in.
-  - Treemap, on the spend analysis (`/purchasing/spend`): every supplier of the answer by its number and name with its share of the suppliers' spend, per currency, in place of the bar chart of the eight largest.
+  - Treemap, on the spend analysis (`/purchasing/spend`): every supplier of the answer by its number and name with its share of the currency's spend, per currency, in place of the bar chart of the eight largest.
   - Donut, on the spend analysis (`/purchasing/spend`): each currency's spend under and off contract, the two parts the API divides it into, with their shares (contract compliance).
   - Bullet, on the delivery performance (`/purchasing/delivery-performance`): each supplier's observed lead time against the planned one, in whole days.
   - Funnel, on the process maps (`/process-maps`): the cases at each step of the most frequent variant (each activity's case count, whatever the variant), with the share of the first step.
   - Scatter, on the profitability report (`/profitability`): the page's segments (customer and item key) by net revenue across and margin up.
   - Gantt, on the lease contracts' list (`/leases`): the page's contracts from commencement to end on one time axis, their status in the tooltip and table; without today's line, as the list reads no company date.
   - BoxPlot: on no screen; no API answer gives a spread (quartiles), and the workspace computes no statistic.
+- **The batch's review and budgets (dsrest integration, 2026-12-22).** A
+  mark sized by whole units the drawing adds up, which is no figure of
+  the API's, says its name alone and no value (`SankeyNode.Unvalued`,
+  `SankeyLink.Note`): the forecast Sankey's periods node, and its "other
+  items in" and "other items out" nodes, which stand for the top items
+  beyond the six largest by their whole units without their sign (each
+  item and its exact amount stay in the page's items table). A share is
+  of the whole the API gives when the screen has it (`Donut.Whole`,
+  `Treemap.Whole`): the spend donut's of the currency's spend, drawn only
+  when neither part is below zero; the supplier treemap's of the
+  currency's spend, since the answer may hold only the 25 suppliers with
+  the most (its sub-title then says so), and no share without that
+  total. The delivery performance's bullet chart draws the first 20
+  suppliers of its table and says so. `TestChartBudgets` holds the six
+  pages to a page's 100 KB and 30 ms at their largest; the Sankey of every
+  item and the bullet of every supplier went over (133 KB each).

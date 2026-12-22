@@ -21,7 +21,11 @@ type Donut struct {
 	Series     Msg // what is measured, written under the whole: "Spend"
 	Share      Msg // the table's column of each part's share: "Share"
 	Items      []Datum
-	Span       int
+	// Whole is the whole the parts divide, in whole units, when the screen
+	// was given it (the API's total): written in the middle and the base
+	// of every share. At or below zero, the parts above zero added up.
+	Whole int64
+	Span  int
 }
 
 // The donut's geometry: the ring at the start, the legend after it. The
@@ -47,7 +51,7 @@ func (d Donut) Render(ctx context.Context, w io.Writer) error {
 	if total(values...) == 0 {
 		return nil
 	}
-	return draw(ctx, w, figure(d.Span, d.Title, d.Sub, plot(d.svg), valueTable(ctx, d.Title, d.Category, d.Series, d.Items, d.Share)))
+	return draw(ctx, w, figure(d.Span, d.Title, d.Sub, plot(d.svg), valueTable(ctx, d.Title, d.Category, d.Series, d.Items, d.Share, d.Whole)))
 }
 
 // height is the drawing's height: the ring's, or the legend's when it has
@@ -62,6 +66,9 @@ func (d Donut) svg(ctx context.Context, b *strings.Builder) {
 		values[i] = it.Value
 	}
 	all := total(values...)
+	if d.Whole > 0 {
+		all = d.Whole
+	}
 	openSVG(ctx, b, donutW, d.height(), d.Title)
 	fmt.Fprintf(b, `<circle class="erp-track" cx="%d" cy="%d" r="%d" stroke-width="%d"/>`, donutX, donutY, donutR, donutStroke)
 	at := 0

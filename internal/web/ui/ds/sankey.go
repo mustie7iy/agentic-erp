@@ -16,6 +16,10 @@ type SankeyNode struct {
 	Column int
 	Tone   string // "": the node's place among the categorical colours; ChartPositive, ChartNegative or ChartTotal
 	Exact  Amount // what the node's tooltip says it holds; without a value, the whole number of its larger side
+	// Unvalued: the node's size is only what the drawing makes of its
+	// flows (whole units added up), no figure of the screen's, so it says
+	// its name alone, never a value.
+	Unvalued bool
 }
 
 // SankeyLink is a flow from one node to a node of a later column, by
@@ -24,6 +28,7 @@ type SankeyLink struct {
 	From, To int
 	Value    int64  // whole units; a flow at or below zero is not drawn, the table says it
 	Exact    Amount // the exact value as the tooltip and the table say it; without a value, the whole number
+	Note     Msg    // said by the tooltip and the table in place of a value: a flow drawn from parts added up, shown exactly elsewhere
 }
 
 // Sankey shows how quantities flow from stages on the start side to
@@ -152,7 +157,11 @@ func (s Sankey) band(ctx context.Context, b *strings.Builder, l *sankeyLayout, k
 		color = fill(to.Tone, k.To)
 	}
 	mid := (x0 + x1) / 2
-	openMark(b, from.Label+" → "+to.Label, SignedPoint{Value: k.Value, Exact: k.Exact}.exact(ctx))
+	says := SignedPoint{Value: k.Value, Exact: k.Exact}.exact(ctx)
+	if !k.Note.Empty() {
+		says = k.Note.String(ctx)
+	}
+	openMark(b, from.Label+" → "+to.Label, says)
 	fmt.Fprintf(b, `<path class="erp-flow %s" d="M%d,%dC%d,%d %d,%d %d,%dV%dC%d,%d %d,%d %d,%dZ"/></g>`,
 		color, x0, y0, mid, y0, mid, y1, x1, y1, y1+width, mid, y1+width, mid, y0+width, x0, y0+width)
 }
@@ -161,7 +170,10 @@ func (s Sankey) band(ctx context.Context, b *strings.Builder, l *sankeyLayout, k
 // the first column's before it, every other's after it.
 func (s Sankey) node(ctx context.Context, b *strings.Builder, l sankeyLayout, i int, first, last bool) {
 	node := s.Nodes[i]
-	says := SignedPoint{Value: l.value[i], Exact: node.Exact}.exact(ctx)
+	says := ""
+	if !node.Unvalued {
+		says = SignedPoint{Value: l.value[i], Exact: node.Exact}.exact(ctx)
+	}
 	openMark(b, node.Label, says)
 	fmt.Fprintf(b, `<rect class="%s" x="%d" y="%d" width="%d" height="%d"/></g>`, fill(node.Tone, i), l.x[i], l.y[i], sankeyNode, l.h[i])
 	if l.h[i] < sankeyText {
@@ -174,11 +186,15 @@ func (s Sankey) node(ctx context.Context, b *strings.Builder, l sankeyLayout, i 
 	case !last:
 		room = 14 // a middle column's label runs over the flows: keep it short
 	}
-	fmt.Fprintf(b, `<text class="erp-chart-name" x="%d" y="%d" text-anchor="%s">%s <tspan class="erp-chart-value">%s</tspan></text>`,
-		x, l.y[i]+l.h[i]/2+labelDrop, anchor, templ.EscapeString(clip(node.Label, room)), Compact(l.value[i]))
+	value := ""
+	if !node.Unvalued {
+		value = ` <tspan class="erp-chart-value">` + Compact(l.value[i]) + `</tspan>`
+	}
+	fmt.Fprintf(b, `<text class="erp-chart-name" x="%d" y="%d" text-anchor="%s">%s%s</text>`,
+		x, l.y[i]+l.h[i]/2+labelDrop, anchor, templ.EscapeString(clip(node.Label, room)), value)
 }
 
-// table is every flow as a row: from, to and its value.
+// table is every flow as a row: from, to and its value, or its note.
 func (s Sankey) table() Table {
 	t := Table{Caption: s.Title, Density: "compact", Columns: []Column{{Label: s.Source}, {Label: s.Target}, {Label: s.Series, Numeric: true}}}
 	n := len(s.Nodes)
@@ -186,8 +202,11 @@ func (s Sankey) table() Table {
 		if k.From < 0 || k.From >= n || k.To < 0 || k.To >= n {
 			continue
 		}
-		t.Rows = append(t.Rows, Row{Cells: []templ.Component{Raw(s.Nodes[k.From].Label), Raw(s.Nodes[k.To].Label),
-			SignedPoint{Value: k.Value, Exact: k.Exact}.cell()}})
+		cell := SignedPoint{Value: k.Value, Exact: k.Exact}.cell()
+		if !k.Note.Empty() {
+			cell = k.Note
+		}
+		t.Rows = append(t.Rows, Row{Cells: []templ.Component{Raw(s.Nodes[k.From].Label), Raw(s.Nodes[k.To].Label), cell}})
 	}
 	return t
 }

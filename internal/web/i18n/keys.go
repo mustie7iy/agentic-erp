@@ -1748,6 +1748,9 @@ const (
 	CashSankeyPeriods           Key = "cash.sankey.periods"
 	CashSankeyShortfall         Key = "cash.sankey.shortfall"
 	CashSankeyOverdraft         Key = "cash.sankey.overdraft"
+	CashSankeyOthersIn          Key = "cash.sankey.others_in"  // the items beyond the largest that bring cash in, as one node: their count
+	CashSankeyOthersOut         Key = "cash.sankey.others_out" // and those that take it out
+	CashSankeyOthersNote        Key = "cash.sankey.others_note"
 	CashPeriod                  Key = "cash.period"
 	CashPeriodEnd               Key = "cash.period.end"
 	CashBalance                 Key = "cash.balance"
@@ -3567,6 +3570,7 @@ const (
 	SpendOff                     Key = "spend.off"
 	SpendVendorsTitle            Key = "spend.vendors.title"
 	SpendVendorsChart            Key = "spend.vendors.chart"
+	SpendVendorsChartCut         Key = "spend.vendors.chart.cut" // the treemap's sub-title when the suppliers were cut: their count
 	SpendShare                   Key = "spend.share"
 	SpendContractChart           Key = "spend.contract.chart"
 	SpendContract                Key = "spend.contract"
@@ -3607,6 +3611,7 @@ const (
 	SpendDeliveryObserved        Key = "spend.delivery.observed"
 	SpendDeliveryChart           Key = "spend.delivery.chart"
 	SpendDeliveryChartSub        Key = "spend.delivery.chart.sub"
+	SpendDeliveryChartCut        Key = "spend.delivery.chart.cut" // the chart's sub-title when it draws the first suppliers alone: their count
 	SpendDeliveryLast            Key = "spend.delivery.last"
 	SpendDeliveryHistory         Key = "spend.delivery.history"
 	SpendDeliveryTotals          Key = "spend.delivery.totals"

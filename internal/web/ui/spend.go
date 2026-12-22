@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -220,7 +221,7 @@ func spendCharts(f SpendFigures, year string) []templ.Component {
 	}
 	var cards []templ.Component
 	for _, t := range f.Totals {
-		if t.Under != nil && t.Of != nil {
+		if spendDivides(t) {
 			cards = append(cards, spendContractDonut(t, year))
 		}
 	}
@@ -228,15 +229,27 @@ func spendCharts(f SpendFigures, year string) []templ.Component {
 		cards = append(cards, ds.SignedChart{Title: ds.M(i18n.SpendMonthsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendMonth),
 			Series: ds.M(i18n.SpendSpend), Points: s.points, Span: 6})
 	}
-	return append(cards, spendTreemaps(f.Vendors, year)...)
+	return append(cards, spendTreemaps(f, year)...)
+}
+
+// spendDivides reports whether a currency's spend divides into its parts
+// under and off contract as a donut can show them: the API gave all three
+// and the spend is above zero, and neither part is below zero (credit
+// memos above the invoices), which would make the other part's share more
+// than the whole.
+func spendDivides(t SpendTotal) bool {
+	if t.Spend == nil || t.Under == nil || t.Of == nil || wholeUnits(t.Spend.Amount) <= 0 {
+		return false
+	}
+	return !strings.HasPrefix(t.Under.Amount, "-") && !strings.HasPrefix(t.Of.Amount, "-")
 }
 
 // spendContractDonut is a currency's spend under contract and off it, the
 // two parts the API divides it into, as a donut (PO 11 Dec 2026: donut
-// allowed): each part's share of the spend beside its exact amount. It
-// shows what the tiles say as the share the contracts cover, the measure
-// of contract compliance; a part at or below zero is in its table and
-// not drawn.
+// allowed): each part's share of the API's spend beside its exact amount,
+// the spend in the middle. It shows what the tiles say as the share the
+// contracts cover, the measure of contract compliance. Drawn only when
+// the spend divides into them (spendDivides).
 func spendContractDonut(t SpendTotal, year string) templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		var items []ds.Datum
@@ -247,21 +260,24 @@ func spendContractDonut(t SpendTotal, year string) templ.Component {
 			items = append(items, ds.Datum{Label: ds.M(part.label).String(ctx), Value: wholeUnits(part.m.Amount), Exact: money(part.m)})
 		}
 		return ds.Donut{Title: ds.M(i18n.SpendContractChart, t.Currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendContract),
-			Series: ds.M(i18n.SpendSpend), Share: ds.M(i18n.SpendContractShare), Items: items, Span: 6}.Render(ctx, w)
+			Series: ds.M(i18n.SpendSpend), Share: ds.M(i18n.SpendContractShare), Items: items, Whole: wholeUnits(t.Spend.Amount), Span: 6}.Render(ctx, w)
 	})
 }
 
 // spendTreemaps are the suppliers' spend as a treemap per currency, in the
 // order the currencies first appear: every supplier of the answer, each
-// by its number and name, its share of the suppliers' spend beside its
-// exact amount (it was a bar chart of the eight largest; PO 11 Dec 2026,
-// the design system's complex charts). A supplier whose spend is at or
-// below zero (credit memos above the invoices) is in the treemap's table
-// and not drawn.
-func spendTreemaps(vendors []SpendVendor, year string) []templ.Component {
+// by its number and name, its share of the currency's spend as the API
+// totals it beside its exact amount (it was a bar chart of the eight
+// largest; PO 11 Dec 2026, the design system's complex charts). The
+// suppliers may be only those with the most spend (VendorsCut), so a
+// share is never of the suppliers drawn: without the currency's spend
+// above zero, no share is shown, and a cut answer says so under the
+// title. A supplier whose spend is at or below zero (credit memos above
+// the invoices) is in the treemap's table and not drawn.
+func spendTreemaps(f SpendFigures, year string) []templ.Component {
 	var currencies []string
 	items := map[string][]ds.Datum{}
-	for _, v := range vendors {
+	for _, v := range f.Vendors {
 		if v.Spend == nil {
 			continue
 		}
@@ -275,12 +291,31 @@ func spendTreemaps(vendors []SpendVendor, year string) []templ.Component {
 		}
 		items[c] = append(items[c], ds.Datum{Label: label, Value: wholeUnits(v.Spend.Amount), Exact: money(*v.Spend)})
 	}
+	sub := spendPeriod(year)
+	if f.VendorsCut > 0 {
+		sub = ds.M(i18n.SpendVendorsChartCut, f.VendorsCut)
+	}
 	out := make([]templ.Component, 0, len(currencies))
 	for _, c := range currencies {
-		out = append(out, ds.Treemap{Title: ds.M(i18n.SpendVendorsChart, c), Sub: spendPeriod(year), Category: ds.M(i18n.SpendVendor),
-			Series: ds.M(i18n.SpendSpend), Share: ds.M(i18n.SpendShare), Items: items[c], Span: 12})
+		t := ds.Treemap{Title: ds.M(i18n.SpendVendorsChart, c), Sub: sub, Category: ds.M(i18n.SpendVendor), Series: ds.M(i18n.SpendSpend),
+			Items: items[c], Span: 12}
+		if whole := spendOf(f.Totals, c); whole > 0 {
+			t.Share, t.Whole = ds.M(i18n.SpendShare), whole
+		}
+		out = append(out, t)
 	}
 	return out
+}
+
+// spendOf is the currency's spend as the API totals it, in whole units;
+// zero when the totals do not give it.
+func spendOf(totals []SpendTotal, currency string) int64 {
+	for _, t := range totals {
+		if t.Currency == currency && t.Spend != nil {
+			return wholeUnits(t.Spend.Amount)
+		}
+	}
+	return 0
 }
 
 // spendCut says under a table that it may not hold every row: the answer

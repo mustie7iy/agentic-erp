@@ -120,6 +120,14 @@ func TestSankey(t *testing.T) {
 	got = html(t, ctx, s)
 	contains(t, got, `>A middle stag… <tspan`, `>End <tspan`, `aria-label="Tiny: 1"`, "<td>End</td><td>Big</td>")
 	lacks(t, got, `>Tiny <tspan`)
+	s.Nodes[2].Unvalued, s.Links[1].Note = true, Raw("In the items table")
+	got = html(t, ctx, s)
+	contains(t, got, `aria-label="A middle stage with a long name" data-tip="A middle stage with a long name">`, `>A middle stag…</text>`,
+		`aria-label="Tiny → A middle stage with a long name: In the items table"`, "<td>In the items table</td>")
+	lacks(t, got, `>A middle stag… <tspan`)
+	if Sum(math.MaxInt64, -3, 5) != signedLimit {
+		t.Errorf("Sum beyond the limit: got %d, want %d", Sum(math.MaxInt64, -3, 5), int64(signedLimit))
+	}
 }
 
 // TestTreemap: the parts are laid out largest first, a large one
@@ -131,6 +139,10 @@ func TestTreemap(t *testing.T) {
 	contains(t, got, `<text class="ink-c1"`, `>Gulf Steel Trading<tspan`, `aria-label="Gulf Steel Trading: 1,284,330.00 AED · 42.5%"`,
 		"<td>Credit only supplier</td><td>", "<td>0.0%</td>")
 	lacks(t, got, `aria-label="Credit only supplier`)
+	whole := Treemap{Title: Raw("T"), Share: Raw("Share"), Items: []Datum{{Label: "A", Value: 10}}, Whole: 40}
+	contains(t, html(t, ctx, whole), `aria-label="A: 10 · 25.0%"`, "<td>25.0%</td>")
+	whole.Share = Msg{}
+	contains(t, html(t, ctx, whole), `aria-label="A: 10"`)
 	if got := split([]int64{3, 1}, rect{w: 100, h: 400}, nil); got[0] != (rect{w: 100, h: 300}) || got[1] != (rect{y: 300, w: 100, h: 100}) {
 		t.Errorf("a tall rectangle: got %v, want it cut across its height", got)
 	}
@@ -151,6 +163,8 @@ func TestDonut(t *testing.T) {
 	if n := strings.Count(got, `class="erp-ring`); n != 1 {
 		t.Errorf("segments: got %d, want 1", n)
 	}
+	got = html(t, ctx, Donut{Title: Raw("D"), Share: Raw("Share"), Items: []Datum{{Label: "A", Value: 10}, {Label: "B", Value: 10}}, Whole: 40})
+	contains(t, got, `>A <tspan class="erp-chart-value">10</tspan> 25.0%</text>`, `>40</text>`, "<td>25.0%</td>")
 }
 
 // TestFunnel: a bar per step with its share of the first, a band between

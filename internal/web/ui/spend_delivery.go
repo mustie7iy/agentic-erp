@@ -96,17 +96,25 @@ func deliveryPage(dp DeliveryPage) ds.ListPage {
 	return p
 }
 
+// deliveryBullets is the most suppliers the lead times' chart draws: a
+// hundred went over a page's 100 KB; every supplier stays in the table.
+const deliveryBullets = 20
+
 // deliveryLeadTimes are the suppliers' observed lead times against the
 // planned ones as a bullet chart (PO 11 Dec 2026, the design system's
 // complex charts): a bar per supplier in the API's order for the
-// observed days, the planned days a mark across it, so a supplier slower
-// than planned shows at a glance; one without a dated receipt has no
-// planned lead time and its bar stands alone. Whole days, as the API
-// gives them.
+// observed days, the first deliveryBullets of them as the sub-title then
+// says, the planned days a mark across it, so a supplier slower than
+// planned shows at a glance; one without a dated receipt has no planned
+// lead time and its bar stands alone. Whole days, as the API gives them.
 func deliveryLeadTimes(perf DeliveryPerformance) ds.Bullet {
 	c := ds.Bullet{Title: ds.M(i18n.SpendDeliveryChart), Sub: ds.M(i18n.SpendDeliveryChartSub), Category: ds.M(i18n.SpendVendor),
 		Series: ds.M(i18n.SpendDeliveryObserved), Target: ds.M(i18n.SpendDeliveryPlanned), Span: 12}
-	for _, r := range perf.Rows {
+	rows := perf.Rows
+	if len(rows) > deliveryBullets {
+		rows, c.Sub = rows[:deliveryBullets], ds.M(i18n.SpendDeliveryChartCut, deliveryBullets)
+	}
+	for _, r := range rows {
 		row := ds.BulletRow{Label: r.Number + " " + r.Name, Value: int64(r.Observed), NoTarget: r.Planned == nil}
 		if r.Planned != nil {
 			row.Target = int64(*r.Planned)

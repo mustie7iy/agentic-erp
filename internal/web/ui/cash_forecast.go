@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"io"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/a-h/templ"
@@ -150,6 +153,13 @@ func forecastChart(c ForecastCurrency, from time.Time) ds.SignedChart {
 	return chart
 }
 
+// sankeyItems is the most top liquidity items a currency's Sankey draws
+// one by one, the largest by their whole units without their sign; the
+// rest are drawn as one node of what comes in and one of what goes out,
+// each item still in the items table with its exact amount (a Sankey of
+// every item went over a page's 100 KB with three currencies).
+const sankeyItems = 6
+
 // forecastSankey is where a currency's cash comes from and goes in the
 // periods (the PO's cash flow view, 11 Dec 2026): from the opening
 // balance and the top liquidity items that bring cash in, through the
@@ -159,7 +169,9 @@ func forecastChart(c ForecastCurrency, from time.Time) ds.SignedChart {
 // sides hold the same. The top items (level 0) are the ones that add up
 // to the currency's total (the API's contract), so none is counted
 // twice. Each node and flow stands at its amount's whole units, its
-// exact amount in its tooltip and the table; nothing is added up here.
+// exact amount in its tooltip and the table. The periods' node and the
+// other items' are sized by the whole units they join, which is no
+// figure of the API's: they say their names alone, never a value.
 func forecastSankey(c ForecastCurrency) templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		if len(c.Periods) == 0 {
@@ -167,23 +179,89 @@ func forecastSankey(c ForecastCurrency) templ.Component {
 		}
 		s := ds.Sankey{Title: ds.M(i18n.CashSankeyTitle, c.Currency), Sub: ds.M(i18n.CashSankeySub), Source: ds.M(i18n.CashSankeyFrom),
 			Target: ds.M(i18n.CashSankeyTo), Series: ds.M(i18n.CashAmount), Span: 12,
-			Nodes: []ds.SankeyNode{{Label: ds.M(i18n.CashSankeyPeriods).String(ctx), Column: 1, Tone: ds.ChartTotal}}}
+			Nodes: []ds.SankeyNode{{Label: ds.M(i18n.CashSankeyPeriods).String(ctx), Column: 1, Tone: ds.ChartTotal, Unvalued: true}}}
 		s = sankeyFlow(s, ds.M(i18n.CashOpening).String(ctx), ds.M(i18n.CashSankeyOverdraft).String(ctx), wholeUnits(c.Opening.Amount), c.Opening,
 			ds.ChartTotal, ds.ChartNegative)
-		for _, it := range c.Items {
-			if it.Level == 0 {
-				name := ds.M(i18n.CashUnclassified).String(ctx)
-				if it.Code != "" {
-					name = it.Code + " " + it.Name
-				}
-				s = sankeyFlow(s, name, name, wholeUnits(it.Total.Amount), it.Total, ds.ChartPositive, ds.ChartNegative)
+		drawn, rest := sankeyTop(c.Items)
+		for _, it := range drawn {
+			name := ds.M(i18n.CashUnclassified).String(ctx)
+			if it.Code != "" {
+				name = it.Code + " " + it.Name
 			}
+			s = sankeyFlow(s, name, name, wholeUnits(it.Total.Amount), it.Total, ds.ChartPositive, ds.ChartNegative)
 		}
+		s = sankeyOthers(ctx, s, rest)
 		closing := c.Periods[len(c.Periods)-1].Closing
 		s = sankeyFlow(s, ds.M(i18n.CashSankeyShortfall).String(ctx), ds.M(i18n.CashClosing).String(ctx), -wholeUnits(closing.Amount), closing,
 			ds.ChartNegative, ds.ChartTotal)
 		return s.Render(ctx, w)
 	})
+}
+
+// sankeyTop splits the top items (level 0) into the sankeyItems largest
+// by their whole units without their sign, in the API's order, and the
+// rest.
+func sankeyTop(items []ForecastItem) (drawn, rest []ForecastItem) {
+	var top []ForecastItem
+	for _, it := range items {
+		if it.Level == 0 {
+			top = append(top, it)
+		}
+	}
+	if len(top) <= sankeyItems {
+		return top, nil
+	}
+	size := func(it ForecastItem) int64 {
+		v := wholeUnits(it.Total.Amount)
+		if v < 0 {
+			return -max(v, -math.MaxInt64)
+		}
+		return v
+	}
+	order := make([]int, len(top))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(size(top[b]), size(top[a])) })
+	keep := make([]bool, len(top))
+	for _, i := range order[:sankeyItems] {
+		keep[i] = true
+	}
+	for i, it := range top {
+		if keep[i] {
+			drawn = append(drawn, it)
+		} else {
+			rest = append(rest, it)
+		}
+	}
+	return drawn, rest
+}
+
+// sankeyOthers adds the items not drawn one by one as a node of what
+// comes in and one of what goes out, each sized by its items' whole
+// units (the drawing's only: ds.Sankey adds them without overflow) and
+// saying its names alone; an item at zero is in neither.
+func sankeyOthers(ctx context.Context, s ds.Sankey, rest []ForecastItem) ds.Sankey {
+	var in, out []int64
+	for _, it := range rest {
+		switch v := wholeUnits(it.Total.Amount); {
+		case v > 0:
+			in = append(in, v)
+		case v < 0:
+			out = append(out, -max(v, -math.MaxInt64))
+		}
+	}
+	note := ds.M(i18n.CashSankeyOthersNote)
+	if len(in) > 0 {
+		s.Links = append(s.Links, ds.SankeyLink{From: len(s.Nodes), To: 0, Value: ds.Sum(in...), Note: note})
+		s.Nodes = append(s.Nodes, ds.SankeyNode{Label: ds.M(i18n.CashSankeyOthersIn, len(in)).String(ctx), Tone: ds.ChartPositive, Unvalued: true})
+	}
+	if len(out) > 0 {
+		s.Links = append(s.Links, ds.SankeyLink{From: 0, To: len(s.Nodes), Value: ds.Sum(out...), Note: note})
+		s.Nodes = append(s.Nodes, ds.SankeyNode{Label: ds.M(i18n.CashSankeyOthersOut, len(out)).String(ctx), Column: 2, Tone: ds.ChartNegative,
+			Unvalued: true})
+	}
+	return s
 }
 
 // sankeyFlow adds a flow of v whole units to the Sankey, the exact amount

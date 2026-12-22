@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -105,6 +106,18 @@ func overdrawn() ForecastPage {
 		Periods: []ForecastPeriod{{Start: day, Closing: aed("-50.00")}}}}}}
 }
 
+// crowded is a forecast of ten top items, more than a Sankey draws one
+// by one: the six largest without their sign are drawn, the others in
+// and out are one node each, an item at zero in neither.
+func crowded() ForecastPage {
+	var items []ForecastItem
+	for i, amount := range []string{"300.00", "900.00", "-200.00", "800.00", "700.00", "0.00", "600.00", "500.00", "-400.00", "100.00", "-50.00"} {
+		items = append(items, ForecastItem{Code: fmt.Sprintf("I%d", i), Name: "Item", Total: aed(amount)})
+	}
+	return ForecastPage{Forecast: &Forecast{ReadDate: day, Currencies: []ForecastCurrency{{Currency: "AED", Opening: aed("1000.00"), Items: items,
+		Periods: []ForecastPeriod{{Start: day, Closing: aed("2000.00")}}}}}}
+}
+
 // forecastFlows is the flows' page: flows of every kind with a next
 // page; or one plain flow.
 func forecastFlows(full bool) ForecastFlowsPage {
@@ -154,6 +167,11 @@ func TestCashScreens(t *testing.T) {
 			`aria-label="Flows in the periods → Closing balance: 649.50 AED"`}},
 		"forecast overdrawn": {forecastPage(overdrawn()), []string{`aria-label="Flows in the periods → Overdraft at the start: (100.00) AED"`,
 			`aria-label="Not classified → Flows in the periods: 50.00 AED"`, `aria-label="Shortfall at the end → Flows in the periods: (50.00) AED"`}},
+		"forecast crowded": {forecastPage(crowded()), []string{`aria-label="I1 Item → Flows in the periods: 900.00 AED"`,
+			`aria-label="Flows in the periods → I8 Item: (400.00) AED"`, `aria-label="Flows in the periods" data-tip="Flows in the periods">`,
+			`aria-label="Other items in (2) → Flows in the periods: Each item and its exact amount are in the items table"`,
+			`aria-label="Flows in the periods → Other items out (2): Each item and its exact amount are in the items table"`,
+			`aria-label="Other items in (2)" data-tip`}},
 		"forecast plain": {forecastPage(forecast(false)), []string{"Not counted", "0 flows"}},
 		"forecast empty": {forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day}}), []string{"No currency has a balance or a flow."}},
 		"forecast, a currency without flows": {forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, Currencies: []ForecastCurrency{{Currency: "AED",

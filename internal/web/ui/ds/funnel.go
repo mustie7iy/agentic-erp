@@ -80,7 +80,7 @@ func (f Funnel) svg(ctx context.Context, b *strings.Builder) {
 
 // table is every step with its value and its share of the first step.
 func (f Funnel) table(ctx context.Context) Table {
-	t := valueTable(ctx, f.Title, f.Category, f.Series, f.Steps, Msg{})
+	t := valueTable(ctx, f.Title, f.Category, f.Series, f.Steps, Msg{}, 0)
 	if f.Share.Empty() || f.Steps[0].Value <= 0 {
 		return t
 	}

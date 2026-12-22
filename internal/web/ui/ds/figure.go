@@ -106,9 +106,14 @@ func openSVG(ctx context.Context, b *strings.Builder, w, h int, title Msg) {
 }
 
 // openMark starts a mark's group: a tab stop whose label and tooltip are
-// its name and what it says.
+// its name and what it says; its name alone when it says nothing.
 func openMark(b *strings.Builder, name, says string) {
-	name, says = templ.EscapeString(name), templ.EscapeString(says)
+	name = templ.EscapeString(name)
+	if says == "" {
+		fmt.Fprintf(b, `<g tabindex="0" role="img" aria-label="%s" data-tip="%s">`, name, name)
+		return
+	}
+	says = templ.EscapeString(says)
 	fmt.Fprintf(b, `<g tabindex="0" role="img" aria-label="%s: %s" data-tip="%s&#10;%s">`, name, says, name, says)
 }
 
@@ -135,8 +140,10 @@ func plot(fn func(ctx context.Context, b *strings.Builder)) templ.Component {
 }
 
 // valueTable is a chart's data as a table of two columns, and a third
-// with each value's share of the whole when shares is set.
-func valueTable(ctx context.Context, caption, category, series Msg, data []Datum, shares Msg) Table {
+// with each value's share of the whole when shares is set: of whole when
+// it is above zero (a figure the screen was given), else of the values
+// above zero added up.
+func valueTable(ctx context.Context, caption, category, series Msg, data []Datum, shares Msg, whole int64) Table {
 	t := Table{Caption: caption, Density: "compact", Columns: []Column{{Label: category}, {Label: series, Numeric: true}}}
 	if !shares.Empty() {
 		t.Columns = append(t.Columns, Column{Label: shares, Numeric: true})
@@ -146,6 +153,9 @@ func valueTable(ctx context.Context, caption, category, series Msg, data []Datum
 		values[i] = d.Value
 	}
 	all := total(values...)
+	if whole > 0 {
+		all = whole
+	}
 	for _, d := range data {
 		cells := []templ.Component{Raw(d.Label), d.point().cell()}
 		if !shares.Empty() {
@@ -155,3 +165,8 @@ func valueTable(ctx context.Context, caption, category, series Msg, data []Datum
 	}
 	return t
 }
+
+// Sum is the values above zero added up without overflow, at most the
+// largest value a chart draws: the size of a mark that stands for several
+// parts, which is the drawing's and never shown as a figure.
+func Sum(values ...int64) int64 { return total(values...) }

@@ -22,7 +22,11 @@ type Treemap struct {
 	Series     Msg // what is measured: "Spend"
 	Share      Msg // the table's column of each part's share: "Share"
 	Items      []Datum
-	Span       int
+	// Whole is the whole the shares are of, in whole units, when the
+	// screen was given it (the API's total, of which the parts may be only
+	// the largest): at or below zero, the parts above zero added up.
+	Whole int64
+	Span  int
 }
 
 // The treemap's geometry.
@@ -40,7 +44,7 @@ func (t Treemap) Render(ctx context.Context, w io.Writer) error {
 	if len(t.drawn()) == 0 {
 		return nil
 	}
-	return draw(ctx, w, figure(t.Span, t.Title, t.Sub, plot(t.svg), valueTable(ctx, t.Title, t.Category, t.Series, t.Items, t.Share)))
+	return draw(ctx, w, figure(t.Span, t.Title, t.Sub, plot(t.svg), valueTable(ctx, t.Title, t.Category, t.Series, t.Items, t.Share, t.Whole)))
 }
 
 // drawn are the places of the parts above zero, the largest first (in
@@ -92,11 +96,18 @@ func (t Treemap) svg(ctx context.Context, b *strings.Builder) {
 		values[i] = t.Items[at].Value
 	}
 	all := total(values...)
+	if t.Whole > 0 {
+		all = t.Whole
+	}
 	openSVG(ctx, b, treemapW, treemapH, t.Title)
 	for rank, r := range split(values, rect{w: treemapW, h: treemapH}, nil) {
 		d := t.Items[order[rank]]
 		color := fill("", rank)
-		openMark(b, d.Label, d.point().exact(ctx)+" · "+percent(ctx, d.Value, all))
+		says := d.point().exact(ctx)
+		if !t.Share.Empty() {
+			says += " · " + percent(ctx, d.Value, all)
+		}
+		openMark(b, d.Label, says)
 		fmt.Fprintf(b, `<rect class="%s" x="%d" y="%d" width="%d" height="%d" rx="2"/></g>`, color, r.x, r.y, max(1, r.w-treemapGap), max(1, r.h-treemapGap))
 		if r.w >= treemapLabelW && r.h >= treemapLabelH {
 			fmt.Fprintf(b, `<text class="%s" x="%d" y="%d">%s<tspan x="%d" dy="%d">%s</tspan></text>`, ink(color), r.x+treemapPad, r.y+treemap+treemapPad/2,
