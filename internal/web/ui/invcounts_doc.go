@@ -71,16 +71,26 @@ func invCountFacts(cp InvCountPage) []ds.Fact {
 // material's description is data.
 func invCountItems(items []InvCountItem) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.InvCountItemsTitle), Density: "compact",
-		Columns: columns([]i18n.Key{i18n.InvCountItemNo, i18n.InvCountMaterial, i18n.InvCountDescription, i18n.InvCountBatch, i18n.InvCountBook,
-			i18n.InvCountCounted, i18n.InvCountCountNo, i18n.InvCountCountedBy, i18n.InvCountReason, i18n.InvCountDifference, i18n.InvCountValue,
+		Columns: columns([]i18n.Key{i18n.InvCountItemNo, i18n.InvCountMaterial, i18n.InvCountDescription, i18n.InvCountBatch, i18n.InvCountStockType,
+			i18n.InvCountBook, i18n.InvCountCounted, i18n.InvCountCountNo, i18n.InvCountCountedBy, i18n.InvCountReason, i18n.InvCountDifference, i18n.InvCountValue,
 			i18n.InvCountDocument, i18n.InvCountRecountDoc},
 			i18n.InvCountBook, i18n.InvCountCounted, i18n.InvCountCountNo, i18n.InvCountDifference, i18n.InvCountValue)}
 	for _, it := range items {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(it.No), codeLink(it.Material, it.MaterialPath), ds.Data(it.Description),
-			code(it.Batch), invCountQty(&it.Book), invCountQty(it.Counted), invCountCountNo(it), ds.Data(it.CountedBy), code(it.Reason),
+			code(it.Batch), invCountStock(it.StockType), invCountQty(&it.Book), invCountQty(it.Counted), invCountCountNo(it), ds.Data(it.CountedBy), code(it.Reason),
 			invCountQty(it.Difference), optionalMoney(it.Value), invCountLink(it.Document, it.DocumentPath), invCountRecount(it)}})
 	}
 	return t
+}
+
+// invCountStock is the stock type an item counts other than
+// unrestricted, as a tag; an empty cell for unrestricted, so a document
+// of unrestricted stock alone shows no such column.
+func invCountStock(l *Label) templ.Component {
+	if l == nil {
+		return none
+	}
+	return labelTag(*l, ds.Warning)
 }
 
 // invCountQty is a quantity with its unit, or the dash where there is

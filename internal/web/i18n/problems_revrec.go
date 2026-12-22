@@ -28,6 +28,8 @@ var RevRecProblems = map[string]Key{
 	"revenue.recognition_period_not_later": RevRecProblemNotLater,
 	"revenue.recognition_run_exists":       RevRecProblemRunExists,
 	"revenue.recognition_run_too_large":    RevRecProblemTooLarge,
+	"revenue.recognition_run_not_latest":   RevRecProblemNotLatest,
+	"revenue.recognition_run_reversed":     RevRecProblemReversed,
 	"revenue.amount_too_large":             RevRecProblemAmount,
 	"request.version_mismatch":             RevRecProblemVersion,
 	"ledger.period_not_open":               RevRecProblemPeriodNotOpen,

@@ -18,9 +18,9 @@ import (
 // company's period. A run posts in the request's transaction, one
 // balanced entry per contract whose figures moved, dated the period's
 // last day, in every ledger the company keeps; one run per company and
-// period, each for a later period than the last. A run reversed through
-// the API (V047) is shown reversed, with when, by whom and why; the
-// screens do not reverse one. Its idempotency key is the form's own, so a
+// period, each for a later period than the last. A run in force is
+// reversed from its page (V047), and a reversed one is shown reversed,
+// with when, by whom and why. Its idempotency key is the form's own, so a
 // resubmit answers the run already posted and never posts twice.
 
 // revRecRunList is the runs' list: a company's or every one the person
@@ -82,6 +82,14 @@ func (s *Server) revRecRunDoc(w http.ResponseWriter, r *http.Request, p *person)
 	if !ok {
 		return
 	}
+	s.showRevRecRun(w, r, p, m, id, http.StatusOK, ui.RevRecRunDoc{})
+}
+
+// showRevRecRun renders a run's page with status, with what was typed in
+// its reversal or the API's refusal (said); a run in force offers its
+// reversal to a person who may run recognition, with a fresh key unless
+// the form keeps one.
+func (s *Server) showRevRecRun(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, said ui.RevRecRunDoc) {
 	res, err := s.API.GetRevenueRecognitionRun(r.Context(), gen.GetRevenueRecognitionRunParams{ID: id})
 	got, ok := res.(*gen.GetRevenueRecognitionRunOKHeaders)
 	if !ok {
@@ -98,9 +106,14 @@ func (s *Server) revRecRunDoc(w http.ResponseWriter, r *http.Request, p *person)
 	d := ui.RevRecRunDoc{Company: run.CompanyCode + " " + run.CompanyName, Year: run.FiscalYear, Period: run.FiscalPeriod, Contracts: run.ContractCount,
 		Entries: run.PostingCount, Posted: run.PostingDate, At: run.CreatedAt, Recognized: moneyOf(run.RecognizedAmount), Billed: moneyOf(run.BilledAmount),
 		Assets: moneyOf(run.ContractAssetAmount), Liabilities: moneyOf(run.ContractLiabilityAmount), Revenue: moneyOf(run.RevenueAmount),
-		By: names[run.CreatedBy], Done: revRecDone[q.Get("done")]}
+		By: names[run.CreatedBy], Done: revRecDone[q.Get("done")], Refusal: said.Refusal}
 	if at, ok := run.ReversedAt.Get(); ok {
 		d.Reversal = &ui.RevRecReversal{At: at, By: names[run.ReversedBy.Value], Reason: run.ReversalReason.Value}
+	} else if m.may(permRevRecRun) {
+		d.Reverse = &ui.RevRecReverseForm{Action: ui.RevenueRunReversePath(id.String()), CSRF: p.CSRF, ETag: got.ETag.Value, Key: uuid.NewString()}
+		if f := said.Reverse; f != nil {
+			d.Reverse.Reason, d.Reverse.ReasonErr, d.Reverse.Key = f.Reason, f.ReasonErr, keptOrNew(f.Key)
+		}
 	}
 	from, err := strconv.Atoi(q.Get(ui.FieldRevRecStart))
 	if err != nil || from < 0 || from > len(run.Postings) {
@@ -113,7 +126,47 @@ func (s *Server) revRecRunDoc(w http.ResponseWriter, r *http.Request, p *person)
 	if to < len(run.Postings) {
 		d.More = ui.RevenueRunFrom(id.String(), to)
 	}
-	s.render(w, r, http.StatusOK, ui.RevRecRun(s.page(i18n.RevRecRunTitle, ui.RevenueRunsPath, p, m), d))
+	s.render(w, r, status, ui.RevRecRun(s.page(i18n.RevRecRunTitle, ui.RevenueRunsPath, p, m), d))
+}
+
+// revRecRunReverse reverses the run (reverseRevenueRecognitionRun, V047)
+// at the ETag its page was read at: reversed, its page says so; a reason
+// not typed is said beside its field with the key kept; refused (not the
+// latest run, a period no longer open, changed meanwhile), the page says
+// why with a fresh key and the reason kept.
+func (s *Server) revRecRunReverse(w http.ResponseWriter, r *http.Request, p *person) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	ifMatch, key, ok := s.formFields(w, r, ui.RevenueRunPath(id.String()), i18n.RevRecNavRuns)
+	if !ok {
+		return
+	}
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	f := &ui.RevRecReverseForm{Reason: strings.TrimSpace(r.PostForm.Get(ui.FieldRevRecReason)), Key: key}
+	if f.Reason == "" {
+		f.ReasonErr = i18n.ActionReasonNeeded
+		s.showRevRecRun(w, r, p, m, id, http.StatusUnprocessableEntity, ui.RevRecRunDoc{Reverse: f})
+		return
+	}
+	res, err := s.API.ReverseRevenueRecognitionRun(r.Context(), &gen.RevenueRecognitionRunReverse{Reason: f.Reason},
+		gen.ReverseRevenueRecognitionRunParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
+	if _, ok := res.(*gen.ReverseRevenueRecognitionRunOKHeaders); ok {
+		http.Redirect(w, r, ui.RevenueRunPath(id.String())+"?done=reversed", http.StatusSeeOther)
+		return
+	}
+	prob, show := s.refusal(w, r, p, "reverseRevenueRecognitionRun", res, err)
+	if !show {
+		return
+	}
+	f.Key = ""
+	s.showRevRecRun(w, r, p, m, id, int(prob.Status), ui.RevRecRunDoc{Reverse: f, Refusal: explainIn(i18n.RevRecProblems, i18n.RevRecRunReverseRefused,
+		prob, m)})
 }
 
 // revRecPostingOf is a contract the run posted for, its contract linked
