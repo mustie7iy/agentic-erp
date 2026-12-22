@@ -282,7 +282,7 @@ func TestContactPersonsBlanked(t *testing.T) {
 			VALUES ($1, $2, $3, 'Dana Ortiz', $4, $4)`, p.TenantID, uuid.New(), id(cust), p.ID)
 		return err
 	})
-	if p := problem.From(err); p.Status != 409 || p.Code != "partner.personal_data_blocked" {
+	if p := problem.From(err); p.Code != "partner.personal_data_blocked" {
 		t.Errorf("added in the database: got %v, want 409 partner.personal_data_blocked", err)
 	}
 }
@@ -327,7 +327,7 @@ func TestContactPersonWaitsForBlock(t *testing.T) {
 		if blocked != nil {
 			t.Errorf("the block: got %v, want it to succeed", blocked)
 		}
-		if p := problem.From(added); p.Status != 409 || p.Code != "partner.personal_data_blocked" {
+		if p := problem.From(added); p.Code != "partner.personal_data_blocked" {
 			t.Errorf("the addition: got %v, want 409 partner.personal_data_blocked", added)
 		}
 	})

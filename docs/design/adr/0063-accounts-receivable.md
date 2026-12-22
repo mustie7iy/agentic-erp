@@ -2396,8 +2396,9 @@ blocked customer is left out of the dunning proposal. docs/migration.md
   the partner by `partner_id`), so `getPersonalDataSubject` counts them.
   The audit records (`partner.contact_person.create`, `.change`) carry
   ids, the names of the fields given or changed (and on a change the
-  status before and after), never their values; no event is published. While the partner's personal data
-  is blocked a contact person is neither added nor changed (409
+  status before and after), never their values; no event is published.
+  While the partner's personal data is blocked a contact person is
+  neither added nor changed (409
   `partner.personal_data_blocked`) and its reads answer every personal
   field `[blocked]` to a caller without `partner.privacy.read_blocked`;
   the list is ordered by `created_at` and id, so a page token holds no
