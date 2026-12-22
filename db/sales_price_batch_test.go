@@ -10,7 +10,7 @@ import (
 
 // TestSalesPriceBatchRules (V276, migration 000595; ADR-0067 As built
 // V276): a price batch is a change, an upload or a take-over from SAP
-// (V277, migration 000596) of 1 to 5,000 records for
+// (V277, migration 000635) of 1 to 5,000 records for
 // a reason that is not white space and at most 200 characters, never
 // changed or deleted, by the tables' owner neither; a price record names
 // a batch of its tenant or none.
@@ -87,7 +87,7 @@ func TestSalesPriceBatchDown(t *testing.T) {
 	}, "price_batches_kept")
 }
 
-// TestSalesPriceBatchSAPDown (migration 000596's down, V277): the revert
+// TestSalesPriceBatchSAPDown (migration 000635's down, V277): the revert
 // is refused, before it changes anything, while a batch taken over from
 // SAP is recorded, which the narrower CHECK would not hold.
 func TestSalesPriceBatchSAPDown(t *testing.T) {

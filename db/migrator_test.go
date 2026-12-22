@@ -111,7 +111,7 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // askrun3's of 000589 (agent runs' leases) and pricing's of 000590 (fixed
 // amounts), 000591 (header conditions) and 000592 (pricing dates), and
 // prices2's of 000593 (a rejected rest's conditions) and 000594 (converted
-// prices), prices3's of 000595 (price batches) and prices4's of 000596
+// prices), prices3's of 000595 (price batches) and prices4's of 000635
 // (batches taken over from SAP) revert what their ups
 // added, so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,

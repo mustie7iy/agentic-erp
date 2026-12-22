@@ -3032,7 +3032,7 @@ transaction as a **price batch**.
   sold to refuses the change rather than being passed over silently.
   None is a money, tax or legal rule: the rounding is §11's.
 
-### V277 Prices taken over from SAP at cutover (migration 000596)
+### V277 Prices taken over from SAP at cutover (migration 000635)
 The product owner's approved list of 2026-12-02 (V277, take prices over
 from SAP at cutover), started on 2026-12-21 (po:2026-12-20). A migration
 run takes SAP's sales condition records over as the company's price
@@ -3105,7 +3105,7 @@ reconciliation (docs/migration.md, Sales prices).
   type, rate and validity, SAP's planned records against the records runs
   took over in the company. A record that expired after the load shows
   as a difference in a later reconciliation, SAP's side leaving it out.
-- Migration 000596 widens `sales.price_batch.origin` to `sap`; its down is
+- Migration 000635 widens `sales.price_batch.origin` to `sap`; its down is
   refused while a batch of origin sap is recorded
   (`sap_price_batches_kept`), with `TestSalesPriceBatchSAPDown` and the
   `TestDownsRevert` entry.
