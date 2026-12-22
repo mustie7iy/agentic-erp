@@ -85,7 +85,6 @@ const (
 	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
-	uPriceBatches  = "No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276)."
 	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
@@ -293,10 +292,6 @@ var unscreened = map[string]noScreen{
 	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
-	"previewSalesPriceChange":         {catUndecided, uPriceBatches, ""},
-	"changeSalesPrices":               {catUndecided, uPriceBatches, ""},
-	"previewSalesPriceUpload":         {catUndecided, uPriceBatches, ""},
-	"uploadSalesPrices":               {catUndecided, uPriceBatches, ""},
 	"createIntercompanyBilling":       {catUndecided, uIntercompany, ""},
 	"listIntercompanyBillings":        {catUndecided, uIntercompany, ""},
 	"getIntercompanyBilling":          {catUndecided, uIntercompany, ""},

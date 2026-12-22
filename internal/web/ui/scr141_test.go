@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/a-h/templ"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // scr141Components are the screens lane scr141 added for what batches 140
@@ -22,7 +25,39 @@ func scr141Components() map[string]templ.Component {
 		"levels filter error":   CoReportMarginLevels(signedIn(), CoReportLevelPage{}),
 		"levels refused":        CoReportMarginLevels(signedIn(), CoReportLevelPage{State: CoReportState{NoCompany: true}}),
 	}
+	for name, f := range priceBatchForms() {
+		out["SalesPriceChangePage "+name] = SalesPriceChangePage(signedIn(), f)
+		out["SalesPriceUploadPage "+name] = SalesPriceUploadPage(signedIn(), f)
+	}
 	return out
+}
+
+// priceBatchForms are a batch's pages: barred, without a company, asked
+// with wrong fields and rows, a preview of more records than shown with
+// a price changed from another, a fixed amount and an upload's line (a
+// percentage of a scale), a preview of none, and refused.
+func priceBatchForms() map[string]PriceBatchForm {
+	r := refusal()
+	m := Money{"12.94", "EUR"}
+	before, amount := Money{"12.50", "EUR"}, Money{"5.00", "EUR"}
+	companies := []Option{{Value: "1", Text: "2000 Acme"}}
+	preview := &PricePreview{Company: "2000 Acme", Count: 300, Records: []PriceProposal{
+		{ItemKey: "M-1", Customer: PartyName{Number: "BP1", Name: "Northwind"}, Kind: Label{Key: i18n.OrderEntryKindPrice}, Price: &m, PriceUnit: 1,
+			Unit: "EA", From: "2027-01-01", To: "2027-12-31", Before: &before, BeforeFrom: "2026-11-01"},
+		{ItemKey: "M-2", Group: "02", Kind: Label{Key: i18n.OrderEntryKindDiscountAmount}, Condition: "ZFIX", Price: &amount, Fixed: true,
+			From: "2027-01-01", Before: &amount, BeforeIsAmount: true},
+		{Line: 3, ItemKey: "M-3", Kind: Label{Key: i18n.OrderEntryKindDiscount}, Percent: "2", From: "2027-01-01", Scaled: true},
+	}}
+	return map[string]PriceBatchForm{
+		"barred":     {Barred: true},
+		"no company": {},
+		"wrong": {CSRF: "c", Companies: companies, Values: map[string]string{FieldPriceReason: "x"},
+			Errors:    map[string]FormSaid{FieldPriceReason: {Key: i18n.PriceBatchReasonNeeded}, FieldPriceFile: {Code: "sales.price_upload_invalid"}},
+			RowErrors: []PriceRowError{{Line: "2", Column: "unit_price", Why: FormSaid{Key: i18n.PriceBatchProblemInvalid}}}},
+		"preview": {CSRF: "c", Key: "k", Companies: companies, Preview: preview, Record: []ds.Hidden{{Name: FieldIdempotency, Value: "k"}}},
+		"none":    {CSRF: "c", Companies: companies, Preview: &PricePreview{Company: "2000 Acme"}},
+		"refused": {CSRF: "c", Companies: companies, Refusal: &r},
+	}
 }
 
 // coReportSegmentPage is a segment margin of a customer's segment with
@@ -73,6 +108,9 @@ func TestScr141Views(t *testing.T) {
 		"levels": {CoReportMarginLevels(signedIn(), coReportLevelPage(true)), []string{"Revenue group", "Expense group", "Margin level", "subtotal",
 			"500000 510000", "Period result", "Not grouped"}},
 		"unnamed": {CoReportMarginLevels(signedIn(), coReportLevelPage(false)), []string{"No account groups"}},
+		"preview": {SalesPriceChangePage(signedIn(), priceBatchForms()["preview"]), []string{"Record the change", "12.50", "from 2026-11-01",
+			"Fixed discount", "The first 3 of 300 records are shown"}},
+		"upload": {SalesPriceUploadPage(signedIn(), priceBatchForms()["preview"]), []string{`enctype="multipart/form-data"`, "Record the prices"}},
 	} {
 		var b strings.Builder
 		if err := tc.c.Render(ctx, &b); err != nil {

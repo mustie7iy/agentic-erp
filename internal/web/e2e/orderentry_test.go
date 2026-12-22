@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -59,7 +60,10 @@ func checkOrderEntries(t *testing.T, s orderEntries, langs []lang) {
 	browserCtx := browse(t)
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
-	paths := []string{newSalesOrder + "?legal_entity_id=" + s.f.DE.String(), s.editPath(), "/sales-prices", "/sales-prices/new"}
+	ask := url.Values{"asked": {"1"}, "legal_entity_id": {s.f.DE.String()}, "valid_from": {"2026-01-01"}, "item_keys": {"SERVICE"}, "percent": {"10"},
+		"reason": {"Yearly price increase"}}
+	paths := []string{newSalesOrder + "?legal_entity_id=" + s.f.DE.String(), s.editPath(), "/sales-prices", "/sales-prices/new", "/sales-prices/change",
+		"/sales-prices/change?" + ask.Encode(), "/sales-prices/upload"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

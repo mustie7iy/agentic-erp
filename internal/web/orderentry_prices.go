@@ -21,13 +21,19 @@ import (
 // new price is a new record valid from a later day, which an order's line
 // sent without a price takes on the order's date. The form records a
 // price of an item key, general or a customer's; discounts, price groups,
-// condition types and scales are recorded through the API.
+// condition types and scales are recorded through the API, and a
+// company's records are changed or uploaded at once in a batch
+// (prices_batch.go), whose records the list shows by the batch.
 
 // salesPricePageSize is how many records a page of the list shows.
 const salesPricePageSize = 25
 
 // salesPriceKinds are the words for a record's kind.
-var salesPriceKinds = map[string]i18n.Key{"price": i18n.OrderEntryKindPrice, "discount_percent": i18n.OrderEntryKindDiscount}
+var salesPriceKinds = map[string]i18n.Key{"price": i18n.OrderEntryKindPrice, "discount_percent": i18n.OrderEntryKindDiscount,
+	"discount_amount": i18n.OrderEntryKindDiscountAmount, "surcharge_amount": i18n.OrderEntryKindSurcharge}
+
+// salesPriceDone are the list's notices of a batch just recorded.
+var salesPriceDone = map[string]bool{ui.PriceBatchChanged: true, ui.PriceBatchUploaded: true}
 
 // salesPriceList is the prices' list: a company's or every company's, of
 // an item key and valid on a day when the address names them, by item
@@ -40,9 +46,12 @@ func (s *Server) salesPriceList(w http.ResponseWriter, r *http.Request, p *perso
 	ctx, q := r.Context(), r.URL.Query()
 	companies := s.companies(ctx, m)
 	l := ui.SalesPriceList{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), ItemKey: q.Get(ui.FieldOrderEntryKey),
-		ValidOn: q.Get(ui.FieldOrderEntryValidOn), Created: q.Get(ui.FieldOrderEntryDone) == ui.OrderEntrySaved}
+		ValidOn: q.Get(ui.FieldOrderEntryValidOn), Created: q.Get(ui.FieldOrderEntryDone) == ui.OrderEntrySaved, Batch: q.Get(ui.FieldPriceBatch) != ""}
+	if salesPriceDone[q.Get(ui.FieldOrderEntryDone)] {
+		l.Batched = q.Get(ui.FieldOrderEntryDone)
+	}
 	if m.may(permOrderEntryRecord) {
-		l.New = ui.NewSalesPricePath
+		l.New, l.Change, l.Upload = ui.NewSalesPricePath, ui.SalesPriceChangePath, ui.SalesPriceUploadPath
 	}
 	params, valid := salesPriceParams(q)
 	status := http.StatusOK
@@ -73,6 +82,10 @@ func salesPriceParams(q url.Values) (gen.ListSalesPricesParams, bool) {
 		params.ItemKey = gen.NewOptString(key)
 		valid = valid && utf8.RuneCountInString(key) <= orderEntryMaxKey
 	}
+	if batch := q.Get(ui.FieldPriceBatch); batch != "" {
+		id, err := uuid.Parse(batch)
+		params.BatchID, valid = gen.NewOptUUID(id), valid && err == nil
+	}
 	day, wrong := dateParam(q.Get(ui.FieldOrderEntryValidOn))
 	params.ValidOn = day
 	if v := q.Get(ui.FieldPage); v != "" {
@@ -94,10 +107,7 @@ func salesPriceRows(items []gen.SalesPrice) []ui.SalesPriceRow {
 		if group, ok := sp.PriceGroup.Get(); ok {
 			r.Group = strings.TrimSpace(group + " " + sp.PriceGroupName.Or(""))
 		}
-		if price, ok := sp.UnitPrice.Get(); ok {
-			m := moneyOf(price)
-			r.Price = &m
-		}
+		r.Price, r.Fixed = salesPriceRate(sp.UnitPrice, sp.Amount), sp.Amount.Set
 		if to, ok := sp.ValidTo.Get(); ok {
 			r.To = to.Format(time.DateOnly)
 		}
