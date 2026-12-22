@@ -6,9 +6,9 @@
 -- and at least one of the two, as a goods issue line does (000491).
 -- Expand only (06 §6.4): columns made nullable, a nullable column the
 -- previous version neither reads nor writes and checks added NOT VALID
--- (validated by 000601). V400's code (000599) reads every line's batch,
+-- (validated by 000641). V400's code (000639) reads every line's batch,
 -- so it ships with V415, never beside it: a version without V415 runs on
--- a schema without serial-only lines, after 000600's down, which refuses
+-- a schema without serial-only lines, after 000640's down, which refuses
 -- while any line names serial numbers.
 ALTER TABLE shipping.outbound_delivery_pick_line
   ALTER COLUMN batch_id DROP NOT NULL,

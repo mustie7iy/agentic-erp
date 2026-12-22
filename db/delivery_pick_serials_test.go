@@ -13,7 +13,7 @@ import (
 const deliveryPickSerials = `INSERT INTO shipping.outbound_delivery_pick_line (tenant_id, outbound_delivery_id, item_no, pick_no, line_no, quantity,
 	batch_id, batch_number, serial_numbers) VALUES ($1, $2, 1, 1, $3, $4::numeric, $5, $6, $7)`
 
-// TestDeliveryPickSerials (V415; migrations 000600, 000601): a pick line
+// TestDeliveryPickSerials (V415; migrations 000640, 000641): a pick line
 // names its batch by id and number together or neither, one to 1000
 // serial numbers or none, and at least one of the two.
 func TestDeliveryPickSerials(t *testing.T) {
@@ -54,7 +54,7 @@ func TestDeliveryPickSerials(t *testing.T) {
 	}
 }
 
-// TestDeliveryPickSerialsDownRefused: 000600's down migration refuses to
+// TestDeliveryPickSerialsDownRefused: 000640's down migration refuses to
 // drop the serial numbers pick lines name (06 §6.4: a down migration
 // loses no data), reading every tenant's rows.
 func TestDeliveryPickSerialsDownRefused(t *testing.T) {
@@ -72,7 +72,7 @@ func TestDeliveryPickSerialsDownRefused(t *testing.T) {
 		step(`SET LOCAL session_replication_role = origin`), step(`SAVEPOINT migrator`)); err != nil {
 		t.Fatal(err)
 	}
-	down := migrationNamed(t, "000600_delivery_pick_serials").Down
+	down := migrationNamed(t, "000640_delivery_pick_serials").Down
 	// A migrating role held to row-level security fails the guard rather
 	// than finding no rows (row_security = off).
 	if err := asMigrator(tx); err != nil {

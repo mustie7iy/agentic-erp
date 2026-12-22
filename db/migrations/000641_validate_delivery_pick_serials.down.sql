@@ -1,5 +1,5 @@
 -- A validated constraint cannot be marked unvalidated again; the down
--- restores 000600's state by adding them back NOT VALID.
+-- restores 000640's state by adding them back NOT VALID.
 ALTER TABLE shipping.outbound_delivery_pick_line
   DROP CONSTRAINT outbound_delivery_pick_line_batch_pair,
   ADD CONSTRAINT outbound_delivery_pick_line_batch_pair CHECK ((batch_id IS NULL) = (batch_number IS NULL)) NOT VALID,

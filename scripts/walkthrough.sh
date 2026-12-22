@@ -19689,7 +19689,7 @@ goods_issue_tracked() {
 # goods issue names nothing: it issues what the pick named; the lots hold
 # a can each after and TW-5002 is out of stock.
 step_picking_tracked() {
-  heading "Step 180 — Batches and serial numbers named at picking: the oil picked naming the lots it leaves from and the wrench naming its serial number; a lot the oil has not, lots not adding up to what is picked, more than a lot holds and a wrench not in stock refused; the goods issue, naming nothing, issues what the pick named"
+  heading "Step 196 — Batches and serial numbers named at picking: the oil picked naming the lots it leaves from and the wrench naming its serial number; a lot the oil has not, lots not adding up to what is picked, more than a lot holds and a wrench not in stock refused; the goods issue, naming nothing, issues what the pick named"
   local sales order delivery tag made lot_a lot_b
   [ -n "${OIL:-}" ] && [ -n "${WRENCH:-}" ] || fail "step 130's oil and wrenches are not there"
   as wade

@@ -992,8 +992,8 @@ default while building (listed for the product owner):
 - **Later:** reasons analysed in analytics; a warehouse system's closing
   short with a reason.
 
-**V400** (lane picking, 2026-12-21; migration 000599; walkthrough step
-180, `step_picking_tracked`): batches named at picking, the item
+**V400** (lane picking, 2026-12-21; migration 000639; walkthrough step
+196, `step_picking_tracked`): batches named at picking, the item
 "batches named at picking" of the leaf "later: batch variants" (approved
 list V400, product owner 2026-12-02 and 2026-12-20). S2f2 named a
 delivery's batches at its goods issue only, saying picking records
@@ -1069,8 +1069,8 @@ product owner):
 - **Later:** batch determination (FEFO) proposing the lines; serial
   numbers named at picking (built as V415, below).
 
-**V415** (lane picking, 2026-12-21; migrations 000600 and 000601;
-walkthrough step 180, `step_picking_tracked`, extended; approved list
+**V415** (lane picking, 2026-12-21; migrations 000640 and 000641;
+walkthrough step 196, `step_picking_tracked`, extended; approved list
 V415, product owner 2026-12-02 and 2026-12-20). V400's lines extend to
 serial numbers, as SAP assigns serial numbers to a delivery item at
 picking (from memory). Decided by default:
@@ -1105,10 +1105,10 @@ picking (from memory). Decided by default:
 - **Stored sorted.** The line's serial numbers are kept sorted
   (`serial_numbers`, 1 to 1000, a text array as the issue lines'); the
   batch columns become nullable, by id and number together, and a line
-  names at least one of the two (checks added NOT VALID in 000600,
-  validated in 000601; 000600's down refuses while any line names serial
+  names at least one of the two (checks added NOT VALID in 000640,
+  validated in 000641; 000640's down refuses while any line names serial
   numbers). V400's code reads every line's batch, so V400 and V415 ship
-  together, never V400 alone on 000600's schema.
+  together, never V400 alone on 000640's schema.
 - **Unchanged.** The goods issue issues the lines with their serial
   numbers unless its body names the item (`pickedEntries`); a pick
   without lines, or a partial goods issue of the item, drops them; locks,

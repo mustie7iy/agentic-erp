@@ -113,8 +113,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000593 and 000592 (counts by stock type), and procure's of 000594 (a
 // schedule line changed or deleted) and of 000596 and 000595 (an order
 // item's catalog item), and uaemust's of 000598 and 000597 (what an
-// e-invoice's customer document is), and picking's of 000599 (batches
-// named at picking) and of 000601 and 000600 (serial numbers named at
+// e-invoice's customer document is), and picking's of 000639 (batches
+// named at picking) and of 000641 and 000640 (serial numbers named at
 // picking) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
@@ -145,8 +145,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000486_mrp_lot_sizing"}, "mrp", "material_plan", "lot_size", ""},
 		{[]string{"000490_count_recounts"}, "inventory", "count_item", "recounts", ""},
 		{[]string{"000491_delivery_issue_tracking"}, "shipping", "outbound_delivery_issue_line", "batch_id", ""},
-		{[]string{"000599_delivery_pick_lines"}, "shipping", "outbound_delivery_item", "pick_no", ""},
-		{[]string{"000601_validate_delivery_pick_serials", "000600_delivery_pick_serials"}, "shipping", "outbound_delivery_pick_line", "serial_numbers",
+		{[]string{"000639_delivery_pick_lines"}, "shipping", "outbound_delivery_item", "pick_no", ""},
+		{[]string{"000641_validate_delivery_pick_serials", "000640_delivery_pick_serials"}, "shipping", "outbound_delivery_pick_line", "serial_numbers",
 			""},
 		{[]string{"000493_sales_lead_time"}, "sales", "sales_order_item", "lead_time_quantity", ""},
 		{[]string{"000492_mrp_lead_time"}, "mrp", "material_plan", "replenishment_lead_time_days", ""},

@@ -8153,7 +8153,7 @@ erDiagram
   (`outbound_delivery_issue_line_insert_only`); an item issued from
   several batches has a line for each. Its reversal (602) gives the same
   back and writes nothing here.
-- `shipping.outbound_delivery_pick_line` (V400, migration 000599;
+- `shipping.outbound_delivery_pick_line` (V400, migration 000639;
   ADR-0083 As built V400): a batch a pick of a delivery's item
   (`outbound_delivery_pick_line_item_fkey`) named, by id and number
   (`batch_id`, `batch_number`; both null on a line of a material without
@@ -8166,7 +8166,7 @@ erDiagram
   are those of its current pick, `outbound_delivery_item.pick_no` (0
   before its first, which the application moves with each pick of the
   item and each partial goods issue of it), so earlier picks' lines are
-  kept as they were. V415 (migrations 000600, 000601; ADR-0083 As built
+  kept as they were. V415 (migrations 000640, 000641; ADR-0083 As built
   V415): a line names the serial numbers of its units (`serial_numbers`,
   1 to 1000, `outbound_delivery_pick_line_serial_numbers`), its batch by
   id and number together or neither
