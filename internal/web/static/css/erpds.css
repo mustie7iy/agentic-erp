@@ -751,6 +751,17 @@ figure.erp-chart { margin: 0; }
 .erp-chart-table summary { display: inline-block; color: var(--link); font-size: 12px; line-height: 16px; cursor: pointer; border-radius: var(--radius-sm); }
 .erp-chart-table summary:hover { color: var(--link-hover); text-decoration: underline; }
 .erp-chart-table[open] summary { margin-block-end: var(--space-8); }
+/* The second set of charts (ds/figure.go: Sankey, treemap, donut, funnel, bullet, scatter, Gantt, box plot) */
+.erp-chart .erp-flow { opacity: .35; }
+.erp-chart g[data-tip]:hover .erp-flow, .erp-chart g[data-tip]:focus-visible .erp-flow { opacity: .6; }
+.erp-chart circle.erp-track, .erp-chart .erp-ring { fill: none; }
+.erp-chart circle.erp-track { stroke: var(--chart-track); }
+.erp-chart rect.erp-track { fill: var(--chart-track); }
+.erp-chart .erp-target { stroke: var(--chart-total); stroke-width: 3; }
+.erp-chart .erp-today { stroke: var(--chart-negative); stroke-width: 1; stroke-dasharray: 4 3; }
+.erp-chart .erp-whisker { stroke: var(--text-secondary); stroke-width: 1; }
+.erp-chart .erp-median { stroke: var(--layer-01); stroke-width: 2; }
+.erp-chart g[data-tip]:focus-visible > rect:not(.erp-hit, .erp-track), .erp-chart g[data-tip]:focus-visible > path { stroke: var(--focus); stroke-width: 2; }
 
 /* ---------- The workspace's additions (ADR-0085) ----------
  * What the published components leave to the product: the page around the

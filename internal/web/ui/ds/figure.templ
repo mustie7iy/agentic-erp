@@ -1,0 +1,22 @@
+package ds
+
+// figure is a chart of the design system's second set (figure.go): its
+// title and sub-title, the drawing, and the same numbers as a table one
+// click away.
+templ figure(cols int, title, sub Msg, plot templ.Component, table Table) {
+	<figure { class("erp-card", "erp-chart", span(cols))... }>
+		<figcaption>
+			<h2 class="erp-chart-title">
+				@title
+			</h2>
+			@when(!sub.Empty(), chartSub(sub))
+		</figcaption>
+		@plot
+		<details class="erp-chart-table">
+			<summary>
+				@tableLabel()
+			</summary>
+			@table
+		</details>
+	</figure>
+}

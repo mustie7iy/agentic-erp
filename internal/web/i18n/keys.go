@@ -1433,6 +1433,12 @@ const (
 	NavGroupAnalytics    Key = "nav.group.analytics"
 	DSRemoveFilter       Key = "ds.filters.remove" // the filter's label
 	DSViewAsTable        Key = "ds.chart.table"
+	DSPercent            Key = "ds.chart.percent" // a share of a chart's whole, its figure in the locale's digits
+	DSMinimum            Key = "ds.chart.min"     // a box plot's five values
+	DSLowerQuartile      Key = "ds.chart.q1"
+	DSMedian             Key = "ds.chart.median"
+	DSUpperQuartile      Key = "ds.chart.q3"
+	DSMaximum            Key = "ds.chart.max"
 	DSNavToggle          Key = "ds.nav.toggle" // the header's switch of the side navigation
 	DSNavClose           Key = "ds.nav.close"
 	DSDarkTheme          Key = "ds.theme.dark" // the theme switch: pressed when the dark theme is on
