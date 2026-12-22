@@ -10767,4 +10767,11 @@ const (
 	ContractLineDeleted         Key = "contract.line.deleted"
 	ContractDoneLineChanged     Key = "contract.done.line_changed"
 	ContractDoneLineDeleted     Key = "contract.done.line_deleted"
+
+	// MovementKind553/555, InvCountStockType: scrapping out of quality inspection and blocked stock, and counts by stock type (lane scr141).
+	MovementKind553        Key = "movement.kind.type553"
+	MovementKind555        Key = "movement.kind.type555"
+	InvCountStockType      Key = "invcount.stocktype"
+	InvCountStockTypeHint  Key = "invcount.stocktype.hint"
+	InvCountStockTypeWrong Key = "invcount.stocktype.wrong"
 )

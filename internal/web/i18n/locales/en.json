@@ -10480,5 +10480,10 @@
   "scheduleline.problem.toolarge": "The line's value would be too large.",
   "contract.line.deleted": "Deleted",
   "contract.done.line_changed": "The schedule line is changed.",
-  "contract.done.line_deleted": "The schedule line is deleted."
+  "contract.done.line_deleted": "The schedule line is deleted.",
+  "movement.kind.type553": "Scrapping from quality inspection (553)",
+  "movement.kind.type555": "Scrapping from blocked stock (555)",
+  "invcount.stocktype": "Stock type",
+  "invcount.stocktype.hint": "The stock counted: each material's book quantity is its stock of this type at the storage location, and its difference posts into or out of it.",
+  "invcount.stocktype.wrong": "Choose a stock type from the list."
 }

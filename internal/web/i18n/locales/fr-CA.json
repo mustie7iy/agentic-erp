@@ -10480,5 +10480,10 @@
   "scheduleline.problem.toolarge": "La valeur de la ligne serait trop élevée.",
   "contract.line.deleted": "Supprimée",
   "contract.done.line_changed": "La ligne d'échéancier est modifiée.",
-  "contract.done.line_deleted": "La ligne d'échéancier est supprimée."
+  "contract.done.line_deleted": "La ligne d'échéancier est supprimée.",
+  "movement.kind.type553": "Mise au rebut du contrôle qualité (553)",
+  "movement.kind.type555": "Mise au rebut du stock bloqué (555)",
+  "invcount.stocktype": "Type de stock",
+  "invcount.stocktype.hint": "Le stock compté : la quantité comptable de chaque article est son stock de ce type à l'emplacement, et son écart est comptabilisé dans ce stock.",
+  "invcount.stocktype.wrong": "Choisissez un type de stock dans la liste."
 }

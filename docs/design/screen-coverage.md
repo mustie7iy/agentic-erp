@@ -40,7 +40,7 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 65 | 43 | 0 | 0 | 10 | 12 |
+| procurement | 65 | 45 | 0 | 0 | 8 | 12 |
 | receivables | 27 | 14 | 0 | 0 | 3 | 10 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 800 | 606 | 22 | 5 | 20 | 147 |
+| **All** | 800 | 608 | 22 | 5 | 18 | 147 |
 
 ## agents
 
@@ -489,7 +489,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 685 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 688 more |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 149 more |
 | `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
@@ -887,15 +887,17 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (43)
+### With a screen (45)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listContracts` | List contracts | `GET /purchasing/contracts`, `POST /purchasing/orders/new`, `POST /purchasing/orders/{id}/edit` |
 | `createContract` | Create a contract | `POST /purchasing/contracts/new` |
-| `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/release`, and 1 more |
-| `listScheduleLines` | List a scheduling agreement's schedule lines | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/release`, and 1 more |
+| `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `GET /purchasing/contracts/{id}/lines/{line}`, and 4 more |
+| `listScheduleLines` | List a scheduling agreement's schedule lines | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `GET /purchasing/contracts/{id}/lines/{line}`, and 4 more |
+| `updateScheduleLine` | Change a schedule line's date or quantity | `POST /purchasing/contracts/{id}/lines/{line}` |
 | `callOffScheduleLine` | Call off a schedule line as a purchase order | `POST /purchasing/contracts/{id}/call-off` |
+| `deleteScheduleLine` | Delete a schedule line | `POST /purchasing/contracts/{id}/lines/{line}/delete` |
 | `releaseContract` | Release a contract | `POST /purchasing/contracts/{id}/release` |
 | `terminateContract` | Terminate a contract | `POST /purchasing/contracts/{id}/terminate` |
 | `listGoodsReceipts` | List goods receipts | `GET /invoices/{id}/order`, `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, and 4 more |
@@ -935,7 +937,7 @@ An operation without a screen is in one of four categories:
 | `publishRfq` | Publish a request for quotation | `POST /purchasing/rfqs/{id}/publish` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (22)
+### Without a screen (20)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -947,8 +949,6 @@ An operation without a screen is in one of four categories:
 | `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
 | `updateContract` | Update a draft contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `createScheduleLine` | Enter a schedule line of a scheduling agreement | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `updateScheduleLine` | Change a schedule line's date or quantity | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `deleteScheduleLine` | Delete a schedule line | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `cancelContract` | Cancel a contract | undecided | No screen yet, and no tracker leaf plans one: cancelling a contract. |
 | `renewContract` | Renew a contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `listGrIrClearings` | List the GR/IR clearings of a purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |

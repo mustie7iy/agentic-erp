@@ -44,6 +44,14 @@ func scr141Components() map[string]templ.Component {
 		schedule.Schedule[i].Edit = ScheduleLinePath("c1", schedule.Schedule[i].No)
 	}
 	out["Contract lines to change"] = Contract(signedIn(), schedule)
+	count := invCountFormOf(true)
+	count.StockTypes = []LabelOption{{Value: "unrestricted", Label: Label{Key: i18n.GRStockUnrestricted}},
+		{Value: "blocked", Label: Label{Key: i18n.GRStockBlocked}, Selected: true}}
+	count.StockTypeError = i18n.InvCountStockTypeWrong
+	out["NewInvCount stock type"] = NewInvCount(signedIn(), count)
+	counted := invCountPageOf(true)
+	counted.Items[0].StockType = &Label{Key: i18n.GRStockQuality}
+	out["InvCount stock type"] = InvCount(signedIn(), counted)
 	for name, f := range priceBatchForms() {
 		out["SalesPriceChangePage "+name] = SalesPriceChangePage(signedIn(), f)
 		out["SalesPriceUploadPage "+name] = SalesPriceUploadPage(signedIn(), f)
@@ -132,6 +140,9 @@ func TestScr141Views(t *testing.T) {
 		"upload":  {SalesPriceUploadPage(signedIn(), priceBatchForms()["preview"]), []string{`enctype="multipart/form-data"`, "Record the prices"}},
 		"cancel":  {scr141Components()["ArInvoice cancel"], []string{`action="/customer-invoices/1/cancel"`, "Cancel the draft", `name="comment"`}},
 		"line":    {scr141Components()["ScheduleLinePage"], []string{"Schedule line 2", "CHAIR-01", `action="/purchasing/contracts/c1/lines/2/delete"`}},
+		"lines":   {scr141Components()["Contract lines to change"], []string{`href="/purchasing/contracts/c1/lines/`}},
+		"stock":   {scr141Components()["NewInvCount stock type"], []string{`name="stock_type"`, "Choose a stock type from the list."}},
+		"counted": {scr141Components()["InvCount stock type"], []string{"Quality inspection", "Stock type"}},
 		"reverse": {scr141Components()["RevRecRun reverse"], []string{`action="/revenue-runs/1/reverse"`, "Reverse the run", "Enter the reason"}},
 	} {
 		var b strings.Builder

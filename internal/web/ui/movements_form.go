@@ -70,7 +70,7 @@ var movementGroups = []struct {
 	types []string
 }{
 	{i18n.MovementGroupReceipts, []string{"561", "501"}},
-	{i18n.MovementGroupIssues, []string{"201", "551"}},
+	{i18n.MovementGroupIssues, []string{"201", "551", "553", "555"}},
 	{i18n.MovementGroupTransfers, []string{"311", "301"}},
 	{i18n.MovementGroupStockTypes, []string{"321", "322", "343", "344", "349", "350"}},
 }
