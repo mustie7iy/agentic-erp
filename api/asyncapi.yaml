@@ -7569,6 +7569,27 @@ components:
                         - type: array
                           items: {type: string}
                         - type: 'null'
+              picked_lines:
+                type: array
+                description: "For an item whose latest pick named its batches or serial numbers (V400, V415; ADR-0083 As built V400, V415): what is picked and not issued, by line: `line_no` (from 1 in the pick), `quantity` in the item's unit, the batch (`batch_id`, `batch_number`; null for a material without batches) and the units' `serial_numbers` (sorted; null for a material without them, not required, ADR-0041). Absent on another item and after a partial goods issue of the item. Not required (ADR-0041)."
+                items:
+                  type: object
+                  required: [line_no, quantity, batch_id, batch_number]
+                  properties:
+                    line_no: {type: integer, description: "The line's number in the pick, from 1."}
+                    quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity picked from it, in the item's unit."}
+                    batch_id:
+                      description: '`inventory.batch.id`; null for a line naming no batch.'
+                      oneOf:
+                        - $ref: '#/components/schemas/Uuid'
+                        - type: 'null'
+                    batch_number: {type: [string, 'null'], description: "That batch's number; null with it."}
+                    serial_numbers:
+                      description: 'The serial numbers of its units, sorted; null for a material without them.'
+                      oneOf:
+                        - type: array
+                          items: {type: string}
+                        - type: 'null'
         shipment:
           description: "The shipment a transport management system planned it in (S2r; ADR-0082 As built S2r), once recorded: its `shipment_number` and `carrier_code` at the transport system, its `freight_cost` and `recorded_at`; null before. Recorded once, also after the goods issue; nothing is posted."
           oneOf:

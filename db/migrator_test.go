@@ -124,7 +124,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // conditions) and 000611 (pricing dates), prices2's of 000612 (a rejected
 // rest's conditions) and 000613 (converted prices), and prices3's of
 // 000614 (price batches), prices4's of 000635 (batches taken over from
-// SAP), and retval's of 000625 and 000624 (a return
+// SAP), picking's of 000639 (batches named at picking) and of 000641 and
+// 000640 (serial numbers named at picking), and retval's of 000625 and
+// 000624 (a return
 // receipt reversed) and of 000626 (an order item set delivery completed
 // by hand) revert what their ups added (000504's after retval's 000623, a
 // return receipt naming its delivery, whose table refers to its costs,
@@ -158,6 +160,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000486_mrp_lot_sizing"}, "mrp", "material_plan", "lot_size", ""},
 		{[]string{"000490_count_recounts"}, "inventory", "count_item", "recounts", ""},
 		{[]string{"000491_delivery_issue_tracking"}, "shipping", "outbound_delivery_issue_line", "batch_id", ""},
+		{[]string{"000639_delivery_pick_lines"}, "shipping", "outbound_delivery_item", "pick_no", ""},
+		{[]string{"000641_validate_delivery_pick_serials", "000640_delivery_pick_serials"}, "shipping", "outbound_delivery_pick_line", "serial_numbers",
+			""},
 		{[]string{"000493_sales_lead_time"}, "sales", "sales_order_item", "lead_time_quantity", ""},
 		{[]string{"000492_mrp_lead_time"}, "mrp", "material_plan", "replenishment_lead_time_days", ""},
 		{[]string{"000485_validate_material_descriptions", "000484_material_descriptions"}, "materials", "material", "description_language", ""},

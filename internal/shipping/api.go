@@ -35,7 +35,7 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 		out.Items[i] = gen.OutboundDeliveryItem{ItemNo: it.ItemNo, OrderItemNo: it.OrderItemNo, MaterialID: it.MaterialID,
 			MaterialNumber: r.materials[it.MaterialID].Number, Description: it.Description, Quantity: gen.Quantity{Value: it.Quantity, Unit: it.Unit},
 			PickedQuantity: gen.Quantity{Value: it.Picked, Unit: it.Unit}, OpenQuantity: gen.Quantity{Value: d.openQuantity(it), Unit: it.Unit},
-			IssueLines: issueLinesAPI(it.Unit, it.IssueLines)}
+			IssueLines: issueLinesAPI(it.Unit, it.IssueLines), PickedLines: pickedLinesAPI(it.Unit, it.PickedLines)}
 		if it.Cost != nil {
 			out.Items[i].Cost = gen.NewOptMoney(apitypes.Money(*it.Cost, d.Currency, d.Exponent))
 			total += *it.Cost // their sum was posted in one WA entry, whose amounts the ledger keeps within an amount's range
@@ -130,6 +130,21 @@ func issueLinesAPI(unit string, lines []IssueLine) []gen.OutboundDeliveryIssueLi
 	return out
 }
 
+// pickedLinesAPI is the lines an item's latest pick named, in its
+// unit, as the API gives them; nil when it named none, so the field is
+// absent.
+func pickedLinesAPI(unit string, lines []PickedLine) []gen.OutboundDeliveryPickedLine {
+	if len(lines) == 0 {
+		return nil
+	}
+	out := make([]gen.OutboundDeliveryPickedLine, len(lines))
+	for i, l := range lines {
+		out[i] = gen.OutboundDeliveryPickedLine{LineNo: int32(l.LineNo), Quantity: gen.Quantity{Value: l.Quantity, Unit: unit},
+			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber), SerialNumbers: l.SerialNumbers}
+	}
+	return out
+}
+
 // one is a single delivery as the API gives it, with its ETag, the
 // version every change moves.
 func (e *Endpoints) one(ctx context.Context, d Delivery, err error) (gen.OutboundDelivery, gen.OptString, error) {
@@ -181,6 +196,10 @@ func (e *Endpoints) PickOutboundDelivery(ctx context.Context, req *gen.OutboundD
 	in := make([]PickInput, len(req.Items))
 	for i, it := range req.Items {
 		in[i] = PickInput{ItemNo: it.ItemNo, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit}
+		for _, l := range it.Lines {
+			in[i].Lines = append(in[i].Lines, PickLine{Quantity: l.Quantity.Value, Unit: l.Quantity.Unit, Batch: l.BatchNumber.Value,
+				SerialNumbers: l.SerialNumbers})
+		}
 	}
 	d, err := e.Pick(ctx, params.ID, etag.IfMatch(params.IfMatch), in)
 	out, tag, err := e.one(ctx, d, err)

@@ -87,11 +87,14 @@ type Shipments interface {
 	CancelDelivery(ctx context.Context, in sales.DeliveryCancellation) error
 }
 
-// Stock reads what a storage location holds of a material and posts a
-// delivery's goods issue and its reversal (inventory's Endpoints.Held,
+// Stock reads what a storage location holds of a material, of its
+// batches and of its serial numbers and posts a delivery's goods issue
+// and its reversal (inventory's Endpoints.Held, HeldBatches, HeldSerials,
 // IssueForDelivery and ReverseForDelivery).
 type Stock interface {
 	Held(ctx context.Context, material, plant, storageLocation uuid.UUID) (string, error)
+	HeldBatches(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) (map[string]inventory.BatchOnHand, error)
+	HeldSerials(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) ([]string, error)
 	IssueForDelivery(ctx context.Context, reference string, in []inventory.DeliveryItem) (inventory.Document, error)
 	ReverseForDelivery(ctx context.Context, id uuid.UUID, reference string) (inventory.Document, error)
 }
@@ -187,6 +190,10 @@ type Item struct {
 	// batch-managed or serial-managed material, by line (S2f2, S2g2); nil
 	// before, and for another material.
 	IssueLines []IssueLine `json:"issue_lines"`
+	// PickedLines are the batches its latest pick named (V400), by line;
+	// nil when that pick named none or a partial goods issue of it came
+	// after.
+	PickedLines []PickedLine `json:"picked_lines"`
 }
 
 // Delivery is a row of shipping.outbound_delivery with its items by item
