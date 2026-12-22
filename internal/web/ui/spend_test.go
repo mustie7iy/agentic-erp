@@ -85,9 +85,9 @@ func delivery(full bool) DeliveryPage {
 }
 
 // TestSpendScreens: the lane's views say what their data holds: each
-// currency's tiles with the amount as the API wrote it, a chart per
-// currency of at most eight suppliers, the exact amounts in the charts'
-// tables, the months named with their year when every year is shown, a
+// currency's tiles with the amount as the API wrote it, a treemap per
+// currency of every supplier with a spend, the exact amounts in the
+// charts' tables, the months named with their year when every year is shown, a
 // supplier's link, the definitions as data, the rows cut and every state
 // without figures; the delivery performance its figures, the totals, the
 // tags in words and the dash for what the API leaves out.
@@ -100,9 +100,10 @@ func TestSpendScreens(t *testing.T) {
 	}{
 		"spend": {spendPage(spendFigures(true)), []string{`title="1999999.99 EUR"`, `title="-0.75 EUR"`, `title="5.00 USD"`, "Every fiscal year",
 			"Spend by supplier in EUR", "Spend by supplier in USD", "Spend by fiscal month in EUR", "Spend by fiscal month in USD", "2025-12", "2026-1",
-			`aria-label="BP8: Spend 800.00 EUR"`, `aria-label="2025-12: Spend (0.75) EUR"`, `href="/suppliers?number=BP1"`, "&lt;b&gt;Bold &amp; Co&lt;/b&gt;", "cache", "2026-10-21",
+			`aria-label="BP8 Supplier 8: 800.00 EUR · 17.7%"`, `aria-label="BP9 Supplier 9: 900.00 EUR · 20.0%"`,
+			`aria-label="BP10: 5.00 USD · 100.0%"`, `aria-label="2025-12: Spend (0.75) EUR"`, `href="/suppliers?number=BP1"`, "&lt;b&gt;Bold &amp; Co&lt;/b&gt;", "cache", "2026-10-21",
 			"The first 25 rows are shown", "The first 60 rows are shown", "What the figures cover", "Net amount of the items of posted supplier invoices.",
-			"never added together"}, []string{`aria-label="BP9: Spend`, "<b>Bold"}},
+			"never added together"}, []string{"<b>Bold", `aria-label="BP11`}},
 		"spend of a year": {spendPage(spendFigures(false)), []string{"Fiscal year 2026", "Database", `aria-label="3: Spend 300.00 EUR"`, "Acme GmbH", "Tyrell Office Supply",
 			`value="2026"`}, []string{"rows are shown", `href="/suppliers`}},
 		"spend empty":   {spendPage(SpendPage{Figures: &SpendFigures{}}), []string{"No spend in this selection", "Choose another company or fiscal year."}, []string{"erp-chart"}},

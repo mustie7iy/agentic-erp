@@ -39,10 +39,6 @@ func SpendFor(base string, q url.Values) string { return listPath(base, q) }
 // catalog's words; another is shown as the API writes it.
 var SpendSources = map[string]i18n.Key{"store": i18n.SpendSourceStore, "database": i18n.SpendSourceDatabase}
 
-// spendBars is the most suppliers a chart draws: more would run their
-// numbers into each other under the bars.
-const spendBars = 8
-
 // SpendFilters are the dashboard's filters as chosen: the company (every
 // one the person may read when none is) and the fiscal year (every year
 // when none is).
@@ -208,14 +204,11 @@ func spendPoint(series []spendSeries, label string, m *Money, most int) []spendS
 	return series
 }
 
-// spendCharts are the charts, a pair per currency: the suppliers with the
-// most spend by their numbers, in the API's order, and the fiscal months,
-// named with their year when the figures are of every year.
+// spendCharts are the charts per currency: the fiscal months, named with
+// their year when the figures are of every year, then the suppliers as a
+// treemap.
 func spendCharts(f SpendFigures, year string) []templ.Component {
-	var vendors, months []spendSeries
-	for _, v := range f.Vendors {
-		vendors = spendPoint(vendors, v.Number, v.Spend, spendBars)
-	}
+	var months []spendSeries
 	for _, m := range f.Months {
 		label := m.Month
 		if year == "" {
@@ -224,15 +217,43 @@ func spendCharts(f SpendFigures, year string) []templ.Component {
 		months = spendPoint(months, label, m.Spend, len(f.Months))
 	}
 	var cards []templ.Component
-	for _, s := range vendors {
-		cards = append(cards, ds.SignedChart{Title: ds.M(i18n.SpendVendorsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendVendorNumber),
-			Series: ds.M(i18n.SpendSpend), Points: s.points, Span: 6})
-	}
 	for _, s := range months {
 		cards = append(cards, ds.SignedChart{Title: ds.M(i18n.SpendMonthsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendMonth),
 			Series: ds.M(i18n.SpendSpend), Points: s.points, Span: 6})
 	}
-	return cards
+	return append(cards, spendTreemaps(f.Vendors, year)...)
+}
+
+// spendTreemaps are the suppliers' spend as a treemap per currency, in the
+// order the currencies first appear: every supplier of the answer, each
+// by its number and name, its share of the suppliers' spend beside its
+// exact amount (it was a bar chart of the eight largest; PO 11 Dec 2026,
+// the design system's complex charts). A supplier whose spend is at or
+// below zero (credit memos above the invoices) is in the treemap's table
+// and not drawn.
+func spendTreemaps(vendors []SpendVendor, year string) []templ.Component {
+	var currencies []string
+	items := map[string][]ds.Datum{}
+	for _, v := range vendors {
+		if v.Spend == nil {
+			continue
+		}
+		c := v.Spend.Currency
+		if _, ok := items[c]; !ok {
+			currencies = append(currencies, c)
+		}
+		label := v.Number
+		if v.Name != "" {
+			label += " " + v.Name
+		}
+		items[c] = append(items[c], ds.Datum{Label: label, Value: wholeUnits(v.Spend.Amount), Exact: money(*v.Spend)})
+	}
+	out := make([]templ.Component, 0, len(currencies))
+	for _, c := range currencies {
+		out = append(out, ds.Treemap{Title: ds.M(i18n.SpendVendorsChart, c), Sub: spendPeriod(year), Category: ds.M(i18n.SpendVendor),
+			Series: ds.M(i18n.SpendSpend), Share: ds.M(i18n.SpendShare), Items: items[c], Span: 12})
+	}
+	return out
 }
 
 // spendCut says under a table that it may not hold every row: the answer

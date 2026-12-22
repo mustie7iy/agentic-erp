@@ -3471,6 +3471,7 @@
   "spend.off": "Off contract",
   "spend.vendors.title": "Suppliers with the most spend",
   "spend.vendors.chart": "Spend by supplier in %s",
+  "spend.share": "Share of the suppliers' spend",
   "spend.months.title": "Spend by fiscal month",
   "spend.months.chart": "Spend by fiscal month in %s",
   "spend.vendor.number": "Supplier number",

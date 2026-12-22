@@ -3567,6 +3567,7 @@ const (
 	SpendOff                     Key = "spend.off"
 	SpendVendorsTitle            Key = "spend.vendors.title"
 	SpendVendorsChart            Key = "spend.vendors.chart"
+	SpendShare                   Key = "spend.share"
 	SpendMonthsTitle             Key = "spend.months.title"
 	SpendMonthsChart             Key = "spend.months.chart"
 	SpendVendorNumber            Key = "spend.vendor.number"

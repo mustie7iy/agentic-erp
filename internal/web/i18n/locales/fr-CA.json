@@ -3471,6 +3471,7 @@
   "spend.off": "Hors contrat",
   "spend.vendors.title": "Fournisseurs aux dépenses les plus élevées",
   "spend.vendors.chart": "Dépenses par fournisseur en %s",
+  "spend.share": "Part des dépenses des fournisseurs",
   "spend.months.title": "Dépenses par mois fiscal",
   "spend.months.chart": "Dépenses par mois fiscal en %s",
   "spend.vendor.number": "Numéro du fournisseur",
