@@ -377,7 +377,11 @@ func TestLeaseRunRules(t *testing.T) {
 		{"a run deleted", func(s leaseRunScene) []stmt { return with(s, january(s), step(`DELETE FROM leases.run`)) }, "permission denied"},
 		{"a posting of lines 1 to 3", func(s leaseRunScene) []stmt { return with(s, january(s), leaseRunPosting(s, s.run, 1, 3, 5, 90, "1")) }, ""},
 		{"a posting of no run", func(s leaseRunScene) []stmt { return with(s, posting(s)) }, "run_posting_run_fkey"},
-		{"a posting of no contract", func(s leaseRunScene) []stmt { return []stmt{january(s), posting(s)} }, "run_posting_contract_fkey"},
+		// Without the contract its schedule lines are missing too, so three foreign keys are
+		// violated and PostgreSQL reports whichever trigger it fires first (by trigger name,
+		// which carries the constraint's OID): the test names the table's keys, not one of them.
+		{"a posting of no contract", func(s leaseRunScene) []stmt { return []stmt{january(s), posting(s)} },
+			`violates foreign key constraint "run_posting_`},
 		{"a posting from a line the schedule lacks", func(s leaseRunScene) []stmt {
 			return with(s, january(s), leaseRunPosting(s, s.run, 0, 1, 5, 90, "1"))
 		}, "run_posting_first_line_fkey"},
