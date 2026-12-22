@@ -2659,3 +2659,73 @@ once answered.
   principal's name, so it stays with the revision, which never changes.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
+
+### V230 A customer's ship-to, bill-to and payer parties (migration 000600)
+
+Approved list V230 (product owner 2026-12-02, functional work resumed
+2026-12-20), first of its two slices: the partner functions kept on a
+customer's sales data in a company (§13). SAP's partner functions of the
+sales area data (KNVP: WE ship-to, RE bill-to, RG payer, with the sold-to
+AG the customer itself) are the reference, from memory, for the
+specialist. The second slice takes them over from SAP's KNVP.
+
+- `internal/sales/partner_functions.go` (`partnerFunctions`,
+  `functionShape`, `functionParty`, `readFunctions`, `writeFunctions`,
+  `sameFunctions`, `functionsPayload`); `sales_data.go`'s
+  `SetUpSalesData` takes the set and `ChangeSalesData` a
+  `SalesDataChanges` merge patch (`salesDataChange`);
+  `SalesDataMigration.SetUp` sets up none.
+- Migration 000600: `sales.customer_partner_function` with its rules
+  (03-data-model §3.29); schema tests in
+  `db/sales_partner_function_test.go`.
+- Contract: `partner_functions` on `CustomerSalesDataCreate` and
+  `CustomerSalesDataUpdate` (a list of `function`, `partner_id` and
+  `default`), and on `CustomerSalesData` with each party's number and
+  current name; `CustomerSalesDataUpdate.price_group` is now optional, so
+  a change may name the functions alone (non-breaking: a request property
+  no longer required). `CustomerSalesDataChanged.partner_functions`
+  (additive, not required) carries the set after the change by id and
+  number. No new operation.
+
+Decisions by default (for the product owner's digest):
+
+1. The functions are held by the sales data (per customer and company),
+   as SAP holds them per sales area, not by the business partner: a
+   customer's delivery sites differ between the group's companies.
+2. A function the sales data does not name is the customer itself, as
+   SAP proposes the sold-to for each mandatory function; the customer may
+   also be named, e.g. as one of several ship-to parties.
+3. Several ship-to parties, one of them the default (sent, or the sole
+   one); one bill-to party and one payer at most, each its function's
+   default. A set with several ship-to parties and no default, or two
+   defaults, is refused rather than defaulted, so that a sales order
+   never takes an arbitrary one (V251).
+4. Each party is an active business partner with the customer role. A
+   payer must also be set up in the company and not blocked for posting
+   there (`partner.Customer.Usable`), since the invoices become its open
+   items; goods are shipped and invoices addressed to customers the
+   company does not post to, so a ship-to or bill-to party needs no
+   company data, as in SAP (from memory).
+5. A change sends the whole set (a list in a merge patch replaces, RFC
+   7396); an empty list returns every function to the customer. The
+   rows replaced are ended at the sales data's new version
+   (`until_version`) and kept, never deleted, so each version's set can
+   be read back.
+6. The response names each party by its current name, masked as the
+   customer's is (`partner.Payees.Names`, ADR-0079 §11); the audit record
+   and the event name the parties by id and number alone (product owner,
+   2026-11-05). The event carries the set after the change, not before;
+   the version before is the previous event.
+7. A party's status is checked when the set is named, not afterwards: a
+   party blocked later stays named, and a sales order checks the parties
+   it takes when it is created (V251).
+
+Not built: the parties on sales orders and billing (V251); further
+functions (contact person, sales employee, forwarding agent); functions
+by division or distribution channel, which the model does not have.
+
+Tests: `TestPartnerFunctions`, `TestPartnerFunctionRefusals`, the two
+partner function calls of `TestSalesDataDatabaseFailures`,
+`TestCustomerPartnerFunctionRules`,
+`TestCustomerPartnerFunctionDownRefused` and `TestDownsRevert`.
+Walkthrough: `step_partner_functions` (step 181).

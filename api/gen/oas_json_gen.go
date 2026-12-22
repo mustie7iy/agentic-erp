@@ -118745,6 +118745,300 @@ func (s *CustomerInvoiceReverse) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *CustomerPartnerFunction) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CustomerPartnerFunction) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("function")
+		e.Str(s.Function)
+	}
+	{
+		e.FieldStart("partner_id")
+		json.EncodeUUID(e, s.PartnerID)
+	}
+	{
+		e.FieldStart("partner_number")
+		e.Str(s.PartnerNumber)
+	}
+	{
+		e.FieldStart("partner_name")
+		e.Str(s.PartnerName)
+	}
+	{
+		e.FieldStart("default")
+		e.Bool(s.Default)
+	}
+}
+
+var jsonFieldsNameOfCustomerPartnerFunction = [5]string{
+	0: "function",
+	1: "partner_id",
+	2: "partner_number",
+	3: "partner_name",
+	4: "default",
+}
+
+// Decode decodes CustomerPartnerFunction from json.
+func (s *CustomerPartnerFunction) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CustomerPartnerFunction to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "function":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Function = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"function\"")
+			}
+		case "partner_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.PartnerID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_id\"")
+			}
+		case "partner_number":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.PartnerNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_number\"")
+			}
+		case "partner_name":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.PartnerName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_name\"")
+			}
+		case "default":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Bool()
+				s.Default = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CustomerPartnerFunction")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00011111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCustomerPartnerFunction) {
+					name = jsonFieldsNameOfCustomerPartnerFunction[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CustomerPartnerFunction) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CustomerPartnerFunction) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *CustomerPartnerFunctionInput) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CustomerPartnerFunctionInput) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("function")
+		e.Str(s.Function)
+	}
+	{
+		e.FieldStart("partner_id")
+		json.EncodeUUID(e, s.PartnerID)
+	}
+	{
+		if s.Default.Set {
+			e.FieldStart("default")
+			s.Default.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfCustomerPartnerFunctionInput = [3]string{
+	0: "function",
+	1: "partner_id",
+	2: "default",
+}
+
+// Decode decodes CustomerPartnerFunctionInput from json.
+func (s *CustomerPartnerFunctionInput) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CustomerPartnerFunctionInput to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "function":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Function = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"function\"")
+			}
+		case "partner_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.PartnerID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_id\"")
+			}
+		case "default":
+			if err := func() error {
+				s.Default.Reset()
+				if err := s.Default.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CustomerPartnerFunctionInput")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCustomerPartnerFunctionInput) {
+					name = jsonFieldsNameOfCustomerPartnerFunctionInput[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CustomerPartnerFunctionInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CustomerPartnerFunctionInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *CustomerSalesData) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -118815,9 +119109,17 @@ func (s *CustomerSalesData) encodeFields(e *jx.Encoder) {
 			s.PriceGroupName.Encode(e)
 		}
 	}
+	{
+		e.FieldStart("partner_functions")
+		e.ArrStart()
+		for _, elem := range s.PartnerFunctions {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
 }
 
-var jsonFieldsNameOfCustomerSalesData = [14]string{
+var jsonFieldsNameOfCustomerSalesData = [15]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -118832,6 +119134,7 @@ var jsonFieldsNameOfCustomerSalesData = [14]string{
 	11: "customer_name",
 	12: "price_group",
 	13: "price_group_name",
+	14: "partner_functions",
 }
 
 // Decode decodes CustomerSalesData from json.
@@ -119005,6 +119308,24 @@ func (s *CustomerSalesData) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_group_name\"")
 			}
+		case "partner_functions":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				s.PartnerFunctions = make([]CustomerPartnerFunction, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem CustomerPartnerFunction
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.PartnerFunctions = append(s.PartnerFunctions, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_functions\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -119016,7 +119337,7 @@ func (s *CustomerSalesData) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11011111,
-		0b00001111,
+		0b01001111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -119085,12 +119406,23 @@ func (s *CustomerSalesDataCreate) encodeFields(e *jx.Encoder) {
 			s.PriceGroup.Encode(e)
 		}
 	}
+	{
+		if s.PartnerFunctions != nil {
+			e.FieldStart("partner_functions")
+			e.ArrStart()
+			for _, elem := range s.PartnerFunctions {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfCustomerSalesDataCreate = [3]string{
+var jsonFieldsNameOfCustomerSalesDataCreate = [4]string{
 	0: "legal_entity_id",
 	1: "customer_id",
 	2: "price_group",
+	3: "partner_functions",
 }
 
 // Decode decodes CustomerSalesDataCreate from json.
@@ -119135,6 +119467,23 @@ func (s *CustomerSalesDataCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_group\"")
+			}
+		case "partner_functions":
+			if err := func() error {
+				s.PartnerFunctions = make([]CustomerPartnerFunctionInput, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem CustomerPartnerFunctionInput
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.PartnerFunctions = append(s.PartnerFunctions, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_functions\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -119325,13 +119674,26 @@ func (s *CustomerSalesDataUpdate) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *CustomerSalesDataUpdate) encodeFields(e *jx.Encoder) {
 	{
-		e.FieldStart("price_group")
-		s.PriceGroup.Encode(e)
+		if s.PriceGroup.Set {
+			e.FieldStart("price_group")
+			s.PriceGroup.Encode(e)
+		}
+	}
+	{
+		if s.PartnerFunctions != nil {
+			e.FieldStart("partner_functions")
+			e.ArrStart()
+			for _, elem := range s.PartnerFunctions {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
 	}
 }
 
-var jsonFieldsNameOfCustomerSalesDataUpdate = [1]string{
+var jsonFieldsNameOfCustomerSalesDataUpdate = [2]string{
 	0: "price_group",
+	1: "partner_functions",
 }
 
 // Decode decodes CustomerSalesDataUpdate from json.
@@ -119339,13 +119701,12 @@ func (s *CustomerSalesDataUpdate) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode CustomerSalesDataUpdate to nil")
 	}
-	var requiredBitSet [1]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
 		case "price_group":
-			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
+				s.PriceGroup.Reset()
 				if err := s.PriceGroup.Decode(d); err != nil {
 					return err
 				}
@@ -119353,44 +119714,29 @@ func (s *CustomerSalesDataUpdate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_group\"")
 			}
+		case "partner_functions":
+			if err := func() error {
+				s.PartnerFunctions = make([]CustomerPartnerFunctionInput, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem CustomerPartnerFunctionInput
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.PartnerFunctions = append(s.PartnerFunctions, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"partner_functions\"")
+			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
 		return errors.Wrap(err, "decode CustomerSalesDataUpdate")
-	}
-	// Validate required fields.
-	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00000001,
-	} {
-		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
-			// Mask only required fields and check equality to mask using XOR.
-			//
-			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
-			// Bits of fields which would be set are actually bits of missed fields.
-			missed := bits.OnesCount8(result)
-			for bitN := 0; bitN < missed; bitN++ {
-				bitIdx := bits.TrailingZeros8(result)
-				fieldIdx := i*8 + bitIdx
-				var name string
-				if fieldIdx < len(jsonFieldsNameOfCustomerSalesDataUpdate) {
-					name = jsonFieldsNameOfCustomerSalesDataUpdate[fieldIdx]
-				} else {
-					name = strconv.Itoa(fieldIdx)
-				}
-				failures = append(failures, validate.FieldError{
-					Name:  name,
-					Error: validate.ErrFieldRequired,
-				})
-				// Reset bit.
-				result &^= 1 << bitIdx
-			}
-		}
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
 	}
 
 	return nil

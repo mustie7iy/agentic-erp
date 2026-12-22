@@ -6638,6 +6638,22 @@ erDiagram
   (`customer_sales_data_version_check`). The application may change the
   group, the version and `updated_by` alone and deletes nothing. The list
   reads it by customer number (`customer_sales_data_by_customer_number`).
+- `sales.customer_partner_function` (V230, migration 000600; ADR-0067 As
+  built V230): the customer's partner functions in the company its sales
+  data holds (`customer_partner_function_sales_data`): `ship_to`,
+  `bill_to` or `payer` (`customer_partner_function_function_check`), the
+  party by id (the partner context's, no foreign key) and its number when
+  named (`customer_partner_function_partner_number_check`), whether it is
+  the function's default, and the sales data's versions it holds from
+  (`customer_partner_function_from_version_check`) and until, null while
+  current (`customer_partner_function_until_check`). Of the current rows
+  a party is named once per function (`customer_partner_function_once`)
+  and each function has one default
+  (`customer_partner_function_one_default`), a bill-to party and a payer
+  always being their function's (`customer_partner_function_single_default`),
+  so there is one of each at most. A change replaces the set as a whole:
+  the application ends the current rows (`until_version`, the one column
+  it may update) and inserts the new set; nothing is deleted.
 - `conditions` on `sales.quotation_item` and `sales.sales_order_item`
   (T80b): a JSON array (`quotation_item_conditions_array`,
   `sales_order_item_conditions_array`), empty by default, of the

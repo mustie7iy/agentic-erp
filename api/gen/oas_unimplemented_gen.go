@@ -2564,7 +2564,16 @@ func (UnimplementedHandler) CreateCustomerInvoice(ctx context.Context, req *Cust
 // `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable`
 // otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422
 // `sales.unknown_price_group` naming `price_group`); without one the customer takes the general
-// records. A customer has one sales data per company: a second is refused (409
+// records. The sales data may name the customer's partner functions in the company (V230; SAP's
+// partner functions of the sales area data, from memory): the customers its goods are shipped to
+// (`ship_to`, several, one the default), the one its invoices are addressed to (`bill_to`) and the one
+// that pays them (`payer`), at most one each; a function not named is the customer itself, which may
+// also be named. Each party is an active business partner with the customer role, and a payer is also
+// set up in the company and not blocked for posting there (422 `request.reference_not_found` naming
+// `partner_functions[i].partner_id` for an unknown one, `sales.customer_not_usable` naming it
+// otherwise). A party named twice for a function, a second bill-to party or payer, several ship-to
+// parties none or more than one of them the default are refused (422 `request.validation_failed`
+// naming `partner_functions[i]`). A customer has one sales data per company: a second is refused (409
 // `sales.customer_sales_data_exists`), and the first is found with
 // `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 // `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
@@ -6276,8 +6285,9 @@ func (UnimplementedHandler) GetCustomerInvoice(ctx context.Context, params GetCu
 // GetCustomerSalesData implements getCustomerSalesData operation.
 //
 // A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
-// customer's number and name and its price group with the group's name. One of a company the caller
-// may not act in is not found (404), as one that does not exist.
+// customer's number and name, its price group with the group's name and its partner functions with
+// each party's number and name (V230). One of a company the caller may not act in is not found (404),
+// as one that does not exist.
 //
 // GET /v1/customer-sales-data/{id}
 func (UnimplementedHandler) GetCustomerSalesData(ctx context.Context, params GetCustomerSalesDataParams) (r GetCustomerSalesDataRes, _ error) {
@@ -14646,14 +14656,17 @@ func (UnimplementedHandler) UpdateCreditLimit(ctx context.Context, req *Customer
 
 // UpdateCustomerSalesData implements updateCustomerSalesData operation.
 //
-// Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412
-// when another change came first): the new group, one of the active configuration's (422
-// `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from
-// now on; the items priced before keep their prices. A change to the group the sales data already has
-// is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit
-// record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of
-// the one field that changes. Sales data of a company the caller may not act in is not found (404).
-// Human-only (`x-agent: false`).
+// Changes a customer's price group or partner functions in its sales data, or both, with the caller's
+// version of it (`If-Match`; 412 when another change came first). The new group, one of the active
+// configuration's (422 `sales.unknown_price_group` naming `price_group`), or null for none, holds for
+// the items priced from now on; the items priced before keep their prices. The partner functions sent
+// replace the ones the sales data has as a whole, under the rules of `createCustomerSalesData` (V230),
+// and hold for the sales orders taken from now on; an empty list leaves each function to the customer
+// itself. A change that leaves the sales data as it is, the empty patch included, is refused (422
+// `sales.nothing_to_change`). The customer and the company do not change. The audit record and
+// CustomerSalesDataChanged carry the group before and after and the partner functions after. JSON
+// Merge Patch (RFC 7396) of the fields that change. Sales data of a company the caller may not act in
+// is not found (404). Human-only (`x-agent: false`).
 //
 // PATCH /v1/customer-sales-data/{id}
 func (UnimplementedHandler) UpdateCustomerSalesData(ctx context.Context, req *CustomerSalesDataUpdate, params UpdateCustomerSalesDataParams) (r UpdateCustomerSalesDataRes, _ error) {

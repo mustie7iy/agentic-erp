@@ -38237,6 +38237,17 @@ func (s *CustomerSalesData) Validate() error {
 			Error: err,
 		})
 	}
+	if err := func() error {
+		if s.PartnerFunctions == nil {
+			return errors.New("nil is invalid value")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "partner_functions",
+			Error: err,
+		})
+	}
 	if len(failures) > 0 {
 		return &validate.Error{Fields: failures}
 	}
@@ -38276,6 +38287,25 @@ func (s *CustomerSalesDataCreate) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "price_group",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if s.PartnerFunctions == nil {
+			return nil // optional
+		}
+		if err := (validate.Array{
+			MinLength:    0,
+			MinLengthSet: false,
+			MaxLength:    50,
+			MaxLengthSet: true,
+		}).ValidateLength(len(s.PartnerFunctions)); err != nil {
+			return errors.Wrap(err, "array")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "partner_functions",
 			Error: err,
 		})
 	}
@@ -38411,6 +38441,25 @@ func (s *CustomerSalesDataUpdate) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "price_group",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if s.PartnerFunctions == nil {
+			return nil // optional
+		}
+		if err := (validate.Array{
+			MinLength:    0,
+			MinLengthSet: false,
+			MaxLength:    50,
+			MaxLengthSet: true,
+		}).ValidateLength(len(s.PartnerFunctions)); err != nil {
+			return errors.Wrap(err, "array")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "partner_functions",
 			Error: err,
 		})
 	}

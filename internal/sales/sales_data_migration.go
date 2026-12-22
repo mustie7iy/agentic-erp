@@ -19,7 +19,7 @@ type SalesDataMigration struct{ Endpoints *Endpoints }
 // SetUp sets up a customer's sales data in a company with its price group,
 // nil for none (SetUpSalesData).
 func (m SalesDataMigration) SetUp(ctx context.Context, legalEntity, customer uuid.UUID, group *string) error {
-	_, err := m.Endpoints.SetUpSalesData(ctx, legalEntity, customer, group)
+	_, err := m.Endpoints.SetUpSalesData(ctx, legalEntity, customer, group, nil)
 	return err
 }
 

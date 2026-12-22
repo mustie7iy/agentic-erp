@@ -5628,8 +5628,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V230 (1 of 2): a customer's sales data in a company names its ship-to parties, one the default, its bill-to party and its payer, each an active customer and a payer set up in the company; a function not named is the customer itself; the set is replaced as a whole and each version's kept; published by id and number",
+        "r": "V230 · ADR-0067 As built V230 · 03-data-model §3.29 · migration 000600 (sales.customer_partner_function) · createCustomerSalesData, updateCustomerSalesData partner_functions; CustomerSalesData.partner_functions; CustomerSalesDataChanged.partner_functions · TestPartnerFunctions, TestPartnerFunctionRefusals, TestSalesDataDatabaseFailures, TestCustomerPartnerFunctionRules, TestCustomerPartnerFunctionDownRefused · walkthrough step_partner_functions (step 181)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer master variants: sales-area data and partner functions, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "V230 (2 of 2): a customer's ship-to, bill-to and payer parties taken over from SAP's KNVP with its sales data",
+        "r": "V230 · ADR-0067 As built V230 · internal/integration/customers.go (partnerFunctions warning)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: customer master variants: sales-area data beyond the price group and the partner functions, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",
         "src": "po:2026-11-10 · design:03 §3.6",
         "c": []

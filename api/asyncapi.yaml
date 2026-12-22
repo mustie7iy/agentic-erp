@@ -4990,13 +4990,15 @@ components:
       name: CustomerSalesDataChanged
       x-webhook: true
       title: Customer sales data changed
-      summary: A customer's sales data in a company was set up or its price group changed.
+      summary: A customer's sales data in a company was set up, or its price group or partner functions changed.
       description: |
         Emitted when a customer's sales data in a company is set up
         (`price_group_before` null and `version` 1) and at each change of
-        its price group (ADR-0067 §13, T80f), with the group after the
-        change and the one before; null is no group. It names the
-        customer by id and number, never by name.
+        its price group (ADR-0067 §13, T80f) or its partner functions
+        (V230), with the group after the change and the one before; null
+        is no group; and the partner functions after the change. It
+        names the customer and the parties by id and number, never by
+        name.
         `GET /v1/customer-sales-data/{id}` returns the sales data at
         `version` or later. Subject is the sales data's id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -5009,10 +5011,10 @@ components:
       examples:
         - name: set_up
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001025, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:20:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, version: 1}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, version: 1, partner_functions: [{function: ship_to, partner_id: 0192a000-0000-7000-8000-000000000f22, partner_number: BP100043, default: true}]}
         - name: group_changed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001026, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:25:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', version: 2}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', version: 2, partner_functions: [{function: ship_to, partner_id: 0192a000-0000-7000-8000-000000000f22, partner_number: BP100043, default: true}]}
     SalesOrderDelivered:
       name: SalesOrderDelivered
       x-webhook: true
@@ -6908,6 +6910,17 @@ components:
         price_group: {type: [string, 'null'], description: "The customer's price group after the change (`pricing.price_groups`); null: none."}
         price_group_before: {type: [string, 'null'], description: 'The price group before the change; null when there was none or the sales data was just set up.'}
         version: {type: integer, description: "The sales data's version after the change."}
+        partner_functions:
+          type: array
+          description: "The customer's partner functions in the company after the change (V230): its ship-to parties, bill-to party and payer, each by id and number, never by name; a function not listed is the customer itself. Always present from V230 on; absent in events published before."
+          items:
+            type: object
+            required: [function, partner_id, partner_number, default]
+            properties:
+              function: {type: string, description: '`ship_to`, `bill_to` or `payer`. Open enumeration: consumers must accept values not listed here.'}
+              partner_id: {$ref: '#/components/schemas/Uuid', description: 'The party: `partner.business_partner.id`.'}
+              partner_number: {type: string, description: "The party's business partner number."}
+              default: {type: boolean, description: "The function's default party; a bill-to party and a payer are always their function's default."}
     SalesOrderDeliveredV1:
       type: object
       required: [delivery_id, delivery_no, sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, delivery_date, items, version]

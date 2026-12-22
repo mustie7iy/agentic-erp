@@ -47598,6 +47598,119 @@ func (s *CustomerInvoiceReverse) SetPostingDate(val OptDate) {
 	s.PostingDate = val
 }
 
+// A party that plays a partner function for a customer in a company (V230).
+// Ref: #/components/schemas/CustomerPartnerFunction
+type CustomerPartnerFunction struct {
+	// `ship_to`, `bill_to` or `payer` (CustomerPartnerFunctionInput). Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Function string `json:"function"`
+	// The party (`GET /v1/business-partners/{id}`).
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The party's business partner number.
+	PartnerNumber string `json:"partner_number"`
+	// The party's name, as it is now.
+	PartnerName string `json:"partner_name"`
+	// The function's default party.
+	Default bool `json:"default"`
+}
+
+// GetFunction returns the value of Function.
+func (s *CustomerPartnerFunction) GetFunction() string {
+	return s.Function
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *CustomerPartnerFunction) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *CustomerPartnerFunction) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *CustomerPartnerFunction) GetPartnerName() string {
+	return s.PartnerName
+}
+
+// GetDefault returns the value of Default.
+func (s *CustomerPartnerFunction) GetDefault() bool {
+	return s.Default
+}
+
+// SetFunction sets the value of Function.
+func (s *CustomerPartnerFunction) SetFunction(val string) {
+	s.Function = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *CustomerPartnerFunction) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *CustomerPartnerFunction) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *CustomerPartnerFunction) SetPartnerName(val string) {
+	s.PartnerName = val
+}
+
+// SetDefault sets the value of Default.
+func (s *CustomerPartnerFunction) SetDefault(val bool) {
+	s.Default = val
+}
+
+// A party that plays a partner function for a customer in a company (V230; SAP's partner functions of
+// the sales area data, from memory).
+// Ref: #/components/schemas/CustomerPartnerFunctionInput
+type CustomerPartnerFunctionInput struct {
+	// `ship_to`: a customer the goods are shipped to, one of several; `bill_to`: the customer the invoices
+	// are addressed to, one at most; `payer`: the customer that pays them and whose open items they
+	// become, one at most. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Function string `json:"function"`
+	// The party: an active business partner with the customer role; a payer also set up in the company and
+	// not blocked for posting there. The customer itself may be one.
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The function's default party, which a sales order takes unless it names another. One ship-to party
+	// of several is the default; a sole party is its function's default whether sent or not.
+	Default OptBool `json:"default"`
+}
+
+// GetFunction returns the value of Function.
+func (s *CustomerPartnerFunctionInput) GetFunction() string {
+	return s.Function
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *CustomerPartnerFunctionInput) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetDefault returns the value of Default.
+func (s *CustomerPartnerFunctionInput) GetDefault() OptBool {
+	return s.Default
+}
+
+// SetFunction sets the value of Function.
+func (s *CustomerPartnerFunctionInput) SetFunction(val string) {
+	s.Function = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *CustomerPartnerFunctionInput) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetDefault sets the value of Default.
+func (s *CustomerPartnerFunctionInput) SetDefault(val OptBool) {
+	s.Default = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/CustomerSalesData
 type CustomerSalesData struct {
@@ -47629,6 +47742,9 @@ type CustomerSalesData struct {
 	PriceGroup OptString `json:"price_group"`
 	// The price group's name in the active configuration; absent without a group.
 	PriceGroupName OptString `json:"price_group_name"`
+	// The customer's partner functions in the company (V230): its ship-to parties, the default first, then
+	// its bill-to party and its payer. A function not listed is the customer itself.
+	PartnerFunctions []CustomerPartnerFunction `json:"partner_functions"`
 }
 
 // GetID returns the value of ID.
@@ -47701,6 +47817,11 @@ func (s *CustomerSalesData) GetPriceGroupName() OptString {
 	return s.PriceGroupName
 }
 
+// GetPartnerFunctions returns the value of PartnerFunctions.
+func (s *CustomerSalesData) GetPartnerFunctions() []CustomerPartnerFunction {
+	return s.PartnerFunctions
+}
+
 // SetID sets the value of ID.
 func (s *CustomerSalesData) SetID(val uuid.UUID) {
 	s.ID = val
@@ -47771,6 +47892,11 @@ func (s *CustomerSalesData) SetPriceGroupName(val OptString) {
 	s.PriceGroupName = val
 }
 
+// SetPartnerFunctions sets the value of PartnerFunctions.
+func (s *CustomerSalesData) SetPartnerFunctions(val []CustomerPartnerFunction) {
+	s.PartnerFunctions = val
+}
+
 // Set up a customer's sales data in a company.
 // Ref: #/components/schemas/CustomerSalesDataCreate
 type CustomerSalesDataCreate struct {
@@ -47782,6 +47908,9 @@ type CustomerSalesDataCreate struct {
 	// The customer's price group, one of the active configuration's (`pricing.price_groups`); absent:
 	// none, and the customer takes the general price records.
 	PriceGroup OptString `json:"price_group"`
+	// The customer's partner functions in the company (V230): its ship-to parties, bill-to party and
+	// payer. Absent or empty: none, and each function is the customer itself.
+	PartnerFunctions []CustomerPartnerFunctionInput `json:"partner_functions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -47799,6 +47928,11 @@ func (s *CustomerSalesDataCreate) GetPriceGroup() OptString {
 	return s.PriceGroup
 }
 
+// GetPartnerFunctions returns the value of PartnerFunctions.
+func (s *CustomerSalesDataCreate) GetPartnerFunctions() []CustomerPartnerFunctionInput {
+	return s.PartnerFunctions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CustomerSalesDataCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -47812,6 +47946,11 @@ func (s *CustomerSalesDataCreate) SetCustomerID(val uuid.UUID) {
 // SetPriceGroup sets the value of PriceGroup.
 func (s *CustomerSalesDataCreate) SetPriceGroup(val OptString) {
 	s.PriceGroup = val
+}
+
+// SetPartnerFunctions sets the value of PartnerFunctions.
+func (s *CustomerSalesDataCreate) SetPartnerFunctions(val []CustomerPartnerFunctionInput) {
+	s.PartnerFunctions = val
 }
 
 // CustomerSalesDataHeaders wraps CustomerSalesData with response headers.
@@ -47895,21 +48034,35 @@ func (s *CustomerSalesDataPage) SetNextPageToken(val OptString) {
 
 func (*CustomerSalesDataPage) listCustomerSalesDataRes() {}
 
-// Merge patch of a customer's sales data: its price group.
+// Merge patch of a customer's sales data: its price group, its partner functions, or both.
 // Ref: #/components/schemas/CustomerSalesDataUpdate
 type CustomerSalesDataUpdate struct {
-	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none.
-	PriceGroup NilString `json:"price_group"`
+	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none;
+	// absent: unchanged.
+	PriceGroup OptNilString `json:"price_group"`
+	// The customer's partner functions in the company, replacing the ones it has as a whole (V230); empty:
+	// none, and each function is the customer itself; absent: unchanged.
+	PartnerFunctions []CustomerPartnerFunctionInput `json:"partner_functions"`
 }
 
 // GetPriceGroup returns the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) GetPriceGroup() NilString {
+func (s *CustomerSalesDataUpdate) GetPriceGroup() OptNilString {
 	return s.PriceGroup
 }
 
+// GetPartnerFunctions returns the value of PartnerFunctions.
+func (s *CustomerSalesDataUpdate) GetPartnerFunctions() []CustomerPartnerFunctionInput {
+	return s.PartnerFunctions
+}
+
 // SetPriceGroup sets the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) SetPriceGroup(val NilString) {
+func (s *CustomerSalesDataUpdate) SetPriceGroup(val OptNilString) {
 	s.PriceGroup = val
+}
+
+// SetPartnerFunctions sets the value of PartnerFunctions.
+func (s *CustomerSalesDataUpdate) SetPartnerFunctions(val []CustomerPartnerFunctionInput) {
+	s.PartnerFunctions = val
 }
 
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3).
