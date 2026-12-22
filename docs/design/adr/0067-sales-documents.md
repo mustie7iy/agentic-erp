@@ -2659,3 +2659,84 @@ once answered.
   principal's name, so it stays with the revision, which never changes.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
+
+### V259 Delivery blocks on sales orders (migration 000599)
+
+Approved list V259 (product owner 2026-12-02, 2026-12-20; "later:
+order-to-delivery variants", delivery blocks). SAP's VA01 and VA02 set
+an order's header delivery block (VBAK-LIFSK) from the blocks configured
+in TVLS, which keeps the order out of delivery until a person removes it
+(from memory, for the specialist).
+
+- `internal/sales/delivery_block.go` (`heldBlock`, `blockOf`,
+  `deliveryBlock`, `notDeliveryBlocked`); `orders.go` (`Order`'s
+  `DeliveryBlockCode` and `DeliveryBlock`, `OrderInput.DeliveryBlockCode`,
+  `makeOrder` writes the block, `recordOrder` publishes it);
+  `order_change.go` (`OrderChangeInput.DeliveryBlockSet` and
+  `DeliveryBlockCode`, `changedBlock`, `writeChange` keeps the block
+  before and after, `changeDetail` audits the block before);
+  `deliveries.go` (`ConfirmDelivery`), `shipments.go` (`shippable` for
+  `Ship`, and `Issue`) refuse a blocked order; `rejection.go`'s settings
+  reader is `salesSettings`, shared. Configuration: `sales.delivery_blocks`
+  (`internal/config/sales.go`, a code once with a description of 1 to 80
+  characters, at most 100, never removed once activated, tier 2, a
+  description tier 3, as `sales.rejection_reasons`).
+- Migration 000599: `sales.sales_order.delivery_block_code` and
+  `delivery_block`; `sales.sales_order_change.delivery_block_changed` and
+  the block's code and description before and after; the trigger
+  `sales_order_delivery_block_changed` (a block changes only with a kept
+  change); `sales.record_delivery` refuses a blocked order's delivery as
+  it refuses one blocked for credit; the index
+  `sales_order_delivery_blocked` (03-data-model §3.29). Schema tests in
+  `db/sales_delivery_block_test.go`; the down refuses while an order is
+  blocked or a change changed a block.
+- Contract, additive, no new operation: `delivery_block_code` on
+  `createSalesOrder` and (nullable, `null` removes it) on
+  `changeSalesOrder`; `SalesOrder.delivery_block_code` and
+  `delivery_block`; `SalesOrderChange.delivery_block_changed` and the
+  block before and after; `listSalesOrders?delivery_blocked=`;
+  `SalesOrderChanged.delivery_block_code` (not required, ADR-0041).
+  Refusals: 409 `sales.order_delivery_blocked` on
+  `confirmSalesDelivery`, `createOutboundDelivery`,
+  `postOutboundDeliveryGoodsIssue` and
+  `postOutboundDeliveryPartialGoodsIssue`, naming the block; 422
+  `sales.unknown_delivery_block` naming `delivery_block_code` on
+  `createSalesOrder` and `changeSalesOrder`.
+- Walkthrough `step_order_delivery_block`: Ada configures the blocks
+  (tier 2, Priya approves); Sally takes an order awaiting prepayment
+  blocked; its delivery is refused naming the block; the list finds it;
+  Sally removes the block when the prepayment is in, the change keeping
+  the block before; the delivery is confirmed.
+- **Decided by default:** (1) a block on the order's header alone, as
+  the item named ("delivery blocks on sales orders"); a block per item
+  or schedule line (SAP's VBEP-LIFSP) is remainder; (2) set when the
+  order is created or by a change, and removed by a change
+  (`changeSalesOrder`), each kept as a numbered change with the block
+  before and after, rather than operations of their own: the order's
+  change is where its requested date and payment term change, and the
+  item adds no operation; (3) under `sales.order.write`, the change's
+  permission, with no permission of its own (see the question below);
+  (4) what a block stops is what a credit block stops (T77b, S2a, S2b1):
+  a delivery confirmed by hand, an outbound delivery, and the goods issue
+  of an outbound delivery made before the block; not the order's
+  confirmation, its credit or availability check, its change or
+  cancellation, the picking of a delivery already made, nor billing what
+  was delivered before (a billing block is another variant); (5) the
+  blocks are configured, never removed once activated, since orders and
+  their changes keep a block's code, and the order keeps the block's
+  description as it was when set, as a rejection keeps its reason's
+  (T78f); (6) a change naming the block the order already has, or none
+  on an order without one, changes nothing (422 `sales.nothing_changed`
+  when it is all the change does); (7) a draft may carry a block, and an
+  order from a quotation may be created with one; order capture (T90a)
+  sets none; (8) the database holds the rule for a delivery (the
+  delivery's trigger) as it does for a credit block; an outbound
+  delivery's assignment is refused by the application under the order's
+  lock, as a credit block's is; (9) `SalesOrderChanged` carries the
+  block after each change, so a warehouse or a shop following the event
+  sees an order blocked or released without a new event type.
+- **For the product owner:** whether removing a delivery block, in
+  particular one set awaiting prepayment, needs a permission of its own
+  apart from changing the order (as releasing a credit block does,
+  `sales.order.credit_release`): a security posture question, built
+  without one.

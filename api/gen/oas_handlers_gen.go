@@ -11288,7 +11288,9 @@ func (s *Server) handleChangeQuotationRequest(args [1]string, argsEscaped bool, 
 // takes the line onto the requested date's. The change is kept, numbered within the order, with its
 // reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 // it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). `delivery_block_code`
+// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+// null, removes the order's block (V259); the change keeps the block before and after.
 //
 // POST /v1/sales-orders/{id}:change
 func (s *Server) handleChangeSalesOrderRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -15694,7 +15696,8 @@ func (s *Server) handleConfirmReturnsOrderRequest(args [1]string, argsEscaped bo
 // `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 // shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 // with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-// `listSalesDeliveries`. Human-only (`x-agent: false`).
+// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+// `sales.order_delivery_blocked`, V259) until a change removes its block.
 //
 // POST /v1/sales-orders/{id}/deliveries
 func (s *Server) handleConfirmSalesDeliveryRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -30021,7 +30024,8 @@ func (s *Server) handleCreateOrgUnitRequest(args [0]string, argsEscaped bool, w 
 // any (S2f2, S2g2): its goods issue names its batches and serial numbers
 // (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
 // with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's. An order
+// blocked for delivery is refused (409 `sales.order_delivery_blocked`, V259).
 //
 // POST /v1/outbound-deliveries
 func (s *Server) handleCreateOutboundDeliveryRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -35943,7 +35947,10 @@ func (s *Server) handleCreateRoleAssignmentRequest(args [0]string, argsEscaped b
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
 // delivered or billed. Amounts are net; nothing is posted. Audited, and published as
 // SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-// (`x-agent: false`).
+// (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks
+// (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the
+// order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until
+// a change removes the block.
 //
 // POST /v1/sales-orders
 func (s *Server) handleCreateSalesOrderRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -119846,6 +119853,8 @@ func (s *Server) handleListSalesOrderChangesRequest(args [1]string, argsEscaped 
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
 // number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+// (false) (V259).
 //
 // GET /v1/sales-orders
 func (s *Server) handleListSalesOrdersRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -120014,6 +120023,10 @@ func (s *Server) handleListSalesOrdersRequest(args [0]string, argsEscaped bool, 
 					Name: "plant_id",
 					In:   "query",
 				}: params.PlantID,
+				{
+					Name: "delivery_blocked",
+					In:   "query",
+				}: params.DeliveryBlocked,
 				{
 					Name: "material_id",
 					In:   "query",
@@ -131450,7 +131463,8 @@ func (s *Server) handlePostJournalEntryRequest(args [0]string, argsEscaped bool,
 // material whose status at a plant the movement moves it at is in force on the posting date and
 // refuses goods movements is refused, naming the material, the plant and the status (422
 // `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-// are posted whatever the status.
+// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (s *Server) handlePostOutboundDeliveryGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -131690,7 +131704,8 @@ func (s *Server) handlePostOutboundDeliveryGoodsIssueRequest(args [1]string, arg
 // the goods issue's permission. A material whose status at a plant the movement moves it at is in
 // force on the posting date and refuses goods movements is refused, naming the material, the plant and
 // the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+// after it was created is refused (409 `sales.order_delivery_blocked`, V259).
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (s *Server) handlePostOutboundDeliveryPartialGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

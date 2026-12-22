@@ -141,7 +141,12 @@ type Order struct {
 	CreditReleasedBy     *uuid.UUID
 	CreditReleasedByName *string
 	CreditReleasedAt     *time.Time
-	Items                []OrderItem
+	// DeliveryBlockCode is the order's delivery block (V259), one of the
+	// configuration's, and DeliveryBlock its description when it was set,
+	// both nil while it has none: it then takes no delivery.
+	DeliveryBlockCode *string
+	DeliveryBlock     *string
+	Items             []OrderItem
 	// Capture is what order capture read, nil for an order created by
 	// hand (T90a).
 	Capture   *Captured
@@ -164,7 +169,10 @@ type OrderInput struct {
 	DeliveryDate    *time.Time
 	// PlantID is the plant the order delivers from (S2j), with either.
 	PlantID *uuid.UUID
-	Items   []ItemInput
+	// DeliveryBlockCode is a delivery block it is created with (V259),
+	// with either; nil for none.
+	DeliveryBlockCode *string
+	Items             []ItemInput
 }
 
 // orderQuery reads orders with their items; extra is further key and
@@ -175,7 +183,7 @@ func orderQuery(extra string) string {
 	return `SELECT o.id, o.document_number, o.legal_entity_id, o.customer_id, o.quotation_id,
 		(SELECT q.document_number FROM sales.quotation q WHERE q.tenant_id = o.tenant_id AND q.id = o.quotation_id), o.order_date, o.currency,
 		c.exponent, o.payment_term_code, o.requested_delivery_date, o.plant_id, o.net_amount, o.status, o.changes, o.cancellation_reason, o.cancelled_at,
-		o.cancelled_by, o.cancelled_by_name, o.credit_block, o.credit_released_by, o.credit_released_by_name, o.credit_released_at, ` +
+		o.cancelled_by, o.cancelled_by_name, o.credit_block, o.credit_released_by, o.credit_released_by_name, o.credit_released_at, o.delivery_block_code, o.delivery_block, ` +
 		itemsJSON("sales_order_item", "sales_order_id", "o",
 			`, 'delivered_quantity', trim_scale(t.delivered_quantity)::text, 'in_delivery_quantity', trim_scale(t.in_delivery_quantity)::text,
 				'confirmed_quantity', trim_scale(t.confirmed_quantity)::text, 'lead_time', CASE WHEN t.lead_time_quantity IS NOT NULL THEN
@@ -201,7 +209,7 @@ func scanOrder(row pgx.Row) (Order, error) {
 	var o Order
 	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
-		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt}
+		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt, &o.DeliveryBlockCode, &o.DeliveryBlock}
 	err := row.Scan(append(header, &o.Items, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
 	return o, errs.Wrapf(err, "scan sales order")
 }
@@ -314,15 +322,22 @@ type ordered struct {
 // quotation's. The customer has its data in the company; the order's
 // payment term is the one given, else the customer's. It is a draft,
 // dated the company's date today, numbered from the company's sales_order
-// range of that date's fiscal year. It publishes SalesOrderChanged with
-// its audit record. Nothing is posted.
+// range of that date's fiscal year, and blocked for delivery with the
+// block given, a configured one (V259; 422 sales.unknown_delivery_block).
+// It publishes SalesOrderChanged with its audit record. Nothing is
+// posted.
 func (e *Endpoints) MakeOrder(ctx context.Context, in OrderInput) (Order, error) {
-	return e.makeOrder(ctx, in, nil)
+	block, err := e.deliveryBlock(ctx, in.DeliveryBlockCode)
+	if err != nil {
+		return Order{}, err
+	}
+	return e.makeOrder(ctx, in, nil, block)
 }
 
 // makeOrder is MakeOrder, for an order capture read with what it read
-// (nil: an order created by hand).
-func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Captured) (Order, error) {
+// (nil: an order created by hand), blocked for delivery with block (none:
+// a captured order, which names no block).
+func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Captured, block heldBlock) (Order, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Order{}, err
@@ -352,10 +367,11 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 		upload = &captured.UploadID
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_id, order_date,
-			currency, payment_term_code, net_amount, status, capture_upload_id, capture, created_by, updated_by, requested_delivery_date, plant_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16)`,
+			currency, payment_term_code, net_amount, status, capture_upload_id, capture, created_by, updated_by, requested_delivery_date, plant_id,
+			delivery_block_code, delivery_block)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18)`,
 		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, term, src.net, Draft, upload, captured,
-		p.ID, in.DeliveryDate, unitID(src.doc.plant)); err != nil {
+		p.ID, in.DeliveryDate, unitID(src.doc.plant), block.code, block.description); err != nil {
 		return Order{}, fmt.Errorf("sales: insert sales order %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, id, src.items); err != nil {
@@ -610,10 +626,10 @@ func recordOrder(ctx context.Context, action string, o Order, le tenancy.Entity,
 		"legal_entity_code": le.Code, "customer_id": o.CustomerID, "customer_number": customerNumber, "quotation_id": o.QuotationID,
 		"order_date": o.OrderDate.Format(time.DateOnly), "payment_term_code": o.PaymentTermCode, "net_amount": net,
 		"status": o.Status, "status_before": before, "credit_block": o.CreditBlock, "version": o.Version, "changes": o.Changes,
-		"requested_delivery_date": delivery}
+		"requested_delivery_date": delivery, "delivery_block_code": o.DeliveryBlockCode}
 	detail := map[string]any{"document_number": o.DocumentNumber, "customer_id": o.CustomerID, "quotation_id": o.QuotationID, "status": o.Status,
 		"status_before": before, "payment_term_code": o.PaymentTermCode, "net_amount": net, "items": len(standing(o.Items)), "credit_block": o.CreditBlock,
-		"requested_delivery_date": delivery}
+		"requested_delivery_date": delivery, "delivery_block_code": o.DeliveryBlockCode}
 	for k, v := range extra {
 		detail[k] = v
 	}

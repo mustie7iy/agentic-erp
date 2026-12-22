@@ -6836,6 +6836,7 @@ components:
         version: {type: integer, description: "The order's version after the change."}
         changes: {type: integer, description: "How many changes the order has had (`changeSalesOrder`, T78d); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
         requested_delivery_date: {type: [string, 'null'], format: date, description: "The day the customer asks to be delivered on; null when none is asked for (T78d)."}
+        delivery_block_code: {type: [string, 'null'], description: "The order's delivery block after the change (V259), a code of the configuration's `sales.delivery_blocks`: while it stands the order takes no delivery; null when it has none. Not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
     SalesOrderCreditBlockedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, gross_amount, checked_amount, limit, exposure, version]

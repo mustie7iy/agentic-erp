@@ -25382,6 +25382,83 @@ step_uae_advance_invoice() {
   passed
 }
 
+# step_order_delivery_block is V259 (ADR-0067, As built V259): Ada
+# configures Maple's delivery blocks (tier 2, Priya approves); Sally takes
+# Northwind's order for a commissioning service blocked until its
+# prepayment arrives; the order is confirmed but its delivery is refused
+# naming the block, and the list finds it among the blocked orders; a
+# block that is not configured is refused naming its field; when the
+# prepayment is in, Sally removes the block by a change, which keeps the
+# block before it, and the service is confirmed as delivered.
+step_order_delivery_block() {
+  heading "Step 180 — Delivery blocks on sales orders: the blocks configured; an order awaiting prepayment created blocked, confirmed, its delivery refused naming the block and the order listed as blocked; an unknown block refused; the block removed by a change that keeps it before, and the order delivered"
+  local base cr order tag day sales
+  as ada
+  say "Maple holds some orders back from delivery until something happens (V259; SAP's delivery blocks, from memory)."
+  say "Ada proposes two delivery blocks; they post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Delivery blocks\", rationale: \"Orders held back from delivery (V259)\", base_version: $base,
+    proposed: (.items[0].document | .sales.delivery_blocks = [{code: \"PREPAY\", description: \"Awaiting prepayment\"},
+      {code: \"WAIT\", description: \"Customer asked to wait\"}])}" "$WORK/last.json" >"$WORK/delivery_blocks.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @delivery_blocks.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Delivery blocks, as sales asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as sally
+  accounts
+  sales=$(account 4000)
+  day=$(company_day)
+  say "Northwind orders a day's commissioning, to be paid in advance. Sally creates the order blocked until the"
+  say "prepayment arrives (SAP's VA01 with a delivery block) and confirms it:"
+  api 201 '"sales order \(.document_number): \(.status), delivery block \(.delivery_block_code) (\(.delivery_block))"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"delivery_block_code\": \"PREPAY\", \"items\": [
+      {\"description\": \"Commissioning, one day\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"600.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  expect "the order's block" "$(field '"\(.delivery_block_code) \(.delivery_block)"')" "PREPAY Awaiting prepayment"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block), delivery block \(.delivery_block_code)"' \
+    confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    say "Northwind is over its credit limit; Ruth releases the credit block, which leaves the delivery block:"
+    api 200 '"sales order \(.document_number): credit block \(.credit_block), delivery block \(.delivery_block_code)"' \
+      releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  expect "the confirmed order's block" "$(field .delivery_block_code)" PREPAY
+  say "While the block stands the order takes no delivery:"
+  refused 409 sales.order_delivery_blocked confirmSalesDelivery -p "id=$order" \
+    -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  say "The list of orders blocked for delivery finds it:"
+  api 200 '.items[] | "  \(.document_number) \(.customer_name): \(.delivery_block_code) \(.delivery_block)"' \
+    listSalesOrders -p "legal_entity_id=$LE" -p delivery_blocked=true
+  expect "the order among the blocked" "$(field "[.items[] | select(.id == \"$order\")] | length")" 1
+  say "A block Maple did not configure is refused, naming the field:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  tag=$ETAG
+  refused 422 sales.unknown_delivery_block changeSalesOrder -p "id=$order" -if-match "$tag" -body '{"delivery_block_code": "LATER"}'
+  expect "the field refused" "$(field '.errors[0].field')" delivery_block_code
+  say "The prepayment is in. Sally removes the block by a change (SAP's VA02), which keeps the block before it:"
+  api 200 '"sales order \(.document_number): change \(.changes), delivery block \(.delivery_block_code // "none")"' \
+    changeSalesOrder -p "id=$order" -if-match "$tag" -body '{"reason": "Prepayment received", "delivery_block_code": null}'
+  expect "the order's block after the change" "$(field '.delivery_block_code // "none"')" none
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason), delivery block \(.delivery_block_code_before) > \(.delivery_block_code_after // "none")"' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's block" "$(field '.items[-1] | "\(.delivery_block_changed) \(.delivery_block_code_before) \(.delivery_block_code_after // "none")"')" "true PREPAY none"
+  say "The commissioning is done and Sally confirms it as delivered:"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' confirmSalesDelivery -p "id=$order" \
+    -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -27593,7 +27670,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_order_delivery_block step_close'
 
 main() {
   stop_unseen

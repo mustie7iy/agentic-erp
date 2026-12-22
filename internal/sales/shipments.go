@@ -64,8 +64,9 @@ type ShipInput struct {
 // two deliveries of one order, or one and an order change, wait for one
 // another and the second is judged on what the first left; an order of a
 // company the caller may not act in is not found. Only a confirmed order
-// not blocked for credit is shipped (409 sales.order_not_confirmed,
-// sales.order_credit_blocked). Named items are checked as a delivery's
+// not blocked for credit or for delivery is shipped (409
+// sales.order_not_confirmed, sales.order_credit_blocked,
+// sales.order_delivery_blocked; V259). Named items are checked as a delivery's
 // are (taking), the refusals naming the request's items[i].order_item_no
 // and items[i].quantity: each at most what is open, ordered less
 // delivered less what deliveries hold, less a part confirmed for a later
@@ -125,7 +126,8 @@ type Shipped struct {
 }
 
 // shippable refuses an order that takes no delivery: one not confirmed,
-// or one blocked for credit until its block is released (ADR-0066).
+// one blocked for credit until its block is released (ADR-0066), or one
+// blocked for delivery until a change removes the block (V259).
 func shippable(o Order) error {
 	switch {
 	case o.Status != Confirmed:
@@ -135,7 +137,7 @@ func shippable(o Order) error {
 		return problem.Conflict("sales.order_credit_blocked",
 			"Sales order "+o.DocumentNumber+" is blocked for credit; it takes a delivery once its credit block is released.")
 	}
-	return nil
+	return notDeliveryBlocked(o, "it takes a delivery")
 }
 
 // open is what is open of an order item to deliver: what was ordered,
@@ -234,7 +236,8 @@ type GoodsIssue struct {
 // Issue records an outbound delivery's goods issue on its sales order
 // (ADR-0083 §5) in the request's transaction, the order read under its
 // row lock (ADR-0008): one blocked for credit since the delivery was made
-// is refused (409 sales.order_credit_blocked). What the delivery held of
+// is refused (409 sales.order_credit_blocked), as is one blocked for
+// delivery (409 sales.order_delivery_blocked; V259). What the delivery held of
 // each item goes back to the order, and what it issued is delivered: a
 // delivery of the order (T78c's record) naming the outbound delivery and
 // the material document, each item with its cost, which billing then
@@ -252,6 +255,9 @@ func (e *Endpoints) Issue(ctx context.Context, in GoodsIssue) (Delivery, error) 
 	if o.CreditBlock == Blocked {
 		return Delivery{}, problem.Conflict("sales.order_credit_blocked",
 			"Sales order "+o.DocumentNumber+" is blocked for credit; its goods issue is posted once its credit block is released.")
+	}
+	if err := notDeliveryBlocked(o, "its goods issue is posted"); err != nil {
+		return Delivery{}, err
 	}
 	back := make([]ItemQuantity, len(in.Items))
 	for i, it := range in.Items {

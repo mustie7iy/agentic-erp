@@ -5686,7 +5686,7 @@
        {
         "s": "D",
         "t": "A sales representative revises an open quotation that is still valid, at the version read: items' quantities, items added and removed and its validity in one revision, the changed items priced again on the quotation's own date; each revision is kept, numbered from 2, with who, when, its reason and its values before and after, the quotation shows its revision number, and an accepted, rejected or expired quotation is not revised; an order from the accepted quotation copies its items as they stand",
-        "r": "T78a2 · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
+        "r": "T78a2 · V242 of the approved list (po:2026-12-02), changing a quotation and keeping its versions, is this leaf: built here, nothing more to build · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
         "src": "split:T78a · po:2026-11-10",
         "c": []
        },
@@ -5796,8 +5796,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V259: a sales representative sets a configured delivery block on a sales order when it is created or by a change, and removes it by a change: while it stands the order takes no delivery (no confirmation, no outbound delivery, no goods issue), each change kept with the block before and after, and the list finds the blocked orders",
+        "r": "V259 · migration 000599 · internal/sales/delivery_block.go, orders.go, order_change.go, deliveries.go, shipments.go · internal/config Sales.DeliveryBlocks (sales.delivery_blocks) · delivery_block_code on createSalesOrder and changeSalesOrder · SalesOrder.delivery_block_code, delivery_block · SalesOrderChange.delivery_block_changed · listSalesOrders delivery_blocked · SalesOrderChanged.delivery_block_code · 409 sales.order_delivery_blocked, 422 sales.unknown_delivery_block · TestOrderDeliveryBlocked, TestOrderDeliveryBlockKept, TestDeliveryBlockFailures, TestDeliveryBlocked, TestSalesOrderDeliveryBlockRules, TestSalesOrderDeliveryBlockRevert, TestDeliveryBlockRead · ADR-0067 As built V259 · scripts/walkthrough.sh step_order_delivery_block",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order-to-delivery variants: the outbound delivery document, picking, packing and goods issue with their stock movement and cost of goods sold (Supply chain, outside the required scope), availability check, delivery blocks, partial delivery rules and tolerances, reversing a confirmation, proof of delivery, delivery notes (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: order-to-delivery variants: the outbound delivery document, picking, packing and goods issue with their stock movement and cost of goods sold (Supply chain, outside the required scope), availability check, partial delivery rules and tolerances, reversing a confirmation, proof of delivery, delivery notes (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78c, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

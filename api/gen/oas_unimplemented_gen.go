@@ -1072,7 +1072,9 @@ func (UnimplementedHandler) ChangeQuotation(ctx context.Context, req *QuotationC
 // takes the line onto the requested date's. The change is kept, numbered within the order, with its
 // reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 // it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). `delivery_block_code`
+// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+// null, removes the order's block (V259); the change keeps the block before and after.
 //
 // POST /v1/sales-orders/{id}:change
 func (UnimplementedHandler) ChangeSalesOrder(ctx context.Context, req *SalesOrderChangeRequest, params ChangeSalesOrderParams) (r ChangeSalesOrderRes, _ error) {
@@ -1581,7 +1583,8 @@ func (UnimplementedHandler) ConfirmReturnsOrder(ctx context.Context, params Conf
 // `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 // shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 // with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-// `listSalesDeliveries`. Human-only (`x-agent: false`).
+// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+// `sales.order_delivery_blocked`, V259) until a change removes its block.
 //
 // POST /v1/sales-orders/{id}/deliveries
 func (UnimplementedHandler) ConfirmSalesDelivery(ctx context.Context, req *SalesDeliveryCreate, params ConfirmSalesDeliveryParams) (r ConfirmSalesDeliveryRes, _ error) {
@@ -3515,7 +3518,8 @@ func (UnimplementedHandler) CreateOrgUnit(ctx context.Context, req *OrgUnitCreat
 // any (S2f2, S2g2): its goods issue names its batches and serial numbers
 // (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
 // with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's. An order
+// blocked for delivery is refused (409 `sales.order_delivery_blocked`, V259).
 //
 // POST /v1/outbound-deliveries
 func (UnimplementedHandler) CreateOutboundDelivery(ctx context.Context, req *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (r CreateOutboundDeliveryRes, _ error) {
@@ -4206,7 +4210,10 @@ func (UnimplementedHandler) CreateRoleAssignment(ctx context.Context, req *RoleA
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
 // delivered or billed. Amounts are net; nothing is posted. Audited, and published as
 // SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-// (`x-agent: false`).
+// (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks
+// (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the
+// order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until
+// a change removes the block.
 //
 // POST /v1/sales-orders
 func (UnimplementedHandler) CreateSalesOrder(ctx context.Context, req *SalesOrderCreate, params CreateSalesOrderParams) (r CreateSalesOrderRes, _ error) {
@@ -10576,6 +10583,8 @@ func (UnimplementedHandler) ListSalesOrderChanges(ctx context.Context, params Li
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
 // number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+// (false) (V259).
 //
 // GET /v1/sales-orders
 func (UnimplementedHandler) ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (r ListSalesOrdersRes, _ error) {
@@ -11700,7 +11709,8 @@ func (UnimplementedHandler) PostJournalEntry(ctx context.Context, req *JournalEn
 // material whose status at a plant the movement moves it at is in force on the posting date and
 // refuses goods movements is refused, naming the material, the plant and the status (422
 // `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-// are posted whatever the status.
+// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, req OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (r PostOutboundDeliveryGoodsIssueRes, _ error) {
@@ -11739,7 +11749,8 @@ func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, 
 // the goods issue's permission. A material whose status at a plant the movement moves it at is in
 // force on the posting date and refuses goods movements is refused, naming the material, the plant and
 // the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+// after it was created is refused (409 `sales.order_delivery_blocked`, V259).
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (r PostOutboundDeliveryPartialGoodsIssueRes, _ error) {

@@ -5949,6 +5949,7 @@ erDiagram
     text status "draft, confirmed, cancelled"
     date requested_delivery_date "optional, on order_date or later (T78d)"
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
+    text delivery_block_code "optional, a configured block: no delivery while set (V259)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
     int version
@@ -6228,7 +6229,22 @@ erDiagram
   company's confirmed blocked orders by `sales_order_credit_blocked`
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
-  update the record's three columns.
+  update the record's three columns. V259 (migration 000599; ADR-0067 As
+  built V259) adds the delivery block: `delivery_block_code`, a code of
+  the configuration's `sales.delivery_blocks`, and `delivery_block`, its
+  description as it was when set, both or neither, the code of 1 to 10
+  capitals, digits or underscores and the description of 1 to 80
+  characters (`sales_order_delivery_block`); written with the order and
+  changed only with its `changes` moved to a kept change
+  (`sales_order_delivery_block_changed`, a trigger, for the tables' owner
+  too), never with a confirmation, a credit release, a cancellation or
+  from a trigger. While it is set the delivery's trigger refuses the
+  order's delivery as it refuses one blocked for credit
+  (`delivery_order_confirmed`, 000292, 000300). The list finds a
+  company's blocked orders by `sales_order_delivery_blocked`
+  (`tenant_id, legal_entity_id, order_date, id` where
+  `delivery_block_code IS NOT NULL`). The application may also update the
+  two columns.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
@@ -6338,7 +6354,13 @@ erDiagram
   `rejected` with its `rejection_reason_code` and `rejection_reason`, the
   description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
-  after, both or neither (`sales_order_change_payment_term`).
+  after, both or neither (`sales_order_change_payment_term`). V259
+  (migration 000599) adds `delivery_block_changed`, false by default,
+  and the delivery block before and after (`delivery_block_code_before`,
+  `delivery_block_before`, `delivery_block_code_after`,
+  `delivery_block_after`): each side a code with its description or
+  neither, named only by a change that changed the block, and then to
+  another block or none (`sales_order_change_delivery_block`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.quotation_revision` (T78a2, migration 000551): a revision of an

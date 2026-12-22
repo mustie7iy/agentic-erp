@@ -932,7 +932,9 @@ type Invoker interface {
 	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
 	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). `delivery_block_code`
+	// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+	// null, removes the order's block (V259); the change keeps the block before and after.
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)
@@ -1381,7 +1383,8 @@ type Invoker interface {
 	// `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 	// shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 	// with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-	// `listSalesDeliveries`. Human-only (`x-agent: false`).
+	// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+	// `sales.order_delivery_blocked`, V259) until a change removes its block.
 	//
 	// POST /v1/sales-orders/{id}/deliveries
 	ConfirmSalesDelivery(ctx context.Context, request *SalesDeliveryCreate, params ConfirmSalesDeliveryParams) (ConfirmSalesDeliveryRes, error)
@@ -3123,7 +3126,8 @@ type Invoker interface {
 	// any (S2f2, S2g2): its goods issue names its batches and serial numbers
 	// (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
 	// with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-	// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+	// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's. An order
+	// blocked for delivery is refused (409 `sales.order_delivery_blocked`, V259).
 	//
 	// POST /v1/outbound-deliveries
 	CreateOutboundDelivery(ctx context.Context, request *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (CreateOutboundDeliveryRes, error)
@@ -3733,7 +3737,10 @@ type Invoker interface {
 	// company's `sales_order` number range of that date's fiscal year; each item starts with nothing
 	// delivered or billed. Amounts are net; nothing is posted. Audited, and published as
 	// SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-	// (`x-agent: false`).
+	// (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks
+	// (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the
+	// order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until
+	// a change removes the block.
 	//
 	// POST /v1/sales-orders
 	CreateSalesOrder(ctx context.Context, request *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error)
@@ -8885,6 +8892,8 @@ type Invoker interface {
 	// quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 	// billed and returned quantities. Filtered by company, customer, status, credit block, document
 	// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+	// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+	// (false) (V259).
 	//
 	// GET /v1/sales-orders
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)
@@ -9850,7 +9859,8 @@ type Invoker interface {
 	// material whose status at a plant the movement moves it at is in force on the posting date and
 	// refuses goods movements is refused, naming the material, the plant and the status (422
 	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-	// are posted whatever the status.
+	// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+	// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block.
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
@@ -9886,7 +9896,8 @@ type Invoker interface {
 	// the goods issue's permission. A material whose status at a plant the movement moves it at is in
 	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
 	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-	// count's differences are posted whatever the status.
+	// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+	// after it was created is refused (409 `sales.order_delivery_blocked`, V259).
 	//
 	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
@@ -21816,7 +21827,9 @@ func (c *Client) sendChangeQuotation(ctx context.Context, request *QuotationChan
 // takes the line onto the requested date's. The change is kept, numbered within the order, with its
 // reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 // it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). `delivery_block_code`
+// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+// null, removes the order's block (V259); the change keeps the block before and after.
 //
 // POST /v1/sales-orders/{id}:change
 func (c *Client) ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error) {
@@ -25383,7 +25396,8 @@ func (c *Client) sendConfirmReturnsOrder(ctx context.Context, params ConfirmRetu
 // `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 // shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 // with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-// `listSalesDeliveries`. Human-only (`x-agent: false`).
+// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+// `sales.order_delivery_blocked`, V259) until a change removes its block.
 //
 // POST /v1/sales-orders/{id}/deliveries
 func (c *Client) ConfirmSalesDelivery(ctx context.Context, request *SalesDeliveryCreate, params ConfirmSalesDeliveryParams) (ConfirmSalesDeliveryRes, error) {
@@ -35292,7 +35306,8 @@ func (c *Client) sendCreateOrgUnit(ctx context.Context, request *OrgUnitCreate, 
 // any (S2f2, S2g2): its goods issue names its batches and serial numbers
 // (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
 // with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's. An order
+// blocked for delivery is refused (409 `sales.order_delivery_blocked`, V259).
 //
 // POST /v1/outbound-deliveries
 func (c *Client) CreateOutboundDelivery(ctx context.Context, request *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (CreateOutboundDeliveryRes, error) {
@@ -39337,7 +39352,10 @@ func (c *Client) sendCreateRoleAssignment(ctx context.Context, request *RoleAssi
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
 // delivered or billed. Amounts are net; nothing is posted. Audited, and published as
 // SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-// (`x-agent: false`).
+// (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks
+// (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the
+// order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until
+// a change removes the block.
 //
 // POST /v1/sales-orders
 func (c *Client) CreateSalesOrder(ctx context.Context, request *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error) {
@@ -115696,6 +115714,8 @@ func (c *Client) sendListSalesOrderChanges(ctx context.Context, params ListSales
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
 // number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+// (false) (V259).
 //
 // GET /v1/sales-orders
 func (c *Client) ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error) {
@@ -115859,6 +115879,23 @@ func (c *Client) sendListSalesOrders(ctx context.Context, params ListSalesOrders
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.PlantID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "delivery_blocked" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "delivery_blocked",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.DeliveryBlocked.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -126509,7 +126546,8 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // material whose status at a plant the movement moves it at is in force on the posting date and
 // refuses goods movements is refused, naming the material, the plant and the status (422
 // `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-// are posted whatever the status.
+// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (c *Client) PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error) {
@@ -126699,7 +126737,8 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 // the goods issue's permission. A material whose status at a plant the movement moves it at is in
 // force on the posting date and refuses goods movements is refused, naming the material, the plant and
 // the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+// after it was created is refused (409 `sales.order_delivery_blocked`, V259).
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (c *Client) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error) {
