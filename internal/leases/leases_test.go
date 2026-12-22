@@ -22,7 +22,7 @@ import (
 
 func TestMain(m *testing.M) { pgtest.Main(m) }
 
-var perms = []string{"leases.contract.read", "leases.contract.write", "leases.contract.activate", "leases.run.post"}
+var perms = []string{"leases.contract.read", "leases.contract.write", "leases.contract.activate", "leases.contract.modify", "leases.run.post"}
 
 const (
 	contracts = "/v1/lease-contracts"

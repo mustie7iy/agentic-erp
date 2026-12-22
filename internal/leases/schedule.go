@@ -4,17 +4,30 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 )
 
 // Payment is a row of leases.payment: a payment of a contract's
 // schedule, numbered from 1 in date order, due on Due, in minor units of
-// the contract's currency.
+// the contract's currency. Posting is the run's posting of it, for a
+// contract whose payments the run posts (ADR-0073 §13), nil until then.
 type Payment struct {
-	No     int32       `json:"payment_no"`
-	Due    time.Time   `json:"due_date"`
-	Amount money.Minor `json:"amount"`
+	No      int32          `json:"payment_no"`
+	Due     time.Time      `json:"due_date"`
+	Amount  money.Minor    `json:"amount"`
+	Posting *PaymentPosted `json:"posting"`
+}
+
+// PaymentPosted is the lease run and the entry that posted a payment as the
+// lessor's open item (ADR-0073 §13).
+type PaymentPosted struct {
+	RunID       uuid.UUID `json:"lease_run_id"`
+	EntryID     uuid.UUID `json:"journal_entry_id"`
+	EntryYear   int16     `json:"journal_entry_year"`
+	EntryNumber string    `json:"journal_entry_number"`
 }
 
 // Terms are what a contract's payment schedule follows from: the
@@ -101,12 +114,28 @@ type Schedule struct {
 // forward. The depreciation is the right-of-use asset on a straight line,
 // shared out with money.Allocate so the shares add up to it exactly.
 func (t Terms) Schedule(payments []Payment, annualRate *big.Rat) Schedule {
+	balances := t.balances(payments, 0, annualRate)
+	s := Schedule{RightOfUse: balances[0], Liability: balances[0]}
+	if t.Timing == Advance {
+		s.CommencementPayment = payments[0].Amount
+		s.Liability -= s.CommencementPayment
+	}
+	s.Lines = t.lines(payments, 0, balances, s.RightOfUse)
+	return s
+}
+
+// balances are the liabilities at the start of interval from (0-based)
+// and at the end of each interval from it on, the last zero: the exact
+// present value at each interval's end of the payments still to come, from
+// the last interval back, at the period's rate of the annual rate (in
+// percent), each rounded half away from zero to the minor unit once.
+func (t Terms) balances(payments []Payment, from int, annualRate *big.Rat) []money.Minor {
 	growth := new(big.Rat).Mul(annualRate, big.NewRat(int64(t.Interval), 1200))
 	growth.Add(growth, big.NewRat(1, 1))
 	n := len(payments)
 	exact := make([]*big.Rat, n+1)
 	exact[n] = new(big.Rat)
-	for k := n; k >= 1; k-- {
+	for k := n; k > from; k-- {
 		p := new(big.Rat).SetInt64(int64(payments[k-1].Amount))
 		later := new(big.Rat).Quo(exact[k], growth)
 		if t.Timing == Arrears {
@@ -115,32 +144,40 @@ func (t Terms) Schedule(payments []Payment, annualRate *big.Rat) Schedule {
 			exact[k-1] = later.Add(later, p)
 		}
 	}
-	balances := make([]money.Minor, n+1)
-	for k, x := range exact {
+	balances := make([]money.Minor, n+1-from)
+	for k := range balances {
 		// A present value at a positive rate is not above the payments' sum,
-		// which a contract holds within an amount's range (Create), so it
-		// rounds in range.
-		balances[k], _ = money.Round(x, 0)
+		// which a contract holds within an amount's range (Create, Modify),
+		// so it rounds in range.
+		balances[k], _ = money.Round(exact[from+k], 0)
 	}
-	s := Schedule{RightOfUse: balances[0], Liability: balances[0]}
-	if t.Timing == Advance {
-		s.CommencementPayment = payments[0].Amount
-		s.Liability -= s.CommencementPayment
-	}
+	return balances
+}
+
+// lines are the schedule's lines from interval from (0-based) to the
+// last, their liabilities the balances (balances[0] the opening of
+// interval from), and the right-of-use asset's carrying amount at the
+// start of interval from depreciated on a straight line over them, shared
+// out with money.Allocate so the shares add up to it exactly. A line's
+// interest is its closing liability less its opening plus its payment, so
+// no rounding difference is carried forward.
+func (t Terms) lines(payments []Payment, from int, balances []money.Minor, rightOfUse money.Minor) []Line {
+	n := len(payments) - from
 	shares := make([]*big.Rat, n)
 	for i := range shares {
-		shares[i] = big.NewRat(int64(s.RightOfUse), int64(n))
+		shares[i] = big.NewRat(int64(rightOfUse), int64(n))
 	}
 	// The shares add up to the right-of-use asset, an amount in range, so
 	// neither their sum nor one of them is out of range.
 	depreciation, _ := money.Allocate(shares)
-	s.Lines = make([]Line, n)
-	carrying := s.RightOfUse
-	for k := range n {
-		carrying -= depreciation[k]
-		s.Lines[k] = Line{No: payments[k].No, Start: t.start(k), End: t.start(k+1).AddDate(0, 0, -1), PaymentDate: payments[k].Due,
-			Opening: balances[k], Payment: payments[k].Amount, Interest: balances[k+1] - balances[k] + payments[k].Amount, Closing: balances[k+1],
-			Depreciation: depreciation[k], RightOfUseCarrying: carrying}
+	lines := make([]Line, n)
+	carrying := rightOfUse
+	for j := range n {
+		k := from + j
+		carrying -= depreciation[j]
+		lines[j] = Line{No: payments[k].No, Start: t.start(k), End: t.start(k+1).AddDate(0, 0, -1), PaymentDate: payments[k].Due,
+			Opening: balances[j], Payment: payments[k].Amount, Interest: balances[j+1] - balances[j] + payments[k].Amount, Closing: balances[j+1],
+			Depreciation: depreciation[j], RightOfUseCarrying: carrying}
 	}
-	return s
+	return lines
 }

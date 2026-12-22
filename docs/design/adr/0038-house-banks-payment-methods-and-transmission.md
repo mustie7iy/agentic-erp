@@ -1655,3 +1655,44 @@ guessed", above):
   shortened and hashed), now tested with a ten-character code
   (TestMessageIDsOfLongCodes); statements name the house bank by id. No
   format clips or truncates it.
+
+## As built V011: a run pays customer refunds (po:2026-12-02 · po:2026-12-20)
+
+A payment run pays the customer refunds the receivables context holds
+requested (ADR-0063 As built V011) through the controls of a supplier's
+payment: the proposal, the release by a person other than the proposer,
+the second approval above the company's limit, the bank file, the audit
+and the events.
+
+- **Proposal**: a refund of the run's company and currency, requested on
+  or before the run date, none of whose items was posted after it, and not
+  paid by another live run, is paid as a payment of its own, kind `refund`
+  (`payments.payment.customer_refund_id`, migration 000627; once per run,
+  000629), whole and never netted, to the customer's bank account valid on
+  the run date (`partner.Payees.CustomerPayees`). `supplier_id` is the
+  customer, the business partner paid. Its items are the refund's credit
+  items; they stay reserved for the refund, not for the run, so a run
+  rejected leaves the refund requested with its items held.
+- **Routing**: a refund naming a payment method is paid by that method
+  alone, as an item fixing it is (`method_not_active`, `no_house_bank`,
+  `fixed_method_in_bank_run`); one naming none is paid by the run's bank,
+  or in a run without one by the first method of the company's run order
+  that a ranked house bank pays with (a customer holds no payment methods
+  of its own). `payment_method_source` is `refund`.
+- **Exclusions**: a refund that cannot be paid is left out in
+  `payments.refund_exclusion`, keyed by the refund, with the reason a
+  supplier's items would have, `customer_blocked` where a supplier's is
+  `supplier_blocked` (the customer not active, not set up in the company or
+  blocked for posting there), or `item_reversed`/`item_not_open`; it stays
+  requested for a later run. `listPaymentExclusions` names it
+  (`customer_refund_id`, `customer_refund_number`).
+- **Release**: the payment posts the settlement of the refund's items
+  against the house bank (`ledger.Settlement.ReservedFor` the refund) and
+  records the refund paid in the same transaction; a retried step posts
+  nothing twice. A resumed release drops a refund's payment whose customer
+  can no longer be paid, or whose items no longer can, with an exclusion
+  of the refund and `PaymentExcluded` naming it. The bank file's remittance
+  is `Refund <number>`.
+- Decided by default: a refund pays all its items or none; a customer who
+  is also a supplier gets a refund payment beside its items payment, never
+  netted with it.

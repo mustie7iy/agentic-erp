@@ -93,6 +93,10 @@ func paymentToAPI(p Payment, r Run, refs paymentRefs) gen.Payment {
 	if p.RequestID != nil {
 		out.DownPaymentRequestNumber.SetTo(numbers[*p.RequestID])
 	}
+	if p.RefundID != nil {
+		out.CustomerRefundID.SetTo(*p.RefundID)
+		out.CustomerRefundNumber.SetTo(numbers[*p.RefundID])
+	}
 	for i, it := range p.Items {
 		out.Items[i] = gen.PaymentItem{FiscalYear: int32(it.FiscalYear), JournalEntryID: it.EntryID, DocumentNumber: numbers[it.EntryID], LineNo: it.LineNo,
 			Amount: apitypes.Money(it.Amount, currency, exp), DiscountAmount: gen.NewOptMoney(apitypes.Money(it.Discount, currency, exp)),
@@ -102,10 +106,15 @@ func paymentToAPI(p Payment, r Run, refs paymentRefs) gen.Payment {
 }
 
 // methodSource is why a payment is paid by its method: its items fix it
-// (`item`), or the company's run order chose it (`run_order`).
+// (`item`), it pays a refund, whose named method or else the run order's
+// first decides (`refund`, V011), or the company's run order chose it
+// (`run_order`).
 func methodSource(p Payment) string {
-	if p.MethodFixed {
+	switch {
+	case p.MethodFixed:
 		return "item"
+	case p.Kind == KindRefund:
+		return "refund"
 	}
 	return "run_order"
 }
@@ -293,54 +302,95 @@ func (e *Endpoints) ListPaymentExclusions(ctx context.Context, params gen.ListPa
 	if err != nil {
 		return nil, err
 	}
-	// The suppliers' items, keyed by supplier as before, the requests
-	// left out (T46c), keyed by request, and the suppliers' items fixing
-	// a payment method, keyed by their row.
-	q, args := ks.SQL(`SELECT id, supplier_id, request_id, reason_code, amount, tax_code, request_tax_rate, run_tax_rate, payment_method FROM (
-		SELECT supplier_id AS id, supplier_id, NULL::uuid AS request_id, reason_code, amount, NULL AS tax_code, NULL AS request_tax_rate,
-			NULL AS run_tax_rate, NULL AS payment_method FROM payments.payment_exclusion WHERE payment_run_id = $1
-		UNION ALL
-		SELECT down_payment_request_id, supplier_id, down_payment_request_id, reason_code, amount, tax_code, trim_scale(request_tax_rate)::text,
-			trim_scale(run_tax_rate)::text, NULL FROM payments.request_exclusion WHERE payment_run_id = $1
-		UNION ALL
-		SELECT id, supplier_id, NULL, reason_code, amount, NULL, NULL, NULL, payment_method FROM payments.method_exclusion WHERE payment_run_id = $1) x
-		WHERE true`, []any{r.ID})
-	rows, _ := tx.Query(ctx, q, args...)
-	exs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Exclusion, error) {
-		var x Exclusion
-		return x, errs.Wrapf(row.Scan(&x.ID, &x.SupplierID, &x.RequestID, &x.Reason, &x.Amount, &x.TaxCode, &x.RequestTaxRate, &x.RunTaxRate, &x.Method), "scan exclusion")
-	})
+	exs, err := exclusionsOf(ctx, tx, ks, r.ID)
 	if err != nil {
-		return nil, fmt.Errorf("payments: list exclusions of run %s: %w", r.ID, err)
+		return nil, err
 	}
 	page, next := pagination.Page(ks, exs, idKey(func(x Exclusion) uuid.UUID { return x.ID }))
-	names, err := supplierNames(ctx, e.Payees, page, func(x Exclusion) (uuid.UUID, string) { return x.SupplierID, "exclusion " + x.ID.String() })
-	if err != nil {
-		return nil, fmt.Errorf("payments: list exclusions of run %s: %w", r.ID, err)
-	}
-	numbers, err := idref.Resolve(ctx, e.DownPayments.Numbers, idref.Of(page, func(x Exclusion) *uuid.UUID { return x.RequestID }), requestRef)
+	refs, err := e.exclusionRefs(ctx, page)
 	if err != nil {
 		return nil, fmt.Errorf("payments: list exclusions of run %s: %w", r.ID, err)
 	}
 	out := gen.PaymentExclusionPage{Items: make([]gen.PaymentExclusion, len(page))}
 	for i, x := range page {
-		out.Items[i] = gen.PaymentExclusion{SupplierID: x.SupplierID, SupplierName: names[x.SupplierID].Name, DownPaymentRequestID: apitypes.OptUUID(x.RequestID),
-			ReasonCode: x.Reason, Amount: apitypes.Money(x.Amount, r.Currency, r.Exponent), PaymentMethod: apitypes.OptString(x.Method)}
-		if x.RequestID != nil {
-			out.Items[i].DownPaymentRequestNumber.SetTo(numbers[*x.RequestID])
-		}
-		out.Items[i].TaxCode = apitypes.OptString(x.TaxCode)
-		if x.RequestTaxRate != nil {
-			out.Items[i].RequestTaxRatePercent.SetTo(gen.Decimal(*x.RequestTaxRate))
-		}
-		if x.RunTaxRate != nil {
-			out.Items[i].RunDateTaxRatePercent.SetTo(gen.Decimal(*x.RunTaxRate))
-		}
+		out.Items[i] = exclusionToAPI(x, r, refs)
 	}
 	if next != "" {
 		out.NextPageToken.SetTo(next)
 	}
 	return &out, nil
+}
+
+// exclusionsOf reads the exclusions of run, in the keyset's order: the
+// suppliers' items, keyed by supplier as before, the requests left out
+// (T46c), keyed by request, the suppliers' items fixing a payment method,
+// keyed by their row, and the refunds left out (V011), keyed by refund,
+// their customer in supplier_id.
+func exclusionsOf(ctx context.Context, tx pgx.Tx, ks *pagination.Keyset, run uuid.UUID) ([]Exclusion, error) {
+	q, args := ks.SQL(`SELECT id, supplier_id, request_id, reason_code, amount, tax_code, request_tax_rate, run_tax_rate, payment_method, refund_id FROM (
+		SELECT supplier_id AS id, supplier_id, NULL::uuid AS request_id, reason_code, amount, NULL AS tax_code, NULL AS request_tax_rate,
+			NULL AS run_tax_rate, NULL AS payment_method, NULL::uuid AS refund_id FROM payments.payment_exclusion WHERE payment_run_id = $1
+		UNION ALL
+		SELECT down_payment_request_id, supplier_id, down_payment_request_id, reason_code, amount, tax_code, trim_scale(request_tax_rate)::text,
+			trim_scale(run_tax_rate)::text, NULL, NULL FROM payments.request_exclusion WHERE payment_run_id = $1
+		UNION ALL
+		SELECT id, supplier_id, NULL, reason_code, amount, NULL, NULL, NULL, payment_method, NULL FROM payments.method_exclusion WHERE payment_run_id = $1
+		UNION ALL
+		SELECT customer_refund_id, customer_id, NULL, reason_code, amount, NULL, NULL, NULL, NULL, customer_refund_id
+		FROM payments.refund_exclusion WHERE payment_run_id = $1) x
+		WHERE true`, []any{run})
+	rows, _ := tx.Query(ctx, q, args...)
+	exs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Exclusion, error) {
+		var x Exclusion
+		return x, errs.Wrapf(row.Scan(&x.ID, &x.SupplierID, &x.RequestID, &x.Reason, &x.Amount, &x.TaxCode, &x.RequestTaxRate, &x.RunTaxRate, &x.Method,
+			&x.RefundID), "scan exclusion")
+	})
+	if err != nil {
+		return nil, fmt.Errorf("payments: read the exclusions of run %s: %w", run, err)
+	}
+	return exs, nil
+}
+
+// exclusionRefs are what a page of exclusions references, keyed by id: the
+// partners' names and the numbers of the requests and refunds left out.
+type exclusionRefs struct {
+	names             map[uuid.UUID]partner.Named
+	requests, refunds map[uuid.UUID]string
+}
+
+// exclusionRefs reads them, one call to each context for the page.
+func (e *Endpoints) exclusionRefs(ctx context.Context, page []Exclusion) (exclusionRefs, error) {
+	var refs exclusionRefs
+	var err error
+	if refs.names, err = supplierNames(ctx, e.Payees, page, func(x Exclusion) (uuid.UUID, string) { return x.SupplierID, "exclusion " + x.ID.String() }); err != nil {
+		return refs, err
+	}
+	if refs.requests, err = idref.Resolve(ctx, e.DownPayments.Numbers, idref.Of(page, func(x Exclusion) *uuid.UUID { return x.RequestID }), requestRef); err != nil {
+		return refs, err
+	}
+	refs.refunds, err = idref.Resolve(ctx, e.Refunds.Numbers, idref.Of(page, func(x Exclusion) *uuid.UUID { return x.RefundID }), refundRef)
+	return refs, err
+}
+
+// exclusionToAPI is exclusion x of run r as the API shows it.
+func exclusionToAPI(x Exclusion, r Run, refs exclusionRefs) gen.PaymentExclusion {
+	out := gen.PaymentExclusion{SupplierID: x.SupplierID, SupplierName: refs.names[x.SupplierID].Name, DownPaymentRequestID: apitypes.OptUUID(x.RequestID),
+		ReasonCode: x.Reason, Amount: apitypes.Money(x.Amount, r.Currency, r.Exponent), PaymentMethod: apitypes.OptString(x.Method),
+		TaxCode: apitypes.OptString(x.TaxCode)}
+	if x.RequestID != nil {
+		out.DownPaymentRequestNumber.SetTo(refs.requests[*x.RequestID])
+	}
+	if x.RefundID != nil {
+		out.CustomerRefundID.SetTo(*x.RefundID)
+		out.CustomerRefundNumber.SetTo(refs.refunds[*x.RefundID])
+	}
+	if x.RequestTaxRate != nil {
+		out.RequestTaxRatePercent.SetTo(gen.Decimal(*x.RequestTaxRate))
+	}
+	if x.RunTaxRate != nil {
+		out.RunDateTaxRatePercent.SetTo(gen.Decimal(*x.RunTaxRate))
+	}
+	return out
 }
 
 // paymentRefs are what a page's payments reference, each keyed by id: the
@@ -393,11 +443,15 @@ func mayShowAccounts(ctx context.Context, page []Payment) (bool, error) {
 	return authz.MayUse(ctx, partner.ReadPermission)
 }
 
-// paymentNumbers gives the document numbers of the down payment requests
-// and the journal entries a page's payments reference (their postings and
+// paymentNumbers gives the document numbers of the down payment requests,
+// the customer refunds and the journal entries a page's payments reference (their postings and
 // their open items'), keyed by id: one call to each context for the page.
 func (e *Endpoints) paymentNumbers(ctx context.Context, page []Payment) (map[uuid.UUID]string, error) {
 	requests, err := idref.Resolve(ctx, e.DownPayments.Numbers, idref.Of(page, func(p Payment) *uuid.UUID { return p.RequestID }), requestRef)
+	if err != nil {
+		return nil, err
+	}
+	refunds, err := idref.Resolve(ctx, e.Refunds.Numbers, idref.Of(page, func(p Payment) *uuid.UUID { return p.RefundID }), refundRef)
 	if err != nil {
 		return nil, err
 	}
@@ -412,6 +466,7 @@ func (e *Endpoints) paymentNumbers(ctx context.Context, page []Payment) (map[uui
 		return nil, err
 	}
 	maps.Copy(numbers, requests)
+	maps.Copy(numbers, refunds)
 	return numbers, nil
 }
 
@@ -467,6 +522,7 @@ func bankOfStatement(s Statement) *uuid.UUID { return &s.HouseBankID }
 var (
 	supplierRef  = idref.Kind{Name: "supplier", Context: "partner"}
 	requestRef   = idref.Kind{Name: "down payment request", Context: "payables"}
+	refundRef    = idref.Kind{Name: "customer refund", Context: "receivables"}
 	entryRef     = idref.Kind{Name: "journal entry", Context: "ledger"}
 	accountRef   = idref.Kind{Name: "bank account", Context: "partner"}
 	houseBankRef = idref.Kind{Name: "house bank", Context: "payments"}

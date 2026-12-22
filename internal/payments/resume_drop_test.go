@@ -155,10 +155,14 @@ func (failingSettings) Document(context.Context) (*config.Config, int32, error) 
 	return nil, 0, errPort
 }
 
-// failingPayees reads names but not payees.
+// failingPayees reads names but not payees, suppliers or customers.
 type failingPayees struct{ inner payments.Payees }
 
 func (failingPayees) Payees(context.Context, uuid.UUID, []uuid.UUID, time.Time) (map[uuid.UUID]partner.Payee, error) {
+	return nil, errPort
+}
+
+func (failingPayees) CustomerPayees(context.Context, uuid.UUID, []uuid.UUID, time.Time) (map[uuid.UUID]partner.Payee, error) {
 	return nil, errPort
 }
 

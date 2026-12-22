@@ -24,14 +24,14 @@ An operation without a screen is in one of four categories:
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
-| controlling | 52 | 50 | 0 | 0 | 0 | 2 |
+| controlling | 54 | 50 | 0 | 0 | 0 | 4 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 31 | 31 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
-| leases | 10 | 10 | 0 | 0 | 0 | 0 |
+| leases | 12 | 10 | 0 | 0 | 0 | 2 |
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
@@ -40,16 +40,16 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 65 | 43 | 0 | 0 | 10 | 12 |
-| receivables | 27 | 13 | 0 | 0 | 3 | 11 |
+| procurement | 66 | 43 | 0 | 0 | 11 | 12 |
+| receivables | 32 | 13 | 0 | 0 | 3 | 16 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 9 | 0 | 0 | 0 | 1 |
-| sales | 54 | 27 | 2 | 0 | 0 | 25 |
+| sales | 56 | 27 | 2 | 0 | 0 | 27 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 800 | 598 | 22 | 5 | 20 | 155 |
+| **All** | 812 | 598 | 22 | 5 | 21 | 166 |
 
 ## agents
 
@@ -403,11 +403,13 @@ An operation without a screen is in one of four categories:
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
 
-### Without a screen (2)
+### Without a screen (4)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `getHierarchyMarginLevelReport` | Read a company's margin levels by profit center hierarchy node | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
 | `getMarginLevelReport` | Read a company's margin levels | undecided | No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163). |
+| `getSegmentMarginLevelReport` | Read a company's margin levels by profitability segment | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
 | `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | undecided | No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157). |
 
 ## credit
@@ -628,6 +630,13 @@ An operation without a screen is in one of four categories:
 | `listLeaseRuns` | List lease runs | `GET /lease-runs` |
 | `createLeaseRun` | Run lease accounting for a company and a fiscal period | `POST /lease-runs/new` |
 | `getLeaseRun` | Get a lease run | `GET /lease-runs/{id}` |
+
+### Without a screen (2)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `listLeaseModifications` | List a lease contract's modifications and reassessments | undecided | No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January. |
+| `createLeaseModification` | Modify or reassess a lease contract and remeasure it | undecided | No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January. |
 
 ## ledger
 
@@ -940,7 +949,7 @@ An operation without a screen is in one of four categories:
 | `publishRfq` | Publish a request for quotation | `POST /purchasing/rfqs/{id}/publish` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (22)
+### Without a screen (23)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -958,6 +967,7 @@ An operation without a screen is in one of four categories:
 | `renewContract` | Renew a contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `listGrIrClearings` | List the GR/IR clearings of a purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `createGrIrClearing` | Propose clearing the residual GR/IR positions of a closed purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
+| `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `withdrawRfqAward` | Withdraw the award of a request for quotation | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `listStockTransportOrders` | List stock transport orders | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
@@ -987,7 +997,7 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
 
-### Without a screen (14)
+### Without a screen (19)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1004,6 +1014,11 @@ An operation without a screen is in one of four categories:
 | `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `cancelCustomerInvoice` | Cancel a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCustomerRefunds` | List customer refunds | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCustomerRefund` | Request a refund of a customer's credit balance | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCustomerRefund` | Get a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `cancelCustomerRefund` | Cancel a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## records
@@ -1089,7 +1104,7 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (27)
+### Without a screen (29)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1098,6 +1113,7 @@ An operation without a screen is in one of four categories:
 | `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
+| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `releaseCreditMemoRequest` | Approve a credit memo request (release it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `createCustomerSalesData` | Set up a customer's sales data in a company | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
@@ -1110,6 +1126,7 @@ An operation without a screen is in one of four categories:
 | `getReturnsOrder` | Get a returns order | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
 | `listReturnReceipts` | List a returns order's receipts | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
 | `confirmReturnReceipt` | Confirm that returned quantities were received | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
+| `reverseReturnReceipt` | Reverse a return receipt | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
 | `confirmReturnsOrder` | Confirm a returns order | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
 | `createSalesOrderUpload` | Start a direct upload of a customer's purchase order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
 | `getSalesOrderUpload` | Get an upload of a customer's purchase order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |

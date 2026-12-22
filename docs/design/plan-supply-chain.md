@@ -819,7 +819,9 @@ replacement is received again.
   what was received, or below what was invoiced, is refused and moves
   nothing; the reversal of a return restores stock, value and GR/IR.
 - **Later:** a return naming the receipt it returns, at that receipt's
-  value; returns from quality inspection or blocked stock (161); a return
+  value (built as V376, 2026-12-20: ADR-0082 As built V376, migrations
+  000621 and 000622, walkthrough `stock_receipt_named_return` in step
+  130); returns from quality inspection or blocked stock (161); a return
   delivery with shipping papers; an intercompany order's returns.
 - **Integrated** (batch 98S, with S2b4): ADR-0082 As built S1e2's last
   bullet; a return of a material blocked since its receipt is a tracker
@@ -855,8 +857,9 @@ received.
   under-delivery tolerance reads delivered completely with nothing open,
   and a reversal that takes it below opens it again; an order change
   keeps an item's tolerances unless it gives others.
-- **Later:** an unlimited over-delivery; the delivery completed
-  indicator set by hand; tolerances per material or supplier; the
+- **Later:** an unlimited over-delivery; (the delivery completed
+  indicator set by hand is built as V381, ADR-0082 As built V381);
+  tolerances per material or supplier; the
   liquidity forecast leaving out a completed item's rest (the planning
   run's open receipts leave it out since the batch 103S integration);
   a filter of the order list for orders still to receive; invoice
@@ -1184,10 +1187,12 @@ memo for the return stays the credit memo request's.
   check sees the stock.
 - **Later:** a returns delivery document of its own (SAP LR, from
   memory) and its goods receipt; returns into blocked or quality
-  inspection stock (651, 655, 657, with stock types); the 653's reversal;
-  a receipt naming the delivery it returns, at that delivery's cost; a
-  check that a returned serial number was delivered to the customer; a
-  warehouse system reporting a return receipt.
+  inspection stock (651, 655, 657, with stock types); a check that a
+  returned serial number was delivered to the customer; a warehouse
+  system reporting a return receipt. (A receipt naming the delivery it
+  returns, at that delivery's cost, built as V433: ADR-0083 As built
+  V433; the 653's reversal, a return receipt reversed by a 654, built as
+  V432: ADR-0083 As built V432.)
 - **As built** (2026-11-27): ADR-0083 As built S2b4, migrations 000504
   and 000505, walkthrough step 166 (`return_into_stock`). Batch 98S's
   integration with S1e2: both lanes' movement types in one schema and one

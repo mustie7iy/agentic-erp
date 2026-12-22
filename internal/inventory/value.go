@@ -155,10 +155,34 @@ func (v *Valuation) move(q *big.Rat, target *money.Minor) (money.Minor, error) {
 	if err != nil {
 		return 0, err
 	}
+	return v.apply(after, amount)
+}
+
+// takeAt values a return to the supplier's line out of stock (q
+// negative) at worth, what the goods receipt it names valued its goods at
+// (V376; ADR-0082 As built V376): at a moving price the stock gives up
+// that value and the price follows, unless the line takes the whole stock,
+// which gives up its whole value, or worth is not less than the stock is
+// worth, which would leave stock worth nothing: then it is valued as any
+// issue (move). At a standard price as any issue. What GR/IR moves beyond
+// the stock's part is the price difference either way.
+func (v *Valuation) takeAt(q *big.Rat, worth money.Minor) (money.Minor, error) {
+	after := new(big.Rat).Add(v.qty(), q)
+	if v.PriceControl != MovingAverage || after.Sign() <= 0 || worth >= v.Value {
+		return v.move(q, nil)
+	}
+	return v.apply(after, -worth)
+}
+
+// apply adds amount to the valuation's value, the stock being after once
+// it is applied, and sets a moving price to the value per price unit, as
+// movement_stock does.
+func (v *Valuation) apply(after *big.Rat, amount money.Minor) (money.Minor, error) {
 	value, err := money.Sum(v.Value, amount)
 	if err != nil {
 		return 0, err
 	}
+	unit := rat(money.Minor(v.PriceUnit))
 	if v.PriceControl == MovingAverage && after.Sign() > 0 {
 		if v.Price, err = money.Round(new(big.Rat).Quo(new(big.Rat).Mul(rat(value), unit), after), 0); err != nil {
 			return 0, err

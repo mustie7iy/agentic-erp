@@ -28,7 +28,7 @@ var movementKinds = map[string]string{
 	"101": "purchase_receipt", "102": "purchase_receipt", "122": "purchase_receipt", "123": "purchase_receipt",
 	"501": "other_receipt", "502": "other_receipt",
 	"561": "initial_entry", "562": "initial_entry",
-	"653": "customer_return",
+	"653": "customer_return", "654": "customer_return",
 	"601": "sales_issue", "602": "sales_issue", "643": "sales_issue",
 	"201": "consumption", "202": "consumption",
 	"551": "scrapping", "552": "scrapping", "553": "scrapping", "554": "scrapping", "555": "scrapping", "556": "scrapping",

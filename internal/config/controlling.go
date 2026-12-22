@@ -117,6 +117,7 @@ func determinationKeys(ad AccountDetermination) [][2]string {
 		{"contract_liability", ad.ContractLiability},
 		{"right_of_use_asset", ad.RightOfUseAsset}, {"lease_liability", ad.LeaseLiability}, {"lease_interest", ad.LeaseInterest},
 		{"right_of_use_depreciation", ad.RightOfUseDepreciation}, {"right_of_use_accumulated_depreciation", ad.RightOfUseAccumulatedDepreciation},
+		{"lease_modification_gain", ad.LeaseModificationGain}, {"lease_modification_loss", ad.LeaseModificationLoss},
 		{"payment_difference_expense", ad.PaymentDifferenceExpense}, {"payment_difference_revenue", ad.PaymentDifferenceRevenue}}
 }
 

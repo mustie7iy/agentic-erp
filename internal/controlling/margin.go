@@ -72,7 +72,7 @@ func (e *Endpoints) GetMarginReport(ctx context.Context, params gen.GetMarginRep
 	}
 	out := &gen.MarginReport{LegalEntityID: q.le.ID, FiscalYear: params.FiscalYear, FiscalPeriodFrom: int32(q.from), FiscalPeriodTo: int32(q.to),
 		Currency: q.le.LocalCurrency, CostOfSalesNamed: q.named, CostOfSalesAccounts: q.numbers, Totals: q.totals(m.Company)}
-	rows, after, toTail := marginPage(m.Rows, q.size, q.tail, m.Unassigned)
+	rows, after, toTail := marginPage(m.Rows, q.size, q.tail, !zeroMargin(m.Unassigned))
 	if after != nil || toTail {
 		c := mrCursor{Tail: toTail}
 		if after != nil {
@@ -114,14 +114,14 @@ func zeroMargin(a ledger.MarginAmounts) bool { return a.Revenue == 0 && a.CostOf
 // marginPage cuts a margin report's rows (read one beyond the page's size)
 // to the page: it gives the page's last row when more rows follow, the
 // next page starting after it, and says whether the next page is the
-// tail, when the page is full of rows and the unassigned row is still to
-// come, so no page holds more rows than asked for. Neither is set on the
-// last page.
-func marginPage[R any](rows []R, size int, tail bool, unassigned ledger.MarginAmounts) (page []R, after *R, toTail bool) {
+// tail, when the page is full of rows and the unassigned row (shown when
+// unassigned is set) is still to come, so no page holds more rows than
+// asked for. Neither is set on the last page.
+func marginPage[R any](rows []R, size int, tail, unassigned bool) (page []R, after *R, toTail bool) {
 	if len(rows) > size {
 		return rows[:size], &rows[size-1], false
 	}
-	return rows, nil, !tail && len(rows) == size && !zeroMargin(unassigned)
+	return rows, nil, !tail && len(rows) == size && unassigned
 }
 
 // marginSelection resolves what the request selects before its page's

@@ -141,6 +141,10 @@ type CancelCustomerInvoiceRes interface {
 	cancelCustomerInvoiceRes()
 }
 
+type CancelCustomerRefundRes interface {
+	cancelCustomerRefundRes()
+}
+
 type CancelDownPaymentRequestRes interface {
 	cancelDownPaymentRequestRes()
 }
@@ -429,6 +433,10 @@ type CreateCustomerInvoiceRes interface {
 	createCustomerInvoiceRes()
 }
 
+type CreateCustomerRefundRes interface {
+	createCustomerRefundRes()
+}
+
 type CreateCustomerSalesDataRes interface {
 	createCustomerSalesDataRes()
 }
@@ -507,6 +515,10 @@ type CreateInternalOrderRes interface {
 
 type CreateLeaseContractRes interface {
 	createLeaseContractRes()
+}
+
+type CreateLeaseModificationRes interface {
+	createLeaseModificationRes()
 }
 
 type CreateLeaseRunRes interface {
@@ -1101,6 +1113,10 @@ type GetCustomerInvoiceRes interface {
 	getCustomerInvoiceRes()
 }
 
+type GetCustomerRefundRes interface {
+	getCustomerRefundRes()
+}
+
 type GetCustomerSalesDataRes interface {
 	getCustomerSalesDataRes()
 }
@@ -1183,6 +1199,10 @@ type GetGrIrClearingRes interface {
 
 type GetGroupLiquidityForecastRes interface {
 	getGroupLiquidityForecastRes()
+}
+
+type GetHierarchyMarginLevelReportRes interface {
+	getHierarchyMarginLevelReportRes()
 }
 
 type GetHierarchyNodeRes interface {
@@ -1499,6 +1519,10 @@ type GetSalesPriceRes interface {
 
 type GetSchemaRes interface {
 	getSchemaRes()
+}
+
+type GetSegmentMarginLevelReportRes interface {
+	getSegmentMarginLevelReportRes()
 }
 
 type GetSegmentMarginReportRes interface {
@@ -1865,6 +1889,10 @@ type ListCustomerInvoicesRes interface {
 	listCustomerInvoicesRes()
 }
 
+type ListCustomerRefundsRes interface {
+	listCustomerRefundsRes()
+}
+
 type ListCustomerSalesDataRes interface {
 	listCustomerSalesDataRes()
 }
@@ -2019,6 +2047,10 @@ type ListJournalEntriesRes interface {
 
 type ListLeaseContractsRes interface {
 	listLeaseContractsRes()
+}
+
+type ListLeaseModificationsRes interface {
+	listLeaseModificationsRes()
 }
 
 type ListLeaseRunsRes interface {
@@ -2621,6 +2653,14 @@ type RedeliverWebhookDeliveryRes interface {
 	redeliverWebhookDeliveryRes()
 }
 
+type RefundCreditMemoRequestRes interface {
+	refundCreditMemoRequestRes()
+}
+
+type RefundCustomerCreditMemoRes interface {
+	refundCustomerCreditMemoRes()
+}
+
 type RejectAccrualProposalRes interface {
 	rejectAccrualProposalRes()
 }
@@ -2857,6 +2897,10 @@ type ReverseOutboundDeliveryPartialGoodsIssueRes interface {
 	reverseOutboundDeliveryPartialGoodsIssueRes()
 }
 
+type ReverseReturnReceiptRes interface {
+	reverseReturnReceiptRes()
+}
+
 type ReverseRevenueRecognitionRunRes interface {
 	reverseRevenueRecognitionRunRes()
 }
@@ -2895,6 +2939,10 @@ type ScheduleReportRes interface {
 
 type SendOutgoingEInvoiceRes interface {
 	sendOutgoingEInvoiceRes()
+}
+
+type SetPurchaseOrderItemDeliveryCompletedRes interface {
+	setPurchaseOrderItemDeliveryCompletedRes()
 }
 
 type SettleInternalOrderRes interface {

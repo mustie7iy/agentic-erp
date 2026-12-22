@@ -489,7 +489,7 @@ func Payments(cfg Config) *payments.Endpoints {
 		Payees:   partner.Payees{Keys: cfg.FieldKeys}, Numbers: configuration.Numbers{}, Calendar: calendar(),
 		Settings: configuration.Settings{}, Actors: identity.Actors{}, Roles: identity.Directory{}, Keys: cfg.FieldKeys, Connector: cfg.Connector, Objects: cfg.Objects,
 		Retention: cfg.Retention, Channels: integration.BankChannels{Secrets: resolver(cfg.Secrets), Control: cfg.SFTPControl},
-		Accounts: ledger.Accounts{}, DownPayments: downPayments{}, Approvals: opener(), Sessions: agents.Sessions{}, Now: cfg.Now}
+		Accounts: ledger.Accounts{}, DownPayments: downPayments{}, Refunds: newCustomerRefunds(), Approvals: opener(), Sessions: agents.Sessions{}, Now: cfg.Now}
 }
 
 // laterContexts sets the handler's contexts of the later phases, each wired
@@ -603,7 +603,7 @@ func Receivables(cfg Config) *receivables.Endpoints {
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
 		Postings: postings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
-		TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Now: cfg.Now}
+		TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
 }
 
 // Sales is the sales context as the API wires it (ADR-0067 §1): the
@@ -627,7 +627,7 @@ func Sales(cfg Config) *sales.Endpoints {
 func salesAndCredit(cfg Config) (*sales.Endpoints, *credit.Endpoints) {
 	s := &sales.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{},
-		Accounts: ledger.Accounts{}, References: ledger.AssetReads{}, Invoices: Receivables(cfg), Entries: ledger.OpenItems{},
+		Accounts: ledger.Accounts{}, References: ledger.AssetReads{}, Invoices: Receivables(cfg), Refunds: Receivables(cfg), Entries: ledger.OpenItems{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(),
 		Settings: configuration.Settings{}, Rates: ledger.Rates{LegalEntities: tenancy.Directory{}}, People: LedgerPeople{},
 		Uploads: uploads(cfg), OrderExtractor: cfg.OrderExtractor, Finder: partner.Payees{Keys: cfg.FieldKeys}, Materials: materials.Materials{}, Stock: Inventory(cfg),
@@ -683,7 +683,7 @@ func (receivablesStatements) Lines(ctx context.Context, entries []ledger.ItemRef
 // published API and the ledger's posting port (ADR-0065 As built T86d).
 func Collections(cfg Config) *collections.Endpoints {
 	return &collections.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Partners: partner.Payees{},
-		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
+		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Payments: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
 		Resolving: collections.Resolving{Postings: postings(), Accounts: ledger.Accounts{}, Sources: ledger.OpenItems{}}}
 }
 

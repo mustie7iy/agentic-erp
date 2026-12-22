@@ -74,7 +74,7 @@ var Never = []string{"createPhysicalInventoryDocument", "enterPhysicalInventoryC
 	"createPhysicalInventoryRecountDocument", "postPhysicalInventoryDifferences", "createMaterialDocument", "reverseMaterialDocument",
 	"postGoodsReceipt", "postOutboundDeliveryGoodsIssue", "postStockTransportGoodsIssue", "postStockTransportGoodsReceipt", "postIntercompanyGoodsIssue", "reverseGoodsReceipt", "reverseOutboundDeliveryGoodsIssue",
 	"postOutboundDeliveryPartialGoodsIssue", "reverseOutboundDeliveryPartialGoodsIssue",
-	"confirmReturnReceipt", "createCycleCountIndicator", "updateCycleCountIndicator", "createCycleCountMaterial", "updateCycleCountMaterial",
+	"confirmReturnReceipt", "reverseReturnReceipt", "createCycleCountIndicator", "updateCycleCountIndicator", "createCycleCountMaterial", "updateCycleCountMaterial",
 	"removeCycleCountMaterial", "createCycleCountAbcApplication"}
 
 const system = `You propose the materials of a plant to count this period, for an inventory controller to decide (cycle counting).

@@ -231,11 +231,14 @@ func (e *Endpoints) PostPayment(ctx context.Context, r Run, pay uuid.UUID) (post
 	if err := e.mayAct(ctx, tx, actor, r.ID); err != nil {
 		return false, err
 	}
-	if p.Kind == KindDownPayment {
+	switch p.Kind {
+	case KindDownPayment:
 		if err := e.postDownPayment(ctx, tx, r, p); err != nil {
 			return false, err
 		}
 		return true, report(ctx, tx, r)
+	case KindRefund:
+		return e.postRefund(ctx, tx, actor, r, p)
 	}
 	items := itemRefs(p)
 	unpayable, err := e.OpenItems.Unpayable(ctx, items)
@@ -328,16 +331,21 @@ func itemReason(unpayable map[ledger.ItemRef]string) string {
 // skipped by every later step, so it is dropped once.
 func (e *Endpoints) dropPayment(ctx context.Context, tx pgx.Tx, actor reqctx.Principal, r Run, p Payment, reason string, check taxCheck) error {
 	// The exclusion is of the group the payment pays: the supplier's items
-	// fixing its method, those that fix none, or the down payment request
-	// it pays (dropped).
+	// fixing its method, those that fix none, the down payment request it
+	// pays, or the refund (dropped). A refund's items are the refund's in
+	// the ledger, not the run's, so the Release below leaves them held
+	// for it: the refund stays requested, for a later run or its
+	// cancellation.
 	if _, err := tx.Exec(ctx, `WITH fixed AS (INSERT INTO payments.method_exclusion (tenant_id, id, payment_run_id, supplier_id, payment_method, reason_code, amount)
 			SELECT $1, $6, $2, $3, $7, $4, $5 WHERE $8 AND $9::uuid IS NULL),
 		request AS (INSERT INTO payments.request_exclusion (tenant_id, payment_run_id, down_payment_request_id, supplier_id, reason_code, amount,
 				tax_code, request_tax_rate, run_tax_rate)
-			SELECT $1, $2, $9, $3, $4, $5, $10, $11::numeric, $12::numeric WHERE $9::uuid IS NOT NULL)
+			SELECT $1, $2, $9, $3, $4, $5, $10, $11::numeric, $12::numeric WHERE $9::uuid IS NOT NULL),
+		refund AS (INSERT INTO payments.refund_exclusion (tenant_id, payment_run_id, customer_refund_id, customer_id, reason_code, amount)
+			SELECT $1, $2, $13, $3, $14, $5 WHERE $13::uuid IS NOT NULL)
 		INSERT INTO payments.payment_exclusion (tenant_id, payment_run_id, supplier_id, reason_code, amount)
-		SELECT $1, $2, $3, $4, $5 WHERE NOT $8 AND $9::uuid IS NULL`, actor.TenantID, r.ID, p.SupplierID, reason, p.Amount, uuid.Must(uuid.NewV7()), p.Method,
-		p.MethodFixed, p.RequestID, check.code, check.requestRate, check.runRate); err != nil {
+		SELECT $1, $2, $3, $4, $5 WHERE NOT $8 AND $9::uuid IS NULL AND $13::uuid IS NULL`, actor.TenantID, r.ID, p.SupplierID, reason, p.Amount,
+		uuid.Must(uuid.NewV7()), p.Method, p.MethodFixed, p.RequestID, check.code, check.requestRate, check.runRate, p.RefundID, refundReason(reason)); err != nil {
 		return fmt.Errorf("payments: exclude supplier %s from run %s: %w", p.SupplierID, r.ID, err)
 	}
 	freed, err := tx.Exec(ctx, `UPDATE payments.payment_item SET is_active = false WHERE payment_id = $1 AND is_active`, p.ID)
@@ -386,6 +394,14 @@ func (e *Endpoints) recordExcluded(ctx context.Context, r Run, p Payment, reason
 		}
 		detail["down_payment_request_id"], detail["down_payment_request_number"] = d.ID, d.DocumentNumber
 		payload["down_payment_request_id"], payload["down_payment_request_number"] = d.ID, d.DocumentNumber
+	}
+	if p.RefundID != nil { // a refund's: the refund it leaves requested, by id and number, as the run's exclusion names it (V011)
+		f, err := e.Refunds.Refund(ctx, *p.RefundID)
+		if err != nil {
+			return err
+		}
+		detail["customer_refund_id"], detail["customer_refund_number"], detail["reason"] = f.ID, f.DocumentNumber, refundReason(reason)
+		payload["customer_refund_id"], payload["customer_refund_number"], payload["reason_code"] = f.ID, f.DocumentNumber, refundReason(reason)
 	}
 	return record(ctx, "payments.payment_run.drop_payment", r.ID, detail, runEvent(r, company, "payment_excluded", payload))
 }
@@ -533,6 +549,9 @@ func (e *Endpoints) recheck(ctx context.Context, r Run, pays []Payment) error {
 	for _, pay := range pays {
 		if reason := reasons[pay.ID]; reason != "" {
 			return e.refuse(ctx, "payments.proposal_outdated", pay.SupplierID, func(supplier string) string {
+				if pay.Kind == KindRefund {
+					return "Customer " + supplier + " can no longer be paid its refund as proposed (" + refundReason(reason) + "); reject the run and propose again."
+				}
 				return "Supplier " + supplier + " can no longer be paid as proposed (" + reason + "); reject the run and propose again."
 			})
 		}
@@ -551,17 +570,30 @@ func (e *Endpoints) recheck(ctx context.Context, r Run, pays []Payment) error {
 // changed or about to, or held; a payment whose supplier still can be paid
 // is absent.
 func (e *Endpoints) supplierReasons(ctx context.Context, r Run, pays []Payment, doc *config.Config) (map[uuid.UUID]string, error) {
-	suppliers := make([]uuid.UUID, len(pays))
-	for i, pay := range pays {
-		suppliers[i] = pay.SupplierID
+	var suppliers, customers []uuid.UUID
+	for _, pay := range pays {
+		if pay.Kind == KindRefund {
+			customers = append(customers, pay.SupplierID)
+		} else {
+			suppliers = append(suppliers, pay.SupplierID)
+		}
 	}
 	payees, err := e.Payees.Payees(ctx, r.LegalEntityID, suppliers, r.RunDate)
 	if err != nil {
 		return nil, err
 	}
+	refunded := map[uuid.UUID]partner.Payee{}
+	if len(customers) > 0 { // a refund's customer is its payee (V011)
+		if refunded, err = e.Payees.CustomerPayees(ctx, r.LegalEntityID, customers, r.RunDate); err != nil {
+			return nil, err
+		}
+	}
 	reasons := map[uuid.UUID]string{}
 	for _, pay := range pays {
 		payee, found := payees[pay.SupplierID]
+		if pay.Kind == KindRefund {
+			payee, found = refunded[pay.SupplierID]
+		}
 		reason := exclusion(payee, found, r.RunDate, doc.Payments.BankChangeHoldDays)
 		if reason == "" && *payee.BankAccountID != pay.BankAccountID {
 			reason = BankAccountChanged
@@ -1024,10 +1056,15 @@ func (e *Endpoints) render(ctx context.Context, tenant uuid.UUID, r Run, g fileG
 }
 
 // remittance is a payment's remittance text: the references of the
-// entries its items are on, or a down payment's request (T46c).
+// entries its items are on, a down payment's request (T46c), or a
+// refund's number (V011), which the customer is told of.
 func (e *Endpoints) remittance(ctx context.Context, pay Payment, refs map[uuid.UUID]string) (string, error) {
-	if pay.Kind == KindDownPayment {
+	switch pay.Kind {
+	case KindDownPayment:
 		return e.requestRemittance(ctx, pay)
+	case KindRefund:
+		f, err := e.Refunds.Refund(ctx, *pay.RefundID)
+		return "Refund " + f.DocumentNumber, err
 	}
 	var remittance []string
 	for _, it := range pay.Items {

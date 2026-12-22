@@ -176,7 +176,9 @@ func creditRequest(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool)
 // order's billing documents wait for one another and the second is
 // judged on what the first asked for: per billing item the requests not
 // rejected never exceed its billed amount, and no received quantity is
-// requested twice. The request is open, dated the company's date today,
+// requested twice; a request for a returns order reads it under its row
+// lock first, before the sales order's (lockedReturns), which a receipt's
+// reversal takes too (V432), so what it credits stays received. The request is open, dated the company's date today,
 // numbered from the company's credit_memo_request range of that date's
 // fiscal year. The audit record and CreditMemoRequestChanged are written
 // in the request's transaction. Nothing is posted.
@@ -196,10 +198,14 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 		return CreditMemoRequest{}, problem.Conflict("sales.billing_document_not_posted",
 			"Billing document "+b.DocumentNumber+" is "+b.Status+"; a credit memo request is against a posted billing document.")
 	}
+	returns, err := lockedReturns(ctx, tx, in.ReturnsOrderID)
+	if err != nil {
+		return CreditMemoRequest{}, err
+	}
 	if _, err := loadOrder(ctx, tx, b.OrderID, true); err != nil { // a billing document's order exists (billing_document_sales_order_fkey)
 		return CreditMemoRequest{}, err
 	}
-	lines, err := creditLines(ctx, tx, b, in)
+	lines, err := creditLines(ctx, tx, b, in, returns)
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
@@ -259,7 +265,9 @@ type creditLine struct {
 // creditLines are the items of a new request against the billing
 // document, the sales order's row lock held: what its returns order's
 // items received and no request took, or the amounts its items name.
-func creditLines(ctx context.Context, tx pgx.Tx, b BillingDocument, in CreditInput) ([]creditLine, error) {
+// returns is the request's returns order, read under its lock
+// (lockedReturns), nil for a request by amount.
+func creditLines(ctx context.Context, tx pgx.Tx, b BillingDocument, in CreditInput, returns *ReturnsOrder) ([]creditLine, error) {
 	asked, err := creditedSoFar(ctx, tx, b.ID, in.ReturnsOrderID)
 	if err != nil {
 		return nil, err
@@ -268,18 +276,31 @@ func creditLines(ctx context.Context, tx pgx.Tx, b BillingDocument, in CreditInp
 	for _, it := range b.Items {
 		billed[it.ItemNo] = it
 	}
-	if in.ReturnsOrderID == nil {
+	if returns == nil {
 		return creditAmounts(b, billed, asked, in.Items)
 	}
-	r, err := returnsOrder(ctx, tx, *in.ReturnsOrderID, false)
-	if err != nil {
-		return nil, problem.Reference(err, "returns_order_id", "returns order", "no returns order with this id that you can access")
-	}
+	r := *returns
 	if r.BillingDocumentID != b.ID {
 		return nil, problem.Invalid("sales.returns_order_of_other_document", "returns_order_id", fmt.Sprintf(
 			"Returns order %s is for billing document %s, not %s.", r.DocumentNumber, r.BillingDocumentNumber, b.DocumentNumber))
 	}
 	return creditReturned(b, billed, asked, r)
+}
+
+// lockedReturns reads a request's returns order, if it names one, under
+// its row lock, which receipts and their reversals take (V432), so what
+// the request credits stays received. It is taken before the sales
+// order's, as a receipt takes it before inventory's locks and a goods
+// issue takes those before the sales order's: one order, never a cycle.
+func lockedReturns(ctx context.Context, tx pgx.Tx, id *uuid.UUID) (*ReturnsOrder, error) {
+	if id == nil {
+		return nil, nil
+	}
+	r, err := returnsOrder(ctx, tx, *id, true)
+	if err != nil {
+		return nil, problem.Reference(err, "returns_order_id", "returns order", "no returns order with this id that you can access")
+	}
+	return &r, nil
 }
 
 // credited is what the requests of a billing document that are not
