@@ -92,9 +92,7 @@ const (
 	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uSegmentMargin  = "No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157)."
 	uMarginLevels   = "No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163)."
-	uMarginLayouts  = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
-	uCustomerRefund = "No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306)." + gapOfADR
-	uLeaseChange    = "No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January."
+	uCustomerRefund = "No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out)." + gapOfADR
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -156,7 +154,6 @@ var unscreened = map[string]noScreen{
 	"listCustomerContacts":      {catUndecided, uCollections, ""},
 	"createCustomerContact":     {catUndecided, uCollections, ""},
 	"getCustomerContact":        {catUndecided, uCollections, ""},
-	"createDisputeCase":         {catLater, rSalesLater, lSales},
 	"updateDisputeCase":         {catUndecided, uCollections, ""},
 	"listDunningBlocks":         {catUndecided, uCollections, ""},
 	"createDunningBlock":        {catUndecided, uCollections, ""},
@@ -168,10 +165,8 @@ var unscreened = map[string]noScreen{
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling
-	"getSegmentMarginReport":        {catUndecided, uSegmentMargin, ""},
-	"getMarginLevelReport":          {catUndecided, uMarginLevels, ""},
-	"getSegmentMarginLevelReport":   {catUndecided, uMarginLayouts, ""},
-	"getHierarchyMarginLevelReport": {catUndecided, uMarginLayouts, ""},
+	"getSegmentMarginReport": {catUndecided, uSegmentMargin, ""},
+	"getMarginLevelReport":   {catUndecided, uMarginLevels, ""},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
@@ -213,9 +208,6 @@ var unscreened = map[string]noScreen{
 	"updateCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
-	// leases
-	"createLeaseModification": {catUndecided, uLeaseChange, ""},
-	"listLeaseModifications":  {catUndecided, uLeaseChange, ""},
 	// ledger
 	"createEntryTemplate": {catUndecided, uTemplates, ""},
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},
@@ -281,11 +273,6 @@ var unscreened = map[string]noScreen{
 	"createCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
 	"getCustomerDownPayment":             {catUndecided, uCustomerDP, ""},
 	"cancelCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
-	"listCustomerRefunds":                {catUndecided, uCustomerRefund, ""},
-	"createCustomerRefund":               {catUndecided, uCustomerRefund, ""},
-	"getCustomerRefund":                  {catUndecided, uCustomerRefund, ""},
-	"cancelCustomerRefund":               {catUndecided, uCustomerRefund, ""},
-	"refundCustomerCreditMemo":           {catUndecided, uCustomerRefund, ""},
 	"refundCreditMemoRequest":            {catUndecided, uCustomerRefund, ""},
 	"clearCustomerDownPayment":           {catUndecided, uCustomerDP, ""},
 	"receiveCustomerDownPayment":         {catUndecided, uCustomerDP, ""},

@@ -55,7 +55,8 @@ var (
 	resolutions    = map[string]i18n.Key{"credit_memo": i18n.CollectionCreditMemoResolution, "write_off": i18n.CollectionWriteOff}
 	memoStatuses   = map[string]i18n.Key{"posted": i18n.CollectionMemoPosted, "reversed": i18n.CollectionMemoReversed}
 	collectionDone = map[string]i18n.Key{"started": i18n.CollectionDoneStarted, "confirmed": i18n.CollectionDoneConfirmed,
-		"cancelled": i18n.CollectionDoneCancelled, "resolved": i18n.CollectionDoneResolved, "closed": i18n.CollectionDoneClosed}
+		"cancelled": i18n.CollectionDoneCancelled, "resolved": i18n.CollectionDoneResolved, "closed": i18n.CollectionDoneClosed,
+		"opened": i18n.ShortDisputeDone}
 )
 
 // collectionRoutes routes the lane's pages; routes.go's screenRoutes calls it.

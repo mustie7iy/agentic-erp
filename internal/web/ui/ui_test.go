@@ -153,7 +153,7 @@ func components() map[string]templ.Component {
 	}
 	// The Controlling lanes of batch 121, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{centerComponents, profitCtrComponents, hierComponents,
-		costPlanComponents, coReportComponents, intOrderComponents, settleComponents, allocComponents} {
+		costPlanComponents, coReportComponents, intOrderComponents, settleComponents, allocComponents, scr142Components} {
 		for name, c := range lane() {
 			out[name] = c
 		}

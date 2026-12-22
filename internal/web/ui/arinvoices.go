@@ -123,6 +123,7 @@ type ArInvoicePage struct {
 	Refusal                  *Refusal
 	Post                     *ArInvoicePostForm
 	Reverse                  *ArInvoiceReverseForm
+	Refund                   *RefundOffer     // a posted credit memo's refund (V015)
 	EInvoice                 *ArEInvoicePanel // nil: not shown
 }
 

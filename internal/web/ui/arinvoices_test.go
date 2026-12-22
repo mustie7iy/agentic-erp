@@ -70,6 +70,7 @@ func arInvoicePage(full bool) ArInvoicePage {
 	ip.Items[0].TaxCode, ip.Items[0].Region, ip.Items[0].CostCenter, ip.Items[0].ProfitCenter = "S5", "AE-DU", "CC1", "PC1"
 	ip.Memos, ip.NewMemo, ip.CustomerPath, ip.Statement, ip.Audit = "/customer-invoices?x=1", "/customer-invoices/new?x=1", "/customers/1", "/receivables/statement", "/audit"
 	ip.Done, ip.Refusal = i18n.ArInvoiceDoneSent, &r
+	ip.Refund = &RefundOffer{Action: "/customer-invoices/1/refund", CSRF: "c", ETag: `"1"`, Key: "k"}
 	ip.Reverse = &ArInvoiceReverseForm{Action: "/customer-invoices/1/reverse", CSRF: "c", ETag: `"1"`, Key: "k", Reason: "x", ReasonError: i18n.ActionReasonNeeded,
 		DateError: i18n.ActionDateInvalid}
 	ip.EInvoice = &ArEInvoicePanel{Doc: arEInvoice(), Download: "/customer-invoices/1/e-invoice/content", Why: i18n.ArInvoiceSendNoConnector,
