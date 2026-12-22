@@ -95,3 +95,30 @@ func TestCashJobsInTheBrowser(t *testing.T) {
 		}
 	}
 }
+
+// TestLiquidityInTheBrowser: the liquidity pages of company 2000 (its
+// actuals and their lines, the group's forecast, the snapshots, one
+// snapshot and its lines, the exports, the variance of the week from 20
+// April, its comments and the memo records with their forms) in English,
+// French and the right-to-left pseudo-locale, at a desktop's and a
+// phone's width, with every check of TestPagesInTheBrowser and axe at
+// zero.
+func TestLiquidityInTheBrowser(t *testing.T) {
+	browserCtx := browse(t)
+	l := newLiquidity(t)
+	src := axe(t)
+	signIn(t, browserCtx, l.stack)
+	co, snapshot := l.company(), "/cash/snapshots/"+l.snapshot.String()
+	paths := []string{"/cash/actuals" + co, "/cash/actuals/lines" + co, "/cash/group", "/cash/snapshots" + co, "/cash/snapshots/new",
+		snapshot, snapshot + "/flows?currency=EUR", "/cash/exports" + co, "/cash/variance" + co + "&from=2026-04-20&to=2026-04-26&lag=7",
+		"/cash/variance/comments" + co, "/cash/memo-records" + co, "/cash/memo-records/new" + co, "/cash/memo-records/upload" + co}
+	for _, lg := range []lang{{"", "en", "ltr"}, {"fr-CA", "fr-CA", "ltr"}, {"ar-XB", "ar-XB", "rtl"}} {
+		for _, width := range []int64{1280, 390} {
+			for _, path := range paths {
+				t.Run(fmt.Sprintf("%s %d %s", lg.lang, width, path), func(t *testing.T) {
+					checkPage(t, browserCtx, l.stack, src, lg.header, lg.lang, lg.dir, width, path)
+				})
+			}
+		}
+	}
+}

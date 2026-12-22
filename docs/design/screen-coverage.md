@@ -19,7 +19,7 @@ An operation without a screen is in one of four categories:
 | analytics | 27 | 27 | 0 | 0 | 0 | 0 |
 | assets | 30 | 30 | 0 | 0 | 0 | 0 |
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
-| cash | 31 | 3 | 2 | 0 | 0 | 26 |
+| cash | 31 | 29 | 2 | 0 | 0 | 0 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 812 | 598 | 22 | 5 | 21 | 166 |
+| **All** | 812 | 624 | 22 | 5 | 21 | 140 |
 
 ## agents
 
@@ -169,46 +169,46 @@ An operation without a screen is in one of four categories:
 
 ## cash
 
-### With a screen (3)
+### With a screen (29)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listCashActualLines` | List the bank statement lines behind a company's cash actuals | `GET /cash/actuals/lines` |
+| `getCashActuals` | Get a company's cash actuals by liquidity item and bucket | `GET /cash/actuals` |
+| `listCashExports` | List the exports of snapshots to treasury systems | `GET /cash/exports` |
+| `getCashExport` | Get an export of a snapshot to a treasury system | `GET /cash/exports/{id}` |
 | `getCashPosition` | Get a company's daily cash position | `GET /cash` |
+| `listCashSnapshots` | List snapshots of the liquidity forecast | `GET /cash/snapshots` |
+| `takeCashSnapshot` | Take a snapshot of the liquidity forecast | `POST /cash/snapshots/new` |
+| `getCashSnapshot` | Get a snapshot of the liquidity forecast | `GET /cash/snapshots/{id}`, `POST /cash/snapshots/{id}/export` |
+| `createCashExport` | Export a snapshot of the liquidity forecast to a treasury system | `POST /cash/snapshots/{id}/export` |
+| `listCashSnapshotFlows` | List the flows of a snapshot of the liquidity forecast | `GET /cash/snapshots/{id}/flows` |
+| `getGroupLiquidityForecast` | Get the liquidity forecast across companies, in group currency | `GET /cash/group` |
 | `getLiquidityForecast` | Get a company's liquidity forecast | `GET /cash/forecast` |
 | `listLiquidityForecastFlows` | List the flows and documents behind a liquidity forecast's bucket and item | `GET /cash/forecast/flows` |
+| `getLiquidityForecastVariance` | Get a company's forecast variance for a period, attributed | `GET /cash/variance` |
+| `listForecastVarianceComments` | List comments on the forecast variance | `GET /cash/variance/comments` |
+| `createForecastVarianceComment` | Comment on a row of the forecast variance | `POST /cash/variance/comments/new` |
+| `getForecastVarianceComment` | Get a comment on the forecast variance | `GET /cash/variance/comments/{id}`, `POST /cash/variance/comments/{id}/{verb}` |
+| `acceptForecastVarianceCommentProposal` | Accept the forecast agent's proposed variance comment | `POST /cash/variance/comments/{id}/{verb}` |
+| `rejectForecastVarianceCommentProposal` | Reject the forecast agent's proposed variance comment | `POST /cash/variance/comments/{id}/{verb}` |
+| `listForecastVarianceDocuments` | List the documents behind a company's attributed forecast variance | `GET /cash/variance/documents` |
+| `uploadMemoRecords` | Upload a batch of memo records | `POST /cash/memo-records/upload` |
+| `listMemoRecords` | List memo records | `GET /cash/memo-records` |
+| `createMemoRecord` | Create a memo record | `POST /cash/memo-records/new` |
+| `getMemoRecord` | Get a memo record | `GET /cash/memo-records/{id}`, `GET /cash/memo-records/{id}/edit`, `POST /cash/memo-records/{id}/edit`, and 1 more |
+| `updateMemoRecord` | Change a memo record | `POST /cash/memo-records/{id}/edit` |
+| `acceptMemoRecordProposal` | Accept an agent's proposed memo record | `POST /cash/memo-records/{id}/{verb}` |
+| `cancelMemoRecord` | Cancel a memo record or one occurrence | `POST /cash/memo-records/{id}/{verb}` |
+| `realiseMemoRecord` | Mark a memo record realised | `POST /cash/memo-records/{id}/{verb}` |
+| `rejectMemoRecordProposal` | Reject an agent's proposed memo record | `POST /cash/memo-records/{id}/{verb}` |
 
-### Without a screen (28)
+### Without a screen (2)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCashActualLines` | List the bank statement lines behind a company's cash actuals | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCashActuals` | Get a company's cash actuals by liquidity item and bucket | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCashExports` | List the exports of snapshots to treasury systems | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCashExport` | Get an export of a snapshot to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCashSnapshots` | List snapshots of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `takeCashSnapshot` | Take a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCashSnapshot` | Get a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCashExport` | Export a snapshot of the liquidity forecast to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCashSnapshotFlows` | List the flows of a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getGroupLiquidityForecast` | Get the liquidity forecast across companies, in group currency | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getLiquidityForecastVariance` | Get a company's forecast variance for a period, attributed | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `proposeForecastVarianceComment` | Propose a comment on a row of the forecast variance | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
-| `listForecastVarianceComments` | List comments on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createForecastVarianceComment` | Comment on a row of the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getForecastVarianceComment` | Get a comment on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `acceptForecastVarianceCommentProposal` | Accept the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `rejectForecastVarianceCommentProposal` | Reject the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listForecastVarianceDocuments` | List the documents behind a company's attributed forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `proposeMemoRecord` | Propose a memo record | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
-| `uploadMemoRecords` | Upload a batch of memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listMemoRecords` | List memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createMemoRecord` | Create a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getMemoRecord` | Get a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateMemoRecord` | Change a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `acceptMemoRecordProposal` | Accept an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `cancelMemoRecord` | Cancel a memo record or one occurrence | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `realiseMemoRecord` | Mark a memo record realised | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `rejectMemoRecordProposal` | Reject an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## closing
 
@@ -496,7 +496,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 676 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 703 more |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 148 more |
 | `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
@@ -529,7 +529,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listConnectors` | List connectors | `GET /connectors`, `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, and 4 more |
+| `listConnectors` | List connectors | `GET /cash/snapshots/{id}`, `POST /cash/snapshots/{id}/export`, `GET /connectors`, and 6 more |
 | `createConnector` | Create a connector | `POST /connectors/new` |
 | `getConnector` | Get a connector | `GET /connectors/{id}`, `POST /connectors/{id}/disable`, `GET /connectors/{id}/edit`, and 2 more |
 | `updateConnector` | Update a connector | `POST /connectors/{id}/edit` |
@@ -859,7 +859,7 @@ An operation without a screen is in one of four categories:
 | `listBankStatementPayments` | Search the payments a statement's lines may be matched to | `GET /bank/statements/{id}/lines/{line}/payments` |
 | `getBankStatementRules` | Get the rules a bank statement is matched and posted by | `GET /bank/statements/{id}`, `POST /bank/statements/{id}/accept`, `POST /bank/statements/{id}/exclude`, and 4 more |
 | `matchBankStatement` | Match a bank statement's lines | `POST /bank/statements/{id}/rules` |
-| `listHouseBanks` | List house banks | `GET /bank`, `GET /bank/house-banks/{id}/reconciliation`, `POST /bank/statements`, and 11 more |
+| `listHouseBanks` | List house banks | `GET /bank`, `GET /bank/house-banks/{id}/reconciliation`, `POST /bank/statements`, and 15 more |
 | `getBankReconciliation` | Reconcile a house bank's statements with the ledger | `GET /bank/house-banks/{id}/reconciliation` |
 | `listPaymentRuns` | List payment runs | `GET /payments`, `POST /payments/propose` |
 | `getPaymentRun` | Get a payment run | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 8 more |
@@ -1188,11 +1188,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 258 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 278 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 85 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 88 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
