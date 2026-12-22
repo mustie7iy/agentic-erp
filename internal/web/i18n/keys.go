@@ -6748,6 +6748,8 @@ const (
 	CoReportMarginRefused      Key = "coreport.margin.refused"
 	CoReportMarginChart        Key = "coreport.margin.chart"
 	CoReportMarginChartSub     Key = "coreport.margin.chart.sub"
+	CoReportProfitChart        Key = "coreport.profit.chart"
+	CoReportProfitChartSub     Key = "coreport.profit.chart.sub"
 	CoReportRevenue            Key = "coreport.revenue"
 	CoReportCostOfSales        Key = "coreport.costofsales"
 	CoReportMargin             Key = "coreport.margin"

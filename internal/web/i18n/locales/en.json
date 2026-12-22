@@ -6562,6 +6562,8 @@
   "coreport.margin.refused": "The margin report could not be shown",
   "coreport.margin.chart": "Margin by profit center in %s",
   "coreport.margin.chart.sub": "revenue less cost of sales, this page's rows",
+  "coreport.profit.chart": "Net revenue and margin by segment in %s",
+  "coreport.profit.chart.sub": "this page's segments, net revenue across and margin up",
   "coreport.revenue": "Revenue",
   "coreport.costofsales": "Cost of sales",
   "coreport.margin": "Margin",

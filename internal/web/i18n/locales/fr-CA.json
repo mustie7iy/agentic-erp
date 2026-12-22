@@ -6562,6 +6562,8 @@
   "coreport.margin.refused": "Le rapport de marge n'a pas pu être affiché",
   "coreport.margin.chart": "Marge par centre de profit en %s",
   "coreport.margin.chart.sub": "produits moins coût des ventes, lignes de cette page",
+  "coreport.profit.chart": "Produits nets et marge par segment en %s",
+  "coreport.profit.chart.sub": "segments de cette page, produits nets à l'horizontale et marge à la verticale",
   "coreport.revenue": "Produits",
   "coreport.costofsales": "Coût des ventes",
   "coreport.margin": "Marge",
