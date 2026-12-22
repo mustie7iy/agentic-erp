@@ -62,6 +62,9 @@ func yearCloseFacts(yp YearClosePage) ds.Facts {
 func yearCloseCards(yp YearClosePage) []templ.Component {
 	cards := []templ.Component{ds.Card{Title: ds.M(i18n.YearEndTasksTitle),
 		Body: ds.Group(ds.Progress{Label: ds.M(i18n.YearEndProgress, yp.Done, yp.Total), Done: int64(yp.Done), Total: int64(yp.Total)}, yearTasksTable(yp.Tasks))}}
+	if yp.Assign != nil {
+		cards = append(cards, ds.Card{Title: ds.M(i18n.ClosingAssignTitle), Body: assignForm("year-assign", *yp.Assign)})
+	}
 	if work := yearTaskFolds(yp.Tasks); len(work) > 0 {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.YearEndWorkTitle), Body: ds.Group(ds.Note{Body: ds.M(i18n.YearEndWorkLead), Muted: true}, work)})
 	}

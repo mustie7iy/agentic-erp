@@ -55,7 +55,7 @@ var yearTaskOps = map[string]Operation{
 // companies, ledgers and people on each, so none is looked up besides.
 var (
 	opYearCloses    = []Operation{opMe, opCompanies, {ID: "listYearCloses", HiddenBy: permYearEndRead}}
-	opYearClose     = []Operation{opMe, {ID: "getYearClose", HiddenBy: permYearEndRead}}
+	opYearClose     = append([]Operation{opMe, {ID: "getYearClose", HiddenBy: permYearEndRead}}, opPeople...)
 	opCarryForwards = []Operation{opMe, opCompanies, {ID: "listBalanceCarryForwards", HiddenBy: permReadEntries}}
 	opCarryForward  = []Operation{opMe, {ID: "getBalanceCarryForward", HiddenBy: permReadEntries},
 		{ID: "listBalanceCarryForwardBalances", HiddenBy: permReadEntries}}
@@ -72,6 +72,7 @@ func (s *Server) yearEndRoutes(route func(string, http.HandlerFunc)) {
 		route("POST "+ui.YearEndPath+"/{id}/"+verb, s.signedIn(s.csrf(s.actYearTask(verb))))
 	}
 	route("POST "+ui.YearEndPath+"/{id}/"+ui.YearEndSignOff, s.signedIn(s.csrf(s.signOffYearClose)))
+	route("POST "+ui.YearEndPath+"/{id}/"+ui.TaskAssign, s.signedIn(s.csrf(s.assignYearTask)))
 	route("GET "+ui.CarryForwardsPath, s.signedIn(s.carryForwards))
 	route("POST "+ui.CarryRunPath, s.signedIn(s.csrf(s.runCarryForward)))
 	route("GET "+ui.CarryForwardsPath+"/{id}", s.signedIn(s.carryForward))
@@ -94,6 +95,8 @@ var yearEndScreens = func() map[string][]Operation {
 	for verb, op := range yearTaskOps {
 		screens["POST "+ui.YearEndPath+"/{id}/"+verb] = append([]Operation{op}, opYearClose...)
 	}
+	screens["POST "+ui.YearEndPath+"/{id}/"+ui.TaskAssign] = append([]Operation{{ID: "updateYearCloseTask", HiddenBy: permYearEndManage, HumanOnly: true}},
+		opYearClose...)
 	return screens
 }()
 
