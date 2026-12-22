@@ -35132,9 +35132,8 @@ paths:
         - ledger.trading_partner_invalid
         - ledger.unknown_unit
         - receivables.document_cleared
-        # receivables.entered_from_source and .invoice_not_reversible are the reversal's refusals, which TestProblemCodes lists as
-        # the request's credit memo is reversed by receivables' code; the request reverses its own credit memo, which it entered, so
-        # neither is expected here.
+        # TestProblemCodes finds receivables.entered_from_source and .invoice_not_reversible in receivables' reversal, which this
+        # operation calls; neither can occur here, since the request reverses the credit memo it entered itself.
         - receivables.entered_from_source
         - receivables.invalid_status
         - receivables.invoice_not_reversible

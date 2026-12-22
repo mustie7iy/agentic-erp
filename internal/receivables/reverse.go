@@ -167,8 +167,8 @@ func sourceOf(v Invoice) string {
 			"(POST /v1/dunning-runs/{id}:cancel), not here."
 	}
 	return "sales document " + *v.SourceDocumentNumber + // named with its id (customer_invoice_source)
-		" (" + v.SourceDocumentID.String() + "); it is reversed by cancelling the credit memo request " +
-		"(POST /v1/credit-memo-requests/{id}:cancel) or the billing document that entered it, not here."
+		" (" + v.SourceDocumentID.String() + "); a credit memo request's is reversed by cancelling the request " +
+		"(POST /v1/credit-memo-requests/{id}:cancel), a billing document's cancellation's is not reversed; neither is reversed here."
 }
 
 // markReversed moves the memo from posted to reversed with its reversal.
