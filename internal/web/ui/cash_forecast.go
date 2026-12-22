@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"io"
 	"time"
 
 	"github.com/a-h/templ"
@@ -114,7 +116,7 @@ func forecastPage(fp ForecastPage) ds.DashboardPage {
 	p.Notice = ds.Group(notices...)
 	for _, c := range f.Currencies {
 		p.Tiles = append(p.Tiles, forecastTiles(c)...)
-		p.Cards = append(p.Cards, forecastChart(c, f.ReadDate),
+		p.Cards = append(p.Cards, forecastChart(c, f.ReadDate), forecastSankey(c),
 			ds.Card{Title: ds.M(i18n.CashPeriodsTitle, c.Currency), Body: forecastPeriodsTable(c), Foot: forecastBlockedFacts(c, f.Blocked), Span: 6},
 			ds.Card{Title: ds.M(i18n.CashItemsTitle, c.Currency), Body: forecastItemsTable(c), Span: 6})
 	}
@@ -146,6 +148,62 @@ func forecastChart(c ForecastCurrency, from time.Time) ds.SignedChart {
 			Value: wholeUnits(p.Closing.Amount), Exact: money(p.Closing)})
 	}
 	return chart
+}
+
+// forecastSankey is where a currency's cash comes from and goes in the
+// periods (the PO's cash flow view, 11 Dec 2026): from the opening
+// balance and the top liquidity items that bring cash in, through the
+// periods' flows, to the items that take it out and the balance at the
+// last period's end; a negative opening balance stands with what goes
+// out and a negative closing balance with what comes in, so that both
+// sides hold the same. The top items (level 0) are the ones that add up
+// to the currency's total (the API's contract), so none is counted
+// twice. Each node and flow stands at its amount's whole units, its
+// exact amount in its tooltip and the table; nothing is added up here.
+func forecastSankey(c ForecastCurrency) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		if len(c.Periods) == 0 {
+			return nil
+		}
+		s := ds.Sankey{Title: ds.M(i18n.CashSankeyTitle, c.Currency), Sub: ds.M(i18n.CashSankeySub), Source: ds.M(i18n.CashSankeyFrom),
+			Target: ds.M(i18n.CashSankeyTo), Series: ds.M(i18n.CashAmount), Span: 12,
+			Nodes: []ds.SankeyNode{{Label: ds.M(i18n.CashSankeyPeriods).String(ctx), Column: 1, Tone: ds.ChartTotal}}}
+		s = sankeyFlow(s, ds.M(i18n.CashOpening).String(ctx), ds.M(i18n.CashSankeyOverdraft).String(ctx), wholeUnits(c.Opening.Amount), c.Opening,
+			ds.ChartTotal, ds.ChartNegative)
+		for _, it := range c.Items {
+			if it.Level == 0 {
+				name := ds.M(i18n.CashUnclassified).String(ctx)
+				if it.Code != "" {
+					name = it.Code + " " + it.Name
+				}
+				s = sankeyFlow(s, name, name, wholeUnits(it.Total.Amount), it.Total, ds.ChartPositive, ds.ChartNegative)
+			}
+		}
+		closing := c.Periods[len(c.Periods)-1].Closing
+		s = sankeyFlow(s, ds.M(i18n.CashSankeyShortfall).String(ctx), ds.M(i18n.CashClosing).String(ctx), -wholeUnits(closing.Amount), closing,
+			ds.ChartNegative, ds.ChartTotal)
+		return s.Render(ctx, w)
+	})
+}
+
+// sankeyFlow adds a flow of v whole units to the Sankey, the exact amount
+// m in its tooltip and table: above zero, from a node named in into the
+// periods; below zero, from the periods into a node named out, as large
+// as v without its sign; at zero, nothing. The closing balance comes in
+// as minus its whole units, so that one below zero flows in as the
+// shortfall.
+func sankeyFlow(s ds.Sankey, in, out string, v int64, m Money, inTone, outTone string) ds.Sankey {
+	node, link := ds.SankeyNode{Label: in, Tone: inTone, Exact: money(m)}, ds.SankeyLink{From: len(s.Nodes), Exact: money(m)}
+	switch {
+	case v > 0:
+		link.Value = v
+	case v < 0:
+		node.Label, node.Column, node.Tone, link.From, link.To, link.Value = out, 2, outTone, 0, len(s.Nodes), -v
+	default:
+		return s
+	}
+	s.Nodes, s.Links = append(s.Nodes, node), append(s.Links, link)
+	return s
 }
 
 // forecastEmpty is a currency's table with no flow: a currency with an

@@ -19,21 +19,22 @@ import (
 func cashComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
-		"Cash":              Cash(signedIn(), cashPosition(true)),
-		"cash plain":        cashPage(cashPosition(false)),
-		"cash no company":   cashPage(CashPage{CashState: CashState{NoCompany: true}}),
-		"cash invalid":      cashPage(CashPage{Companies: []Option{}, CashState: CashState{Invalid: true}}),
-		"cash refused":      cashPage(CashPage{CashState: CashState{Refusal: &r}}),
-		"CashForecast":      CashForecast(signedIn(), forecast(true)),
-		"forecast plain":    forecastPage(forecast(false)),
-		"forecast empty":    forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, TimeZone: "UTC"}}),
-		"forecast no flows": forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, TimeZone: "UTC", Currencies: []ForecastCurrency{{Currency: "AED"}}}}),
-		"forecast to error": forecastPage(ForecastPage{Filters: ForecastFilters{Grain: "week", To: "x", ToError: i18n.FilterDateInvalid}}),
-		"CashFlows":         CashFlows(signedIn(), forecastFlows(true)),
-		"flows plain":       cashFlowsPage(forecastFlows(false)),
-		"flows to choose":   cashFlowsPage(ForecastFlowsPage{Forecast: CashForecastPath}),
-		"flows refused":     cashFlowsPage(ForecastFlowsPage{CashState: CashState{Refusal: &r}}),
-		"flows none":        cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{ReadDate: day}}),
+		"Cash":               Cash(signedIn(), cashPosition(true)),
+		"cash plain":         cashPage(cashPosition(false)),
+		"cash no company":    cashPage(CashPage{CashState: CashState{NoCompany: true}}),
+		"cash invalid":       cashPage(CashPage{Companies: []Option{}, CashState: CashState{Invalid: true}}),
+		"cash refused":       cashPage(CashPage{CashState: CashState{Refusal: &r}}),
+		"CashForecast":       CashForecast(signedIn(), forecast(true)),
+		"forecast plain":     forecastPage(forecast(false)),
+		"forecast empty":     forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, TimeZone: "UTC"}}),
+		"forecast overdrawn": forecastPage(overdrawn()),
+		"forecast no flows":  forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, TimeZone: "UTC", Currencies: []ForecastCurrency{{Currency: "AED"}}}}),
+		"forecast to error":  forecastPage(ForecastPage{Filters: ForecastFilters{Grain: "week", To: "x", ToError: i18n.FilterDateInvalid}}),
+		"CashFlows":          CashFlows(signedIn(), forecastFlows(true)),
+		"flows plain":        cashFlowsPage(forecastFlows(false)),
+		"flows to choose":    cashFlowsPage(ForecastFlowsPage{Forecast: CashForecastPath}),
+		"flows refused":      cashFlowsPage(ForecastFlowsPage{CashState: CashState{Refusal: &r}}),
+		"flows none":         cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{ReadDate: day}}),
 	}
 }
 
@@ -96,6 +97,14 @@ func forecast(full bool) ForecastPage {
 		Forecast: &Forecast{ReadDate: day, TimeZone: "Asia/Dubai", Blocked: true, TermExceptions: 2, Currencies: []ForecastCurrency{c, stale, gap}}}
 }
 
+// overdrawn is a forecast that opens and ends below zero, with flows in
+// that no rule classifies and a lower item's (which its top item counts).
+func overdrawn() ForecastPage {
+	return ForecastPage{Forecast: &Forecast{ReadDate: day, Currencies: []ForecastCurrency{{Currency: "AED", Opening: aed("-100.00"),
+		Items:   []ForecastItem{{Total: aed("50.00")}, {Code: "X", Level: 1, Total: aed("9.00")}, {Code: "Z", Total: aed("0.40")}},
+		Periods: []ForecastPeriod{{Start: day, Closing: aed("-50.00")}}}}}}
+}
+
 // forecastFlows is the flows' page: flows of every kind with a next
 // page; or one plain flow.
 func forecastFlows(full bool) ForecastFlowsPage {
@@ -140,7 +149,11 @@ func TestCashScreens(t *testing.T) {
 		"forecast": {forecastPage(forecast(true)), []string{"Balance at period end in AED", `aria-label="2026-10-22: Balance (250.50) AED"`, `class="c-neg"`,
 			"2 sales orders name a payment term that is not configured.", "of 1 house bank account", "Statement out of date", "Statement missing",
 			"Counted in the totals", "3 flows", `href="/cash/forecast/flows?currency=AED&amp;from=2026-10-22"`, `href="/cash/forecast/flows?liquidity_item=OPS"`,
-			"Not classified", "fortnight", "EUR by liquidity item", "USD by period", "Operating"}},
+			"Not classified", "fortnight", "EUR by liquidity item", "USD by period", "Operating", "Where the cash comes from and goes in AED",
+			`aria-label="Opening balance → Flows in the periods: 1,000.00 AED"`, `aria-label="Flows in the periods → OPS Operating: (350.50) AED"`,
+			`aria-label="Flows in the periods → Closing balance: 649.50 AED"`}},
+		"forecast overdrawn": {forecastPage(overdrawn()), []string{`aria-label="Flows in the periods → Overdraft at the start: (100.00) AED"`,
+			`aria-label="Not classified → Flows in the periods: 50.00 AED"`, `aria-label="Shortfall at the end → Flows in the periods: (50.00) AED"`}},
 		"forecast plain": {forecastPage(forecast(false)), []string{"Not counted", "0 flows"}},
 		"forecast empty": {forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day}}), []string{"No currency has a balance or a flow."}},
 		"forecast, a currency without flows": {forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, Currencies: []ForecastCurrency{{Currency: "AED",

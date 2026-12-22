@@ -1911,3 +1911,7 @@ enhancments").
   Plex Sans Arabic and Plex Mono are not here. Nothing was downloaded
   (the lane's brief: a download needs the product owner's yes), so the
   font stacks stay as they were and the tracker's leaf stays open.
+- **Where each chart stands** (decided by default, listed for the
+  product owner; a chart only where the screen already has its data, no
+  API change):
+  - Sankey, on the liquidity forecast (`/cash/forecast`, the coordinator's default for the cash flow view): per currency, the opening balance and the top liquidity items (level 0, which add up to the total, so nothing counts twice) that bring cash in, through the periods' flows, to the items that take it out and the balance at the last period's end; a negative opening balance stands with what goes out, a negative closing balance with what comes in.
