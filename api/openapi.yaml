@@ -22058,6 +22058,154 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/dunning-recipients:
+    get:
+      operationId: listDunningRecipients
+      tags:
+        - collections
+      summary: List dunning e-mail addresses
+      description: "The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071, ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one customer (`customer_id`)."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the address of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of dunning addresses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipientPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createDunningRecipient
+      tags:
+        - collections
+      summary: Add a customer's dunning e-mail address
+      description: "Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071): `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer has one address per company (409 `collections.recipient_exists`); it is changed with `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit record names the customer, not the address, and no event is published. A retry with the same `Idempotency-Key` answers the address added. Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_email
+        - collections.recipient_exists
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The dunning address to add.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DunningRecipientCreate"
+            examples:
+              add:
+                summary: Northwind's accounts payable
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+                  email: ap@northwind.example
+      responses:
+        "201":
+          description: "Created; the new dunning address."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-recipients/{id}":
+    patch:
+      operationId: updateDunningRecipient
+      tags:
+        - collections
+      summary: Change a customer's dunning e-mail address
+      description: "Changes the address, at the version the caller read (`If-Match`; 412 when another change came first; the version is the address's in `listDunningRecipients`). The address is an e-mail address alone (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the address they were queued with; a failed one goes to the new address when its run is sent again (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC 7396). An address of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_email
+        - collections.recipient_exists
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the dunning address.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/DunningRecipientUpdate"
+      responses:
+        "200":
+          description: The dunning address, changed.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/dunning-runs:
     get:
       operationId: listDunningRuns
@@ -22465,6 +22613,143 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DunningNoticePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}/notices/{notice_id}/letter":
+    get:
+      operationId: getDunningLetter
+      tags:
+        - collections
+      summary: Read a dunning notice written out as its letter
+      description: "A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071, ADR-0065 As built V071): a subject and a body in the company's text for the notice's level (`companies[].dunning.letters` of the configuration) in the customer's language (the business partner's `language`); where the company has none in that language, its first letter of the level as configured; where it has none for the level, the product's shipped English text (`source` says which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`), `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by item number: its document number, reference (`-` for none), net due date, days overdue and amount in its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's status. The name of a customer whose personal data is blocked is masked to a caller who may not read it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that does not exist, and so is a notice of another run."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - config.not_bootstrapped
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/NoticeId"
+      responses:
+        "200":
+          description: The notice written out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningLetter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}:send":
+    post:
+      operationId: sendDunningRun
+      tags:
+        - collections
+      summary: E-mail a confirmed dunning run's notices
+      description: "E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active integration connector of the kind `email` (`createConnector`), its password a secret under the tenant's own vault namespace. Each notice whose customer has a dunning address in the company (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no attachment, and queued in this request's transaction; it is sent after the commit, from the connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or sent already is left as it is, so sending the run again queues only what was not: a notice whose customer has an address since, and a `failed` one, queued again to the customer's address and in the letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run, so the same tag sends it again). A run that is not `confirmed` is refused (409 `collections.invalid_status`), as is a tenant without an active `email` connector (409 `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the run, the notice and the customer's number, never the address or the text; no event is published. A retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_status
+        - collections.no_mail_server
+        - config.not_bootstrapped
+        - integration.invalid_settings
+        - integration.secret_required
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "What the send queued, and the run's notices counted by e-mail status after it; the e-mails themselves are listed with `listDunningEmails`."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRunSent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}/emails":
+    get:
+      operationId: listDunningEmails
+      tags:
+        - collections
+      summary: List a dunning run's e-mails
+      description: "The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went), its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice never queued, its customer without a dunning address in the company. A run never sent lists every notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a company the caller may not act in is not found (404)."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: status
+          in: query
+          required: false
+          description: "Only the notices whose e-mail has this status (`pending`, `sent`, `failed`, `withdrawn`, `no_address`)."
+          schema:
+            type: string
+            maxLength: 32
+        - name: customer_id
+          in: query
+          required: false
+          description: Only this customer's notice.
+          schema:
+            type: string
+            format: uuid
+        - name: level
+          in: query
+          required: false
+          description: Only the notices at this dunning level.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 9
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: A page of the run's notices as e-mails.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningEmailPage"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -46862,6 +47147,7 @@ paths:
         - integration.ebics_not_certified
         - integration.invalid_secret_ref
         - integration.invalid_settings
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -47134,6 +47420,7 @@ paths:
         - integration.duplicate_name
         - integration.invalid_secret_ref
         - integration.invalid_settings
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -47195,6 +47482,7 @@ paths:
         - integration.ebics_not_certified
         - integration.invalid_settings
         - integration.invalid_status
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -49649,6 +49937,15 @@ components:
         type: string
         format: uuid
       example: "0192a000-0000-7000-8000-000000000d01"
+    NoticeId:
+      name: notice_id
+      in: path
+      required: true
+      description: Dunning notice identifier (UUIDv7).
+      schema:
+        type: string
+        format: uuid
+      example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
     BankAccountId:
       name: bank_account_id
       in: path
@@ -76412,6 +76709,147 @@ components:
               previous_level: 0
               level: 1
               interest_amount: {amount: "0.00", currency: CAD}
+    DunningLetter:
+      type: object
+      description: "A dunning notice written out as the letter the customer is sent (collections, V071)."
+      required: [dunning_notice_id, dunning_run_id, customer_id, customer_number, level, language, source, subject, body]
+      properties:
+        dunning_notice_id: {type: string, format: uuid, description: "The notice (`GET /v1/dunning-runs/{id}/notices`).", readOnly: true}
+        dunning_run_id: {type: string, format: uuid, description: "The run that proposed it (`GET /v1/dunning-runs/{id}`).", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        level: {type: integer, format: int32, minimum: 1, maximum: 9, description: "The notice's dunning level, which the letter is chosen by.", readOnly: true}
+        language: {type: string, pattern: "^[a-z]{2}$", description: "The language of the letter's text (ISO 639-1): the customer's where the company has a letter of the level in it.", readOnly: true}
+        source:
+          type: string
+          x-extensible-enum: [configured, shipped]
+          description: "Where the text came from: `configured`, the company's letter (`companies[].dunning.letters`); `shipped`, the product's English text, where the company has no letter for the level. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        subject: {type: string, minLength: 1, description: "The subject, the notice's values in place of its placeholders.", readOnly: true}
+        body: {type: string, minLength: 1, description: "The plain-text body, lines separated by line feeds, the notice's values in place of its placeholders.", readOnly: true}
+      examples:
+        - dunning_notice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+          dunning_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          level: 1
+          language: en
+          source: shipped
+          subject: "Payment reminder from Maple Manufacturing Ltd. (level 1)"
+          body: "Dear Northwind Traders,\n\nAccording to our records, the following items of your account BP100042 were overdue on 2026-12-20:\n\nDocument  Reference  Due date  Days overdue  Amount\n1800000001  CI100001  2026-12-10  10  1050.00 CAD\n..."
+    DunningRecipientCreate:
+      type: object
+      description: "A customer's dunning e-mail address in a company (V071)."
+      required: [legal_entity_id, customer_id, email]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose dunning letters go to the address: a legal entity the caller may act in."}
+        customer_id: {type: string, format: uuid, description: "The customer (a business partner)."}
+        email: {type: string, minLength: 3, maxLength: 254, description: "The address, alone, as an envelope holds it: no name, no angle brackets; another is refused (422 `collections.invalid_email`)."}
+    DunningRecipientUpdate:
+      type: object
+      description: "Merge patch of a dunning address: the address alone changes."
+      required: [email]
+      additionalProperties: false
+      properties:
+        email: {type: string, minLength: 3, maxLength: 254, description: "The new address, alone (422 `collections.invalid_email` otherwise)."}
+    DunningRecipient:
+      description: "A customer's dunning e-mail address in a company (collections, V071)."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, customer_id, customer_number, email]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number when the address was added.", readOnly: true}
+            email: {type: string, format: email, description: "The address the company's dunning letters to the customer are e-mailed to.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d96"
+          version: 1
+          created_at: "2026-12-21T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          updated_at: "2026-12-21T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          email: ap@northwind.example
+    DunningRecipientPage:
+      type: object
+      description: One page of dunning addresses.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/DunningRecipient"}
+          description: The dunning addresses on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    DunningEmail:
+      type: object
+      description: "A notice of a dunning run as an e-mail (collections, V071)."
+      required: [dunning_notice_id, customer_id, customer_number, level, status, attempts]
+      properties:
+        id: {type: string, format: uuid, description: "The e-mail; absent for a notice never queued (`no_address`). Its Message-ID is `<id@the sender's domain>`, the same each attempt.", readOnly: true}
+        dunning_notice_id: {type: string, format: uuid, description: "The notice (`getDunningLetter`).", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer.", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        level: {type: integer, format: int32, minimum: 1, maximum: 9, description: "The notice's dunning level.", readOnly: true}
+        status:
+          type: string
+          x-extensible-enum: [pending, sent, failed, withdrawn, no_address]
+          description: "`pending`: queued or being sent; `sent`: the tenant's mail server took it; `failed`: the server refused it or its last attempt failed, sent again with the run (`sendDunningRun`); `withdrawn`: its run was cancelled before it went; `no_address`: never queued, the customer has no dunning address in the company. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        recipient: {type: string, format: email, description: "The address it was queued to; absent for `no_address`.", readOnly: true}
+        language: {type: string, pattern: "^[a-z]{2}$", description: "The language of its letter; absent for `no_address`.", readOnly: true}
+        attempts: {type: integer, format: int32, minimum: 0, maximum: 6, description: "The attempts made since it was queued.", readOnly: true}
+        next_attempt_at: {type: string, format: date-time, description: "When it is tried next, while `pending`.", readOnly: true}
+        last_error: {type: string, description: "The code of its last failed attempt: `collections.mail_refused` (a 5xx reply, final), `collections.mail_sign_in_refused` (a 5xx reply to the sign-in or the sender: final, the connector to put right, not the address), `collections.mail_deferred` (a 4xx reply), `collections.mail_unreachable` (no connection, or the server's certificate not trusted), `collections.mail_insecure` (no STARTTLS offered), `collections.no_mail_server`, `collections.mail_outcome_unknown` (the last attempt's outcome never came), or the connector's own (`integration.secret_unavailable`, `integration.invalid_settings`). Open enumeration.", readOnly: true}
+        sent_at: {type: string, format: date-time, description: "When the server took it, once `sent`.", readOnly: true}
+    DunningEmailPage:
+      type: object
+      description: "A page of a dunning run's notices as e-mails, by customer number (V071)."
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/DunningEmail"}
+          description: "The notices on this page, by customer number."
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - items:
+            - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d97"
+              dunning_notice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+              customer_number: BP100042
+              level: 1
+              status: sent
+              recipient: ap@northwind.example
+              language: en
+              attempts: 1
+              sent_at: "2026-12-21T09:15:02Z"
+    DunningRunSent:
+      type: object
+      description: "What sending a dunning run did (V071): the e-mails it queued and queued again, and the run's notices counted by e-mail status after it. A status added to `DunningEmail.status` within /v1 is counted in a field added here."
+      required: [dunning_run_id, queued, requeued, pending, sent, failed, withdrawn, no_address]
+      properties:
+        dunning_run_id: {type: string, format: uuid, description: "The run.", readOnly: true}
+        queued: {type: integer, format: int32, minimum: 0, description: "E-mails this send queued for the first time.", readOnly: true}
+        requeued: {type: integer, format: int32, minimum: 0, description: "Failed e-mails this send queued again.", readOnly: true}
+        pending: {type: integer, format: int32, minimum: 0, description: "The run's e-mails waiting to go, these included.", readOnly: true}
+        sent: {type: integer, format: int32, minimum: 0, description: "The run's e-mails the server took.", readOnly: true}
+        failed: {type: integer, format: int32, minimum: 0, description: "The run's e-mails failed for now (none after a send, which queues them again).", readOnly: true}
+        withdrawn: {type: integer, format: int32, minimum: 0, description: "The run's e-mails withdrawn (none: only a confirmed run is sent).", readOnly: true}
+        no_address: {type: integer, format: int32, minimum: 0, description: "The run's notices whose customer has no dunning address in the company, nothing queued.", readOnly: true}
+      examples:
+        - dunning_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          queued: 41
+          requeued: 2
+          pending: 43
+          sent: 155
+          failed: 0
+          withdrawn: 0
+          no_address: 3
     DunningChargeDocument:
       type: object
       description: "The customer debit memo a confirmed dunning run posted a notice's charge and interest with (T76h): absent from a notice charged nothing, from one of a run not confirmed and from one of a company that names neither dunning account. Its gross amount is the notice's `charge_amount` and `interest_amount` together, in the company's currency."
@@ -91089,7 +91527,7 @@ components:
             settings:
               type: object
               additionalProperties: true
-              description: "Connector settings (endpoints, formats); never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+              description: "Connector settings (endpoints, formats); never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
             secret_ref:
               type: string
               description: "A reference to the credentials in the vault, under the tenant's own namespace: `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other reference, `env:` and `file:` among them, is refused with 422 `integration.invalid_secret_ref`: the server resolves it, and those name the server's own secrets. Path segments and the field are letters, digits, `.`, `_` and `-`."
@@ -91144,7 +91582,7 @@ components:
         settings:
           type: object
           additionalProperties: true
-          description: "Connector settings; never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+          description: "Connector settings; never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
         secret_ref:
           type: string
           description: "A reference to the credentials in the vault, under the tenant's own namespace: `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other reference, `env:` and `file:` among them, is refused with 422 `integration.invalid_secret_ref`: the server resolves it, and those name the server's own secrets. Path segments and the field are letters, digits, `.`, `_` and `-`."
@@ -91166,7 +91604,7 @@ components:
         settings:
           type: object
           additionalProperties: true
-          description: "Connector settings; replaced as a whole. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+          description: "Connector settings; replaced as a whole. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
         secret_ref:
           type:
             - string

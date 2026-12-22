@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-faster/jx"
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
@@ -190,7 +191,8 @@ func failureCalls(h *integration.Endpoints, e env, r failureRuns) map[string]fun
 	yes := func(int32) error { return nil }
 	return map[string]func(ctx context.Context) error{
 		"create connector": func(ctx context.Context) error {
-			_, err := h.CreateConnector(ctx, &gen.ConnectorCreate{Kind: "email", Name: "Mail", Settings: gen.ConnectorCreateSettings{},
+			_, err := h.CreateConnector(ctx, &gen.ConnectorCreate{Kind: "email", Name: "Mail", Settings: gen.ConnectorCreateSettings{"host": jx.Raw(`"smtp.example.com"`),
+				"security": jx.Raw(`"starttls"`), "username": jx.Raw(`"dunning@example.com"`), "from_address": jx.Raw(`"dunning@example.com"`)},
 				SecretRef: gen.NewOptString(vaulttest.TenantRef(e.Tenant.ID, "mail"))}, gen.CreateConnectorParams{})
 			return err
 		},

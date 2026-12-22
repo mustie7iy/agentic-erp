@@ -571,7 +571,13 @@ places, needed when a level charges interest, T76d; operational, tier 2;
 a company without levels has no dunning, §3.27; and `dunning.block_reasons`,
 optional, A008: each a former system's dunning block key `code` (one
 letter or digit, once) and the `reason`, up to 200 characters, a customer
-a migration run blocks from dunning for that key is blocked with; the revenue accounts a
+a migration run blocks from dunning for that key is blocked with; `dunning.letters`, optional, V071:
+the text a notice of a `level` the company duns by is written in, in a `language` of two lower-case letters
+(ISO 639-1), once per level and language, a `subject` of up to 200 and a plain-text `body` of up to 8,000
+characters, neither white space alone nor holding a control character, a line or paragraph separator or a
+bidirectional control but the body's line feeds and tabs,
+their `{placeholders}` those `config.LetterPlaceholders` names, `{items}` in the body alone; operational,
+tier 2; a level without a letter is written in the product's shipped English text; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
@@ -5496,6 +5502,18 @@ T76h (migration 000400) posts a confirmed run's charges and interest: a
 customer debit memo per notice charged anything, which `dunning_charge`
 names. T76i (migrations 000401, 000402) cancels a confirmed run: its
 recorded levels no longer count and its memos are reversed.
+V071 (migration 000644) e-mails a confirmed run's notices over the
+tenant's own mail server (an integration connector of the kind `email`):
+`dunning_recipient` is a customer's dunning address per company, one,
+an address alone, its address the only column the application changes;
+`dunning_email` is a notice sent as an e-mail, one per notice, the
+outbox of its send (ADR-0007), keeping the letter as queued, `pending`
+until the server takes it (`sent`) or refuses it or its sixth attempt
+fails (`failed`, with the code of why), `withdrawn` when its run was
+cancelled before it went; what it is for never changes, a sent or
+withdrawn one stays as it is, and a failed one only goes back to
+`pending` from no attempt, which alone may change its address and
+letter (trigger `dunning_email_kept`). Neither is deleted.
 
 ```mermaid
 erDiagram
@@ -5503,6 +5521,7 @@ erDiagram
   dunning_notice ||--o| dunning_charge : "charged by a debit memo when confirmed"
   dunning_notice ||--|{ dunning_notice_item : "has"
   dunning_notice_item ||--o| dunned_item : "recorded when confirmed"
+  dunning_notice ||--o| dunning_email : "e-mailed when sent"
   dunning_run { uuid id PK
     uuid legal_entity_id "tenancy"
     date key_date
@@ -5554,6 +5573,28 @@ erDiagram
     uuid dunning_run_id PK "the confirmed run"
     smallint level "1-9"
     date dunning_date "the run's key date" }
+  dunning_recipient { uuid id PK
+    uuid legal_entity_id "tenancy, one per customer"
+    uuid customer_id "partner"
+    text customer_number "when added"
+    text email "an address alone, 3-254"
+    int version }
+  dunning_email { uuid id PK
+    uuid dunning_run_id FK
+    uuid dunning_notice_id FK "one per notice"
+    uuid legal_entity_id "tenancy"
+    uuid customer_id "partner"
+    text customer_number
+    text recipient "as queued"
+    text language "the letter's"
+    text subject "one line"
+    text body "plain text, as queued"
+    text status "pending, sent, failed, withdrawn"
+    int attempts "0-6"
+    timestamptz next_attempt_at "while pending"
+    text last_error "a problem code"
+    timestamptz sent_at "once sent"
+    int version }
   dunning_charge { uuid dunning_notice_id PK
     uuid dunning_run_id "its notice's"
     uuid customer_invoice_id "receivables: the debit memo"
