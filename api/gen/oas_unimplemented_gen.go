@@ -7184,6 +7184,22 @@ func (UnimplementedHandler) GetMrpRun(ctx context.Context, params GetMrpRunParam
 	return r, ht.ErrNotImplemented
 }
 
+// GetMyPreferences implements getMyPreferences operation.
+//
+// The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned
+// at the top of its side bar, in the caller's order, the screens opened last (newest first, at most
+// five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them
+// has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation
+// reads or changes another principal's. Paths are the workspace's screens' paths, which the API does
+// not interpret: a client shows a path only where the caller's own navigation offers its screen, so a
+// preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is
+// held by everyone).
+//
+// GET /v1/me/preferences
+func (UnimplementedHandler) GetMyPreferences(ctx context.Context) (r GetMyPreferencesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetNumberRange implements getNumberRange operation.
 //
 // Returns one number range.
@@ -12426,6 +12442,20 @@ func (UnimplementedHandler) RecordAgentToolCall(ctx context.Context, req *AgentT
 	return r, ht.ErrNotImplemented
 }
 
+// RecordScreenVisit implements recordScreenVisit operation.
+//
+// Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen
+// opened before moves to the front rather than appearing twice. The web workspace calls it when a
+// person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is
+// activity, as a session's last use is: it moves no version and is not recorded in the audit trail.
+// The answer is the caller's preferences with the visit among the recent screens. Every person may
+// record their own (`identity.self.read` is held by everyone).
+//
+// POST /v1/me/recent-screens
+func (UnimplementedHandler) RecordScreenVisit(ctx context.Context, req *ScreenVisit, params RecordScreenVisitParams) (r RecordScreenVisitRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RecountPhysicalInventoryItems implements recountPhysicalInventoryItems operation.
 //
 // Sends counted items of a `counting` or `counted` document for a recount at the caller's version
@@ -15052,6 +15082,20 @@ func (UnimplementedHandler) UpdateMaterialValuation(ctx context.Context, req *Ma
 //
 // PATCH /v1/memo-records/{id}
 func (UnimplementedHandler) UpdateMemoRecord(ctx context.Context, req *MemoRecordUpdate, params UpdateMemoRecordParams) (r UpdateMemoRecordRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateMyPreferences implements updateMyPreferences operation.
+//
+// Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged;
+// `pinned` is replaced as a whole, in the order given. If-Match names the version read (`"0"` for a
+// caller who never changed them); the recent screens are not changed here and move no version.
+// Recorded in the audit trail (the fields changed, not their values). Agents are refused
+// (`x-agent: false`); people, and services, change their own alone. Every principal may change its own
+// (`identity.self.read` is held by everyone).
+//
+// PATCH /v1/me/preferences
+func (UnimplementedHandler) UpdateMyPreferences(ctx context.Context, req *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (r UpdateMyPreferencesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

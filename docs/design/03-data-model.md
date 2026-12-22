@@ -338,6 +338,17 @@ principal had on any past date can therefore be reconstructed for audit.
 Partner bank accounts and addresses follow the same pattern, ended no
 earlier than the database's yesterday (partner's day, ADR-0051; migration 000347).
 
+A person's **workspace preferences** (lane shellnav, migration 000621,
+ADR-0085 As built shellnav) are their own: `workspace_preference` holds
+the screens pinned to the web workspace's side bar (at most twelve
+distinct screen paths, in the person's order), the side bar's colour
+(`indigo`, `stone` or `graphite`) and a version, one row a person from
+their first change (none: the defaults at version 0); `recent_screen`
+holds the five screens opened last, newest first, one row a person, its
+paths and time alone changed. Both are keyed by `(tenant_id,
+principal_id)` with row-level security, never deleted by the application,
+and read and written only for the caller.
+
 ## 3.5 Configuration (`config`)
 
 ```mermaid

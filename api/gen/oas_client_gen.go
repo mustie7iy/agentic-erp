@@ -6219,6 +6219,19 @@ type Invoker interface {
 	//
 	// GET /v1/mrp-runs/{id}
 	GetMrpRun(ctx context.Context, params GetMrpRunParams) (GetMrpRunRes, error)
+	// GetMyPreferences invokes getMyPreferences operation.
+	//
+	// The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned
+	// at the top of its side bar, in the caller's order, the screens opened last (newest first, at most
+	// five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them
+	// has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation
+	// reads or changes another principal's. Paths are the workspace's screens' paths, which the API does
+	// not interpret: a client shows a path only where the caller's own navigation offers its screen, so a
+	// preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is
+	// held by everyone).
+	//
+	// GET /v1/me/preferences
+	GetMyPreferences(ctx context.Context) (GetMyPreferencesRes, error)
 	// GetNumberRange invokes getNumberRange operation.
 	//
 	// Returns one number range.
@@ -10489,6 +10502,17 @@ type Invoker interface {
 	//
 	// POST /v1/agent-sessions/{id}/tool-calls
 	RecordAgentToolCall(ctx context.Context, request *AgentToolCallCreate, params RecordAgentToolCallParams) (RecordAgentToolCallRes, error)
+	// RecordScreenVisit invokes recordScreenVisit operation.
+	//
+	// Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen
+	// opened before moves to the front rather than appearing twice. The web workspace calls it when a
+	// person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is
+	// activity, as a session's last use is: it moves no version and is not recorded in the audit trail.
+	// The answer is the caller's preferences with the visit among the recent screens. Every person may
+	// record their own (`identity.self.read` is held by everyone).
+	//
+	// POST /v1/me/recent-screens
+	RecordScreenVisit(ctx context.Context, request *ScreenVisit, params RecordScreenVisitParams) (RecordScreenVisitRes, error)
 	// RecountPhysicalInventoryItems invokes recountPhysicalInventoryItems operation.
 	//
 	// Sends counted items of a `counting` or `counted` document for a recount at the caller's version
@@ -12752,6 +12776,17 @@ type Invoker interface {
 	//
 	// PATCH /v1/memo-records/{id}
 	UpdateMemoRecord(ctx context.Context, request *MemoRecordUpdate, params UpdateMemoRecordParams) (UpdateMemoRecordRes, error)
+	// UpdateMyPreferences invokes updateMyPreferences operation.
+	//
+	// Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged;
+	// `pinned` is replaced as a whole, in the order given. If-Match names the version read (`"0"` for a
+	// caller who never changed them); the recent screens are not changed here and move no version.
+	// Recorded in the audit trail (the fields changed, not their values). Agents are refused
+	// (`x-agent: false`); people, and services, change their own alone. Every principal may change its own
+	// (`identity.self.read` is held by everyone).
+	//
+	// PATCH /v1/me/preferences
+	UpdateMyPreferences(ctx context.Context, request *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (UpdateMyPreferencesRes, error)
 	// UpdateOrgUnit invokes updateOrgUnit operation.
 	//
 	// Changes master data of an org unit. JSON Merge Patch (RFC 7396): absent fields are unchanged, `null`
@@ -64629,6 +64664,126 @@ func (c *Client) sendGetMrpRun(ctx context.Context, params GetMrpRunParams) (res
 
 	stage = "DecodeResponse"
 	result, err := decodeGetMrpRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetMyPreferences invokes getMyPreferences operation.
+//
+// The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned
+// at the top of its side bar, in the caller's order, the screens opened last (newest first, at most
+// five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them
+// has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation
+// reads or changes another principal's. Paths are the workspace's screens' paths, which the API does
+// not interpret: a client shows a path only where the caller's own navigation offers its screen, so a
+// preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is
+// held by everyone).
+//
+// GET /v1/me/preferences
+func (c *Client) GetMyPreferences(ctx context.Context) (GetMyPreferencesRes, error) {
+	res, err := c.sendGetMyPreferences(ctx)
+	return res, err
+}
+
+func (c *Client) sendGetMyPreferences(ctx context.Context) (res GetMyPreferencesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getMyPreferences"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/me/preferences"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetMyPreferencesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/me/preferences"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetMyPreferencesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetMyPreferencesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -131668,6 +131823,141 @@ func (c *Client) sendRecordAgentToolCall(ctx context.Context, request *AgentTool
 	return result, nil
 }
 
+// RecordScreenVisit invokes recordScreenVisit operation.
+//
+// Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen
+// opened before moves to the front rather than appearing twice. The web workspace calls it when a
+// person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is
+// activity, as a session's last use is: it moves no version and is not recorded in the audit trail.
+// The answer is the caller's preferences with the visit among the recent screens. Every person may
+// record their own (`identity.self.read` is held by everyone).
+//
+// POST /v1/me/recent-screens
+func (c *Client) RecordScreenVisit(ctx context.Context, request *ScreenVisit, params RecordScreenVisitParams) (RecordScreenVisitRes, error) {
+	res, err := c.sendRecordScreenVisit(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRecordScreenVisit(ctx context.Context, request *ScreenVisit, params RecordScreenVisitParams) (res RecordScreenVisitRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("recordScreenVisit"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/me/recent-screens"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RecordScreenVisitOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/me/recent-screens"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRecordScreenVisitRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RecordScreenVisitOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRecordScreenVisitResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RecountPhysicalInventoryItems invokes recountPhysicalInventoryItems operation.
 //
 // Sends counted items of a `counting` or `counted` document for a recount at the caller's version
@@ -152518,6 +152808,152 @@ func (c *Client) sendUpdateMemoRecord(ctx context.Context, request *MemoRecordUp
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateMemoRecordResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateMyPreferences invokes updateMyPreferences operation.
+//
+// Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged;
+// `pinned` is replaced as a whole, in the order given. If-Match names the version read (`"0"` for a
+// caller who never changed them); the recent screens are not changed here and move no version.
+// Recorded in the audit trail (the fields changed, not their values). Agents are refused
+// (`x-agent: false`); people, and services, change their own alone. Every principal may change its own
+// (`identity.self.read` is held by everyone).
+//
+// PATCH /v1/me/preferences
+func (c *Client) UpdateMyPreferences(ctx context.Context, request *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (UpdateMyPreferencesRes, error) {
+	res, err := c.sendUpdateMyPreferences(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateMyPreferences(ctx context.Context, request *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (res UpdateMyPreferencesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateMyPreferences"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/me/preferences"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateMyPreferencesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/me/preferences"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateMyPreferencesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateMyPreferencesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateMyPreferencesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

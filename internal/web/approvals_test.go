@@ -79,10 +79,11 @@ func (r response) page(t *testing.T) page {
 func (p page) all(tag, class string) []*html.Node {
 	var out []*html.Node
 	walk(p.doc, func(n *html.Node) {
-		// The header's search of the screens is the shell's on every
-		// signed-in page, no form of the page's own: only a test that asks
-		// for it by its class gets it.
-		if class == "" && slices.Contains(strings.Fields(attrOf(n, "class")), "erp-shell-search") {
+		// The header's search of the screens and the form that loads the
+		// person's preferences are the shell's on every signed-in page, no
+		// form of the page's own: only a test that asks for one by its class
+		// gets it.
+		if class == "" && (slices.Contains(strings.Fields(attrOf(n, "class")), "erp-shell-search") || attrOf(n, "id") == "erp-quick") {
 			return
 		}
 		if n.Data == tag && (class == "" || slices.Contains(strings.Fields(attrOf(n, "class")), class)) {

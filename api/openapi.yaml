@@ -918,6 +918,130 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags:
+        - identity
+      summary: The caller's own workspace preferences
+      description: "The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned at the top of its side bar, in the caller's order, the screens opened last (newest first, at most five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation reads or changes another principal's. Paths are the workspace's screens' paths, which the API does not interpret: a client shows a path only where the caller's own navigation offers its screen, so a preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is held by everyone)."
+      x-permission: identity.self.read
+      x-problem-codes: []
+      responses:
+        "200":
+          description: The caller's preferences.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateMyPreferences
+      tags:
+        - identity
+      summary: Change the caller's own workspace preferences
+      description: "Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged; `pinned` is replaced as a whole, in the order given. If-Match names the version read (`\"0\"` for a caller who never changed them); the recent screens are not changed here and move no version. Recorded in the audit trail (the fields changed, not their values). Agents are refused (`x-agent: false`); people, and services, change their own alone. Every principal may change its own (`identity.self.read` is held by everyone)."
+      x-agent: false
+      x-permission: identity.self.read
+      x-problem-codes:
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the preferences.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/WorkspacePreferencesUpdate"
+      responses:
+        "200":
+          description: "Changed; the preferences after the change."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /v1/me/recent-screens:
+    post:
+      operationId: recordScreenVisit
+      tags:
+        - identity
+      summary: Record that the caller opened a screen
+      description: "Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen opened before moves to the front rather than appearing twice. The web workspace calls it when a person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is activity, as a session's last use is: it moves no version and is not recorded in the audit trail. The answer is the caller's preferences with the visit among the recent screens. Every person may record their own (`identity.self.read` is held by everyone)."
+      x-agent: false
+      x-permission: identity.self.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The screen opened.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScreenVisit"
+      responses:
+        "200":
+          description: "Recorded; the caller's preferences."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/principal-names:
     get:
       operationId: listPrincipalNames
@@ -50885,6 +51009,92 @@ components:
             - workflow.request.read
           barred_permissions: []
           autonomy_level: null
+    ScreenPath:
+      type: string
+      description: "A screen's path in the web workspace: `/`, or segments of lower-case letters, digits, `-` and `_`, each after one `/`."
+      pattern: "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
+      maxLength: 200
+      example: /fixed-assets
+    WorkspacePreferences:
+      type: object
+      description: "The caller's own workspace preferences (getMyPreferences)."
+      required:
+        - pinned
+        - recent
+        - sidebar
+        - version
+      properties:
+        pinned:
+          type: array
+          description: "The screens pinned at the top of the side bar, in the caller's order, at most twelve."
+          maxItems: 12
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ScreenPath"
+        recent:
+          type: array
+          description: "The screens opened last, newest first, at most five (recordScreenVisit)."
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ScreenPath"
+        sidebar:
+          type: string
+          description: "The side bar's colour, one of the design system's three: indigo (the default), stone or graphite. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - indigo
+            - stone
+            - graphite
+        version:
+          type: integer
+          format: int32
+          minimum: 0
+          description: "Optimistic-lock version of the pinned screens and the colour; equals the ETag. 0: never changed."
+      examples:
+        - pinned:
+            - /invoices
+            - /fixed-assets
+          recent:
+            - /asset-transfers
+            - /journal
+          sidebar: graphite
+          version: 3
+    WorkspacePreferencesUpdate:
+      type: object
+      description: "A merge patch for the caller's preferences (updateMyPreferences): absent fields are unchanged."
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        pinned:
+          type: array
+          description: "The pinned screens, replacing those pinned, in this order; empty unpins every one."
+          maxItems: 12
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ScreenPath"
+        sidebar:
+          type: string
+          description: "The side bar's colour; another value is refused with 422 `request.invalid_value`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - indigo
+            - stone
+            - graphite
+      examples:
+        - pinned:
+            - /invoices
+            - /fixed-assets
+          sidebar: graphite
+    ScreenVisit:
+      type: object
+      description: "A screen the caller opened (recordScreenVisit)."
+      required:
+        - path
+      additionalProperties: false
+      properties:
+        path:
+          $ref: "#/components/schemas/ScreenPath"
+      examples:
+        - path: /asset-transfers
     PrincipalNames:
       type: object
       description: "Names of principals (listPrincipalNames): the ones found, in the order asked."

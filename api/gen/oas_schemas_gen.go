@@ -31916,6 +31916,7 @@ func (*ConflictHeaders) realiseMemoRecordRes()                           {}
 func (*ConflictHeaders) receiveCustomerDownPaymentRes()                  {}
 func (*ConflictHeaders) reconcileMigrationRunRes()                       {}
 func (*ConflictHeaders) recordAgentToolCallRes()                         {}
+func (*ConflictHeaders) recordScreenVisitRes()                           {}
 func (*ConflictHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*ConflictHeaders) redateCostCenterRes()                            {}
 func (*ConflictHeaders) redateProfitCenterRes()                          {}
@@ -32037,6 +32038,7 @@ func (*ConflictHeaders) updateMaterialPlanRes()                          {}
 func (*ConflictHeaders) updateMaterialRes()                              {}
 func (*ConflictHeaders) updateMaterialValuationRes()                     {}
 func (*ConflictHeaders) updateMemoRecordRes()                            {}
+func (*ConflictHeaders) updateMyPreferencesRes()                         {}
 func (*ConflictHeaders) updateOrgUnitRes()                               {}
 func (*ConflictHeaders) updateParkedJournalEntryRes()                    {}
 func (*ConflictHeaders) updatePrincipalRes()                             {}
@@ -63495,6 +63497,14 @@ func (*GetMrpRunForbidden) getMrpRunRes() {}
 type GetMrpRunNotFound Problem
 
 func (*GetMrpRunNotFound) getMrpRunRes() {}
+
+type GetMyPreferencesBadRequest Problem
+
+func (*GetMyPreferencesBadRequest) getMyPreferencesRes() {}
+
+type GetMyPreferencesForbidden Problem
+
+func (*GetMyPreferencesForbidden) getMyPreferencesRes() {}
 
 type GetNumberRangeBadRequest Problem
 
@@ -121667,6 +121677,22 @@ type RecordAgentToolCallUnprocessableEntity Problem
 
 func (*RecordAgentToolCallUnprocessableEntity) recordAgentToolCallRes() {}
 
+type RecordScreenVisitBadRequest Problem
+
+func (*RecordScreenVisitBadRequest) recordScreenVisitRes() {}
+
+type RecordScreenVisitForbidden Problem
+
+func (*RecordScreenVisitForbidden) recordScreenVisitRes() {}
+
+type RecordScreenVisitPreconditionRequired Problem
+
+func (*RecordScreenVisitPreconditionRequired) recordScreenVisitRes() {}
+
+type RecordScreenVisitUnprocessableEntity Problem
+
+func (*RecordScreenVisitUnprocessableEntity) recordScreenVisitRes() {}
+
 type RecountPhysicalInventoryItemsBadRequest Problem
 
 func (*RecountPhysicalInventoryItemsBadRequest) recountPhysicalInventoryItemsRes() {}
@@ -139628,6 +139654,24 @@ type ScheduleReportUnprocessableEntity Problem
 
 func (*ScheduleReportUnprocessableEntity) scheduleReportRes() {}
 
+type ScreenPath string
+
+// A screen the caller opened (recordScreenVisit).
+// Ref: #/components/schemas/ScreenVisit
+type ScreenVisit struct {
+	Path ScreenPath `json:"path"`
+}
+
+// GetPath returns the value of Path.
+func (s *ScreenVisit) GetPath() ScreenPath {
+	return s.Path
+}
+
+// SetPath sets the value of Path.
+func (s *ScreenVisit) SetPath(val ScreenPath) {
+	s.Path = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/Segment
 type Segment struct {
@@ -140911,6 +140955,7 @@ func (*ServiceUnavailableHeaders) realiseMemoRecordRes()                     {}
 func (*ServiceUnavailableHeaders) receiveCustomerDownPaymentRes()            {}
 func (*ServiceUnavailableHeaders) reconcileMigrationRunRes()                 {}
 func (*ServiceUnavailableHeaders) recordAgentToolCallRes()                   {}
+func (*ServiceUnavailableHeaders) recordScreenVisitRes()                     {}
 func (*ServiceUnavailableHeaders) redateCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) redateProfitCenterRes()                    {}
 func (*ServiceUnavailableHeaders) redeliverWebhookDeliveryRes()              {}
@@ -140994,6 +141039,7 @@ func (*ServiceUnavailableHeaders) updateInternalOrderBudgetRes()             {}
 func (*ServiceUnavailableHeaders) updateInternalOrderSettlementRuleRes()     {}
 func (*ServiceUnavailableHeaders) updateLegalEntityRes()                     {}
 func (*ServiceUnavailableHeaders) updateMemoRecordRes()                      {}
+func (*ServiceUnavailableHeaders) updateMyPreferencesRes()                   {}
 func (*ServiceUnavailableHeaders) updateOrgUnitRes()                         {}
 func (*ServiceUnavailableHeaders) updateParkedJournalEntryRes()              {}
 func (*ServiceUnavailableHeaders) updatePrincipalRes()                       {}
@@ -149643,6 +149689,7 @@ func (*TooManyRequestsHeaders) getMetricAlertRes()                              
 func (*TooManyRequestsHeaders) getMetricWatcherRes()                            {}
 func (*TooManyRequestsHeaders) getMigrationRunRes()                             {}
 func (*TooManyRequestsHeaders) getMrpRunRes()                                   {}
+func (*TooManyRequestsHeaders) getMyPreferencesRes()                            {}
 func (*TooManyRequestsHeaders) getNumberRangeRes()                              {}
 func (*TooManyRequestsHeaders) getOperationRes()                                {}
 func (*TooManyRequestsHeaders) getOrgUnitRes()                                  {}
@@ -149967,6 +150014,7 @@ func (*TooManyRequestsHeaders) realiseMemoRecordRes()                           
 func (*TooManyRequestsHeaders) receiveCustomerDownPaymentRes()                  {}
 func (*TooManyRequestsHeaders) reconcileMigrationRunRes()                       {}
 func (*TooManyRequestsHeaders) recordAgentToolCallRes()                         {}
+func (*TooManyRequestsHeaders) recordScreenVisitRes()                           {}
 func (*TooManyRequestsHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*TooManyRequestsHeaders) redateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) redateProfitCenterRes()                          {}
@@ -150089,6 +150137,7 @@ func (*TooManyRequestsHeaders) updateMaterialPlanRes()                          
 func (*TooManyRequestsHeaders) updateMaterialRes()                              {}
 func (*TooManyRequestsHeaders) updateMaterialValuationRes()                     {}
 func (*TooManyRequestsHeaders) updateMemoRecordRes()                            {}
+func (*TooManyRequestsHeaders) updateMyPreferencesRes()                         {}
 func (*TooManyRequestsHeaders) updateOrgUnitRes()                               {}
 func (*TooManyRequestsHeaders) updateParkedJournalEntryRes()                    {}
 func (*TooManyRequestsHeaders) updatePrincipalRes()                             {}
@@ -150747,6 +150796,7 @@ func (*UnauthorizedHeaders) getMetricAlertRes()                              {}
 func (*UnauthorizedHeaders) getMetricWatcherRes()                            {}
 func (*UnauthorizedHeaders) getMigrationRunRes()                             {}
 func (*UnauthorizedHeaders) getMrpRunRes()                                   {}
+func (*UnauthorizedHeaders) getMyPreferencesRes()                            {}
 func (*UnauthorizedHeaders) getNumberRangeRes()                              {}
 func (*UnauthorizedHeaders) getOperationRes()                                {}
 func (*UnauthorizedHeaders) getOrgUnitRes()                                  {}
@@ -151071,6 +151121,7 @@ func (*UnauthorizedHeaders) realiseMemoRecordRes()                           {}
 func (*UnauthorizedHeaders) receiveCustomerDownPaymentRes()                  {}
 func (*UnauthorizedHeaders) reconcileMigrationRunRes()                       {}
 func (*UnauthorizedHeaders) recordAgentToolCallRes()                         {}
+func (*UnauthorizedHeaders) recordScreenVisitRes()                           {}
 func (*UnauthorizedHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*UnauthorizedHeaders) redateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) redateProfitCenterRes()                          {}
@@ -151193,6 +151244,7 @@ func (*UnauthorizedHeaders) updateMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) updateMaterialRes()                              {}
 func (*UnauthorizedHeaders) updateMaterialValuationRes()                     {}
 func (*UnauthorizedHeaders) updateMemoRecordRes()                            {}
+func (*UnauthorizedHeaders) updateMyPreferencesRes()                         {}
 func (*UnauthorizedHeaders) updateOrgUnitRes()                               {}
 func (*UnauthorizedHeaders) updateParkedJournalEntryRes()                    {}
 func (*UnauthorizedHeaders) updatePrincipalRes()                             {}
@@ -152999,6 +153051,66 @@ func (*UpdateMemoRecordPreconditionRequired) updateMemoRecordRes() {}
 type UpdateMemoRecordUnprocessableEntity Problem
 
 func (*UpdateMemoRecordUnprocessableEntity) updateMemoRecordRes() {}
+
+type UpdateMyPreferencesBadRequest Problem
+
+func (*UpdateMyPreferencesBadRequest) updateMyPreferencesRes() {}
+
+type UpdateMyPreferencesForbidden Problem
+
+func (*UpdateMyPreferencesForbidden) updateMyPreferencesRes() {}
+
+// UpdateMyPreferencesOKHeaders wraps WorkspacePreferences with response headers.
+type UpdateMyPreferencesOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           WorkspacePreferences
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateMyPreferencesOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateMyPreferencesOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateMyPreferencesOKHeaders) GetResponse() WorkspacePreferences {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateMyPreferencesOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateMyPreferencesOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateMyPreferencesOKHeaders) SetResponse(val WorkspacePreferences) {
+	s.Response = val
+}
+
+func (*UpdateMyPreferencesOKHeaders) recordScreenVisitRes()   {}
+func (*UpdateMyPreferencesOKHeaders) updateMyPreferencesRes() {}
+
+type UpdateMyPreferencesPreconditionFailed Problem
+
+func (*UpdateMyPreferencesPreconditionFailed) updateMyPreferencesRes() {}
+
+type UpdateMyPreferencesPreconditionRequired Problem
+
+func (*UpdateMyPreferencesPreconditionRequired) updateMyPreferencesRes() {}
+
+type UpdateMyPreferencesUnprocessableEntity Problem
+
+func (*UpdateMyPreferencesUnprocessableEntity) updateMyPreferencesRes() {}
 
 type UpdateOrgUnitBadRequest Problem
 
@@ -156387,6 +156499,119 @@ func (*WithdrawTaxReturnPreconditionRequired) withdrawTaxReturnRes() {}
 type WithdrawTaxReturnUnprocessableEntity Problem
 
 func (*WithdrawTaxReturnUnprocessableEntity) withdrawTaxReturnRes() {}
+
+// The caller's own workspace preferences (getMyPreferences).
+// Ref: #/components/schemas/WorkspacePreferences
+type WorkspacePreferences struct {
+	// The screens pinned at the top of the side bar, in the caller's order, at most twelve.
+	Pinned []ScreenPath `json:"pinned"`
+	// The screens opened last, newest first, at most five (recordScreenVisit).
+	Recent []ScreenPath `json:"recent"`
+	// The side bar's colour, one of the design system's three: indigo (the default), stone or graphite.
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Sidebar string `json:"sidebar"`
+	// Optimistic-lock version of the pinned screens and the colour; equals the ETag. 0: never changed.
+	Version int32 `json:"version"`
+}
+
+// GetPinned returns the value of Pinned.
+func (s *WorkspacePreferences) GetPinned() []ScreenPath {
+	return s.Pinned
+}
+
+// GetRecent returns the value of Recent.
+func (s *WorkspacePreferences) GetRecent() []ScreenPath {
+	return s.Recent
+}
+
+// GetSidebar returns the value of Sidebar.
+func (s *WorkspacePreferences) GetSidebar() string {
+	return s.Sidebar
+}
+
+// GetVersion returns the value of Version.
+func (s *WorkspacePreferences) GetVersion() int32 {
+	return s.Version
+}
+
+// SetPinned sets the value of Pinned.
+func (s *WorkspacePreferences) SetPinned(val []ScreenPath) {
+	s.Pinned = val
+}
+
+// SetRecent sets the value of Recent.
+func (s *WorkspacePreferences) SetRecent(val []ScreenPath) {
+	s.Recent = val
+}
+
+// SetSidebar sets the value of Sidebar.
+func (s *WorkspacePreferences) SetSidebar(val string) {
+	s.Sidebar = val
+}
+
+// SetVersion sets the value of Version.
+func (s *WorkspacePreferences) SetVersion(val int32) {
+	s.Version = val
+}
+
+// WorkspacePreferencesHeaders wraps WorkspacePreferences with response headers.
+type WorkspacePreferencesHeaders struct {
+	ETag     OptString
+	Response WorkspacePreferences
+}
+
+// GetETag returns the value of ETag.
+func (s *WorkspacePreferencesHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *WorkspacePreferencesHeaders) GetResponse() WorkspacePreferences {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *WorkspacePreferencesHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *WorkspacePreferencesHeaders) SetResponse(val WorkspacePreferences) {
+	s.Response = val
+}
+
+func (*WorkspacePreferencesHeaders) getMyPreferencesRes() {}
+
+// A merge patch for the caller's preferences (updateMyPreferences): absent fields are unchanged.
+// Ref: #/components/schemas/WorkspacePreferencesUpdate
+type WorkspacePreferencesUpdate struct {
+	// The pinned screens, replacing those pinned, in this order; empty unpins every one.
+	Pinned []ScreenPath `json:"pinned"`
+	// The side bar's colour; another value is refused with 422 `request.invalid_value`. Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	Sidebar OptString `json:"sidebar"`
+}
+
+// GetPinned returns the value of Pinned.
+func (s *WorkspacePreferencesUpdate) GetPinned() []ScreenPath {
+	return s.Pinned
+}
+
+// GetSidebar returns the value of Sidebar.
+func (s *WorkspacePreferencesUpdate) GetSidebar() OptString {
+	return s.Sidebar
+}
+
+// SetPinned sets the value of Pinned.
+func (s *WorkspacePreferencesUpdate) SetPinned(val []ScreenPath) {
+	s.Pinned = val
+}
+
+// SetSidebar sets the value of Sidebar.
+func (s *WorkspacePreferencesUpdate) SetSidebar(val OptString) {
+	s.Sidebar = val
+}
 
 // A company's close of one fiscal year (ADR-0060 §8): the ledgers it covers, each with its periods of
 // the year, and its checklist, copied from the close template's year tasks when it was opened.

@@ -10456,6 +10456,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A person's pinned and recent screens and side bar colour (lane shellnav, stored part): getMyPreferences, updateMyPreferences (merge patch at If-Match, audited) and recordScreenVisit, the caller's own alone, in identity.workspace_preference and identity.recent_screen (migration 000621); the side bar's Pinned and Opened last blocks drawn from the person's own navigation only, the header's pin of the page's screen and the account menu's Indigo, Stone and Graphite",
+      "r": "ADR-0085 As built (shellnav, stored part) · api/openapi.yaml (getMyPreferences, updateMyPreferences, recordScreenVisit) · internal/identity/preferences.go · db/migrations/000621_workspace_preference.up.sql · internal/web/preferences.go · scripts/walkthrough.sh (step 189, step_workspace_preferences)",
+      "src": "po:2026-12-21 · adr:ADR-0085",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence, and check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085)",
       "r": "ADR-0085 Defaults · internal/web/static/css/tokens.css · internal/web/ui/ds/fluent-icons.LICENSE",

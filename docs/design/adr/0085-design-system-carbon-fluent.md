@@ -1944,3 +1944,50 @@ part:
 - Defaults decided for the product owner's demonstrations: no module is
   open on a page of no module; the area's links are text without icons;
   the search jumps on one match or one exact name.
+
+Stored part (a slice of its own: contract, migration 000621, identity,
+walkthrough step 189):
+
+- **A person's preferences** are the API's: `getMyPreferences` (the
+  pinned screens in the person's order, at most twelve; the five opened
+  last, newest first; the side bar's colour, indigo by default; a
+  version, 0 until the first change), `updateMyPreferences` (merge patch
+  at If-Match, audited `identity.workspace_preference.update` with the
+  fields changed, not their values; a colour other than the three is
+  refused 422 `request.invalid_value`) and `recordScreenVisit` (`POST
+  /v1/me/recent-screens`: the screen goes to the front, once; no
+  version, no audit, as a session's last use). Each acts on the caller
+  alone (the principal of the request, never an id from it), under
+  `identity.self.read`, which every principal holds; the two writes are
+  `x-agent: false`. Paths are opaque to the API (a screen path's shape,
+  200 characters at most, never `//`).
+- **Stored** in `identity.workspace_preference` (one row a person, from
+  the first change: pinned, sidebar, version) and `identity.recent_screen`
+  (one row a person: at most five paths), both led by `tenant_id`, under
+  row-level security, referencing the principal; neither is deleted by the
+  application, and whose row it is never changes.
+- **Never wider than the side bar.** A signed-in person's page holds
+  placeholders and a form it sends once loaded (htmx, `POST
+  /preferences/quick?at=<the page's screen>` with the CSRF token) for the
+  fragment of their preferences, so a page's own calls and markup stay its own
+  (ADR-0052 §10's six reads unchanged). The fragment records the visit
+  when `at` is a screen of the person's navigation (`NavFor`) other than
+  the home page, else reads the preferences, and draws a pinned or
+  recent path only as a row of that navigation: neither block offers a
+  screen the side bar would not, and a path no longer offered is left
+  out. A failed call leaves the placeholders empty. Without script there
+  are no pinned or recent screens (the accordion and the search still
+  work).
+- **The pin** is a switch in the header on a page of a screen of the
+  navigation (not the home page): a POST with the CSRF token, read at
+  the current version and sent at it, that comes back to the screen.
+  Pins the person may no longer open take no place among the twelve and
+  are dropped by the next change; a thirteenth pin changes nothing and sends no change; a
+  change refused as stale is dropped. **The side bar's colour** is
+  chosen in the account menu (Indigo, Stone, Graphite); the script sets
+  the shell's `data-erp-sidebar` from the fragment and keeps it on the
+  browser for the next page.
+- A visit is a write (one idempotency record) the browser makes on each
+  page of a screen; it only moves the person's own recent screens among
+  those they may open. Listed for the product owner to overrule. The three routes are
+  round-tripped in the browser suite's form ledger (TestRoundTripsOfPreferences).

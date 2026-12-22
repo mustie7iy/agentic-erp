@@ -193,7 +193,7 @@ body {
   border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; text-align: start; text-decoration: none; cursor: pointer;
 }
 .erp-option:hover, .erp-menu-item:hover, .erp-option[data-active] { background: var(--layer-hover); }
-.erp-option[aria-selected="true"], .erp-menu-item[aria-checked="true"] { background: var(--layer-selected); }
+.erp-option[aria-selected="true"], .erp-menu-item[aria-checked="true"], .erp-menu-item[aria-pressed="true"] { background: var(--layer-selected); }
 .erp-option[aria-selected="true"]::after { content: ""; margin-inline-start: auto; inline-size: 16px; block-size: 16px; background: var(--brand); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / contain no-repeat; }
 [data-theme="dark"] .erp-option[aria-selected="true"]::after { background: var(--text-primary); }
 .erp-option-meta, .erp-menu-meta { margin-inline-start: auto; color: var(--text-helper); font-size: 12px; }
@@ -1183,3 +1183,9 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-subnav a:hover { color: var(--text-primary); }
 .erp-subnav a[aria-current="page"] { color: var(--text-primary); border-block-end-color: var(--brand); font-weight: 600; }
 .erp-shell-foot a { color: var(--link); }
+
+/* The person's preferences (lane shellnav): the header's pin, and the
+   account menu's side bar colours above the sign-out. */
+#erp-quick, #erp-pin, #erp-colours, .erp-shell-pin { display: contents; }
+.erp-shell-colours { display: grid; margin-block: 0 var(--space-4); margin-inline: 0; padding-block-end: var(--space-4); border-block-end: 1px solid var(--border-subtle); }
+.erp-shell-colours > p { margin: 0; padding: var(--space-4) var(--space-8); color: var(--text-secondary); }
