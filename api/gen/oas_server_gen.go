@@ -2970,6 +2970,31 @@ type Handler interface {
 	//
 	// POST /v1/material-documents
 	CreateMaterialDocument(ctx context.Context, req *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error)
+	// CreateMaterialMassChange implements createMaterialMassChange operation.
+	//
+	// Requests the same change of up to 500 materials at once (ADR-0082 As built V342; SAP MM17's mass
+	// maintenance, governed as SAP MDG's mass change request): a `material_group`, a status at one plant
+	// (`plant_status`: a configured plant status in force from `status_valid_from`, or `status` null
+	// removing the plant's), or both. The fields are checked once, as `updateMaterial` checks them (422
+	// `materials.unknown_material_group` naming `material_group`; `materials.plant_invalid`,
+	// `materials.unknown_plant_status` or `materials.invalid_plant_status` naming `plant_status`'s
+	// fields), a material named twice is refused (422 `materials.material_listed_twice` naming
+	// `material_ids[i]`), and then each material as `updateMaterial` checks a change of it, a refusal's
+	// detail leading with `material_ids[i]`: an unknown material (422 `request.reference_not_found` naming
+	// `material_ids[i]`), a `pending` one (409 `materials.invalid_status`), one with a pending change (409
+	// `materials.change_pending`), one not extended to the plant whose status the change sets (422
+	// `materials.not_at_plant`). The plant's other fields and the material's other plants stay as they
+	// are. A material already as the change asks is left out and listed in `unchanged`; when every one is,
+	// the request is refused (422 `materials.nothing_to_change`). Each material it changes gets a pending
+	// material change of kind `update` naming the mass change (`listMaterialChanges?mass_change_id=`), as
+	// `updateMaterial` opens one, and takes no other change but a block until it is decided; one approval
+	// request (object type `material_mass_change`, approved by the role `process_owner`) decides them all:
+	// approved, each is applied to its material as it is then; rejected or withdrawn, each is closed
+	// alike. Audited, and each material change published as MaterialChangeChanged, each material changed
+	// as MaterialChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/material-mass-changes
+	CreateMaterialMassChange(ctx context.Context, req *MaterialMassChangeCreate, params CreateMaterialMassChangeParams) (CreateMaterialMassChangeRes, error)
 	// CreateMaterialPlan implements createMaterialPlan operation.
 	//
 	// Gives a material its planning data at a plant (ADR-0084 §4; SAP MARC's MRP view, MM02): how
@@ -6054,6 +6079,14 @@ type Handler interface {
 	//
 	// GET /v1/material-documents/{id}
 	GetMaterialDocument(ctx context.Context, params GetMaterialDocumentParams) (GetMaterialDocumentRes, error)
+	// GetMaterialMassChange implements getMaterialMassChange operation.
+	//
+	// One mass change of materials (ADR-0082 As built V342): what it sets, how many materials it changes
+	// and which it left out, its status and its approval request. Its material changes are listed by
+	// `listMaterialChanges?mass_change_id=`.
+	//
+	// GET /v1/material-mass-changes/{id}
+	GetMaterialMassChange(ctx context.Context, params GetMaterialMassChangeParams) (GetMaterialMassChangeRes, error)
 	// GetMaterialPlan implements getMaterialPlan operation.
 	//
 	// A material's planning data at a plant (ADR-0084 §4): its plant, company and material by code,
@@ -8289,8 +8322,8 @@ type Handler interface {
 	// ListMaterialChanges implements listMaterialChanges operation.
 	//
 	// Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it
-	// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, kind
-	// and status. Sortable by: `created_at`.
+	// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, mass
+	// change, kind and status. Sortable by: `created_at`.
 	//
 	// GET /v1/material-changes
 	ListMaterialChanges(ctx context.Context, params ListMaterialChangesParams) (ListMaterialChangesRes, error)
@@ -8303,6 +8336,13 @@ type Handler interface {
 	//
 	// GET /v1/material-documents
 	ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (ListMaterialDocumentsRes, error)
+	// ListMaterialMassChanges implements listMaterialMassChanges operation.
+	//
+	// Mass changes of materials (ADR-0082 As built V342), newest first, each as `getMaterialMassChange`
+	// gives it. Filtered by status. Sortable by: `created_at`.
+	//
+	// GET /v1/material-mass-changes
+	ListMaterialMassChanges(ctx context.Context, params ListMaterialMassChangesParams) (ListMaterialMassChangesRes, error)
 	// ListMaterialPlans implements listMaterialPlans operation.
 	//
 	// The planning data of materials at the plants of the companies the caller may act in (ADR-0084 §4;

@@ -305,7 +305,7 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Material, error) {
 	if err != nil {
 		return Material{}, err
 	}
-	c, err := insertChange(ctx, tx, p, KindCreate, m.ID, requestedOf(m, in, companies), in.Reason, dups, false)
+	c, err := insertChange(ctx, tx, p, KindCreate, m.ID, requestedOf(m, in, companies), in.Reason, dups, false, nil)
 	if err != nil {
 		return Material{}, err
 	}

@@ -31644,6 +31644,7 @@ func (*ConflictHeaders) createLeaseRunRes()                              {}
 func (*ConflictHeaders) createLegalEntityRes()                           {}
 func (*ConflictHeaders) createLegalHoldRes()                             {}
 func (*ConflictHeaders) createMaterialDocumentRes()                      {}
+func (*ConflictHeaders) createMaterialMassChangeRes()                    {}
 func (*ConflictHeaders) createMaterialPlanRes()                          {}
 func (*ConflictHeaders) createMaterialRes()                              {}
 func (*ConflictHeaders) createMaterialValuationRes()                     {}
@@ -40841,6 +40842,22 @@ func (*CreateMaterialDocumentUnprocessableEntity) createMaterialDocumentRes() {}
 type CreateMaterialForbidden Problem
 
 func (*CreateMaterialForbidden) createMaterialRes() {}
+
+type CreateMaterialMassChangeBadRequest Problem
+
+func (*CreateMaterialMassChangeBadRequest) createMaterialMassChangeRes() {}
+
+type CreateMaterialMassChangeForbidden Problem
+
+func (*CreateMaterialMassChangeForbidden) createMaterialMassChangeRes() {}
+
+type CreateMaterialMassChangePreconditionRequired Problem
+
+func (*CreateMaterialMassChangePreconditionRequired) createMaterialMassChangeRes() {}
+
+type CreateMaterialMassChangeUnprocessableEntity Problem
+
+func (*CreateMaterialMassChangeUnprocessableEntity) createMaterialMassChangeRes() {}
 
 type CreateMaterialPlanBadRequest Problem
 
@@ -63045,6 +63062,46 @@ type GetMaterialForbidden Problem
 
 func (*GetMaterialForbidden) getMaterialRes() {}
 
+type GetMaterialMassChangeBadRequest Problem
+
+func (*GetMaterialMassChangeBadRequest) getMaterialMassChangeRes() {}
+
+type GetMaterialMassChangeForbidden Problem
+
+func (*GetMaterialMassChangeForbidden) getMaterialMassChangeRes() {}
+
+type GetMaterialMassChangeNotFound Problem
+
+func (*GetMaterialMassChangeNotFound) getMaterialMassChangeRes() {}
+
+// GetMaterialMassChangeOKHeaders wraps MaterialMassChange with response headers.
+type GetMaterialMassChangeOKHeaders struct {
+	ETag     OptString
+	Response MaterialMassChange
+}
+
+// GetETag returns the value of ETag.
+func (s *GetMaterialMassChangeOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetMaterialMassChangeOKHeaders) GetResponse() MaterialMassChange {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetMaterialMassChangeOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetMaterialMassChangeOKHeaders) SetResponse(val MaterialMassChange) {
+	s.Response = val
+}
+
+func (*GetMaterialMassChangeOKHeaders) getMaterialMassChangeRes() {}
+
 type GetMaterialNotFound Problem
 
 func (*GetMaterialNotFound) getMaterialRes() {}
@@ -82760,6 +82817,14 @@ type ListMaterialDocumentsForbidden Problem
 
 func (*ListMaterialDocumentsForbidden) listMaterialDocumentsRes() {}
 
+type ListMaterialMassChangesBadRequest Problem
+
+func (*ListMaterialMassChangesBadRequest) listMaterialMassChangesRes() {}
+
+type ListMaterialMassChangesForbidden Problem
+
+func (*ListMaterialMassChangesForbidden) listMaterialMassChangesRes() {}
+
 type ListMaterialPlansBadRequest Problem
 
 func (*ListMaterialPlansBadRequest) listMaterialPlansRes() {}
@@ -84736,12 +84801,16 @@ type MaterialChange struct {
 	DuplicatesConfirmedBy OptUUID `json:"duplicates_confirmed_by"`
 	// When it was confirmed no duplicate; absent until then.
 	DuplicatesConfirmedAt OptDateTime `json:"duplicates_confirmed_at"`
-	// Its approval request (`GET /v1/approval-requests/{id}`); absent on a block.
+	// Its approval request (`GET /v1/approval-requests/{id}`); absent on a block and on a mass change's
+	// material change, whose mass change has it.
 	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// Who requested it.
 	RequestedBy uuid.UUID `json:"requested_by"`
 	// When it was applied; absent until then.
 	AppliedAt OptDateTime `json:"applied_at"`
+	// The mass change that opened it (`getMaterialMassChange`, ADR-0082 As built V342), whose one approval
+	// request decides it; absent on a change of the material alone.
+	MassChangeID OptUUID `json:"mass_change_id"`
 }
 
 // GetID returns the value of ID.
@@ -84849,6 +84918,11 @@ func (s *MaterialChange) GetAppliedAt() OptDateTime {
 	return s.AppliedAt
 }
 
+// GetMassChangeID returns the value of MassChangeID.
+func (s *MaterialChange) GetMassChangeID() OptUUID {
+	return s.MassChangeID
+}
+
 // SetID sets the value of ID.
 func (s *MaterialChange) SetID(val uuid.UUID) {
 	s.ID = val
@@ -84952,6 +85026,11 @@ func (s *MaterialChange) SetRequestedBy(val uuid.UUID) {
 // SetAppliedAt sets the value of AppliedAt.
 func (s *MaterialChange) SetAppliedAt(val OptDateTime) {
 	s.AppliedAt = val
+}
+
+// SetMassChangeID sets the value of MassChangeID.
+func (s *MaterialChange) SetMassChangeID(val OptUUID) {
+	s.MassChangeID = val
 }
 
 // MaterialChangeHeaders wraps MaterialChange with response headers.
@@ -86548,6 +86627,502 @@ func (s *MaterialHeaders) SetResponse(val Material) {
 }
 
 func (*MaterialHeaders) createMaterialRes() {}
+
+// Merged schema.
+// Ref: #/components/schemas/MaterialMassChange
+type MaterialMassChange struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The mass change's number, MM and eight digits.
+	Number string `json:"number"`
+	// `pending`: waiting for its approval. `applied`: each of its material changes written to its
+	// material. `rejected`: refused by its approver, its material changes rejected. `cancelled`: withdrawn
+	// by its requester, its material changes cancelled. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The material group it sets; absent when it sets none.
+	MaterialGroup OptString `json:"material_group"`
+	// The status it sets at a plant; absent when it sets none, or the plant is of a company the caller may
+	// not act in.
+	PlantStatus OptMaterialMassChangePlant `json:"plant_status"`
+	// Its requester's reason, empty when none was given.
+	Reason string `json:"reason"`
+	// How many materials it changes: one material change each (`listMaterialChanges?mass_change_id=`).
+	MaterialsChanged int32 `json:"materials_changed"`
+	// The materials it named that were already as it asks, left out, by number.
+	Unchanged []MaterialMassChangeMaterial `json:"unchanged"`
+	// Its approval request (`GET /v1/approval-requests/{id}`); absent when the configuration needed none.
+	WorkflowRequestID OptUUID `json:"workflow_request_id"`
+	// Who requested it.
+	RequestedBy uuid.UUID `json:"requested_by"`
+	// When it was applied; absent until then.
+	AppliedAt OptDateTime `json:"applied_at"`
+}
+
+// GetID returns the value of ID.
+func (s *MaterialMassChange) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *MaterialMassChange) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *MaterialMassChange) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *MaterialMassChange) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *MaterialMassChange) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *MaterialMassChange) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetNumber returns the value of Number.
+func (s *MaterialMassChange) GetNumber() string {
+	return s.Number
+}
+
+// GetStatus returns the value of Status.
+func (s *MaterialMassChange) GetStatus() string {
+	return s.Status
+}
+
+// GetMaterialGroup returns the value of MaterialGroup.
+func (s *MaterialMassChange) GetMaterialGroup() OptString {
+	return s.MaterialGroup
+}
+
+// GetPlantStatus returns the value of PlantStatus.
+func (s *MaterialMassChange) GetPlantStatus() OptMaterialMassChangePlant {
+	return s.PlantStatus
+}
+
+// GetReason returns the value of Reason.
+func (s *MaterialMassChange) GetReason() string {
+	return s.Reason
+}
+
+// GetMaterialsChanged returns the value of MaterialsChanged.
+func (s *MaterialMassChange) GetMaterialsChanged() int32 {
+	return s.MaterialsChanged
+}
+
+// GetUnchanged returns the value of Unchanged.
+func (s *MaterialMassChange) GetUnchanged() []MaterialMassChangeMaterial {
+	return s.Unchanged
+}
+
+// GetWorkflowRequestID returns the value of WorkflowRequestID.
+func (s *MaterialMassChange) GetWorkflowRequestID() OptUUID {
+	return s.WorkflowRequestID
+}
+
+// GetRequestedBy returns the value of RequestedBy.
+func (s *MaterialMassChange) GetRequestedBy() uuid.UUID {
+	return s.RequestedBy
+}
+
+// GetAppliedAt returns the value of AppliedAt.
+func (s *MaterialMassChange) GetAppliedAt() OptDateTime {
+	return s.AppliedAt
+}
+
+// SetID sets the value of ID.
+func (s *MaterialMassChange) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *MaterialMassChange) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *MaterialMassChange) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *MaterialMassChange) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *MaterialMassChange) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *MaterialMassChange) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetNumber sets the value of Number.
+func (s *MaterialMassChange) SetNumber(val string) {
+	s.Number = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialMassChange) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetMaterialGroup sets the value of MaterialGroup.
+func (s *MaterialMassChange) SetMaterialGroup(val OptString) {
+	s.MaterialGroup = val
+}
+
+// SetPlantStatus sets the value of PlantStatus.
+func (s *MaterialMassChange) SetPlantStatus(val OptMaterialMassChangePlant) {
+	s.PlantStatus = val
+}
+
+// SetReason sets the value of Reason.
+func (s *MaterialMassChange) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetMaterialsChanged sets the value of MaterialsChanged.
+func (s *MaterialMassChange) SetMaterialsChanged(val int32) {
+	s.MaterialsChanged = val
+}
+
+// SetUnchanged sets the value of Unchanged.
+func (s *MaterialMassChange) SetUnchanged(val []MaterialMassChangeMaterial) {
+	s.Unchanged = val
+}
+
+// SetWorkflowRequestID sets the value of WorkflowRequestID.
+func (s *MaterialMassChange) SetWorkflowRequestID(val OptUUID) {
+	s.WorkflowRequestID = val
+}
+
+// SetRequestedBy sets the value of RequestedBy.
+func (s *MaterialMassChange) SetRequestedBy(val uuid.UUID) {
+	s.RequestedBy = val
+}
+
+// SetAppliedAt sets the value of AppliedAt.
+func (s *MaterialMassChange) SetAppliedAt(val OptDateTime) {
+	s.AppliedAt = val
+}
+
+// A mass change of materials (ADR-0082 As built V342): the materials and what to set on each, a
+// `material_group`, a `plant_status` or both.
+// Ref: #/components/schemas/MaterialMassChangeCreate
+type MaterialMassChangeCreate struct {
+	// The materials to change (`GET /v1/materials/{id}`), each once.
+	MaterialIds []uuid.UUID `json:"material_ids"`
+	// The material group to set, one the configuration allows.
+	MaterialGroup OptString                  `json:"material_group"`
+	PlantStatus   OptMaterialMassPlantStatus `json:"plant_status"`
+	// Why, kept on the mass change and on each material change.
+	Reason OptString `json:"reason"`
+}
+
+// GetMaterialIds returns the value of MaterialIds.
+func (s *MaterialMassChangeCreate) GetMaterialIds() []uuid.UUID {
+	return s.MaterialIds
+}
+
+// GetMaterialGroup returns the value of MaterialGroup.
+func (s *MaterialMassChangeCreate) GetMaterialGroup() OptString {
+	return s.MaterialGroup
+}
+
+// GetPlantStatus returns the value of PlantStatus.
+func (s *MaterialMassChangeCreate) GetPlantStatus() OptMaterialMassPlantStatus {
+	return s.PlantStatus
+}
+
+// GetReason returns the value of Reason.
+func (s *MaterialMassChangeCreate) GetReason() OptString {
+	return s.Reason
+}
+
+// SetMaterialIds sets the value of MaterialIds.
+func (s *MaterialMassChangeCreate) SetMaterialIds(val []uuid.UUID) {
+	s.MaterialIds = val
+}
+
+// SetMaterialGroup sets the value of MaterialGroup.
+func (s *MaterialMassChangeCreate) SetMaterialGroup(val OptString) {
+	s.MaterialGroup = val
+}
+
+// SetPlantStatus sets the value of PlantStatus.
+func (s *MaterialMassChangeCreate) SetPlantStatus(val OptMaterialMassPlantStatus) {
+	s.PlantStatus = val
+}
+
+// SetReason sets the value of Reason.
+func (s *MaterialMassChangeCreate) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// MaterialMassChangeHeaders wraps MaterialMassChange with response headers.
+type MaterialMassChangeHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           MaterialMassChange
+}
+
+// GetETag returns the value of ETag.
+func (s *MaterialMassChangeHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *MaterialMassChangeHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *MaterialMassChangeHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *MaterialMassChangeHeaders) GetResponse() MaterialMassChange {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *MaterialMassChangeHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *MaterialMassChangeHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *MaterialMassChangeHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *MaterialMassChangeHeaders) SetResponse(val MaterialMassChange) {
+	s.Response = val
+}
+
+func (*MaterialMassChangeHeaders) createMaterialMassChangeRes() {}
+
+// A material a mass change names, by id and number.
+// Ref: #/components/schemas/MaterialMassChangeMaterial
+type MaterialMassChangeMaterial struct {
+	// The material (`GET /v1/materials/{id}`).
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *MaterialMassChangeMaterial) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *MaterialMassChangeMaterial) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *MaterialMassChangeMaterial) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *MaterialMassChangeMaterial) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// One page of material mass changes.
+// Ref: #/components/schemas/MaterialMassChangePage
+type MaterialMassChangePage struct {
+	// The mass changes on this page.
+	Items []MaterialMassChange `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *MaterialMassChangePage) GetItems() []MaterialMassChange {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *MaterialMassChangePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *MaterialMassChangePage) SetItems(val []MaterialMassChange) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *MaterialMassChangePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*MaterialMassChangePage) listMaterialMassChangesRes() {}
+
+// The status a mass change sets at a plant, with the plant's code and name.
+// Ref: #/components/schemas/MaterialMassChangePlant
+type MaterialMassChangePlant struct {
+	// The plant (`GET /v1/org-units/{id}`).
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's name, as it is now.
+	PlantName string `json:"plant_name"`
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The plant status's code; absent: the change removes the materials' status at the plant.
+	Status OptString `json:"status"`
+	// The day it is in force from; absent: at once.
+	StatusValidFrom OptDate `json:"status_valid_from"`
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *MaterialMassChangePlant) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *MaterialMassChangePlant) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetPlantName returns the value of PlantName.
+func (s *MaterialMassChangePlant) GetPlantName() string {
+	return s.PlantName
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MaterialMassChangePlant) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MaterialMassChangePlant) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetStatus returns the value of Status.
+func (s *MaterialMassChangePlant) GetStatus() OptString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialMassChangePlant) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *MaterialMassChangePlant) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *MaterialMassChangePlant) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetPlantName sets the value of PlantName.
+func (s *MaterialMassChangePlant) SetPlantName(val string) {
+	s.PlantName = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MaterialMassChangePlant) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MaterialMassChangePlant) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialMassChangePlant) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialMassChangePlant) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
+}
+
+// The status a mass change sets on its materials at one plant (ADR-0082 As built S1a5): a configured
+// plant status in force from `status_valid_from`, or none.
+// Ref: #/components/schemas/MaterialMassPlantStatus
+type MaterialMassPlantStatus struct {
+	// The plant (an org unit of kind `plant`) of a company the caller may act in.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant status's code, one the configuration lists (`materials.plant_statuses`); null removes the
+	// materials' status at the plant.
+	Status NilString `json:"status"`
+	// The plant company's day the status is in force from; absent: at once. Only with a status.
+	StatusValidFrom OptDate `json:"status_valid_from"`
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *MaterialMassPlantStatus) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetStatus returns the value of Status.
+func (s *MaterialMassPlantStatus) GetStatus() NilString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialMassPlantStatus) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *MaterialMassPlantStatus) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialMassPlantStatus) SetStatus(val NilString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialMassPlantStatus) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
+}
 
 // A unit of measure's dimensions, weights and GTIN (ADR-0082 As built S1a3; SAP MARM's BRGEW, GEWEI,
 // VOLUM, VOLEH, LAENG, BREIT, HOEHE, MEABM and EAN11, and MARA's NTGEW, from memory), each absent when
@@ -99274,6 +99849,98 @@ func (o OptMaterialDocumentReversal) Get() (v MaterialDocumentReversal, ok bool)
 
 // Or returns value if set, or given parameter if does not.
 func (o OptMaterialDocumentReversal) Or(d MaterialDocumentReversal) MaterialDocumentReversal {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialMassChangePlant returns new OptMaterialMassChangePlant with value set to v.
+func NewOptMaterialMassChangePlant(v MaterialMassChangePlant) OptMaterialMassChangePlant {
+	return OptMaterialMassChangePlant{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialMassChangePlant is optional MaterialMassChangePlant.
+type OptMaterialMassChangePlant struct {
+	Value MaterialMassChangePlant
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialMassChangePlant was set.
+func (o OptMaterialMassChangePlant) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialMassChangePlant) Reset() {
+	var v MaterialMassChangePlant
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialMassChangePlant) SetTo(v MaterialMassChangePlant) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialMassChangePlant) Get() (v MaterialMassChangePlant, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialMassChangePlant) Or(d MaterialMassChangePlant) MaterialMassChangePlant {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialMassPlantStatus returns new OptMaterialMassPlantStatus with value set to v.
+func NewOptMaterialMassPlantStatus(v MaterialMassPlantStatus) OptMaterialMassPlantStatus {
+	return OptMaterialMassPlantStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialMassPlantStatus is optional MaterialMassPlantStatus.
+type OptMaterialMassPlantStatus struct {
+	Value MaterialMassPlantStatus
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialMassPlantStatus was set.
+func (o OptMaterialMassPlantStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialMassPlantStatus) Reset() {
+	var v MaterialMassPlantStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialMassPlantStatus) SetTo(v MaterialMassPlantStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialMassPlantStatus) Get() (v MaterialMassPlantStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialMassPlantStatus) Or(d MaterialMassPlantStatus) MaterialMassPlantStatus {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -147055,6 +147722,7 @@ func (*TooManyRequestsHeaders) createLeaseRunRes()                              
 func (*TooManyRequestsHeaders) createLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) createLegalHoldRes()                             {}
 func (*TooManyRequestsHeaders) createMaterialDocumentRes()                      {}
+func (*TooManyRequestsHeaders) createMaterialMassChangeRes()                    {}
 func (*TooManyRequestsHeaders) createMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) createMaterialRes()                              {}
 func (*TooManyRequestsHeaders) createMaterialValuationRes()                     {}
@@ -147242,6 +147910,7 @@ func (*TooManyRequestsHeaders) getMarginReportRes()                             
 func (*TooManyRequestsHeaders) getMatchResultRes()                              {}
 func (*TooManyRequestsHeaders) getMaterialChangeRes()                           {}
 func (*TooManyRequestsHeaders) getMaterialDocumentRes()                         {}
+func (*TooManyRequestsHeaders) getMaterialMassChangeRes()                       {}
 func (*TooManyRequestsHeaders) getMaterialPlanRes()                             {}
 func (*TooManyRequestsHeaders) getMaterialRes()                                 {}
 func (*TooManyRequestsHeaders) getMaterialValuationRes()                        {}
@@ -147438,6 +148107,7 @@ func (*TooManyRequestsHeaders) listLiquidityForecastFlowsRes()                  
 func (*TooManyRequestsHeaders) listMatchResultsRes()                            {}
 func (*TooManyRequestsHeaders) listMaterialChangesRes()                         {}
 func (*TooManyRequestsHeaders) listMaterialDocumentsRes()                       {}
+func (*TooManyRequestsHeaders) listMaterialMassChangesRes()                     {}
 func (*TooManyRequestsHeaders) listMaterialPlansRes()                           {}
 func (*TooManyRequestsHeaders) listMaterialRevaluationsRes()                    {}
 func (*TooManyRequestsHeaders) listMaterialValuationsRes()                      {}
@@ -148150,6 +148820,7 @@ func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
 func (*UnauthorizedHeaders) createLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) createLegalHoldRes()                             {}
 func (*UnauthorizedHeaders) createMaterialDocumentRes()                      {}
+func (*UnauthorizedHeaders) createMaterialMassChangeRes()                    {}
 func (*UnauthorizedHeaders) createMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) createMaterialRes()                              {}
 func (*UnauthorizedHeaders) createMaterialValuationRes()                     {}
@@ -148337,6 +149008,7 @@ func (*UnauthorizedHeaders) getMarginReportRes()                             {}
 func (*UnauthorizedHeaders) getMatchResultRes()                              {}
 func (*UnauthorizedHeaders) getMaterialChangeRes()                           {}
 func (*UnauthorizedHeaders) getMaterialDocumentRes()                         {}
+func (*UnauthorizedHeaders) getMaterialMassChangeRes()                       {}
 func (*UnauthorizedHeaders) getMaterialPlanRes()                             {}
 func (*UnauthorizedHeaders) getMaterialRes()                                 {}
 func (*UnauthorizedHeaders) getMaterialValuationRes()                        {}
@@ -148533,6 +149205,7 @@ func (*UnauthorizedHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*UnauthorizedHeaders) listMatchResultsRes()                            {}
 func (*UnauthorizedHeaders) listMaterialChangesRes()                         {}
 func (*UnauthorizedHeaders) listMaterialDocumentsRes()                       {}
+func (*UnauthorizedHeaders) listMaterialMassChangesRes()                     {}
 func (*UnauthorizedHeaders) listMaterialPlansRes()                           {}
 func (*UnauthorizedHeaders) listMaterialRevaluationsRes()                    {}
 func (*UnauthorizedHeaders) listMaterialValuationsRes()                      {}

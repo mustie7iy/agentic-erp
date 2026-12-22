@@ -2991,6 +2991,31 @@ type Invoker interface {
 	//
 	// POST /v1/material-documents
 	CreateMaterialDocument(ctx context.Context, request *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error)
+	// CreateMaterialMassChange invokes createMaterialMassChange operation.
+	//
+	// Requests the same change of up to 500 materials at once (ADR-0082 As built V342; SAP MM17's mass
+	// maintenance, governed as SAP MDG's mass change request): a `material_group`, a status at one plant
+	// (`plant_status`: a configured plant status in force from `status_valid_from`, or `status` null
+	// removing the plant's), or both. The fields are checked once, as `updateMaterial` checks them (422
+	// `materials.unknown_material_group` naming `material_group`; `materials.plant_invalid`,
+	// `materials.unknown_plant_status` or `materials.invalid_plant_status` naming `plant_status`'s
+	// fields), a material named twice is refused (422 `materials.material_listed_twice` naming
+	// `material_ids[i]`), and then each material as `updateMaterial` checks a change of it, a refusal's
+	// detail leading with `material_ids[i]`: an unknown material (422 `request.reference_not_found` naming
+	// `material_ids[i]`), a `pending` one (409 `materials.invalid_status`), one with a pending change (409
+	// `materials.change_pending`), one not extended to the plant whose status the change sets (422
+	// `materials.not_at_plant`). The plant's other fields and the material's other plants stay as they
+	// are. A material already as the change asks is left out and listed in `unchanged`; when every one is,
+	// the request is refused (422 `materials.nothing_to_change`). Each material it changes gets a pending
+	// material change of kind `update` naming the mass change (`listMaterialChanges?mass_change_id=`), as
+	// `updateMaterial` opens one, and takes no other change but a block until it is decided; one approval
+	// request (object type `material_mass_change`, approved by the role `process_owner`) decides them all:
+	// approved, each is applied to its material as it is then; rejected or withdrawn, each is closed
+	// alike. Audited, and each material change published as MaterialChangeChanged, each material changed
+	// as MaterialChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/material-mass-changes
+	CreateMaterialMassChange(ctx context.Context, request *MaterialMassChangeCreate, params CreateMaterialMassChangeParams) (CreateMaterialMassChangeRes, error)
 	// CreateMaterialPlan invokes createMaterialPlan operation.
 	//
 	// Gives a material its planning data at a plant (ADR-0084 §4; SAP MARC's MRP view, MM02): how
@@ -6075,6 +6100,14 @@ type Invoker interface {
 	//
 	// GET /v1/material-documents/{id}
 	GetMaterialDocument(ctx context.Context, params GetMaterialDocumentParams) (GetMaterialDocumentRes, error)
+	// GetMaterialMassChange invokes getMaterialMassChange operation.
+	//
+	// One mass change of materials (ADR-0082 As built V342): what it sets, how many materials it changes
+	// and which it left out, its status and its approval request. Its material changes are listed by
+	// `listMaterialChanges?mass_change_id=`.
+	//
+	// GET /v1/material-mass-changes/{id}
+	GetMaterialMassChange(ctx context.Context, params GetMaterialMassChangeParams) (GetMaterialMassChangeRes, error)
 	// GetMaterialPlan invokes getMaterialPlan operation.
 	//
 	// A material's planning data at a plant (ADR-0084 §4): its plant, company and material by code,
@@ -8310,8 +8343,8 @@ type Invoker interface {
 	// ListMaterialChanges invokes listMaterialChanges operation.
 	//
 	// Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it
-	// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, kind
-	// and status. Sortable by: `created_at`.
+	// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, mass
+	// change, kind and status. Sortable by: `created_at`.
 	//
 	// GET /v1/material-changes
 	ListMaterialChanges(ctx context.Context, params ListMaterialChangesParams) (ListMaterialChangesRes, error)
@@ -8324,6 +8357,13 @@ type Invoker interface {
 	//
 	// GET /v1/material-documents
 	ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (ListMaterialDocumentsRes, error)
+	// ListMaterialMassChanges invokes listMaterialMassChanges operation.
+	//
+	// Mass changes of materials (ADR-0082 As built V342), newest first, each as `getMaterialMassChange`
+	// gives it. Filtered by status. Sortable by: `created_at`.
+	//
+	// GET /v1/material-mass-changes
+	ListMaterialMassChanges(ctx context.Context, params ListMaterialMassChangesParams) (ListMaterialMassChangesRes, error)
 	// ListMaterialPlans invokes listMaterialPlans operation.
 	//
 	// The planning data of materials at the plants of the companies the caller may act in (ADR-0084 §4;
@@ -34410,6 +34450,155 @@ func (c *Client) sendCreateMaterialDocument(ctx context.Context, request *Materi
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateMaterialDocumentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateMaterialMassChange invokes createMaterialMassChange operation.
+//
+// Requests the same change of up to 500 materials at once (ADR-0082 As built V342; SAP MM17's mass
+// maintenance, governed as SAP MDG's mass change request): a `material_group`, a status at one plant
+// (`plant_status`: a configured plant status in force from `status_valid_from`, or `status` null
+// removing the plant's), or both. The fields are checked once, as `updateMaterial` checks them (422
+// `materials.unknown_material_group` naming `material_group`; `materials.plant_invalid`,
+// `materials.unknown_plant_status` or `materials.invalid_plant_status` naming `plant_status`'s
+// fields), a material named twice is refused (422 `materials.material_listed_twice` naming
+// `material_ids[i]`), and then each material as `updateMaterial` checks a change of it, a refusal's
+// detail leading with `material_ids[i]`: an unknown material (422 `request.reference_not_found` naming
+// `material_ids[i]`), a `pending` one (409 `materials.invalid_status`), one with a pending change (409
+// `materials.change_pending`), one not extended to the plant whose status the change sets (422
+// `materials.not_at_plant`). The plant's other fields and the material's other plants stay as they
+// are. A material already as the change asks is left out and listed in `unchanged`; when every one is,
+// the request is refused (422 `materials.nothing_to_change`). Each material it changes gets a pending
+// material change of kind `update` naming the mass change (`listMaterialChanges?mass_change_id=`), as
+// `updateMaterial` opens one, and takes no other change but a block until it is decided; one approval
+// request (object type `material_mass_change`, approved by the role `process_owner`) decides them all:
+// approved, each is applied to its material as it is then; rejected or withdrawn, each is closed
+// alike. Audited, and each material change published as MaterialChangeChanged, each material changed
+// as MaterialChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/material-mass-changes
+func (c *Client) CreateMaterialMassChange(ctx context.Context, request *MaterialMassChangeCreate, params CreateMaterialMassChangeParams) (CreateMaterialMassChangeRes, error) {
+	res, err := c.sendCreateMaterialMassChange(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateMaterialMassChange(ctx context.Context, request *MaterialMassChangeCreate, params CreateMaterialMassChangeParams) (res CreateMaterialMassChangeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createMaterialMassChange"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/material-mass-changes"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateMaterialMassChangeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/material-mass-changes"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateMaterialMassChangeRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateMaterialMassChangeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateMaterialMassChangeResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -62950,6 +63139,139 @@ func (c *Client) sendGetMaterialDocument(ctx context.Context, params GetMaterial
 
 	stage = "DecodeResponse"
 	result, err := decodeGetMaterialDocumentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetMaterialMassChange invokes getMaterialMassChange operation.
+//
+// One mass change of materials (ADR-0082 As built V342): what it sets, how many materials it changes
+// and which it left out, its status and its approval request. Its material changes are listed by
+// `listMaterialChanges?mass_change_id=`.
+//
+// GET /v1/material-mass-changes/{id}
+func (c *Client) GetMaterialMassChange(ctx context.Context, params GetMaterialMassChangeParams) (GetMaterialMassChangeRes, error) {
+	res, err := c.sendGetMaterialMassChange(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetMaterialMassChange(ctx context.Context, params GetMaterialMassChangeParams) (res GetMaterialMassChangeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getMaterialMassChange"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/material-mass-changes/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetMaterialMassChangeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/material-mass-changes/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetMaterialMassChangeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetMaterialMassChangeResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -101903,8 +102225,8 @@ func (c *Client) sendListMatchResults(ctx context.Context, params ListMatchResul
 // ListMaterialChanges invokes listMaterialChanges operation.
 //
 // Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it
-// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, kind
-// and status. Sortable by: `created_at`.
+// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, mass
+// change, kind and status. Sortable by: `created_at`.
 //
 // GET /v1/material-changes
 func (c *Client) ListMaterialChanges(ctx context.Context, params ListMaterialChangesParams) (ListMaterialChangesRes, error) {
@@ -101965,6 +102287,23 @@ func (c *Client) sendListMaterialChanges(ctx context.Context, params ListMateria
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.MaterialID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "mass_change_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "mass_change_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.MassChangeID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
 			}
 			return nil
@@ -102353,6 +102692,192 @@ func (c *Client) sendListMaterialDocuments(ctx context.Context, params ListMater
 
 	stage = "DecodeResponse"
 	result, err := decodeListMaterialDocumentsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListMaterialMassChanges invokes listMaterialMassChanges operation.
+//
+// Mass changes of materials (ADR-0082 As built V342), newest first, each as `getMaterialMassChange`
+// gives it. Filtered by status. Sortable by: `created_at`.
+//
+// GET /v1/material-mass-changes
+func (c *Client) ListMaterialMassChanges(ctx context.Context, params ListMaterialMassChangesParams) (ListMaterialMassChangesRes, error) {
+	res, err := c.sendListMaterialMassChanges(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListMaterialMassChanges(ctx context.Context, params ListMaterialMassChangesParams) (res ListMaterialMassChangesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listMaterialMassChanges"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/material-mass-changes"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListMaterialMassChangesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/material-mass-changes"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListMaterialMassChangesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListMaterialMassChangesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

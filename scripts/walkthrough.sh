@@ -16616,7 +16616,7 @@ step_material() {
 # is refused until Mira confirms it is another material; Priya approves
 # it then, and Ada switches the check off again.
 step_material_governance() {
-  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted; the check for similar descriptions switched on, a nearly equal description listed with its score, its approval refused until confirmed no duplicate, then approved"
+  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted; the check for similar descriptions switched on, a nearly equal description listed with its score, its approval refused until confirmed no duplicate, then approved; both brackets regrouped by one mass change, rejected, then approved and moved back (V342)"
   local material=$MATERIAL second request version change
   [ -n "$material" ] || fail "step 122's material is not there"
   as mira
@@ -16690,7 +16690,57 @@ step_material_governance() {
   api 200 '"material \(.number) \(.description): \(.status)"' getMaterial -p "id=$second"
   expect "the confirmed material" "$(field .status)" "active"
   similar_materials
+  material_mass_change "$material" "$second"
   passed
+}
+
+# material_mass_change is V342 (ADR-0082 As built V342): Mira asks to
+# move both brackets of step 123 to the fasteners group in one mass
+# change, after a status at Toronto for both is refused, the typo bracket
+# not being there; one approval request for both, which Priya rejects, so
+# both stay brackets; then the same change approved, and a second mass
+# change moving them back, approved too, as step 177's spend by group
+# reads the bracket as a bracket.
+material_mass_change() {
+  local material=$1 second=$2 mass request
+  as mira
+  say "Mira asks for a status at Toronto for both brackets at once; the second is not extended to Toronto, so the"
+  say "whole mass change is refused, naming it by its place in the list (V342):"
+  refused 422 materials.not_at_plant createMaterialMassChange -body "{\"material_ids\": [\"$material\", \"$second\"],
+      \"plant_status\": {\"plant_id\": \"$PLANT\", \"status\": \"NP\"}}"
+  expect "the refused material" "$(field '.detail | startswith("material_ids[1]: ")')" "true"
+  say "She asks instead to move both into the fasteners group, one mass change with one approval request:"
+  api 201 '"mass change \(.number): \(.status), \(.materials_changed) materials, group \(.material_group)"' createMaterialMassChange \
+    -body "{\"material_ids\": [\"$material\", \"$second\"], \"material_group\": \"FASTENERS\", \"reason\": \"Brackets join the fasteners range\"}"
+  mass=$(field .id) request=$(field .workflow_request_id)
+  api 200 '.items[] | "  change \(.number) (\(.kind)) of \(.material_number): \(.status)"' listMaterialChanges -p "mass_change_id=$mass"
+  expect "its material changes" "$(field '[.items[] | "\(.kind) \(.status)"] | join(", ")')" "update pending, update pending"
+  as priya
+  QUIET=1 api 200 '' getApprovalRequest -p "id=$request"
+  api 200 '"approval request \(.object_type): \(.status)"' rejectApprovalRequest -p "id=$request" -if-match "$ETAG" \
+    -body '{"comment": "Brackets stay brackets until the range review."}'
+  as mira
+  api 200 '"mass change \(.number): \(.status)"' getMaterialMassChange -p "id=$mass"
+  expect "the rejected mass change" "$(field .status)" "rejected"
+  QUIET=1 api 200 '' listMaterialChanges -p "mass_change_id=$mass"
+  expect "its material changes rejected" "$(field '[.items[].status] | join(", ")')" "rejected, rejected"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's group" "$(field .material_group)" "BRACKETS"
+  say "The range review agrees; Mira asks again and Priya approves: both brackets move at once:"
+  QUIET=1 api 201 '' createMaterialMassChange -body "{\"material_ids\": [\"$material\", \"$second\"], \"material_group\": \"FASTENERS\",
+      \"reason\": \"Range review\"}"
+  approve priya "$(field .workflow_request_id)" "Range review agreed."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$second"
+  expect "the typo bracket's group" "$(field .material_group)" "FASTENERS"
+  say "Finance wants the brackets' spend reported under brackets after all (step 177): Mira moves both back, approved:"
+  api 201 '"mass change \(.number): \(.status), \(.materials_changed) materials, group \(.material_group)"' createMaterialMassChange \
+    -body "{\"material_ids\": [\"$second\", \"$material\"], \"material_group\": \"BRACKETS\", \"reason\": \"Spend by group\"}"
+  approve priya "$(field .workflow_request_id)" "Reported as brackets."
+  as mira
+  api 200 '.items[0] | "mass change \(.number): \(.status), applied \(.applied_at != null)"' listMaterialMassChanges -p status=applied
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's group again" "$(field .material_group)" "BRACKETS"
 }
 
 # material_plant_status is S1a5 (ADR-0082 As built S1a5): Mira gives the

@@ -7488,6 +7488,22 @@ erDiagram
   materials' default descriptions and `material_description_text_similar`
   on their further descriptions by language, not removed. The down
   refuses while a change requires a confirmation.
+- `materials.material_mass_change` (V342, migration 000600): one change
+  of up to 500 materials at once under one approval (ADR-0082 As built
+  V342), numbered `MM` and eight digits
+  (`material_mass_change_number_check`) once in the tenant
+  (`material_mass_change_number_once`), of status `pending`, `applied`,
+  `rejected` or `cancelled` (`material_mass_change_status_check`),
+  applied exactly when it has `applied_at`
+  (`material_mass_change_applied_check`). Its payload is an object
+  (`material_mass_change_payload_object`) holding what it sets and the
+  materials it left out. Its reason is at most 500 characters
+  (`material_mass_change_reason_check`), and it changes 1 to 500
+  materials (`material_mass_change_materials_changed_check`). The
+  tenant's are read by `material_mass_change_by_created`. Each material
+  change it opened names it (`material_change.mass_change_id`,
+  `material_change_mass_change_fkey`), read by
+  `material_change_by_mass_change`. The application deletes none.
 - `materials.unit_of_measure` (V336, migration 000584): a unit of
   measure of the tenant's own beyond the standard list (SAP T006 kept in
   CUNI, from memory), by `code` once in the tenant

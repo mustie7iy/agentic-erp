@@ -119,7 +119,7 @@ func changeAPI(c MaterialChange, refs changeRefs) gen.MaterialChange {
 		UpdatedBy: gen.NewOptUUID(c.UpdatedBy), Number: c.Number, Kind: c.Kind, MaterialID: c.MaterialID, MaterialNumber: m.Number,
 		MaterialDescription: m.Description, Status: c.Status, Requested: req, Reason: c.Reason, PossibleDuplicates: dups,
 		WorkflowRequestID: apitypes.OptUUID(c.WorkflowRequestID), RequestedBy: c.RequestedBy, DuplicateConfirmationRequired: c.ConfirmationRequired,
-		DuplicatesConfirmedBy: apitypes.OptUUID(c.ConfirmedBy)}
+		DuplicatesConfirmedBy: apitypes.OptUUID(c.ConfirmedBy), MassChangeID: apitypes.OptUUID(c.MassChangeID)}
 	if c.ConfirmedAt != nil {
 		out.DuplicatesConfirmedAt = gen.NewOptDateTime(*c.ConfirmedAt)
 	}
@@ -174,14 +174,15 @@ func (e *Endpoints) ListMaterialChanges(ctx context.Context, params gen.ListMate
 	if err != nil {
 		return nil, err
 	}
-	material := apitypes.Ptr[uuid.UUID](params.MaterialID)
-	scope := fmt.Sprintf("listMaterialChanges|%s|%s|%s", material, params.Kind.Value, params.Status.Value)
+	material, mass := apitypes.Ptr[uuid.UUID](params.MaterialID), apitypes.Ptr[uuid.UUID](params.MassChangeID)
+	scope := fmt.Sprintf("listMaterialChanges|%s|%s|%s|%s", material, params.Kind.Value, params.Status.Value, mass)
 	ks, err := e.Pages.Keyset(changeSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("materials: page of material changes: %w", err)
 	}
 	query, args := ks.SQL(`SELECT `+changeColumns+` FROM materials.material_change WHERE ($1::uuid IS NULL OR material_id = $1)
-		AND ($2 = '' OR kind = $2) AND ($3 = '' OR status = $3)`, []any{material, params.Kind.Value, params.Status.Value})
+		AND ($2 = '' OR kind = $2) AND ($3 = '' OR status = $3) AND ($4::uuid IS NULL OR mass_change_id = $4)`,
+		[]any{material, params.Kind.Value, params.Status.Value, mass})
 	rows, _ := tx.Query(ctx, query, args...)
 	cs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (MaterialChange, error) { return scanChange(r) })
 	if err != nil {

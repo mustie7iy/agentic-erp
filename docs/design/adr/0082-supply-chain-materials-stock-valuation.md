@@ -5698,3 +5698,64 @@ to be moved to unrestricted in SAP before the cutover.
   `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
   `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
   go-live run (`migrated_stock_types`).
+
+### V342 Mass changes of materials (2026-12-21)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V342, lane matmaster). SAP
+changes many materials at once with MM17 (mass maintenance), and SAP MDG
+governs such a change as one change request for many objects under one
+approval (both from memory). Here a planner changed materials one by one,
+each with its own approval request.
+
+- **What a mass change sets (decided by default).** The same material
+  group, the same status at one plant (with its valid-from day, or none,
+  removing it), or both, on up to 500 materials
+  (`materials.MaxMassMaterials`: a planner's selection of a group or a
+  plant's range, and what one transaction locks and writes). These are
+  the fields a range decision changes together. Descriptions, units and
+  measures are a material's own and stay single changes. A price is a
+  valuation's (S1d) and not changed here: a mass price change revalues
+  stock and posts, a money rule (listed for the product owner). A block
+  or unblock of many materials stays per material (backlog).
+- **Governed as a single change is.** `POST /v1/material-mass-changes`
+  (`createMaterialMassChange`, `materials.material.write`, human-only)
+  checks the fields once, as `updateMaterial` does. It then locks each
+  material in id order (ADR-0008: two mass changes of the same materials
+  take their locks in one order) and checks each as `updateMaterial`
+  checks a change of it. A refusal names the material by its index:
+  `material_ids[i]` as the field of an unknown material
+  (`request.reference_not_found`), or leading the detail of a pending
+  one, one with a pending change, or one not at the plant
+  (`materials.not_at_plant`). The plant's other fields and the
+  material's other plants are kept (`PlantInput`'s Keep fields). A
+  material already as asked is left out and listed in `unchanged`; when
+  every one is, it is refused (422 `materials.nothing_to_change`). The
+  request is all or nothing otherwise, as a single request is.
+- **One approval, a change per material.** Each material it changes gets
+  a pending `update` material change naming it (`mass_change_id`), as
+  `updateMaterial` opens one, so that the material takes no other change
+  but a block meanwhile (`material_change_one_pending`) and its history
+  reads as before. One approval request of the new object type
+  `material_mass_change` decides them all. It is decided by
+  `materials.change.approve` and the role `process_owner`, as a single
+  change is. Approved, each change is applied to its material as it is
+  then; rejected or withdrawn, each is closed alike. The decision locks
+  the materials in id order, then the mass change, then each change:
+  material before change, as everywhere (ADR-0008).
+- **Records and events.** `materials.material_mass_change` (migration
+  000600), numbered `MM` and eight digits. Its request and decision are
+  audited (`materials.mass_change.request`, `.apply`, `.reject`,
+  `.cancel`). It publishes no event of its own: each material change
+  publishes MaterialChangeChanged, and each material changed publishes
+  MaterialChanged. Those are what consumers act on, and a new event would
+  repeat them.
+- **Reads.** `getMaterialMassChange` and `listMaterialMassChanges`
+  (newest first, by status). `MaterialChange.mass_change_id` and
+  `listMaterialChanges?mass_change_id=` give its material changes. A
+  plant of a company the caller may not act in is not shown.
+- Tests: `TestMassChange`, `TestMassChangeRejected`,
+  `TestMassChangeRefusals`, `TestMassChangeRemovesStatus`,
+  `TestMassChangesConcurrent`, `TestMassChangeFailures` (materials);
+  `TestMaterialMassChangeRules`, `TestMaterialMassChangeDownRefused` (db). Walkthrough step 123
+  (`material_mass_change`).
