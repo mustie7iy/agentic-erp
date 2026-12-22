@@ -10443,5 +10443,14 @@
   "price.problem.currency": "La devise du montant et la devise choisie diffèrent.",
   "price.problem.percent": "Saisissez un pourcentage supérieur à -100 et d'au plus 1000, avec au plus six décimales.",
   "price.problem.condition": "La configuration n'a pas ce type de condition.",
-  "price.problem.group": "La configuration n'a pas ce groupe de prix."
+  "price.problem.group": "La configuration n'a pas ce groupe de prix.",
+  "revrec.run.actions": "Actions sur l'exécution",
+  "revrec.run.reverse.title": "Contrepasser l'exécution",
+  "revrec.run.reverse": "Contrepasser l'exécution",
+  "revrec.run.reverse.help": "Contrepasse chaque écriture que l'exécution a passée, à sa propre date comptable : sa période doit donc encore être ouverte. Seule la dernière exécution en vigueur de la société peut être contrepassée ; l'exécution est conservée, marquée contrepassée, et la période peut être exécutée de nouveau.",
+  "revrec.run.reverse.reason": "Motif",
+  "revrec.run.reverse.refused": "L'exécution n'a pas pu être contrepassée",
+  "revrec.done.reversed": "L'exécution a été contrepassée : ses écritures ont été contrepassées et la période peut être exécutée de nouveau.",
+  "revrec.problem.notlatest": "Seule la dernière exécution en vigueur de la société peut être contrepassée : contrepassez d'abord les exécutions suivantes.",
+  "revrec.problem.reversed": "L'exécution est déjà contrepassée."
 }

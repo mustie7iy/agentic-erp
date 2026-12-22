@@ -10724,4 +10724,15 @@ const (
 	PriceBatchProblemPercent     Key = "price.problem.percent"
 	PriceBatchProblemCondition   Key = "price.problem.condition"
 	PriceBatchProblemGroup       Key = "price.problem.group"
+
+	// RevRecRunReverse: reversing a revenue recognition run (lane scr141, revrec_runs.go).
+	RevRecRunActions        Key = "revrec.run.actions"
+	RevRecRunReverseTitle   Key = "revrec.run.reverse.title"
+	RevRecRunReverse        Key = "revrec.run.reverse"
+	RevRecRunReverseHelp    Key = "revrec.run.reverse.help"
+	RevRecRunReverseReason  Key = "revrec.run.reverse.reason"
+	RevRecRunReverseRefused Key = "revrec.run.reverse.refused"
+	RevRecDoneReversed      Key = "revrec.done.reversed"
+	RevRecProblemNotLatest  Key = "revrec.problem.notlatest"
+	RevRecProblemReversed   Key = "revrec.problem.reversed"
 )

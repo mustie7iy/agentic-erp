@@ -10443,5 +10443,14 @@
   "price.problem.currency": "The amount's currency and the currency chosen differ.",
   "price.problem.percent": "Enter a percentage above -100 and at most 1000, with at most six decimals.",
   "price.problem.condition": "The configuration has no such condition type.",
-  "price.problem.group": "The configuration has no such price group."
+  "price.problem.group": "The configuration has no such price group.",
+  "revrec.run.actions": "Actions on the run",
+  "revrec.run.reverse.title": "Reverse the run",
+  "revrec.run.reverse": "Reverse the run",
+  "revrec.run.reverse.help": "Reverses every entry the run posted, on its own posting date, so its period must still be open. Only the company's latest run in force can be reversed; the run is kept, marked reversed, and the period can be run again.",
+  "revrec.run.reverse.reason": "Reason",
+  "revrec.run.reverse.refused": "The run could not be reversed",
+  "revrec.done.reversed": "The run was reversed: its entries were reversed and the period can be run again.",
+  "revrec.problem.notlatest": "Only the company's latest run in force can be reversed: reverse the later runs first.",
+  "revrec.problem.reversed": "The run is already reversed."
 }

@@ -87,8 +87,29 @@ func revRecRunDocument(d RevRecRunDoc) ds.DocumentPage {
 		{Label: ds.M(i18n.RevRecRecognized), Value: money(d.Recognized)}, {Label: ds.M(i18n.RevRecBilled), Value: money(d.Billed)},
 		{Label: ds.M(i18n.RevRecAssets), Value: money(d.Assets)}, {Label: ds.M(i18n.RevRecLiabilities), Value: money(d.Liabilities)},
 		{Label: ds.M(i18n.RevRecRevenue), Value: money(d.Revenue)}}}}
-	return ds.DocumentPage{Header: header, Notice: notice, Body: ds.Group(totals, ds.Card{Title: ds.M(i18n.RevRecPostingsTitle), Body: revRecPostingsTable(d)})}
+	if d.Refusal != nil {
+		notice = RefusalMessage(*d.Refusal)
+	}
+	var body []templ.Component
+	if f := d.Reverse; f != nil {
+		reason := msgError(ds.Field{Kind: ds.TextAreaField, ID: "revrec-run-reverse-reason", Name: FieldRevRecReason, Label: ds.M(i18n.RevRecRunReverseReason),
+			Value: f.Reason, Required: true}, f.ReasonErr)
+		form := dangerFieldForm("revrec-run-reverse", f.Action, f.CSRF, sentHidden(f.ETag, f.Key), i18n.RevRecRunReverseHelp, i18n.RevRecRunReverse, reason)
+		form.Title = ds.M(i18n.RevRecRunReverseTitle)
+		body = append(body, ds.Decisions{Label: ds.M(i18n.RevRecRunActions), Forms: []ds.ActionForm{form}})
+	}
+	body = append(body, totals, ds.Card{Title: ds.M(i18n.RevRecPostingsTitle), Body: revRecPostingsTable(d)})
+	return ds.DocumentPage{Header: header, Notice: notice, Body: ds.Group(body...)}
 }
+
+// FieldRevRecReason is the reason a run is reversed for.
+const FieldRevRecReason = "reason"
+
+// RevenueRunReversePath is the address that reverses a run.
+func RevenueRunReversePath(id string) string { return RevenueRunPath(id) + "/" + RevRecRunReverseVerb }
+
+// RevRecRunReverseVerb ends the address that reverses a run.
+const RevRecRunReverseVerb = "reverse"
 
 // revRecPostingsTable is a page of the contracts the run posted for, by
 // sales order number.

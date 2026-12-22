@@ -25,6 +25,10 @@ func scr141Components() map[string]templ.Component {
 		"levels filter error":   CoReportMarginLevels(signedIn(), CoReportLevelPage{}),
 		"levels refused":        CoReportMarginLevels(signedIn(), CoReportLevelPage{State: CoReportState{NoCompany: true}}),
 	}
+	run := revRecRunOf(false)
+	run.Reversal, run.Refusal = nil, &r
+	run.Reverse = &RevRecReverseForm{Action: RevenueRunReversePath("1"), CSRF: "c", ETag: `"1"`, Key: "k", Reason: "", ReasonErr: i18n.ActionReasonNeeded}
+	out["RevRecRun reverse"] = RevRecRun(signedIn(), run)
 	for name, f := range priceBatchForms() {
 		out["SalesPriceChangePage "+name] = SalesPriceChangePage(signedIn(), f)
 		out["SalesPriceUploadPage "+name] = SalesPriceUploadPage(signedIn(), f)
@@ -110,7 +114,8 @@ func TestScr141Views(t *testing.T) {
 		"unnamed": {CoReportMarginLevels(signedIn(), coReportLevelPage(false)), []string{"No account groups"}},
 		"preview": {SalesPriceChangePage(signedIn(), priceBatchForms()["preview"]), []string{"Record the change", "12.50", "from 2026-11-01",
 			"Fixed discount", "The first 3 of 300 records are shown"}},
-		"upload": {SalesPriceUploadPage(signedIn(), priceBatchForms()["preview"]), []string{`enctype="multipart/form-data"`, "Record the prices"}},
+		"upload":  {SalesPriceUploadPage(signedIn(), priceBatchForms()["preview"]), []string{`enctype="multipart/form-data"`, "Record the prices"}},
+		"reverse": {scr141Components()["RevRecRun reverse"], []string{`action="/revenue-runs/1/reverse"`, "Reverse the run", "Enter the reason"}},
 	} {
 		var b strings.Builder
 		if err := tc.c.Render(ctx, &b); err != nil {
