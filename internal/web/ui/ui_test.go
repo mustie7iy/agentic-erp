@@ -185,6 +185,10 @@ func components() map[string]templ.Component {
 	for name, c := range scr141Components() {
 		out[name] = c
 	}
+	// Lane scrpay's: e-invoices, payables and payments screens.
+	for name, c := range scrpayComponents() {
+		out[name] = c
+	}
 	return out
 }
 
@@ -1050,7 +1054,7 @@ func TestNavFor(t *testing.T) {
 			}
 		})
 	}
-	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /payments /bank /cash" +
+	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /expense-reports /e-invoices /payments /bank /cash" +
 		" /close /closing /accruals /year-end" +
 		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +

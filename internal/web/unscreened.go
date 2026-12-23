@@ -63,18 +63,12 @@ const (
 	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
 	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
 	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
-	uEInvoices      = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
 	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch          = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
 	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
-	uDownPayment    = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
-	uExpenses       = "No screen yet, and no tracker leaf plans one: employees' expense reports."
 	uIntercompany   = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
-	uDirectInvoice  = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
-	uBankFile       = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
-	uGap            = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
 	uCatalogManage  = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
 	uContract       = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO            = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
@@ -173,17 +167,6 @@ var unscreened = map[string]noScreen{
 	// credit
 	"getCreditLimit": {catMachine, rOneByID, ""},
 	// einvoicing
-	"listEInvoiceTransmissionDeadlines": {catUndecided, uEInvoices, ""},
-	"listEInvoices":                     {catUndecided, uEInvoices, ""},
-	"getEInvoice":                       {catUndecided, uEInvoices, ""},
-	"getEInvoiceContent":                {catUndecided, uEInvoices, ""},
-	"dismissEInvoice":                   {catUndecided, uEInvoices, ""},
-	"linkEInvoice":                      {catUndecided, uEInvoices, ""},
-	"retryEInvoice":                     {catUndecided, uEInvoices, ""},
-	"fetchEInvoices":                    {catUndecided, uEInvoices, ""},
-	"getOutgoingEInvoice":               {catMachine, rOneByID, ""},
-	"retryOutgoingEInvoiceTaxData":      {catUndecided, uEInvoices, ""},
-	"withdrawOutgoingEInvoiceTaxData":   {catUndecided, uEInvoices, ""},
 	// integration
 	"listMigrationRuns":     {catOperator, rMigration, ""},
 	"createMigrationRun":    {catOperator, rMigration, ""},
@@ -227,22 +210,10 @@ var unscreened = map[string]noScreen{
 	"unblockPersonalData":      {catUndecided, uPrivacy, ""},
 	"createPartnerChange":      {catLater, rMasterData, "T73k"},
 	// payables
-	"createDownPaymentRequest":         {catLater, rPurchasingLater, lPurchasing},
-	"getDownPaymentRequest":            {catMachine, rOneByID, ""},
-	"cancelDownPaymentRequest":         {catUndecided, uDownPayment, ""},
-	"listExpenseReports":               {catUndecided, uExpenses, ""},
-	"createExpenseReport":              {catUndecided, uExpenses, ""},
-	"getExpenseReport":                 {catUndecided, uExpenses, ""},
-	"postExpenseReport":                {catUndecided, uExpenses, ""},
-	"enterIntercompanySupplierInvoice": {catUndecided, uIntercompany, ""},
-	"getMatchResult":                   {catMachine, rOneByID, ""},
-	"createSupplierInvoice":            {catUndecided, uDirectInvoice, ""},
+	"getMatchResult": {catMachine, rOneByID, ""},
 	// payments
 	"getBankFile":              {catMachine, rOneByID, ""},
-	"getBankFileContent":       {catUndecided, uBankFile, ""},
-	"reportBankFileStatus":     {catUndecided, uBankFile, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
-	"acceptBankStatementGap":   {catUndecided, uGap, ""},
 	// procurement
 	"listCatalogItems":                      {catLater, rPurchasingLater, lPurchasing},
 	"createCatalogItem":                     {catUndecided, uCatalogManage, ""},
@@ -303,7 +274,6 @@ var unscreened = map[string]noScreen{
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"createIntercompanyBilling":       {catUndecided, uIntercompany, ""},
-	"listIntercompanyBillings":        {catUndecided, uIntercompany, ""},
 	"getIntercompanyBilling":          {catUndecided, uIntercompany, ""},
 	"listReturnsOrders":               {catUndecided, uReturns, ""},
 	"createReturnsOrder":              {catUndecided, uReturns, ""},
