@@ -19469,6 +19469,21 @@ type BillingDocument struct {
 	// The billing date: the one given, else the company's date in its time zone when the document was
 	// created.
 	BillingDate time.Time `json:"billing_date"`
+	// The tax date (the date of supply), set when the document was created by the company's tax date rule
+	// (its `tax_settings.tax_date`, from its country pack; V294) and taken by the customer invoice it
+	// posts as: it decides the tax rates and the tax return period. Under the basis `earliest_supply` (the
+	// UAE's pack) the earlier of the billing date and `supply_date`; under `invoice_date` (Canada's pack),
+	// or without a rule, the billing date. Never after the billing date. A document created before the
+	// rule existed shows its billing date.
+	TaxDate time.Time `json:"tax_date"`
+	// The first goods issue or confirmed delivery of the quantities the document bills, taken first in,
+	// first billed: of each order item, the earliest delivery not reversed whose quantity earlier
+	// documents have not billed. Absent when the document bills nothing delivered (an item billed as
+	// ordered, V287, beyond what is delivered), and on a document created before V294.
+	SupplyDate OptDate `json:"supply_date"`
+	// What the company's tax date rule warned of when the document was created: warnings, never refusals.
+	// Empty when it warned of nothing, without a rule, and on a document created before V294.
+	TaxDateWarnings []TaxDateWarning `json:"tax_date_warnings"`
 	// The document's currency (ISO 4217), the sales order's.
 	Currency string `json:"currency"`
 	// The sum of the items' amounts.
@@ -19580,6 +19595,21 @@ func (s *BillingDocument) GetPaymentTermCode() string {
 // GetBillingDate returns the value of BillingDate.
 func (s *BillingDocument) GetBillingDate() time.Time {
 	return s.BillingDate
+}
+
+// GetTaxDate returns the value of TaxDate.
+func (s *BillingDocument) GetTaxDate() time.Time {
+	return s.TaxDate
+}
+
+// GetSupplyDate returns the value of SupplyDate.
+func (s *BillingDocument) GetSupplyDate() OptDate {
+	return s.SupplyDate
+}
+
+// GetTaxDateWarnings returns the value of TaxDateWarnings.
+func (s *BillingDocument) GetTaxDateWarnings() []TaxDateWarning {
+	return s.TaxDateWarnings
 }
 
 // GetCurrency returns the value of Currency.
@@ -19722,6 +19752,21 @@ func (s *BillingDocument) SetBillingDate(val time.Time) {
 	s.BillingDate = val
 }
 
+// SetTaxDate sets the value of TaxDate.
+func (s *BillingDocument) SetTaxDate(val time.Time) {
+	s.TaxDate = val
+}
+
+// SetSupplyDate sets the value of SupplyDate.
+func (s *BillingDocument) SetSupplyDate(val OptDate) {
+	s.SupplyDate = val
+}
+
+// SetTaxDateWarnings sets the value of TaxDateWarnings.
+func (s *BillingDocument) SetTaxDateWarnings(val []TaxDateWarning) {
+	s.TaxDateWarnings = val
+}
+
 // SetCurrency sets the value of Currency.
 func (s *BillingDocument) SetCurrency(val string) {
 	s.Currency = val
@@ -19814,8 +19859,9 @@ func (s *BillingDocumentCancel) SetCancellationDate(val OptDate) {
 type BillingDocumentCreate struct {
 	// The sales order to bill: one of a company the caller may act in.
 	SalesOrderID uuid.UUID `json:"sales_order_id"`
-	// The billing date, which the customer invoice it posts as takes as its invoice and tax date; absent:
-	// the company's date today in its time zone.
+	// The billing date, which the customer invoice it posts as takes as its invoice date, and as its tax
+	// date unless the company's tax date rule gives an earlier date of supply (the document's `tax_date`,
+	// V294); absent: the company's date today in its time zone.
 	BillingDate OptDate `json:"billing_date"`
 }
 
@@ -46470,8 +46516,12 @@ type CustomerInvoice struct {
 	ReferenceInvoiceID OptUUID `json:"reference_invoice_id"`
 	// That invoice's document number; absent with `reference_invoice_id`.
 	ReferenceInvoiceNumber OptString `json:"reference_invoice_number"`
-	// The invoice date, its tax date.
+	// The invoice date.
 	InvoiceDate time.Time `json:"invoice_date"`
+	// The tax date, which decides the tax rates and the tax return period the invoice's tax is reported
+	// in: its invoice date, unless it was entered from a billing document whose company's tax date rule
+	// gave an earlier date of supply (the billing document's `tax_date`, V294).
+	TaxDate time.Time `json:"tax_date"`
 	// The posting date entered; once posted, the date the invoice posted on. Absent on a draft entered
 	// without one.
 	PostingDate OptDate `json:"posting_date"`
@@ -46619,6 +46669,11 @@ func (s *CustomerInvoice) GetReferenceInvoiceNumber() OptString {
 // GetInvoiceDate returns the value of InvoiceDate.
 func (s *CustomerInvoice) GetInvoiceDate() time.Time {
 	return s.InvoiceDate
+}
+
+// GetTaxDate returns the value of TaxDate.
+func (s *CustomerInvoice) GetTaxDate() time.Time {
+	return s.TaxDate
 }
 
 // GetPostingDate returns the value of PostingDate.
@@ -46804,6 +46859,11 @@ func (s *CustomerInvoice) SetReferenceInvoiceNumber(val OptString) {
 // SetInvoiceDate sets the value of InvoiceDate.
 func (s *CustomerInvoice) SetInvoiceDate(val time.Time) {
 	s.InvoiceDate = val
+}
+
+// SetTaxDate sets the value of TaxDate.
+func (s *CustomerInvoice) SetTaxDate(val time.Time) {
+	s.TaxDate = val
 }
 
 // SetPostingDate sets the value of PostingDate.
@@ -152802,6 +152862,87 @@ func (s *TaxAuditFilePage) SetNextPageToken(val OptString) {
 }
 
 func (*TaxAuditFilePage) listTaxAuditFilesRes() {}
+
+// A warning of the company's tax date rule on a billing document (V294): its invoice is issued after
+// the last day the rule gives for its supply.
+// Ref: #/components/schemas/TaxDateWarning
+type TaxDateWarning struct {
+	// What the rule warns of. `invoice_late`: the billing date is after `due_by`, the last day the invoice
+	// of the supply on `supply_date` is issued on time (the UAE's pack: 14 days after the date of supply;
+	// Canada's: the end of the month after the month of the delivery). Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Code string `json:"code"`
+	// The supply the warning is about: the document's `supply_date`.
+	SupplyDate time.Time `json:"supply_date"`
+	// The last day the rule gives for the invoice.
+	DueBy time.Time `json:"due_by"`
+	// The law the company's rule cites, as its country pack states it.
+	Source string `json:"source"`
+	// Whether the rule is one the tax specialist has not confirmed yet (an unsigned pack's).
+	PendingSignOff bool `json:"pending_sign_off"`
+	// The warning in words, for a person.
+	Message string `json:"message"`
+}
+
+// GetCode returns the value of Code.
+func (s *TaxDateWarning) GetCode() string {
+	return s.Code
+}
+
+// GetSupplyDate returns the value of SupplyDate.
+func (s *TaxDateWarning) GetSupplyDate() time.Time {
+	return s.SupplyDate
+}
+
+// GetDueBy returns the value of DueBy.
+func (s *TaxDateWarning) GetDueBy() time.Time {
+	return s.DueBy
+}
+
+// GetSource returns the value of Source.
+func (s *TaxDateWarning) GetSource() string {
+	return s.Source
+}
+
+// GetPendingSignOff returns the value of PendingSignOff.
+func (s *TaxDateWarning) GetPendingSignOff() bool {
+	return s.PendingSignOff
+}
+
+// GetMessage returns the value of Message.
+func (s *TaxDateWarning) GetMessage() string {
+	return s.Message
+}
+
+// SetCode sets the value of Code.
+func (s *TaxDateWarning) SetCode(val string) {
+	s.Code = val
+}
+
+// SetSupplyDate sets the value of SupplyDate.
+func (s *TaxDateWarning) SetSupplyDate(val time.Time) {
+	s.SupplyDate = val
+}
+
+// SetDueBy sets the value of DueBy.
+func (s *TaxDateWarning) SetDueBy(val time.Time) {
+	s.DueBy = val
+}
+
+// SetSource sets the value of Source.
+func (s *TaxDateWarning) SetSource(val string) {
+	s.Source = val
+}
+
+// SetPendingSignOff sets the value of PendingSignOff.
+func (s *TaxDateWarning) SetPendingSignOff(val bool) {
+	s.PendingSignOff = val
+}
+
+// SetMessage sets the value of Message.
+func (s *TaxDateWarning) SetMessage(val string) {
+	s.Message = val
+}
 
 // A tax invoice or tax credit note a year-end adjustment carrying VAT rests on (ADR-0060 §3; the UAE
 // tax specialist's answer of 2026-11-09): what the entry says of it, not a document the ERP holds or

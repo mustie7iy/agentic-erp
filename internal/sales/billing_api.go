@@ -45,6 +45,22 @@ func (e *Endpoints) billingRefs(ctx context.Context, docs []BillingDocument) (re
 	return refs, nil
 }
 
+// taxDateWarningsAPI are the document's tax date warnings as the API
+// gives them, each with its message.
+func taxDateWarningsAPI(b BillingDocument) []gen.TaxDateWarning {
+	out := make([]gen.TaxDateWarning, len(b.TaxDateWarnings))
+	for i, w := range b.TaxDateWarnings {
+		pending := ""
+		if w.PendingSignOff {
+			pending = " The rule is not yet confirmed by the tax specialist."
+		}
+		out[i] = gen.TaxDateWarning{Code: w.Code, SupplyDate: w.SupplyDate, DueBy: w.DueBy, Source: w.Source, PendingSignOff: w.PendingSignOff,
+			Message: fmt.Sprintf("Billing document %s is billed on %s, after %s, the last day the company's tax date rule (%s) gives for the invoice of its supply on %s.%s",
+				b.DocumentNumber, b.BillingDate.Format(time.DateOnly), w.DueBy.Format(time.DateOnly), w.Source, w.SupplyDate.Format(time.DateOnly), pending)}
+	}
+	return out
+}
+
 // billingAPI is a billing document as the API gives it, with what it
 // names by id.
 func billingAPI(b BillingDocument, refs references) gen.BillingDocument {
@@ -53,7 +69,7 @@ func billingAPI(b BillingDocument, refs references) gen.BillingDocument {
 		UpdatedBy: gen.NewOptUUID(b.UpdatedBy), DocumentNumber: b.DocumentNumber, LegalEntityID: b.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: b.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
 		SalesOrderID: b.OrderID, SalesOrderNumber: b.OrderNumber, PaymentTermCode: b.PaymentTermCode, BillingDate: b.BillingDate,
-		Currency: b.Currency, NetAmount: apitypes.Money(b.Net, b.Currency, b.Exponent), Status: b.Status,
+		TaxDate: b.TaxDate, SupplyDate: apitypes.OptDate(b.SupplyDate), TaxDateWarnings: taxDateWarningsAPI(b), Currency: b.Currency, NetAmount: apitypes.Money(b.Net, b.Currency, b.Exponent), Status: b.Status,
 		PostingDate: apitypes.OptDate(b.PostingDate), CustomerInvoiceID: apitypes.OptUUID(b.InvoiceID),
 		CustomerInvoiceNumber: apitypes.OptString(b.InvoiceNumber), JournalEntryID: apitypes.OptUUID(b.EntryID),
 		Items: make([]gen.BillingDocumentItem, len(b.Items))}

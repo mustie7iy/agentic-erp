@@ -257,11 +257,15 @@ type Invoice struct {
 	ReferenceInvoiceID     *uuid.UUID
 	ReferenceInvoiceNumber *string
 	InvoiceDate            time.Time
-	PostingDate            *time.Time
-	Currency               string
-	Exponent               int
-	Net, Tax, Gross        money.Minor
-	Status                 string
+	// TaxDate decides the tax rates and the return period: the date of
+	// supply the source document gave (ADR-0067 As built V294), else the
+	// invoice date (§4).
+	TaxDate         time.Time
+	PostingDate     *time.Time
+	Currency        string
+	Exponent        int
+	Net, Tax, Gross money.Minor
+	Status          string
 	// PaymentTermCode is the payment term entered, nil for none; once
 	// posted, the term the invoice posted with. NetDueDate is its open
 	// item's net due date, and EntryYear and EntryID its journal entry:
@@ -301,7 +305,7 @@ type InvoiceReversal struct {
 // invoiceSelect reads invoices with their items by item number, so every
 // read lists them in the order they were entered.
 const invoiceSelect = `SELECT i.id, i.document_number, i.legal_entity_id, i.customer_id, i.kind, i.reference_invoice_id,
-		(SELECT r.document_number FROM receivables.customer_invoice r WHERE r.tenant_id = i.tenant_id AND r.id = i.reference_invoice_id), i.invoice_date, i.posting_date, i.currency, c.exponent,
+		(SELECT r.document_number FROM receivables.customer_invoice r WHERE r.tenant_id = i.tenant_id AND r.id = i.reference_invoice_id), i.invoice_date, coalesce(i.tax_date, i.invoice_date), i.posting_date, i.currency, c.exponent,
 		i.net_amount, i.tax_amount, i.gross_amount, i.status, i.payment_term_code, i.net_due_date, i.journal_entry_year, i.journal_entry_id,
 		i.source_document_id, i.source_document_number, i.reversal_entry_year, i.reversal_entry_id, i.reversal_date, i.reversal_reason,
 		i.cancellation_reason, coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'description', t.description, 'account_id', t.account_id,
@@ -317,7 +321,7 @@ func scanInvoice(row pgx.Row) (Invoice, error) {
 	var revID *uuid.UUID
 	var revDate *time.Time
 	var revReason *string
-	err := row.Scan(&v.ID, &v.DocumentNumber, &v.LegalEntityID, &v.CustomerID, &v.Kind, &v.ReferenceInvoiceID, &v.ReferenceInvoiceNumber, &v.InvoiceDate, &v.PostingDate, &v.Currency, &v.Exponent,
+	err := row.Scan(&v.ID, &v.DocumentNumber, &v.LegalEntityID, &v.CustomerID, &v.Kind, &v.ReferenceInvoiceID, &v.ReferenceInvoiceNumber, &v.InvoiceDate, &v.TaxDate, &v.PostingDate, &v.Currency, &v.Exponent,
 		&v.Net, &v.Tax, &v.Gross, &v.Status, &v.PaymentTermCode, &v.NetDueDate, &v.EntryYear, &v.EntryID,
 		&v.SourceDocumentID, &v.SourceDocumentNumber, &revYear, &revID, &revDate, &revReason, &v.CancellationReason, &v.Items, &v.Version, &v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy)
 	if err == nil && revID != nil { // all four or none (customer_invoice_reversed)

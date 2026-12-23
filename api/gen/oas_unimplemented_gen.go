@@ -2173,11 +2173,16 @@ func (UnimplementedHandler) CreateBatch(ctx context.Context, req *BatchCreate, p
 // that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its
 // code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5
 // each emirate, or one the code does not levy), cannot be billed on that date (422
-// `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document
-// is created `created`; each order item's `billed_quantity` rises by what was billed and the order's
-// `version` moves. Amounts are net; nothing is posted until the document is posted
-// (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same
-// `Idempotency-Key` answers the document created. Human-only (`x-agent: false`).
+// `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message); so too on
+// the document's tax date, when it is earlier. The tax date (V294) is the company's tax date rule's
+// (its `tax_settings.tax_date`, from its country pack): under the basis `earliest_supply` the earlier
+// of the billing date and the first goods issue or delivery of the quantities billed (`supply_date`),
+// else the billing date; a billing date after the rule's last day for the supply's invoice is warned
+// of in `tax_date_warnings` (`invoice_late`), never refused. The document is created `created`; each
+// order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are
+// net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published
+// as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/billing-documents
 func (UnimplementedHandler) CreateBillingDocument(ctx context.Context, req *BillingDocumentCreate, params CreateBillingDocumentParams) (r CreateBillingDocumentRes, _ error) {
@@ -11900,31 +11905,33 @@ func (UnimplementedHandler) PostBankStatementLine(ctx context.Context, req OptSt
 // Posts a `created` billing document, once (ADR-0067 §9, T79b), at the version the caller read
 // (`If-Match`): a customer invoice is entered in accounts receivable and posted, in the same
 // transaction as the document's change, so either all of it happens or none. The invoice has the
-// document's company, customer and currency, the billing date as its invoice date, which is its tax
-// date, the sales order's payment term, and the document's items one for one, each with its
-// description, account, amount and tax code; it names the billing document as its source
+// document's company, customer and currency, the billing date as its invoice date, the document's
+// `tax_date` as its tax date (the billing date unless the company's tax date rule gave an earlier date
+// of supply, V294), the sales order's payment term, and the document's items one for one, each with
+// its description, account, amount and tax code; it names the billing document as its source
 // (`source_document_id`, `source_document_number`). Accounts receivable calculates the output tax at
-// the billing date's rates and posts the entry (document type `DR`, `source_context` `receivables`):
-// it debits the customer's reconciliation account in the company with the invoice's gross amount,
-// which is the customer's open item (`GET /v1/open-items`) with the order's payment term, and credits
-// each item's account with its amount and output tax per tax code. The invoice's net amount is the
-// document's to the minor unit, and its gross is net and tax exactly. Revenue is recognized as billed.
-// The posting date is the request's, else today, the company's date in its time zone; it must be in an
-// open period (409 `ledger.period_not_open`). The document becomes `posted` and names its
-// `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the invoice's
-// `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; an audit record and
-// BillingDocumentPosted are written with it, beside the invoice's own (CustomerInvoiceChanged,
-// CustomerInvoicePosted). The document's row is read under a lock: of two requests to post one
-// document, one posts it and the other meets another version (412). One that is not `created` is
-// refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted
-// document. What accounts receivable or the ledger refuses leaves the document `created` and nothing
-// posted, and is answered with their code, the document's number leading the detail and the document's
-// own fields named: a customer that is not active, no longer a customer or blocked for posting in the
-// company (422 `receivables.customer_not_usable`, `customer_id`) or whose data in the company is no
-// longer there (the same code, without a field); an item's account that can no longer be posted (422
+// the tax date's rates, reported in the tax return period of the tax date, and posts the entry
+// (document type `DR`, `source_context` `receivables`): it debits the customer's reconciliation
+// account in the company with the invoice's gross amount, which is the customer's open item
+// (`GET /v1/open-items`) with the order's payment term, and credits each item's account with its
+// amount and output tax per tax code. The invoice's net amount is the document's to the minor unit,
+// and its gross is net and tax exactly. Revenue is recognized as billed. The posting date is the
+// request's, else today, the company's date in its time zone; it must be in an open period (409
+// `ledger.period_not_open`). The document becomes `posted` and names its `posting_date`, its
+// `customer_invoice_id` and `customer_invoice_number` and the invoice's `journal_entry_id`,
+// `journal_entry_year` and `journal_entry_number`; an audit record and BillingDocumentPosted are
+// written with it, beside the invoice's own (CustomerInvoiceChanged, CustomerInvoicePosted). The
+// document's row is read under a lock: of two requests to post one document, one posts it and the
+// other meets another version (412). One that is not `created` is refused (409
+// `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted document. What
+// accounts receivable or the ledger refuses leaves the document `created` and nothing posted, and is
+// answered with their code, the document's number leading the detail and the document's own fields
+// named: a customer that is not active, no longer a customer or blocked for posting in the company
+// (422 `receivables.customer_not_usable`, `customer_id`) or whose data in the company is no longer
+// there (the same code, without a field); an item's account that can no longer be posted (422
 // `receivables.account_not_postable`, `items[i].account_id`) or asks for a cost center the item does
 // not carry (422 `ledger.cost_center_required`, `items[i].account_id`); a tax code that is no longer
-// an output tax code of the company with a rate on the billing date (422
+// an output tax code of the company with a rate on the document's tax date (422
 // `receivables.unknown_tax_code`, `items[i].tax_code`); a company without the `customer_invoice` or
 // `journal_dr` number range (422 `config.no_number_range`). A document refused for an item's account
 // or tax code is posted once the configuration allows it again, or cancelled

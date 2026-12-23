@@ -19,8 +19,8 @@ import (
 // reading the adviser has not confirmed (packs/ae/TAX-PENDING-A013.md);
 // every file but pack.yaml and tax.yaml is 2026.14's byte for byte, and
 // so is the rest of tax.yaml's content; no earlier UAE version has the
-// reading (2026.16, V012, keeps it). Applied to a company, the document
-// validates with the reading.
+// reading (2026.16, V012, and 2026.17, V294, keep it). Applied to a
+// company, the document validates with the reading.
 func TestUAEPack2026_15(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -55,6 +55,9 @@ func TestUAEPack2026_15(t *testing.T) {
 		t.Errorf("tax codes: got %+v, want 2026.14's", next.Tax.TaxCodes)
 	}
 	sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
+	if next.Tax.Settings.TaxDate != nil {
+		t.Errorf("2026.15's tax date rule: got %+v, want none (V294 came with 2026.17)", next.Tax.Settings.TaxDate)
+	}
 	o := Options{Company: "1000", On: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), FiscalYear: 2026}
 	doc, _, err := Apply(companyIn(t, "AE", "AED"), next, lib, o)
 	if err != nil {

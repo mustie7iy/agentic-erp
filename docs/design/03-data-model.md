@@ -5295,7 +5295,11 @@ erDiagram
 
 - `receivables.customer_invoice`: amounts are minor units of `currency`,
   never negative (`customer_invoice_amounts_not_negative`); the kind gives
-  their direction. `gross_amount = net_amount + tax_amount`
+  their direction. Its `tax_date` (V294, migrations 000653 and 000654) is
+  the date of supply a source document gave, never after its invoice
+  date and only on an invoice entered from a source document
+  (`customer_invoice_tax_date`); null: the invoice date is its tax
+  date. The application does not update it. `gross_amount = net_amount + tax_amount`
   (`customer_invoice_totals`). The number is unique per company
   (`customer_invoice_number_once`). The kind is `invoice` alone
   (`customer_invoice_kind_check`), which T75d widens (`credit_memo`) and
@@ -6209,6 +6213,9 @@ erDiagram
     uuid customer_id "the order's"
     uuid sales_order_id "a confirmed order"
     date billing_date
+    date tax_date "the date of supply, not after billing_date (V294, 000653)"
+    date supply_date "first delivery billed, optional (V294)"
+    jsonb tax_date_warnings "the rule's warnings, a list (V294)"
     char currency "the order's"
     bigint net_amount "sum of the items'"
     text status "created, posted, cancelled"
@@ -6684,7 +6691,14 @@ erDiagram
   document's (`billing_document_invoice_once`). Posting is the only
   change: the application may update the columns posting sets, and the
   trigger `billing_document_posted_once` refuses a change of anything
-  but a created document being posted. Nothing deletes one. The list reads a company's
+  but a created document being posted. Nothing deletes one. V294
+  (migrations 000653 and 000654) adds its `tax_date`, the date of supply
+  the company's tax date rule gave, never after its billing date
+  (`billing_document_tax_date`; null on a row written before, read as
+  the billing date), its `supply_date`, the first goods issue or delivery
+  of what it bills, and its `tax_date_warnings`, a JSON list
+  (`billing_document_tax_date_warnings`); none is updated by the
+  application. The list reads a company's
   documents by date, a customer's and an order's
   (`billing_document_by_date`, `billing_document_by_customer`,
   `billing_document_by_order`).

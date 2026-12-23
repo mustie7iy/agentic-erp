@@ -22,8 +22,9 @@ import (
 // (packs/<cc>/TAX-PENDING-V012.md), but Canada's cash discount, which
 // the tax specialist confirmed. Every other file is the previous
 // version's byte for byte, and so is the rest of tax.yaml's content; no
-// earlier version has the rules; each is its country's latest. Applied
-// to a company, the document validates with them.
+// earlier version has the rules, and its country's latest (UAE 2026.17,
+// Canada 2026.16, V294) keeps them. Applied to a company, the document
+// validates with them.
 func TestDifferenceTaxPacks(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -46,7 +47,7 @@ func TestDifferenceTaxPacks(t *testing.T) {
 				t.Errorf("sign-off: got %+v, want none: the rules wait for the tax adviser", next.Manifest.SignOff)
 			}
 			for _, p := range lib.All() {
-				if p.Manifest.Country == c.country && p != next && len(p.Tax.Settings.PaymentDifferences) != 0 {
+				if p.Manifest.Country == c.country && CompareVersions(p.Manifest.Version, next.Manifest.Version) < 0 && len(p.Tax.Settings.PaymentDifferences) != 0 {
 					t.Errorf("%s's payment differences: got %+v, want none", p.Dir(), p.Tax.Settings.PaymentDifferences)
 				}
 			}
@@ -77,8 +78,8 @@ func TestDifferenceTaxPacks(t *testing.T) {
 				t.Errorf("sources: got %+v, want %s's: no text was read for V012", next.Manifest.Sources, c.prev)
 			}
 			sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
-			if got := lib.Latest(c.country); got != next {
-				t.Errorf("Latest(%s): got %s, want %s", c.country, got.Dir(), next.Dir())
+			if got := lib.Latest(c.country); !reflect.DeepEqual(got.Tax.Settings.PaymentDifferences, rules) {
+				t.Errorf("Latest(%s), %s: got the rules %+v, want %s's kept", c.country, got.Dir(), got.Tax.Settings.PaymentDifferences, next.Dir())
 			}
 			o := Options{Company: "1000", On: time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC), FiscalYear: 2026}
 			doc, _, err := Apply(companyIn(t, c.country, c.currency), next, lib, o)
