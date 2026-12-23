@@ -18,37 +18,48 @@ import (
 // entered and posted, a bank file's report from the bank, a statement's
 // gap accepted and an intercompany billing entered as a supplier invoice.
 
-// expenseTypes gives company 2000 its one expense type, travel.
+// expenseTypes gives company 2000 its one expense type, travel, and its
+// expense approval tiers (ADR-0074 As built V111b): a report its employee
+// submits up to 100.00 is approved at once, a larger one by the
+// controller.
 func expenseTypes(c *config.Config) {
 	c.Company("2000").ExpenseTypes = []config.ExpenseType{{Code: "TRAVEL", Name: "Travel", Account: "520000"}}
+	c.Company("2000").ExpenseApprovalTiers = []config.ApprovalTier{{UpTo: "100.00"}, {Steps: []config.ApprovalStep{{Role: "controller", Approvals: 1}}}}
 }
 
 // TestRoundTripsOfExpenseReports: a report entered for an employee
 // (refused first for an amount that is no number) and posted on a date
-// (refused first for a date that is none).
+// (refused first for a date that is none); then the employee's own
+// reports, submitted through the API (ADR-0074 As built V111a/b): one its
+// tier approved at once is posted from its page as an entered one, one
+// waiting for the controller says so, links its request and offers no
+// posting.
 func TestRoundTripsOfExpenseReports(t *testing.T) {
 	endToEnd(t)
 	f := fixture.NewWith(t, nil, expenseTypes, append([]string{"tenancy.org.read", "payables.expense.read", "payables.expense.write",
-		"payables.expense.post", "partner.supplier.read"}, fixture.InvoicePermissions...)...)
+		"payables.expense.post", "payables.expense.submit", "payables.expense.employee.assign", "partner.supplier.read"}, fixture.InvoicePermissions...)...)
 	s := stackFor(t, f.Tenant, f.Approver)
 	v := visiting(t, s)
-	ours := func(t *testing.T) map[string]any {
+	ours := func(t *testing.T, text string) map[string]any {
 		t.Helper()
 		for _, r := range apiItems(t, s, f.Tenant.Human, "/v1/expense-reports?page_size=100") {
-			if r["description"] == "Trade fair, Cologne" {
+			if r["description"] == text {
 				return r
 			}
 		}
 		return nil
 	}
-	held := func(t *testing.T) string {
-		t.Helper()
-		r := ours(t)
-		if r == nil {
-			return "none"
+	heldOf := func(text string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			r := ours(t, text)
+			if r == nil {
+				return "none"
+			}
+			return fmt.Sprintf("%v %v %v", r["status"], r["gross_amount"], r["posting_date"])
 		}
-		return fmt.Sprintf("%v %v %v", r["status"], r["gross_amount"], r["posting_date"])
 	}
+	held := heldOf("Trade fair, Cologne")
 	roundTrip(t, v, trip{route: "POST /expense-reports/new", page: ui.NewExpensePath, form: "expense",
 		wrong: map[string]string{ui.FieldCompany: f.DE.String(), ui.FieldExpEmployee: "BP90000001", ui.FieldExpCurrency: "EUR",
 			ui.FieldExpText: "Trade fair, Cologne", ui.FieldExpLineDate: "2026-03-10", ui.FieldExpLineType: "TRAVEL", ui.FieldExpLineAmount: "lots",
@@ -57,12 +68,43 @@ func TestRoundTripsOfExpenseReports(t *testing.T) {
 		read: held, want: "entered map[amount:119.00 currency:EUR] <nil>",
 		done: "The expense report is entered", shown: []string{"Trade fair, Cologne", "TRAVEL Travel", "119.00"},
 		list: ui.ExpensesPath + "?status=entered", listed: []string{"BP90000001", "119.00"}})
-	page := ui.ExpensePath(fmt.Sprint(ours(t)["id"]))
+	page := ui.ExpensePath(fmt.Sprint(ours(t, "Trade fair, Cologne")["id"]))
 	roundTrip(t, v, trip{route: "POST /expense-reports/{id}/post", page: page, form: "expense-post",
 		wrong: map[string]string{ui.FieldPostingDate: "31.03.2026"}, field: ui.FieldPostingDate, right: map[string]string{ui.FieldPostingDate: "2026-03-31"},
 		read: held, want: "posted map[amount:119.00 currency:EUR] 2026-03-31",
 		done: "The expense report is posted", shown: []string{"2026-03-31"},
 		list: ui.ExpensesPath + "?status=posted", listed: []string{"119.00"}})
+	submittedReports(t, s, f, v, heldOf)
+}
+
+// submittedReports are the employee's own reports: Tenant.Human is named
+// the employee BP90000001 and submits two through the API; the approver,
+// signed in, posts the one approved at once and finds the other waiting.
+func submittedReports(t *testing.T, s stack, f fixture.Env, v *visitor, heldOf func(string) func(*testing.T) string) {
+	t.Helper()
+	apiSend(t, s, f.Tenant.Human, 201, "/v1/expense-employees",
+		fmt.Sprintf(`{"legal_entity_id":%q,"principal_id":%q,"employee_id":%q}`, f.DE, f.Tenant.Human.ID, f.Supplier), "")
+	submit := func(text, amount string) string {
+		r := apiSend(t, s, f.Tenant.Human, 201, "/v1/me/expense-reports", fmt.Sprintf(`{"legal_entity_id":%q,"description":%q,"lines":[`+
+			`{"expense_date":"2026-03-10","expense_type":"TRAVEL","amount":{"amount":%q,"currency":"EUR"}}]}`, f.DE, text, amount), "")
+		return fmt.Sprint(r["id"])
+	}
+	approved, waiting := submit("Taxi to the fair", "80.00"), submit("Flight to the fair", "450.00")
+	page := ui.ExpensePath(waiting)
+	r := v.get(page)
+	for _, want := range []string{"Waiting for approval", "Submitted by the employee", `href="` + ui.ApprovalsPath + "/"} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("the report waiting: got no %q", want)
+		}
+	}
+	if strings.Contains(r.body, `action="`+page+"/"+ui.ExpensePost+`"`) {
+		t.Error("the report waiting: got its posting offered, want none until it is approved")
+	}
+	roundTrip(t, v, trip{route: "POST /expense-reports/{id}/post", page: ui.ExpensePath(approved), form: "expense-post",
+		wrong: map[string]string{ui.FieldPostingDate: "31.03.2026"}, field: ui.FieldPostingDate, right: map[string]string{ui.FieldPostingDate: "2026-03-31"},
+		read: heldOf("Taxi to the fair"), want: "posted map[amount:80.00 currency:EUR] 2026-03-31",
+		done: "The expense report is posted", shown: []string{"Submitted by the employee"},
+		list: ui.ExpensesPath + "?status=posted", listed: []string{"80.00"}})
 }
 
 // TestRoundTripsOfABankFile: a released run's file sent to the bank and

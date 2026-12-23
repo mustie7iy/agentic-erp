@@ -40,13 +40,21 @@ const (
 	maxExpText      = 200
 )
 
-// The reports' statuses the catalog names, the list's tabs, and the
+// The reports' statuses the catalog names (ADR-0074 As built V111a/b: a
+// report its employee submits waits for its approval request, and is
+// approved, rejected or withdrawn by it), the list's tabs, and the
 // notices of what was just done to one.
 var (
-	expStatuses = map[string]i18n.Key{"entered": i18n.ExpStatusEntered, "posted": i18n.ExpStatusPosted}
-	expTabs     = []string{"", "entered", "posted"}
-	expDone     = map[string]i18n.Key{"created": i18n.ExpDoneCreated, "posted": i18n.ExpDonePosted}
+	expStatuses = map[string]i18n.Key{"entered": i18n.ExpStatusEntered, "submitted": i18n.ExpStatusSubmitted, "approved": i18n.ExpStatusApproved,
+		"rejected": i18n.ExpStatusRejected, "withdrawn": i18n.ExpStatusWithdrawn, "posted": i18n.ExpStatusPosted}
+	expTabs = []string{"", "entered", "submitted", "approved", "posted", "rejected", "withdrawn"}
+	expDone = map[string]i18n.Key{"created": i18n.ExpDoneCreated, "posted": i18n.ExpDonePosted}
 )
+
+// expPostable are the statuses postExpenseReport takes: an entered report,
+// and a submitted one once its approval approved it (409
+// payables.invalid_status for one still submitted).
+var expPostable = []string{"entered", "approved"}
 
 // expenseRoutes routes the reports' pages.
 func (s *Server) expenseRoutes(route func(string, http.HandlerFunc)) {
@@ -150,7 +158,13 @@ func (s *Server) showExpense(w http.ResponseWriter, r *http.Request, p *person, 
 	d := ui.ExpenseDoc{Number: e.DocumentNumber, Company: codeName(e.CompanyCode, e.CompanyName), Description: e.Description.Or(""),
 		Employee: ui.PartyName{Number: e.EmployeeNumber, Name: e.EmployeeName}, Status: labelOf(expStatuses, e.Status), Date: e.ReportDate,
 		Gross: moneyOf(e.GrossAmount), Tax: moneyOf(e.TaxAmount), Net: moneyOf(e.NetAmount), Term: e.PaymentTermCode.Or(""),
-		Done: expDone[r.URL.Query().Get("done")], Refusal: refused, Lines: expenseLineViews(e.Lines)}
+		Done: expDone[r.URL.Query().Get("done")], Refusal: refused, Lines: expenseLineViews(e.Lines), Submitted: e.SubmittedByEmployee}
+	if req, routed := e.WorkflowRequestID.Get(); routed {
+		d.Request = req.String()
+		if m.may(permReadApprovals) {
+			d.RequestPath = ui.ApprovalsPath + "/" + d.Request
+		}
+	}
 	if m.may(permReadSuppliers) {
 		d.EmployeePath = ui.SuppliersPath + "/" + e.EmployeeID.String()
 	}
@@ -166,7 +180,7 @@ func (s *Server) showExpense(w http.ResponseWriter, r *http.Request, p *person, 
 			d.EntryPath = entryPath(entry)
 		}
 	}
-	if e.Status == "entered" && m.may(permPostExpenses) {
+	if slices.Contains(expPostable, e.Status) && m.may(permPostExpenses) {
 		f := typed
 		f.Action, f.CSRF, f.ETag, f.Key = ui.ExpensePath(id.String())+"/"+ui.ExpensePost, p.CSRF, got.ETag.Or(etag.Format(e.Version)), uuid.NewString()
 		d.Post = &f
@@ -189,8 +203,8 @@ func expenseLineViews(lines []gen.ExpenseReportLine) []ui.ExpenseLineView {
 	return out
 }
 
-// postExpense posts the entered report on the date typed, or the
-// company's today: done, its page says so; a date that is not one is
+// postExpense posts the entered or approved report on the date typed, or
+// the company's today: done, its page says so; a date that is not one is
 // said beside its field, nothing sent; refused, the page says why.
 func (s *Server) postExpense(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))

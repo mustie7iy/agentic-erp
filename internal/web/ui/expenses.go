@@ -92,19 +92,24 @@ func expensesTable(l ExpenseList) ds.Table {
 	return t
 }
 
-// expTones are the tones of the statuses the catalog names.
-var expTones = map[string]string{"entered": ds.Info, "posted": ds.Success}
+// expTones are the tones of the statuses the catalog names: waiting for
+// its approval a warning, refused by it a danger, withdrawn neutral.
+var expTones = map[string]string{"entered": ds.Info, "submitted": ds.Warning, "approved": ds.Info, "rejected": ds.Danger, "posted": ds.Success}
 
 // expStatus is a report's status in its words.
 func expStatus(l Label) ds.Tag { return labelTag(l, expTones[l.Raw]) }
 
-// ExpenseDoc is a report's page: its facts and lines, what it posted,
-// the notice of what was just done, the API's refusal and its posting
-// while it is entered.
+// ExpenseDoc is a report's page: its facts and lines, whether its
+// employee submitted it and the approval request it waits for or waited
+// for (the request's page where the person may open it), what it
+// posted, the notice of what was just done, the API's refusal and its
+// posting while it may be posted (entered, or approved).
 type ExpenseDoc struct {
 	Number, Company, Description, Term string
 	Employee                           PartyName
 	EmployeePath, Entry, EntryPath     string
+	Submitted                          bool
+	Request, RequestPath               string
 	Status                             Label
 	Date                               time.Time
 	Posted, NetDue                     *time.Time
@@ -141,9 +146,19 @@ func Expense(s Shell, d ExpenseDoc) templ.Component {
 	if d.Refusal != nil {
 		notices = append(notices, RefusalMessage(*d.Refusal))
 	}
+	if d.Status.Raw == "submitted" {
+		notices = append(notices, ds.Message{Tone: ds.Warning, ID: "expense-waiting", Title: ds.M(i18n.ExpWaitingTitle), Body: ds.M(i18n.ExpWaiting)})
+	}
+	origin := i18n.ExpOriginEntered
+	if d.Submitted {
+		origin = i18n.ExpOriginEmployee
+	}
 	facts := []ds.Fact{{Label: ds.M(i18n.InvoiceCompany), Value: party(d.Company)}, {Label: ds.M(i18n.ExpEmployee), Value: supplierLink(d.Employee, d.EmployeePath)},
-		{Label: ds.M(i18n.ExpText), Value: ds.Data(d.Description)}, {Label: ds.M(i18n.ExpTax), Value: money(d.Tax)},
-		{Label: ds.M(i18n.ExpNet), Value: money(d.Net)}}
+		{Label: ds.M(i18n.ExpOrigin), Value: ds.M(origin)}, {Label: ds.M(i18n.ExpText), Value: ds.Data(d.Description)},
+		{Label: ds.M(i18n.ExpTax), Value: money(d.Tax)}, {Label: ds.M(i18n.ExpNet), Value: money(d.Net)}}
+	if d.Request != "" {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.ExpRequest), Value: codeLinkOrNone(d.Request, d.RequestPath)})
+	}
 	if d.Posted != nil {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.ExpPostedOn), Value: ds.Date(*d.Posted)},
 			ds.Fact{Label: ds.M(i18n.ExpEntry), Value: codeLinkOrNone(d.Entry, d.EntryPath)}, ds.Fact{Label: ds.M(i18n.ExpTerm), Value: codeOrNone(d.Term)})

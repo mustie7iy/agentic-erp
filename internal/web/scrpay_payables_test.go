@@ -68,16 +68,23 @@ func newPayablesStub(permissions ...string) *payablesStub {
 
 // expenseJSON is an expense report of the company in the status, with a
 // line of a type the configuration still names and one it no longer
-// does; a posted one names its entry and due date.
+// does; a posted one names its entry and due date, a submitted one is its
+// employee's and names its approval request, an approved one is its
+// employee's, approved at once without a request.
 func expenseJSON(id, company uuid.UUID, status string) string {
-	posted := ""
-	if status == "posted" {
-		posted = fmt.Sprintf(`,"posting_date":"2026-12-02","journal_entry_id":%q,"journal_entry_year":2026,"payment_term_code":"NT30","net_due_date":"2027-01-01"`,
+	posted := `,"submitted_by_employee":false`
+	switch status {
+	case "posted":
+		posted += fmt.Sprintf(`,"posting_date":"2026-12-02","journal_entry_id":%q,"journal_entry_year":2026,"payment_term_code":"NT30","net_due_date":"2027-01-01"`,
 			uuid.NewString())
+	case "submitted":
+		posted = fmt.Sprintf(`,"submitted_by_employee":true,"workflow_request_id":%q`, expenseRequest)
+	case "approved":
+		posted = `,"submitted_by_employee":true`
 	}
 	return fmt.Sprintf(`{%s,"document_number":"ER100001","legal_entity_id":%q,"company_code":"3000","company_name":"Maple","employee_id":%q,
 		"employee_number":"BP100061","employee_name":"Sam Sales","report_date":"2026-12-01","description":"Montreal visit","gross_amount":%s,
-		"tax_amount":%s,"net_amount":%s,"status":%q,"submitted_by_employee":false%s,"lines":[
+		"tax_amount":%s,"net_amount":%s,"status":%q%s,"lines":[
 		{"line_no":1,"expense_date":"2026-11-24","expense_type":"LODGING","expense_type_name":"Lodging","account_id":%q,"account_number":"6410",
 		"account_name":"Travel","amount":%s,"tax_code":"P1","tax_amount":%s,"net_amount":%s,"cost_center_id":%q,"cost_center_code":"SALES","cost_center_name":"Sales"},
 		{"line_no":2,"expense_date":"2026-11-24","expense_type":"OLD","account_id":%q,"account_number":"6420","account_name":"Meals","amount":%s,
@@ -95,6 +102,49 @@ func icBillingJSON(id, receiving uuid.UUID) string {
 		"tax_amount":%s,"gross_amount":%s,"customer_invoice_id":%q,"customer_invoice_number":"CI3","journal_entry_id":%q,"journal_entry_year":2026,
 		"journal_entry_number":"1400000003","items":[],"created_at":"2026-11-22T10:00:00Z","created_by":%q}`,
 		id, u(), u(), receiving, u(), u(), cad("320.00"), cad("0.00"), cad("320.00"), u(), u(), u())
+}
+
+// expenseRequest is the approval request a submitted report names.
+var expenseRequest = uuid.New()
+
+// TestExpenseApprovalStubbed (ADR-0074 As built V111a/b): a report its
+// employee submitted waits for its approval: its page says so, names
+// whose it is and links its request to a person who may read requests,
+// and offers no posting; approved, it is posted as an entered one; the
+// list's tabs name every status; without the requests' read the request
+// is named, not linked.
+func TestExpenseApprovalStubbed(t *testing.T) {
+	c := newPayablesStub(append(payablesEverything, permReadApprovals)...)
+	c.st.routes["GET /v1/expense-reports/"] = answer(200, expenseJSON(c.report, c.company, "submitted"))
+	_, b, _ := stubStack(t, c.st)
+	path := ui.ExpensePath(c.report.String())
+	post := `action="` + path + "/" + ui.ExpensePost + `"`
+	doc := b.get(path)
+	holds(t, "submitted", doc.page(t).mainText(), "Submitted", "Waiting for approval", "Submitted by the employee", "Approval request", expenseRequest.String())
+	if strings.Contains(doc.body, post) {
+		t.Error("submitted: got the posting offered, want none until it is approved")
+	}
+	if !strings.Contains(doc.body, `href="`+ui.ApprovalsPath+"/"+expenseRequest.String()+`"`) {
+		t.Error("submitted: got no link to its approval request")
+	}
+	c.st.routes["GET /v1/expense-reports/"] = answer(200, expenseJSON(c.report, c.company, "approved"))
+	doc = b.get(path)
+	holds(t, "approved", doc.page(t).mainText(), "Approved", "Submitted by the employee", "Post the report")
+	if !strings.Contains(doc.body, post) || strings.Contains(doc.body, "Waiting for approval") {
+		t.Error("approved: got no posting, or still waiting, want the posting offered")
+	}
+	holds(t, "the tabs", b.get(ui.ExpensesPath).page(t).mainText(), "Entered", "Submitted", "Approved", "Posted", "Rejected", "Withdrawn")
+	c.st.routes["GET /v1/expense-reports/"] = answer(200, expenseJSON(c.report, c.company, "entered"))
+	holds(t, "entered", b.get(path).page(t).mainText(), "Entered by an accountant")
+
+	reader := newPayablesStub(payablesEverything...)
+	reader.st.routes["GET /v1/expense-reports/"] = answer(200, expenseJSON(reader.report, reader.company, "submitted"))
+	_, rb, _ := stubStack(t, reader.st)
+	unlinked := rb.get(ui.ExpensePath(reader.report.String()))
+	holds(t, "without the requests' read", unlinked.page(t).mainText(), expenseRequest.String())
+	if strings.Contains(unlinked.body, `href="`+ui.ApprovalsPath+"/") {
+		t.Error("without the requests' read: got the request linked")
+	}
 }
 
 // payablesEverything are the permissions of a person who may do all the
