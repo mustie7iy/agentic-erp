@@ -12,6 +12,8 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -122,6 +124,15 @@ func (e env) reversedEvent(t *testing.T, receipt string) map[string]any {
 	return nil
 }
 
+// creditable is valued with the credit memos' journal range, so a credit
+// memo request posts (and, cancelled, is reversed).
+func creditable(c *config.Config) {
+	valued(c)
+	for _, y := range fixture.Years() {
+		c.NumberRanges = append(c.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999})
+	}
+}
+
 // TestReturnReceiptReversalRefused: a receipt whose boxes a credit memo
 // request credits is not reversed until the request is declined, or once
 // posted cancelled (V307: a cancelled request holds nothing back); one
@@ -129,7 +140,7 @@ func (e env) reversedEvent(t *testing.T, receipt string) map[string]any {
 // moves; a receipt of a free-text item alone posts nothing, its
 // reversal neither.
 func TestReturnReceiptReversalRefused(t *testing.T) {
-	e := setupWith(t, valued, "sales.credit_memo_request.write", "sales.credit_memo_request.approve", "sales.billing.post")
+	e := setupWith(t, creditable, "sales.credit_memo_request.write", "sales.credit_memo_request.approve")
 	order := e.order(t, false, e.ofMaterial(e.bracket, "5 BOX"), e.freeText())
 	d, _ := e.shipped(t, order, "1 5 BOX")
 	day := d["goods_issue_date"].(string)
@@ -219,7 +230,7 @@ func TestReturnReceiptReversalRacesACredit(t *testing.T) {
 		return err
 	}, func(ctx context.Context) error {
 		billing := uuid.MustParse(doc)
-		_, err := h.RequestCredit(ctx, sales.CreditInput{BillingDocumentID: &billing, ReturnsOrderID: &returns})
+		_, err := h.RequestCredit(ctx, sales.CreditInput{Kind: sales.CreditRequest, BillingDocumentID: &billing, ReturnsOrderID: &returns})
 		return err
 	})
 	switch {

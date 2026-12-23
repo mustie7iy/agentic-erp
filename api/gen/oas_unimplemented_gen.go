@@ -2636,34 +2636,35 @@ func (UnimplementedHandler) CreateCreditLossRun(ctx context.Context, req *Credit
 // `returns_order_id` it credits a returns order's received quantities: the returns order is one of
 // that billing document (422 `request.reference_not_found` naming `returns_order_id` for one the
 // caller cannot read, `sales.returns_order_of_other_document` for another document's); each of its
-// items takes what was received of it and not yet requested by a request that is not rejected, at the
-// billed amount of that quantity in full, with no charge taken off: the billing item's amount × the
-// quantity requested of it so far, this request included, ÷ its billed quantity, rounded half away
-// from zero, less what the earlier requests for quantities took, so the requests for an item's whole
-// billed quantity add up to its billed amount to the minor unit, the last taking the remainder. A
-// quantity whose amount would round to zero is left for a later request; a returns order with nothing
-// received that is not yet requested, or only such quantities, is refused (422
+// items takes what was received of it and not yet requested by a request that is neither rejected nor
+// cancelled, at the billed amount of that quantity in full, with no charge taken off: the billing
+// item's amount × the quantity requested of it so far, this request included, ÷ its billed quantity,
+// rounded half away from zero, less what the earlier requests for quantities took, so the requests for
+// an item's whole billed quantity add up to its billed amount to the minor unit, the last taking the
+// remainder. A quantity whose amount would round to zero is left for a later request; a returns order
+// with nothing received that is not yet requested, or only such quantities, is refused (422
 // `sales.nothing_to_credit` naming `returns_order_id`). With `items` it credits an amount per billing
 // item, each named once (422 `sales.unknown_billing_item` naming `items[i].billing_item_no`,
 // `sales.item_repeated`), net and more than zero in the billing document's currency (422
 // `sales.currency_mismatch` naming `items[i].net_amount.currency`, `sales.amount_not_positive` naming
 // `items[i].net_amount.amount`), and `reason` says why (required with `items`, 422
-// `request.validation_failed` naming `reason`; never white space alone). Per billing item, the
-// requests that are not rejected never ask for more than the item's billed amount: one that would is
-// refused naming the item, what it billed and what the other requests ask for (422
-// `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or `returns_order_id` for a
-// request for a returns order). The billing document's sales order is read under a row lock, so two
-// requests against one order's billing documents are judged one after the other and no amount or
-// quantity is requested twice. A request for a returns order reads it under its row lock first, before
-// the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and the request are judged
-// one after the other: no quantity is credited that is no longer received. The request is created
-// `open`, dated the company's date today in its time zone, with a document number from the company's
-// `credit_memo_request` number range of that date's fiscal year. Without `billing_document_id` (V303)
-// the request credits a customer what no billing document's item names, a goodwill credit: it names
-// its company (`legal_entity_id`, one the caller may act in: 422 `request.reference_not_found` naming
-// it), its customer (`customer_id`, a business partner that may be posted to as a customer in the
-// company: 422 `request.reference_not_found`, `sales.customer_not_usable`, naming it), its `currency`
-// (422 `sales.unknown_currency` naming it), `reason` (required) and `items`, each with its own
+// `request.validation_failed` naming `reason`; never white space alone). Per billing item, the credit
+// memo requests that are neither rejected nor cancelled never ask for more than the item's billed
+// amount (a debit memo request is not limited): one that would is refused naming the item, what it
+// billed and what the other requests ask for (422 `sales.exceeds_billed_amount`, naming
+// `items[i].net_amount.amount`, or `returns_order_id` for a request for a returns order). The billing
+// document's sales order is read under a row lock, so two requests against one order's billing
+// documents are judged one after the other and no amount or quantity is requested twice. A request for
+// a returns order reads it under its row lock first, before the sales order's, so a receipt's reversal
+// (`reverseReturnReceipt`, V432) and the request are judged one after the other: no quantity is
+// credited that is no longer received. The request is created `open`, dated the company's date today
+// in its time zone, with a document number from the company's `credit_memo_request` number range of
+// that date's fiscal year. Without `billing_document_id` (V303) the request credits a customer what no
+// billing document's item names, a goodwill credit: it names its company (`legal_entity_id`, one the
+// caller may act in: 422 `request.reference_not_found` naming it), its customer (`customer_id`, a
+// business partner that may be posted to as a customer in the company: 422
+// `request.reference_not_found`, `sales.customer_not_usable`, naming it), its `currency` (422
+// `sales.unknown_currency` naming it), `reason` (required) and `items`, each with its own
 // `description`, revenue `account_id` (one that can be posted in the company: 422
 // `sales.account_not_postable` naming `items[i].account_id`), output `tax_code` when it is taxed (an
 // output tax code of the company with a rate on the company's date today: 422
@@ -14487,8 +14488,8 @@ func (UnimplementedHandler) ReverseCustomerDownPaymentClearing(ctx context.Conte
 // (`postCustomerInvoice`, 422 `receivables.invalid_reference_invoice`). Refused: a document that is
 // not posted, a draft or one reversed already (409 `receivables.invalid_status`); an invoice or credit
 // memo another context entered from its own document, a billing document's invoice or cancellation, an
-// intercompany billing's invoice or a credit memo request of sales (`source_document_id`; 409
-// `receivables.entered_from_source`), which is corrected there (a credit memo request by
+// intercompany billing's invoice or a credit or debit memo request of sales (`source_document_id`; 409
+// `receivables.entered_from_source`), which is corrected there (a credit or debit memo request by
 // `cancelCreditMemoRequest`), and a debit memo of a dunning notice's charge and interest (T76h; the
 // same code), which the cancellation of its dunning run reverses (`cancelDunningRun`); a document
 // whose open item is cleared, paid in full or in part, netted when a payment was applied, written off
@@ -14750,11 +14751,12 @@ func (UnimplementedHandler) ReverseOutboundDeliveryPartialGoodsIssue(ctx context
 // difference on the price difference account, as every reversal does. The cost it took back goes back
 // into what the sales order's goods issues, and the delivery it names, give back to a later receipt. A
 // receipt reversed already is refused (409 `sales.receipt_reversed`), as is one whose quantities
-// credit memo requests not rejected credit beyond what then stays received (409
-// `sales.receipt_credited`: reject the request first). The returns order is read under its row lock,
-// the lock a credit memo request for it takes too. The reversal, its audit record and
-// ReturnReceiptReversed are written in one transaction. The answer is the receipt with its reversal;
-// its `ETag` is the returns order's new version.
+// credit memo requests neither rejected nor cancelled credit beyond what then stays received (409
+// `sales.receipt_credited`: decline the request first, or cancel a posted one,
+// `cancelCreditMemoRequest`). The returns order is read under its row lock, the lock a credit memo
+// request for it takes too. The reversal, its audit record and ReturnReceiptReversed are written in
+// one transaction. The answer is the receipt with its reversal; its `ETag` is the returns order's new
+// version.
 //
 // POST /v1/returns-orders/{id}/receipts/{receipt_id}:reverse
 func (UnimplementedHandler) ReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (r ReverseReturnReceiptRes, _ error) {
