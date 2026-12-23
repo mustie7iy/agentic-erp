@@ -419,7 +419,7 @@ func TestLiquidityRefusedStubbed(t *testing.T) {
 			t.Run(fmt.Sprintf("%s %d", tc.path, code), func(t *testing.T) {
 				t.Parallel()
 				ls, b, _ := newLiqStub(t, allCash...)
-				ls.set(strings.ReplaceAll(tc.route, "%s", ls.snapshot.String()), answer(code, problemJSON(code, "cash.snapshot_not_taken")))
+				ls.set(strings.ReplaceAll(tc.route, "%s", ls.snapshot.String()), answer(code, problemJSON(code, "request.refused")))
 				id := ls.snapshot
 				switch {
 				case strings.Contains(tc.path, "exports"):
