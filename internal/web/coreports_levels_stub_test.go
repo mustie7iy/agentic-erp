@@ -137,8 +137,11 @@ func TestCoLevelsRefused(t *testing.T) {
 			ui.SegmentLevelsPath, 403, "The margin levels could not be shown", true},
 		"segments down": {"GET /v1/segment-margin-level-report", answer(500, problemJSON(500, "platform.internal")), ui.SegmentLevelsPath, 503, "",
 			true},
-		"no company": {"GET /v1/legal-entities", answer(200, `{"items":[]}`), ui.NodeLevelsPath, 200, "No company to show", false},
-		"who am I":   {"GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), ui.SegmentLevelsPath, 503, "", false},
+		"no company":      {"GET /v1/legal-entities", answer(200, `{"items":[]}`), ui.NodeLevelsPath, 200, "No company to show", false},
+		"who am I":        {"GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), ui.SegmentLevelsPath, 503, "", false},
+		"nodes, who am I": {"GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), ui.NodeLevelsPath, 503, "", false},
+		"nodes down": {"GET /v1/hierarchy-margin-level-report", answer(500, problemJSON(500, "platform.internal")), ui.NodeLevelsPath, 503, "",
+			true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

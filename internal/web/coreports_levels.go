@@ -126,12 +126,13 @@ func coSegmentLevelsOf(rep gen.SegmentMarginLevelReport, m me) *ui.CoLevels {
 func (s *Server) coNodeLevels(w http.ResponseWriter, r *http.Request, p *person) {
 	q := r.URL.Query()
 	pg := ui.CoLevelsPage{}
-	hierarchy, node, valid := uuid.Nil, gen.OptUUID{}, true
+	hierarchy, node, valid, skipped := uuid.Nil, gen.OptUUID{}, true, false
 	run := coRun{spec: coSpec{path: ui.NodeLevelsPath, today: true}, op: "getHierarchyMarginLevelReport", refused: i18n.CoLevelsRefused,
 		read: func(ctx context.Context, cq coQuery, token gen.OptString) (any, error) {
 			pg.Hierarchies = s.coLevelHierarchies(ctx, q.Get(ui.FieldCoHierarchy))
 			hierarchy, node, valid = coLevelsChosen(q, pg.Hierarchies)
 			if !valid || hierarchy == uuid.Nil {
+				skipped = true
 				return nil, nil
 			}
 			return s.API.GetHierarchyMarginLevelReport(ctx, gen.GetHierarchyMarginLevelReportParams{LegalEntityID: cq.company, FiscalYear: cq.year,
@@ -142,8 +143,9 @@ func (s *Server) coNodeLevels(w http.ResponseWriter, r *http.Request, p *person)
 		report, read := res.(*gen.HierarchyMarginLevelReport)
 		if !read {
 			// No hierarchy to ask of, or an address naming one that is
-			// none: said by the page, nothing asked.
-			return gen.OptString{}, res == nil
+			// none: said by the page, nothing asked. An answer that is
+			// none because the API failed is its refusal, not this.
+			return gen.OptString{}, skipped
 		}
 		pg.Levels = coNodeLevelsOf(*report, coReportKept(q, pg.Filters.Keep))
 		return report.NextPageToken, true

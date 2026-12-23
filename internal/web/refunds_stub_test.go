@@ -221,6 +221,7 @@ func TestRefundCreditMemoStubbed(t *testing.T) {
 	if formTo(b.get(ui.ArInvoicePath(id.String())).page(t), action) != nil {
 		t.Error("an invoice: got a refund's form, want one on a credit memo alone")
 	}
+	status(t, "no id", arPost(b, token, ui.ArInvoiceActionPath("x", ui.ArInvoiceRefund), url.Values{}), http.StatusNotFound)
 	_, b, _ = stubStack(t, arDocStub(arEverything, memo, `{"items":[]}`, `{"items":[]}`, company))
 	if formTo(b.get(ui.ArInvoicePath(id.String())).page(t), action) != nil {
 		t.Error("a person who may not ask for refunds: got the refund's form")
@@ -357,5 +358,34 @@ func TestShortDisputeStubbed(t *testing.T) {
 	_, b, _ = stubStack(t, receiptStub(incomingJSON(payment, company, statement, "applied", false), perms...))
 	if formTo(b.get(arReceiptPath(payment)).page(t), action) != nil {
 		t.Error("a payment paid in full: got the dispute's form")
+	}
+}
+
+// TestDisputeOfAPaymentStubbed: a case opened on what a payment paid short
+// names the payment, linked to its page for a person who may read
+// receivables and not for one who may not.
+func TestDisputeOfAPaymentStubbed(t *testing.T) {
+	t.Parallel()
+	id, payment := uuid.New(), uuid.New()
+	c := disputeOf(id, "open")
+	c.IncomingPaymentID, c.IncomingPaymentNumber = gen.NewOptUUID(payment), gen.NewOptString("1400000007")
+	for name, tc := range map[string]struct {
+		perms  []string
+		linked bool
+	}{
+		"a receivables reader": {collectionPerms, true},
+		"a dispute reader":     {[]string{permReadDisputes}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := collectionStub(tc.perms...)
+			st.routes["GET /v1/dispute-cases/"+id.String()] = taggedOf(t, `"2"`, c)
+			_, b, _ := stubStack(t, st)
+			p := b.get("/disputes/" + id.String()).page(t)
+			holds(t, name, p.mainText(), "1400000007")
+			if got := linked(p, arReceiptPath(payment)); got != tc.linked {
+				t.Errorf("%s: the payment linked %v, want %v", name, got, tc.linked)
+			}
+		})
 	}
 }
