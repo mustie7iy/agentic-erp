@@ -16,7 +16,8 @@ import (
 // The receivables documents (lane scrcoll) on the API's answers, from a
 // stub behind the real sign-in: the down payments', refunds' and bad debt
 // reliefs' lists and pages, the decisions on them, and their request
-// forms. (Customer documents: downpayments_test.go is the supplier's.)
+// forms, each answered as the contract says (a create with 201).
+// (Customer documents: downpayments_test.go is the supplier's.)
 
 // arDocPerms are every permission the documents' screens hide by.
 var arDocPerms = append([]string{permReadReceivables, permRequestDownPayments, permRequestRefunds, permApplyArReceipts, permPostArInvoices},
@@ -73,7 +74,7 @@ func arDocsStub(t *testing.T, status string, perms ...string) *stubbed {
 	invoice := gen.CustomerInvoice{ID: arDocIDs.invoice, DocumentNumber: "CI-9", LegalEntityID: collectionCompany, CompanyCode: "2000",
 		CompanyName: "Acme GmbH", CustomerID: collRecIDs.customer, CustomerNumber: "BP1", CustomerName: "Southwind", Kind: "invoice",
 		InvoiceDate: dayAt("2026-06-01"), Currency: "EUR", NetAmount: eur("100.00"), TaxAmount: eur("5.00"), GrossAmount: eur("105.00"), Status: "posted",
-		Version: 1, CreatedAt: dayAt("2026-06-01"), CreatedBy: uuid.New(), UpdatedAt: dayAt("2026-06-01")}
+		Version: 1, CreatedAt: dayAt("2026-06-01"), CreatedBy: uuid.New(), UpdatedAt: dayAt("2026-06-01"), Items: []gen.CustomerInvoiceItem{}}
 	for route, h := range map[string]http.HandlerFunc{
 		"GET /v1/customer-down-payments": answerOf(t, &gen.CustomerDownPaymentPage{Items: []gen.CustomerDownPayment{*arDownPaymentOf("received")},
 			NextPageToken: gen.NewOptString("d2")}),
@@ -89,7 +90,7 @@ func arDocsStub(t *testing.T, status string, perms ...string) *stubbed {
 		"GET /v1/credit-memo-requests": answerOf(t, &gen.CreditMemoRequestPage{Items: []gen.CreditMemoRequest{{ID: arDocIDs.request, Version: 4,
 			DocumentNumber: "CMR-1", LegalEntityID: collectionCompany, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: collRecIDs.customer,
 			CustomerNumber: "BP1", CustomerName: "Southwind", RequestDate: dayAt("2026-06-01"), Status: "posted", Currency: "EUR", NetAmount: eur("75.00"),
-			CreatedAt: dayAt("2026-06-01"), CreatedBy: uuid.New(), UpdatedAt: dayAt("2026-06-01")}}}),
+			CreatedAt: dayAt("2026-06-01"), CreatedBy: uuid.New(), UpdatedAt: dayAt("2026-06-01"), Items: []gen.CreditMemoRequestItem{}}}}),
 	} {
 		st.routes[route] = h
 	}
@@ -122,7 +123,7 @@ func TestArDocListsStubbed(t *testing.T) {
 		t.Error("the customer invoices: the reliefs not linked")
 	}
 	one := b.get(ui.ArDocListPath(ui.ArReliefs, url.Values{ui.FieldArInvoiceID: {arDocIDs.invoice.String()}}))
-	if !strings.Contains(one.body, `name="customer_invoice_id" value="`+arDocIDs.invoice.String()) || !asked(st, "customer_invoice_id", arDocIDs.invoice.String()) {
+	if !strings.Contains(one.body, `name="customer_invoice_id" type="hidden" value="`+arDocIDs.invoice.String()) || !asked(st, "customer_invoice_id", arDocIDs.invoice.String()) {
 		t.Error("the reliefs of one invoice: not asked, or the filter not kept")
 	}
 	status(t, "invoice no id", b.get(ui.ArDocListPath(ui.ArReliefs, url.Values{ui.FieldArInvoiceID: {"x"}})), http.StatusBadRequest)
@@ -216,7 +217,7 @@ func TestArDocActionsStubbed(t *testing.T) {
 			[]string{":clear", `"amount":{"amount":"300.00","currency":"EUR"}`}},
 		"clear all":        {dp + "/clear", url.Values{"invoice": {arDocIDs.invoice.String()}}, http.StatusSeeOther, "", []string{":clear"}},
 		"clear wrong":      {dp + "/clear", url.Values{"amount": {"lots"}}, 422, "Choose the invoice.", nil},
-		"reverse clearing": {dp + "/reverse-clearing", url.Values{}, http.StatusSeeOther, "", []string{":reverse-clearing"}},
+		"reverse clearing": {dp + "/reverse-clearing", url.Values{}, http.StatusSeeOther, "", []string{":reverseClearing"}},
 		"reverse":          {dp + "/reverse", url.Values{"reason": {"Paid twice"}}, http.StatusSeeOther, "", []string{":reverse", `"reason":"Paid twice"`}},
 		"cancel":           {dp + "/cancel", url.Values{"reason": {"Not needed"}}, http.StatusSeeOther, "", []string{":cancel"}},
 		"cancel no reason": {dp + "/cancel", url.Values{"reason": {" "}}, 422, "Enter the reason.", nil},
@@ -225,6 +226,11 @@ func TestArDocActionsStubbed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			sent = ""
+			shown := "requested"
+			if strings.Contains(c.path, "/clear") {
+				shown = "received"
+			}
+			st.routes["GET /v1/customer-down-payments/"] = taggedOf(t, `"2"`, arDownPaymentOf(shown))
 			r := arPost(b, token, c.path, c.fields)
 			status(t, name, r, c.want)
 			if c.says != "" {
@@ -248,12 +254,12 @@ func TestArDocActionsStubbed(t *testing.T) {
 func TestArRequestFormsStubbed(t *testing.T) {
 	st := arDocsStub(t, "requested", arDocPerms...)
 	sent := &bodies{}
-	st.routes["POST /v1/customer-down-payments"] = sent.answering(answerOf(t, arDownPaymentOf("requested")))
-	st.routes["POST /v1/customer-refunds"] = sent.answering(answerOf(t, arRefundOf("requested")))
+	st.routes["POST /v1/customer-down-payments"] = sent.answering(answer(http.StatusCreated, mustJSON(t, arDownPaymentOf("requested"))))
+	st.routes["POST /v1/customer-refunds"] = sent.answering(answer(http.StatusCreated, mustJSON(t, arRefundOf("requested"))))
 	var ifMatch string
 	st.routes["POST /v1/credit-memo-requests/"] = func(w http.ResponseWriter, r *http.Request) {
 		ifMatch = r.URL.Path + " " + r.Header.Get("If-Match")
-		answerOf(t, arRefundOf("requested"))(w, r)
+		answer(http.StatusCreated, mustJSON(t, arRefundOf("requested")))(w, r)
 	}
 	_, b, token := stubStack(t, st)
 	company := collectionCompany.String()
@@ -301,7 +307,7 @@ func TestArRequestFormsStubbed(t *testing.T) {
 	status(t, "requests refused", collForm(b, token, ui.CollRequestRefund, url.Values{ui.FieldCompany: {company}, ui.FieldCollRequest: {"CMR-1"}}),
 		http.StatusForbidden)
 	st.routes["POST /v1/customer-down-payments"] = answer(422, `{"type":"about:blank","title":"No","status":422,"code":"request.invalid",`+
-		`"errors":[{"field":"due_date","message":"too late"}]}`)
+		`"errors":[{"field":"due_date","code":"invalid","message":"too late"}]}`)
 	refused := collForm(b, token, ui.CollDownPayments, url.Values{ui.FieldCompany: {company}, ui.FieldCollCustomer: {"BP1"}, ui.FieldCollAmount: {"5"},
 		ui.FieldCurrency: {"EUR"}, ui.FieldCollDueDate: {"2027-07-15"}})
 	status(t, "refused", refused, http.StatusUnprocessableEntity)

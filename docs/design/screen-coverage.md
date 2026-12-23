@@ -21,7 +21,7 @@ An operation without a screen is in one of four categories:
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 3 | 2 | 0 | 0 | 26 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
-| collections | 27 | 11 | 0 | 0 | 1 | 15 |
+| collections | 27 | 27 | 0 | 0 | 0 | 0 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
 | controlling | 54 | 52 | 0 | 0 | 0 | 2 |
@@ -41,15 +41,15 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
-| receivables | 32 | 14 | 0 | 0 | 3 | 15 |
+| receivables | 32 | 32 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
-| sales | 56 | 31 | 2 | 0 | 0 | 23 |
+| sales | 56 | 33 | 2 | 0 | 0 | 21 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 812 | 608 | 22 | 5 | 19 | 158 |
+| **All** | 812 | 644 | 22 | 5 | 15 | 126 |
 
 ## agents
 
@@ -253,42 +253,37 @@ An operation without a screen is in one of four categories:
 
 ## collections
 
-### With a screen (11)
+### With a screen (27)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `getCollectionWorklist` | Get a company's collection worklist | `GET /collections` |
-| `listDisputeCases` | List dispute cases | `GET /disputes` |
-| `getDisputeCase` | Get a dispute case | `GET /disputes/{id}`, `POST /disputes/{id}/close`, `POST /disputes/{id}/resolve` |
+| `listCollectorAssignments` | List collector assignments | `GET /collector-assignments` |
+| `createCollectorAssignment` | Assign a customer to a collector | `POST /collector-assignments/new` |
+| `getCollectorAssignment` | Get a collector assignment | `GET /collector-assignments/{id}`, `POST /collector-assignments/{id}/remove` |
+| `removeCollectorAssignment` | Remove a collector assignment | `POST /collector-assignments/{id}/remove` |
+| `listCustomerContacts` | List contacts with customers | `GET /customer-contacts` |
+| `createCustomerContact` | Record a contact with a customer | `POST /customer-contacts/new` |
+| `getCustomerContact` | Get a contact with a customer | `GET /customer-contacts/{id}` |
+| `listDisputeCases` | List dispute cases | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/bad-debt-relief`, `POST /customer-invoices/{id}/cancel`, and 6 more |
+| `createDisputeCase` | Open a dispute case on a customer's open items | `POST /disputes/new` |
+| `getDisputeCase` | Get a dispute case | `GET /disputes/{id}`, `POST /disputes/{id}/close`, `POST /disputes/{id}/resolve`, and 1 more |
+| `updateDisputeCase` | Assign a dispute case or note on it | `POST /disputes/{id}/update` |
 | `closeDisputeCase` | Close a dispute case as accepted or rejected | `POST /disputes/{id}/close` |
 | `resolveDisputeCase` | Resolve an accepted dispute case by credit memo or write-off | `POST /disputes/{id}/resolve` |
+| `listDunningBlocks` | List dunning blocks | `GET /dunning-blocks` |
+| `createDunningBlock` | Block a customer or one of its open items from dunning | `POST /dunning-blocks/new` |
+| `getDunningBlock` | Get a dunning block | `GET /dunning-blocks/{id}`, `POST /dunning-blocks/{id}/release` |
+| `releaseDunningBlock` | Release a dunning block | `POST /dunning-blocks/{id}/release` |
 | `listDunningRuns` | List dunning runs | `GET /dunning`, `POST /dunning/new` |
 | `createDunningRun` | Start a dunning run | `POST /dunning/new` |
 | `getDunningRun` | Get a dunning run | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm` |
 | `listDunningNotices` | List a dunning run's notices | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm` |
 | `cancelDunningRun` | Cancel a confirmed dunning run | `POST /dunning/{id}/cancel` |
 | `confirmDunningRun` | Confirm a dunning run | `POST /dunning/{id}/confirm` |
-
-### Without a screen (16)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createDisputeCase` | Open a dispute case on a customer's open items | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listPromisesToPay` | List promises to pay | `GET /promises-to-pay` |
+| `createPromiseToPay` | Record a customer's promise to pay | `POST /promises-to-pay/new` |
+| `getPromiseToPay` | Get a promise to pay | `GET /promises-to-pay/{id}` |
 
 ## configuration
 
@@ -437,7 +432,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, `POST /customer-invoices/{id}/e-invoice`, and 4 more |
+| `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/bad-debt-relief`, `POST /customer-invoices/{id}/cancel`, and 6 more |
 | `createOutgoingEInvoice` | Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
 | `getOutgoingEInvoiceContent` | Download an outgoing e-invoice's XML | `GET /customer-invoices/{id}/e-invoice/content` |
 | `sendOutgoingEInvoice` | Send a valid e-invoice to the company's accredited provider | `POST /customer-invoices/{id}/e-invoice/send` |
@@ -496,9 +491,9 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 688 more |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 149 more |
-| `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 732 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 157 more |
+| `listPrincipals` | List principals | `GET /collector-assignments/new`, `POST /collector-assignments/new`, `GET /controls/new`, and 16 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
 | `updatePrincipal` | Update a principal | `POST /users/{id}/edit` |
@@ -529,7 +524,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listConnectors` | List connectors | `GET /connectors`, `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, and 5 more |
+| `listConnectors` | List connectors | `GET /connectors`, `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/bad-debt-relief`, and 7 more |
 | `createConnector` | Create a connector | `POST /connectors/new` |
 | `getConnector` | Get a connector | `GET /connectors/{id}`, `POST /connectors/{id}/disable`, `GET /connectors/{id}/edit`, and 2 more |
 | `updateConnector` | Update a connector | `POST /connectors/{id}/edit` |
@@ -644,7 +639,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 75 more |
+| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 77 more |
 | `getAccount` | Get an account | `GET /accounts/{id}` |
 | `listBalanceCarryForwards` | List balance carry-forward runs | `GET /carry-forwards`, `POST /carry-forwards/run` |
 | `runBalanceCarryForward` | Carry a fiscal year's balances forward | `POST /carry-forwards/run` |
@@ -695,7 +690,7 @@ An operation without a screen is in one of four categories:
 | `listLedgerReconciliation` | Reconcile two ledgers | `GET /close/checks`, `GET /reports/ledger-reconciliation`, `GET /reports/ledger-reconciliation.csv` |
 | `listLedgerReconciliationEntries` | List the entries behind a ledger difference | `GET /reports/ledger-reconciliation/entries` |
 | `listLedgers` | List ledgers | `GET /accounts/{id}`, `GET /asset-history-sheet`, `GET /asset-impairments/new`, and 32 more |
-| `listOpenItems` | List open items | `GET /clearings/new`, `POST /clearings/new`, `GET /invoices/{id}/down-payments`, and 7 more |
+| `listOpenItems` | List open items | `GET /clearings/new`, `POST /clearings/new`, `GET /customer-refunds/new`, and 15 more |
 | `listParkedJournalEntries` | List parked journal entries | `GET /journal` |
 | `parkJournalEntry` | Park a manual journal entry | `POST /journal/new`, `POST /journal/new/file` |
 | `getParkedJournalEntry` | Get a parked journal entry | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 8 more |
@@ -780,7 +775,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 43 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 55 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -979,47 +974,42 @@ An operation without a screen is in one of four categories:
 
 ## receivables
 
-### With a screen (14)
+### With a screen (32)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listBadDebtReliefs` | List bad debt reliefs | `GET /bad-debt-reliefs` |
+| `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | `POST /customer-invoices/{id}/bad-debt-relief` |
+| `getBadDebtRelief` | Get a bad debt relief | `GET /bad-debt-reliefs/{id}` |
 | `getCustomerAccountStatement` | Read a customer's account statement over a period | `GET /receivables/statement` |
-| `listCustomerInvoices` | List customer invoices | `GET /customer-invoices`, `POST /customer-invoices/new` |
+| `listCustomerDownPayments` | List customer down payments | `GET /customer-down-payments` |
+| `createCustomerDownPayment` | Request a down payment from a customer | `POST /customer-down-payments/new` |
+| `getCustomerDownPayment` | Get a customer down payment | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 3 more |
+| `cancelCustomerDownPayment` | Cancel a customer down payment request | `POST /customer-down-payments/{id}/cancel` |
+| `clearCustomerDownPayment` | Clear a customer down payment against the final invoice | `POST /customer-down-payments/{id}/clear` |
+| `receiveCustomerDownPayment` | Receive a customer down payment | `POST /customer-down-payments/{id}/receive` |
+| `reverseCustomerDownPayment` | Reverse a customer down payment received | `POST /customer-down-payments/{id}/reverse` |
+| `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | `POST /customer-down-payments/{id}/reverse-clearing` |
+| `listCustomerInvoices` | List customer invoices | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
 | `createCustomerInvoice` | Enter a customer invoice | `POST /customer-invoices/new` |
-| `getCustomerInvoice` | Get a customer invoice | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, `POST /customer-invoices/{id}/e-invoice`, and 3 more |
+| `getCustomerInvoice` | Get a customer invoice | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/bad-debt-relief`, `POST /customer-invoices/{id}/cancel`, and 7 more |
+| `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/edit` |
 | `cancelCustomerInvoice` | Cancel a draft customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/cancel` |
 | `postCustomerInvoice` | Post a customer invoice | `POST /customer-invoices/{id}/post` |
+| `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | `POST /customer-invoices/{id}/refund` |
 | `reverseCustomerInvoice` | Reverse a customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
+| `listCustomerRefunds` | List customer refunds | `GET /customer-refunds` |
+| `createCustomerRefund` | Request a refund of a customer's credit balance | `POST /customer-refunds/new` |
+| `getCustomerRefund` | Get a customer refund | `GET /customer-refunds/{id}`, `POST /customer-refunds/{id}/cancel` |
+| `cancelCustomerRefund` | Cancel a customer refund | `POST /customer-refunds/{id}/cancel` |
 | `listIncomingPayments` | List incoming payments applied | `GET /receipts` |
 | `createIncomingPayment` | Apply an incoming payment to a customer's open items | `POST /receipts/new` |
-| `getIncomingPayment` | Get an incoming payment applied | `GET /receipts/{id}`, `GET /receipts/{id}/apply`, `POST /receipts/{id}/apply`, and 1 more |
+| `getIncomingPayment` | Get an incoming payment applied | `GET /receipts/{id}`, `POST /receipts/{id}/applications/{no}/reset`, `GET /receipts/{id}/apply`, and 2 more |
 | `applyIncomingPaymentOnAccount` | Apply an incoming payment's credit on account to open items | `POST /receipts/{id}/apply` |
+| `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | `POST /receipts/{id}/applications/{no}/reset` |
 | `resetIncomingPayment` | Undo an incoming payment applied to the wrong items | `POST /receipts/{id}/reset` |
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
-| `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
-
-### Without a screen (18)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listBadDebtReliefs` | List bad debt reliefs | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `getBadDebtRelief` | Get a bad debt relief | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `listCustomerDownPayments` | List customer down payments | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCustomerDownPayment` | Request a down payment from a customer | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCustomerDownPayment` | Get a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `cancelCustomerDownPayment` | Cancel a customer down payment request | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `clearCustomerDownPayment` | Clear a customer down payment against the final invoice | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCustomerRefunds` | List customer refunds | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCustomerRefund` | Request a refund of a customer's credit balance | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCustomerRefund` | Get a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `cancelCustomerRefund` | Cancel a customer refund | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
 
 ## records
 
@@ -1067,7 +1057,7 @@ An operation without a screen is in one of four categories:
 
 ## sales
 
-### With a screen (31)
+### With a screen (33)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -1077,6 +1067,8 @@ An operation without a screen is in one of four categories:
 | `cancelBillingDocument` | Cancel a billing document | `POST /billing/{id}/cancel` |
 | `postBillingDocument` | Post a billing document as a customer invoice | `POST /billing/{id}/post` |
 | `getCreditBlockWorklist` | Get a company's credit block worklist | `GET /credit-blocks` |
+| `listCreditMemoRequests` | List credit memo requests | `POST /credit-memo-refunds/new` |
+| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | `POST /credit-memo-refunds/new` |
 | `listCustomerSalesData` | List customers' sales data | `GET /customers/{id}` |
 | `listQuotations` | List quotations | `GET /quotations` |
 | `createQuotation` | Create a quotation | `POST /quotations/new` |
@@ -1103,16 +1095,14 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (25)
+### Without a screen (23)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCreditMemoRequests` | List credit memo requests | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `createCreditMemoRequest` | Create a credit memo request against a posted billing document | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `releaseCreditMemoRequest` | Approve a credit memo request (release it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `createCustomerSalesData` | Set up a customer's sales data in a company | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
@@ -1183,11 +1173,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 266 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 293 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 88 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 96 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

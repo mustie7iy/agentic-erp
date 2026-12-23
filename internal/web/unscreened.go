@@ -249,7 +249,6 @@ var unscreened = map[string]noScreen{
 	"getPersonalDataInventory":         {catUndecided, uRecords, ""},
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
 	// sales
-	"listCreditMemoRequests":          {catUndecided, uMemoRequests, ""},
 	"createCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
 	"getCreditMemoRequest":            {catUndecided, uMemoRequests, ""},
 	"declineCreditMemoRequest":        {catUndecided, uMemoRequests, ""},

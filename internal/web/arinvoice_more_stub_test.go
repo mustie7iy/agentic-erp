@@ -45,7 +45,7 @@ func TestArInvoiceMoreStubbed(t *testing.T) {
 	memo.routes["POST /v1/customer-invoices/"] = func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body) // a test's own stub: a short body
 		sent = r.URL.Path + " " + r.Header.Get("If-Match") + " " + string(body)
-		answerOf(t, arRefundOf("requested"))(w, r)
+		answer(http.StatusCreated, mustJSON(t, arRefundOf("requested")))(w, r)
 	}
 	_, b, token := stubStack(t, memo)
 	path := ui.ArInvoicePath(id.String())
@@ -64,7 +64,7 @@ func TestArInvoiceMoreStubbed(t *testing.T) {
 	inv := arDocStub(perms, arInvoiceJSON(id, company, "invoice", "posted", arPostedWith(entry)), `{"items":[]}`, `{"items":[]}`, company)
 	inv.routes["GET /v1/dispute-cases"] = answerOf(t, writtenOff(entry, writeOff))
 	reliefs := &bodies{}
-	inv.routes["POST /v1/bad-debt-reliefs"] = reliefs.answering(answerOf(t, arReliefOf()))
+	inv.routes["POST /v1/bad-debt-reliefs"] = reliefs.answering(answer(http.StatusCreated, mustJSON(t, arReliefOf())))
 	_, ib, itoken := stubStack(t, inv)
 	page := ib.get(path)
 	holds(t, "the invoice", page.page(t).mainText(), "Claim bad debt relief", "1900000077")
@@ -120,8 +120,8 @@ func TestArInvoiceEditStubbed(t *testing.T) {
 		t.Error("the draft's page: its change not linked")
 	}
 	form := b.get(edit)
-	holds(t, "the form", form.page(t).mainText(), "Change the draft", "CI100001", "Gulf Trading", "Consulting")
-	if !strings.Contains(form.body, `value="1000.00"`) || !strings.Contains(form.body, `value="2026-10-23"`) {
+	holds(t, "the form", form.page(t).mainText(), "Change the draft", "CI100001", "Gulf Trading")
+	if !strings.Contains(form.body, `value="Consulting"`) || !strings.Contains(form.body, `value="1000.00"`) || !strings.Contains(form.body, `value="2026-10-23"`) {
 		t.Error("the form: not filled with the draft")
 	}
 	fields := arForm(company)

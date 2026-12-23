@@ -10743,6 +10743,13 @@
       "c": []
      },
      {
+      "s": "T",
+      "t": "Full-gate follow-up of lane scrcoll's screens (guarded file): name i18n.CollRecProblems and i18n.ArDocProblems in internal/web/operations_test.go's list of problem catalogs, so a code no called operation answers is refused",
+      "r": "internal/web/operations_test.go (TestScreensAgainstTheContract) · lane scrcoll",
+      "src": "po:2026-12-22",
+      "c": []
+     },
+     {
       "s": "D",
       "t": "The company a screen opens on when its address names none (batch 131, the try-out's crawl: Ada's reports opened on Acme Corp US, first by name, not on Maple Industries Canada, where the story's data is): every screen that defaults a company takes it from one helper, defaultCompany: the company the address or form names, else the one the page the person came from named (the same-origin Referer, as SAP fills a company code from the value last entered), when the API lists it for the person, else the first by name; /counts/due's plant likewise (defaultPlant: the plant, or a plant of the company, the page before named); the asset history sheet and its order expenses default as the other reports (the CSV still needs its company named); the account statement's links from an invoice, a customer and the collection worklist carry their company; the forecast flows default to the company's local currency",
       "r": "internal/web/company_default.go (defaultCompany, defaultPlant, recentCompany) · TestDefaultCompany, TestDefaultPlant, TestRecentCompany · internal/web/e2e/company_default_test.go (TestDefaultCompanyInTheBrowser) · ADR-0052 As built (the company a screen opens on)",

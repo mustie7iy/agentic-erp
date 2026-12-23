@@ -26,25 +26,42 @@ var collRecPerms = append([]string{permAssignCollectors, permWriteWorklist, perm
 var collRecIDs = struct{ assignment, contact, promise, block, customer, entry uuid.UUID }{uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(),
 	uuid.New()}
 
+// collRecAt is the stub's records' time.
+var collRecAt = time.Date(2026, 6, 30, 9, 15, 0, 0, time.UTC)
+
+// collRecs are the stub's one record of each kind.
+type collRecs struct {
+	assignment gen.CollectorAssignment
+	contact    gen.CustomerContact
+	promise    gen.PromiseToPay
+	block      gen.DunningBlock
+}
+
+// collRecsOf are the stub's records, as the API answers them.
+func collRecsOf() collRecs {
+	at, ids := collRecAt, collRecIDs
+	assignment := gen.CollectorAssignment{ID: ids.assignment, LegalEntityID: collectionCompany, CompanyCode: "2000", CompanyName: "Acme GmbH",
+		CustomerID: ids.customer, CustomerNumber: "BP1", CustomerName: "Southwind", CollectorName: "Avery Lee", CollectorActive: true, Status: "active",
+		CreatedAt: at, Version: 2}
+	contact := gen.CustomerContact{ID: ids.contact, Version: 1, CreatedAt: at, UpdatedAt: at, CompanyCode: "2000", CompanyName: "Acme GmbH",
+		CustomerID: ids.customer, CustomerNumber: "BP1", CustomerName: "Southwind", ContactedAt: at, Outcome: "reached", OutcomeName: "Reached",
+		ContactedByName: "Robin", Note: gen.NewOptString("Will pay on Friday")}
+	promise := gen.PromiseToPay{ID: ids.promise, Version: 1, CreatedAt: at, UpdatedAt: at, CompanyCode: "2000", CompanyName: "Acme GmbH",
+		CustomerID: ids.customer, CustomerNumber: "BP1", CustomerName: "Southwind", PromisedAmount: eur("100.00"), PromisedDate: dayAt("2026-07-10"),
+		Status: "open", StatusDate: dayAt("2026-06-30"), PaidAmount: eur("0.00"), CreatedByName: "Robin", Items: []gen.PromiseToPayItem{{FiscalYear: 2026, JournalEntryID: ids.entry, LineNo: 1, DocumentNumber: "100000001", NetDueDate: dayAt("2026-03-31"),
+			Amount: eur("100.00"), LocalAmount: eur("100.00"), Open: true}}}
+	block := gen.DunningBlock{ID: ids.block, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: ids.customer, CustomerNumber: "BP1",
+		CustomerName: "Southwind", Reason: "Agreed by phone", ValidTo: dayAt("2026-07-31"), Status: "active", Version: 3}
+	return collRecs{assignment, contact, promise, block}
+}
+
 // collRecStub is collectionStub with every kind's list and record, the
 // customer BP1 Southwind, its one open item and the tenant's one person.
 func collRecStub(t *testing.T, perms ...string) *stubbed {
 	t.Helper()
 	st := collectionStub(perms...)
-	at := time.Date(2026, 6, 30, 9, 15, 0, 0, time.UTC)
-	ids := collRecIDs
-	assignment := gen.CollectorAssignment{ID: ids.assignment, LegalEntityID: collectionCompany, CompanyCode: "2000", CompanyName: "Acme GmbH",
-		CustomerID: ids.customer, CustomerNumber: "BP1", CustomerName: "Southwind", CollectorName: "Avery Lee", CollectorActive: true, Status: "active",
-		CreatedAt: at, Version: 2}
-	contact := gen.CustomerContact{ID: ids.contact, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: ids.customer, CustomerNumber: "BP1",
-		CustomerName: "Southwind", ContactedAt: at, Outcome: "reached", OutcomeName: "Reached", ContactedByName: "Robin",
-		Note: gen.NewOptString("Will pay on Friday")}
-	promise := gen.PromiseToPay{ID: ids.promise, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: ids.customer, CustomerNumber: "BP1",
-		CustomerName: "Southwind", PromisedAmount: eur("100.00"), PromisedDate: dayAt("2026-07-10"), Status: "open", StatusDate: dayAt("2026-06-30"),
-		PaidAmount: eur("0.00"), CreatedByName: "Robin", Items: []gen.PromiseToPayItem{{DocumentNumber: "100000001", NetDueDate: dayAt("2026-03-31"),
-			Amount: eur("100.00"), LocalAmount: eur("100.00"), Open: true}}}
-	block := gen.DunningBlock{ID: ids.block, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: ids.customer, CustomerNumber: "BP1",
-		CustomerName: "Southwind", Reason: "Agreed by phone", ValidTo: dayAt("2026-07-31"), Status: "active", Version: 3}
+	at, ids, recs := collRecAt, collRecIDs, collRecsOf()
+	assignment, contact, promise, block := recs.assignment, recs.contact, recs.promise, recs.block
 	for route, h := range map[string]http.HandlerFunc{
 		"GET /v1/collector-assignments":  answerOf(t, &gen.CollectorAssignmentPage{Items: []gen.CollectorAssignment{assignment}, NextPageToken: gen.NewOptString("n2")}),
 		"GET /v1/collector-assignments/": taggedOf(t, `"2"`, &assignment),
@@ -54,12 +71,12 @@ func collRecStub(t *testing.T, perms ...string) *stubbed {
 		"GET /v1/promises-to-pay/":       answerOf(t, &promise),
 		"GET /v1/dunning-blocks":         answerOf(t, &gen.DunningBlockPage{Items: []gen.DunningBlock{block}}),
 		"GET /v1/dunning-blocks/":        taggedOf(t, `"3"`, &block),
-		"GET /v1/business-partners": answerOf(t, &gen.BusinessPartnerPage{Items: []gen.BusinessPartner{{ID: ids.customer, Number: "BP1",
-			Name: "Southwind"}}}),
+		"GET /v1/business-partners":      answer(200, `{"items":[`+partnerJSON(ids.customer, "BP1", "Southwind")+`]}`),
 		"GET /v1/open-items": answerOf(t, &gen.OpenItemPage{Items: []gen.OpenItem{{FiscalYear: 2026, JournalEntryID: ids.entry, LineNo: 1,
 			LegalEntityID: collectionCompany, PostingDate: dayAt("2026-03-01"), Amount: eur("100.00"), AmountLc: eur("100.00"), DocumentNumber: "100000001",
 			PartnerID: gen.NewOptUUID(ids.customer)}}, NextPageToken: gen.NewOptString("i2")}),
-		"GET /v1/principals":      answer(200, `{"items":[{"id":"`+uuid.NewString()+`","kind":"human","display_name":"Avery Lee","status":"active"}]}`),
+		"GET /v1/principals": answerOf(t, &gen.PrincipalPage{Items: []gen.Principal{{ID: uuid.New(), Version: 1, CreatedAt: at, CreatedBy: uuid.New(),
+			UpdatedAt: at, Kind: "human", DisplayName: "Avery Lee", Status: "active"}}}),
 		"GET /v1/principal-names": answer(200, `{"items":[]}`),
 	} {
 		st.routes[route] = h
@@ -120,7 +137,7 @@ func TestCollRecordPagesStubbed(t *testing.T) {
 	}{
 		ui.CollCollectors: {ids.assignment, []string{"Collector assignment", "Avery Lee", "Remove the assignment"}},
 		ui.CollContacts:   {ids.contact, []string{"Will pay on Friday", "Reached"}},
-		ui.CollPromises:   {ids.promise, []string{"Items promised", "100000001", "Still open"}},
+		ui.CollPromises:   {ids.promise, []string{"Open now", "100000001", "Still open"}},
 		ui.CollBlocks:     {ids.block, []string{"Release the block", "Agreed by phone"}},
 	} {
 		holds(t, kind, b.get(ui.CollRecordPath(kind, c.id.String())).page(t).mainText(), c.want...)
@@ -128,8 +145,9 @@ func TestCollRecordPagesStubbed(t *testing.T) {
 	status(t, "no id", b.get(ui.CollRecordPath(ui.CollBlocks, "x")), http.StatusNotFound)
 	remove := ui.CollRecordPath(ui.CollCollectors, ids.assignment.String()) + "/" + ui.CollRemove
 	release := ui.CollRecordPath(ui.CollBlocks, ids.block.String()) + "/" + ui.CollRelease
-	st.routes["POST /v1/collector-assignments/"] = answer(200, `{}`)
-	st.routes["POST /v1/dunning-blocks/"] = answer(200, `{}`)
+	recs := collRecsOf()
+	st.routes["POST /v1/collector-assignments/"] = answer(200, mustJSON(t, &recs.assignment))
+	st.routes["POST /v1/dunning-blocks/"] = answer(200, mustJSON(t, &recs.block))
 	r := arPost(b, token, remove, url.Values{})
 	status(t, "removed", r, http.StatusSeeOther)
 	if !strings.HasSuffix(r.location(), "?done=removed") {
@@ -166,9 +184,10 @@ func collForm(b *browser, token, kind string, fields url.Values) response {
 func TestCollRecordFormsStubbed(t *testing.T) {
 	st := collRecStub(t, collRecPerms...)
 	sent := &bodies{}
-	for route, body := range map[string]string{"POST /v1/collector-assignments": `{"id":"` + collRecIDs.assignment.String() + `"}`,
-		"POST /v1/customer-contacts": `{"id":"` + collRecIDs.contact.String() + `"}`, "POST /v1/promises-to-pay": `{"id":"` + collRecIDs.promise.String() + `"}`,
-		"POST /v1/dunning-blocks": `{"id":"` + collRecIDs.block.String() + `"}`} {
+	recs := collRecsOf()
+	for route, body := range map[string]string{"POST /v1/collector-assignments": mustJSON(t, &recs.assignment),
+		"POST /v1/customer-contacts": mustJSON(t, &recs.contact), "POST /v1/promises-to-pay": mustJSON(t, &recs.promise),
+		"POST /v1/dunning-blocks": mustJSON(t, &recs.block)} {
 		st.routes[route] = sent.answering(answer(201, body))
 	}
 	_, b, token := stubStack(t, st)
@@ -198,7 +217,7 @@ func TestCollRecordFormsStubbed(t *testing.T) {
 		"no company":   {ui.CollCollectors, url.Values{ui.FieldCollCustomer: {"BP1"}}, 422, "Choose the company.", ""},
 		"contact": {ui.CollContacts, url.Values{ui.FieldCompany: {company}, ui.FieldCollCustomer: {"BP1"}, ui.FieldCollContactDate: {"2026-06-30"},
 			ui.FieldCollContactTime: {"09:30"}, ui.FieldOutcome: {"reached"}, ui.FieldCollNote: {"Pays Friday"}, ui.FieldCollResubmission: {"2026-07-03"}},
-			http.StatusSeeOther, "", `"contacted_at":"2026-06-30T07:30:00Z"`},
+			http.StatusSeeOther, "", `"contacted_at":"2026-06-30T09:30:00+02:00"`},
 		"contact wrong": {ui.CollContacts, url.Values{ui.FieldCompany: {company}, ui.FieldCollCustomer: {"BP1"}, ui.FieldCollContactDate: {"30.06.2026"},
 			ui.FieldCollContactName: {strings.Repeat("x", 201)}, ui.FieldCollResubmission: {"soon"}}, 422, "Enter the outcome.", ""},
 		"contact no time": {ui.CollContacts, url.Values{ui.FieldCompany: {company}, ui.FieldCollCustomer: {"BP1"}, ui.FieldCollContactDate: {"2026-06-30"},
@@ -233,7 +252,7 @@ func TestCollRecordFormsStubbed(t *testing.T) {
 		})
 	}
 	st.routes["POST /v1/collector-assignments"] = answer(422, `{"type":"about:blank","title":"No","status":422,"code":"collections.collector_invalid",`+
-		`"errors":[{"field":"collector_id","message":"blocked"}]}`)
+		`"errors":[{"field":"collector_id","code":"invalid","message":"blocked"}]}`)
 	refused := collForm(b, token, ui.CollCollectors, url.Values{ui.FieldCompany: {company}, ui.FieldCollCustomer: {"BP1"},
 		ui.FieldCollCollector: {uuid.NewString()}})
 	status(t, "refused", refused, http.StatusUnprocessableEntity)
@@ -281,9 +300,9 @@ func TestCollRecordReadsDegrade(t *testing.T) {
 // sent; the API's refusal is shown with what was typed kept.
 func TestDisputeOpenStubbed(t *testing.T) {
 	st := collRecStub(t, collRecPerms...)
-	st.routes["GET /v1/dispute-cases"] = answerOf(t, &gen.DisputeCasePage{})
+	st.routes["GET /v1/dispute-cases"] = answer(200, `{"items":[]}`)
 	sent := &bodies{}
-	st.routes["POST /v1/dispute-cases"] = sent.answering(answerOf(t, disputeOf(collRecIDs.promise, "open")))
+	st.routes["POST /v1/dispute-cases"] = sent.answering(answer(http.StatusCreated, mustJSON(t, disputeOf(collRecIDs.promise, "open"))))
 	_, b, token := stubStack(t, st)
 	if !strings.Contains(b.get(ui.DisputesPath).body, `href="/disputes/new`) {
 		t.Error("the cases' list: no way to open one")
