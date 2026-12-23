@@ -28,6 +28,14 @@ const (
 	// CollDisputes is the form that opens a dispute case: its list and its
 	// pages are the dispute cases' own (collections_disputes.go).
 	CollDisputes = "disputes"
+	// CollDownPayments and CollRefunds are the forms that request a
+	// customer down payment and a refund: their lists and pages are the
+	// receivables documents' (ardocs.go).
+	CollDownPayments = "down-payments"
+	CollRefunds      = "refunds"
+	// CollRequestRefund refunds a credit memo request's credit memo, the
+	// request named by its number (refundCreditMemoRequest).
+	CollRequestRefund = "request-refund"
 )
 
 // The lists' addresses, each record's page under it and the new record's
@@ -63,11 +71,31 @@ const (
 	// FieldCollCurrencyOf is the start of the hidden field holding that
 	// item's currency, which its amount is in.
 	FieldCollCurrencyOf = "currency_of_"
+	// The fields of a down payment's and a refund's requests.
+	FieldCollTaxCode       = "tax_code"
+	FieldCollJurisdiction  = "tax_jurisdiction"
+	FieldCollDueDate       = "due_date"
+	FieldCollReference     = "reference"
+	FieldCollPaymentMethod = "payment_method"
+	FieldCollRequest       = "request"
 )
 
 // collPaths are the kinds' lists.
 var collPaths = map[string]string{CollCollectors: CollectorsPath, CollContacts: ContactsPath, CollPromises: PromisesPath, CollBlocks: BlocksPath,
-	CollDisputes: DisputesPath}
+	CollDisputes:     DisputesPath,
+	CollDownPayments: CustomerDownPaymentsPath, CollRefunds: CustomerRefundsPath, CollRequestRefund: CreditMemoRefundsPath}
+
+// CreditMemoRefundsPath is where a credit memo request's refund is asked
+// for, at its "new"; it has no list of its own (the refunds' is its).
+const CreditMemoRefundsPath = "/credit-memo-refunds"
+
+// collBackPath is the list a kind's form goes back to.
+func collBackPath(kind string) string {
+	if kind == CollRequestRefund {
+		return CustomerRefundsPath
+	}
+	return collPaths[kind]
+}
 
 // CollListPath is the list of the kind with the query.
 func CollListPath(kind string, q url.Values) string { return listPath(collPaths[kind], q) }
@@ -103,6 +131,12 @@ var collTextsOf = map[string]collTexts{
 		i18n.CollRecBlocksSubmit, i18n.CollRecBlocksBarred, "lock-closed"},
 	CollDisputes: {title: i18n.CollectionDisputesTitle, newLabel: i18n.CollRecDisputesNew, formLead: i18n.CollRecDisputesFormLead,
 		record: i18n.CollectionCaseTitle, submit: i18n.CollRecDisputesSubmit, barred: i18n.CollRecDisputesBarred, icon: "scales"},
+	CollDownPayments: {title: i18n.ArDocDownPaymentsTitle, newLabel: i18n.ArDocDownPaymentsNew, formLead: i18n.ArDocDownPaymentsFormLead,
+		record: i18n.ArDocDownPaymentTitle, submit: i18n.ArDocDownPaymentsSubmit, barred: i18n.ArDocDownPaymentsBarred, icon: "money-hand"},
+	CollRefunds: {title: i18n.ArDocRefundsTitle, newLabel: i18n.ArDocRefundsNew, formLead: i18n.ArDocRefundsFormLead,
+		record: i18n.ArDocRefundTitle, submit: i18n.ArDocRefundsSubmit, barred: i18n.ArDocRefundsBarred, icon: "receipt-money"},
+	CollRequestRefund: {title: i18n.ArDocRefundsTitle, newLabel: i18n.ArDocRequestRefundLink, formLead: i18n.ArDocRequestRefundLead,
+		record: i18n.ArDocRequestRefundTitle, submit: i18n.ArDocRequestRefundSubmit, barred: i18n.ArDocRefundsBarred, icon: "receipt-money"},
 }
 
 // CollRow is one record of a list, the fields its kind shows: the

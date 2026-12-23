@@ -47,6 +47,9 @@ type CollForm struct {
 
 // CollChooses says whether the kind's form chooses the customer first.
 func CollChooses(kind string) bool {
+	if kind == CollRefunds {
+		return true
+	}
 	return kind == CollPromises || kind == CollBlocks || kind == CollDisputes
 }
 
@@ -62,7 +65,7 @@ func collFormPage(f CollForm) templ.Component {
 	x := collTextsOf[f.Kind]
 	title := ds.M(x.newLabel)
 	header := ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(collNav(f.Kind)), Href: collNavPath(f.Kind)},
-		{Label: ds.M(x.title), Href: collPaths[f.Kind]}, {Label: title}}, Title: title, Sub: ds.M(x.formLead)}
+		{Label: ds.M(x.title), Href: collBackPath(f.Kind)}, {Label: title}}, Title: title, Sub: ds.M(x.formLead)}
 	switch {
 	case f.Barred:
 		return barredPage(header, x.barred, i18n.CollRecBarredBody)
@@ -80,16 +83,22 @@ func collFormPage(f CollForm) templ.Component {
 // collNav is the area a kind's form is under: the dispute cases', or the
 // worklist's.
 func collNav(kind string) i18n.Key {
-	if kind == CollDisputes {
+	switch kind {
+	case CollDisputes:
 		return i18n.CollectionNavDisputes
+	case CollDownPayments, CollRefunds, CollRequestRefund:
+		return i18n.ArInvoiceNav
 	}
 	return i18n.CollectionNav
 }
 
 // collNavPath is that area's page.
 func collNavPath(kind string) string {
-	if kind == CollDisputes {
+	switch kind {
+	case CollDisputes:
 		return DisputesPath
+	case CollDownPayments, CollRefunds, CollRequestRefund:
+		return ArInvoicesPath
 	}
 	return CollectionsPath
 }
@@ -143,7 +152,7 @@ func collRecordForm(f CollForm) ds.Form {
 	}
 	form := ds.Form{ID: "coll-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Title: ds.M(x.record), Fields: collSelected(f, fields)}},
-		Actions:  formActions(x.submit, "coll-submit", i18n.CollRecBack, collPaths[f.Kind])}
+		Actions:  formActions(x.submit, "coll-submit", i18n.CollRecBack, collBackPath(f.Kind))}
 	if f.Kind == CollContacts {
 		form.Body = formSuggestions("coll-outcomes", f.Outcomes)
 	}
@@ -217,6 +226,26 @@ func collFields(f CollForm) []ds.Field {
 		return []ds.Field{{Kind: ds.AmountField, ID: "coll-amount", Name: FieldCollAmount, Label: ds.M(i18n.CollRecPromisedAmount),
 			Help: ds.M(i18n.CollRecPromisedAmountHint), Unit: f.Values[FieldCurrency], Required: true},
 			{Kind: ds.DateField, ID: "coll-promised-date", Name: FieldDate, Label: ds.M(i18n.CollRecPromisedDate), Required: true}}
+	case CollDownPayments:
+		return []ds.Field{company, customer,
+			{Kind: ds.AmountField, ID: "coll-amount", Name: FieldCollAmount, Label: ds.M(i18n.ArDocAmount), Help: ds.M(i18n.ArDocDownPaymentAmountHint),
+				Unit: f.Values[FieldCurrency], Required: true},
+			{ID: "coll-currency", Name: FieldCurrency, Label: ds.M(i18n.ArDocCurrency), Help: ds.M(i18n.ArDocCurrencyHint), Code: true, Required: true},
+			{ID: "coll-tax-code", Name: FieldCollTaxCode, Label: ds.M(i18n.ArDocTaxCode), Help: ds.M(i18n.ArDocTaxCodeHint), Code: true, Optional: true},
+			{ID: "coll-jurisdiction", Name: FieldCollJurisdiction, Label: ds.M(i18n.ArDocJurisdiction), Help: ds.M(i18n.ArDocJurisdictionHint), Code: true,
+				Optional: true},
+			{Kind: ds.DateField, ID: "coll-due-date", Name: FieldCollDueDate, Label: ds.M(i18n.ArDocDueDate), Required: true},
+			{ID: "coll-reference", Name: FieldCollReference, Label: ds.M(i18n.ArDocReference), Optional: true}}
+	case CollRefunds:
+		return []ds.Field{{ID: "coll-payment-method", Name: FieldCollPaymentMethod, Label: ds.M(i18n.ArDocPaymentMethod),
+			Help: ds.M(i18n.ArDocPaymentMethodHint), Code: true, Optional: true},
+			{ID: "coll-reference", Name: FieldCollReference, Label: ds.M(i18n.ArDocReference), Optional: true}}
+	case CollRequestRefund:
+		return []ds.Field{company, {ID: "coll-request", Name: FieldCollRequest, Label: ds.M(i18n.ArDocRequestNumber),
+			Help: ds.M(i18n.ArDocRequestNumberHint), Code: true, Required: true},
+			{ID: "coll-payment-method", Name: FieldCollPaymentMethod, Label: ds.M(i18n.ArDocPaymentMethod), Help: ds.M(i18n.ArDocPaymentMethodHint),
+				Code: true, Optional: true},
+			{ID: "coll-reference", Name: FieldCollReference, Label: ds.M(i18n.ArDocReference), Optional: true}}
 	case CollDisputes:
 		return []ds.Field{{Kind: ds.TextAreaField, ID: "coll-reason", Name: FieldCollReason, Label: ds.M(i18n.CollectionReason), Required: true, Wide: true},
 			{Kind: ds.SelectField, ID: "coll-assignee", Name: FieldCollAssignee, Label: ds.M(i18n.CollectionAssignee), Help: ds.M(i18n.CollRecAssigneeHint),
@@ -238,6 +267,9 @@ func collItems(f CollForm) templ.Component {
 	}
 	if f.Kind == CollPromises {
 		return ds.Card{Title: ds.M(i18n.CollRecPromiseItems), Body: clearingChoices(ClearingForm{Items: f.Items, More: f.More, ChooseError: f.ChooseError})}
+	}
+	if f.Kind == CollRefunds {
+		return ds.Card{Title: ds.M(i18n.ArDocRefundItems), Body: clearingChoices(ClearingForm{Items: f.Items, More: f.More, ChooseError: f.ChooseError})}
 	}
 	chosen := f.Values[FieldCollItemChoice]
 	c := ds.Choices{ID: "coll-block-item", Name: FieldCollItemChoice, Legend: ds.M(i18n.CollRecBlockWhat),

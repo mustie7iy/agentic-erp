@@ -127,6 +127,10 @@ type ArInvoicePage struct {
 	Reverse                  *ArInvoiceReverseForm
 	Cancel                   *ArInvoiceCancelForm
 	EInvoice                 *ArEInvoicePanel // nil: not shown
+	// Lane scrcoll: a posted memo's refund and a written-off invoice's bad
+	// debt relief, the draft's change and the invoice's reliefs.
+	More          []ArAction
+	Edit, Reliefs string
 }
 
 // ArInvoiceItem is an item of the document, its tax as the API calculated
@@ -241,6 +245,16 @@ type ArInvoiceForm struct {
 	Accounts   []Option
 	CanAdd     bool
 	Refusal    *Refusal
+	// Edit is the draft the form changes (lane scrcoll,
+	// updateCustomerInvoice); nil: the form enters a new document.
+	Edit *ArInvoiceDraft
+}
+
+// ArInvoiceDraft is the draft a form changes: its number, its ETag, and
+// its company, kind and customer, which do not change, shown and sent.
+type ArInvoiceDraft struct {
+	Number, ETag, CompanyName string
+	Kind                      Label
 }
 
 // ArInvoiceLine is a line as typed, each field's error by its name, and

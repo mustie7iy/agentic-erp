@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ func scrcollComponents() map[string]templ.Component {
 	page.Update = &DisputeUpdateForm{Action: "/disputes/1/update", CSRF: "c", ETag: `"4"`, Key: "k", People: []Option{{"p1", "Avery Lee", false}},
 		Assignee: "p1", Note: "Call back", NoteError: i18n.CollRecTooLong}
 	out["Dispute update"] = Dispute(signedIn(), page)
+	maps.Copy(out, scrcollArComponents())
 	return out
 }
 

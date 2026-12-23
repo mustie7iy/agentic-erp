@@ -32,10 +32,16 @@ func arReceiptDocument(rp ArReceiptPage) ds.DocumentPage {
 	if rp.Reset != nil { // the decision first, as one row (polish 2)
 		body = append(body, ds.Decisions{Label: ds.M(i18n.ArReceiptResetTitle), Forms: []ds.ActionForm{arReceiptResetForm(*rp.Reset)}})
 	}
+	if rp.Undo != nil {
+		body = append(body, ds.Decisions{Label: ds.M(i18n.ArDocUndoTitle), Forms: []ds.ActionForm{arActionForm(*rp.Undo)}})
+	}
 	body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptFactsTitle), Body: ds.Facts{Rows: true, Items: arReceiptFacts(rp)}})
 	body = append(body, journalLinks(journalLink{rp.Receipt, i18n.ArReceiptReceiptLink}, journalLink{rp.Clearing, i18n.ArReceiptClearingLink},
 		journalLink{rp.Statement, i18n.ArReceiptStatementLink}, journalLink{rp.ResetEntry, i18n.ArReceiptResetLink})...)
 	body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptItemsTitle), Body: arReceiptItems(rp.Items)})
+	if len(rp.Applications) > 0 {
+		body = append(body, ds.Card{Title: ds.M(i18n.ArDocApplicationsTitle), Body: arReceiptApplications(rp.Applications)})
+	}
 	if rp.Apply != "" {
 		body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptApplyTitle), Body: ds.Group(ds.Note{Body: ds.M(i18n.ArReceiptApplyLead)},
 			ds.Button{Label: ds.M(i18n.ArReceiptApplyTitle), Href: rp.Apply})})
@@ -110,4 +116,21 @@ func arReceiptResetForm(f ArReceiptResetForm) ds.ActionForm {
 	field.Required = true
 	return ds.ActionForm{ID: "arreceipt-reset", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(i18n.ArReceiptResetHint), Fields: []ds.Field{field},
 		Submit: ds.Button{Label: ds.M(i18n.ArReceiptResetButton), Kind: ds.DangerKind, Submit: true, Attrs: templ.Attributes{"id": "arreceipt-reset-button"}}}
+}
+
+// arReceiptApplications are the applications of the payment's credit, in
+// their order, each linked to its clearing entry and tagged when undone.
+func arReceiptApplications(apps []ArReceiptApplication) ds.Table {
+	t := ds.Table{Caption: ds.M(i18n.ArDocApplicationsTitle), Density: "compact",
+		Columns: columns([]i18n.Key{i18n.ArReceiptItemApplication, i18n.ArReceiptDate, i18n.ArDocApplied, i18n.ArReceiptOnAccountAmount,
+			i18n.ArReceiptClearingNumber, i18n.ArDocApplicationState}, i18n.ArReceiptItemApplication, i18n.ArDocApplied, i18n.ArReceiptOnAccountAmount)}
+	for _, a := range apps {
+		state := ds.Tag{Tone: ds.Success, Label: ds.M(i18n.ArDocApplicationInForce)}
+		if a.Reset {
+			state = ds.Tag{Tone: ds.Warning, Label: ds.M(i18n.ArReceiptStatusReset)}
+		}
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(a.No), ds.Date(a.Date), money(a.Amount), money(a.OnAccount),
+			codeLink(a.EntryNumber, a.Entry), state}})
+	}
+	return t
 }

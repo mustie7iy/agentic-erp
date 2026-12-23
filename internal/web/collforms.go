@@ -57,6 +57,10 @@ func collFormReads(kind string) []Operation {
 		return append(reads, opToday)
 	case ui.CollDisputes:
 		return append(reads, Operation{ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier, opListItems)
+	case ui.CollDownPayments, ui.CollRequestRefund:
+		return reads
+	case ui.CollRefunds:
+		return append(reads, opSupplier, opListItems)
 	default:
 		return append(reads, opToday, opSupplier, opListItems)
 	}
@@ -64,7 +68,10 @@ func collFormReads(kind string) []Operation {
 
 // collFormLookups are what sending a kind's form looks up besides its
 // page's reads: the customer typed, or the customer chosen by its id.
-func collFormLookups(string) []Operation {
+func collFormLookups(kind string) []Operation {
+	if kind == ui.CollRequestRefund {
+		return []Operation{{ID: "listCreditMemoRequests", Lookup: true}}
+	}
 	return []Operation{{ID: "listBusinessPartners", Lookup: true}}
 }
 
@@ -82,7 +89,8 @@ func collTypedFrom(v url.Values) collTyped {
 	t := collTyped{values: map[string]string{}, items: v[ui.FieldClearingItem], page: v.Get(ui.FieldPage)}
 	for _, name := range []string{ui.FieldCompany, ui.FieldCollCustomer, ui.FieldCollCustomerID, ui.FieldCollCollector, ui.FieldCollContactName,
 		ui.FieldCollContactDate, ui.FieldCollContactTime, ui.FieldOutcome, ui.FieldCollNote, ui.FieldCollResubmission, ui.FieldCollAmount, ui.FieldDate,
-		ui.FieldCollReason, ui.FieldValidTo, ui.FieldCollItemChoice, ui.FieldCollAssignee} {
+		ui.FieldCollReason, ui.FieldValidTo, ui.FieldCollItemChoice, ui.FieldCollAssignee, ui.FieldCurrency, ui.FieldCollTaxCode, ui.FieldCollJurisdiction,
+		ui.FieldCollDueDate, ui.FieldCollReference, ui.FieldCollPaymentMethod, ui.FieldCollRequest} {
 		t.values[name] = strings.TrimSpace(v.Get(name))
 	}
 	for _, item := range t.items {
@@ -134,6 +142,11 @@ func (s *Server) showCollForm(w http.ResponseWriter, r *http.Request, p *person,
 	case ui.CollContacts:
 		f.Outcomes = contactOutcomes
 		f.Zone = s.contactZone(ctx, m, t, fresh)
+	case ui.CollDownPayments:
+		if company, err := uuid.Parse(t.values[ui.FieldCompany]); err == nil && t.values[ui.FieldCurrency] == "" {
+			t.values[ui.FieldCurrency] = s.entities(ctx, m)[company].LocalCurrency
+		}
+	case ui.CollRequestRefund:
 	default:
 		if kind == ui.CollDisputes {
 			f.People = s.peopleChoices(ctx, p, m)
@@ -294,7 +307,7 @@ func (s *Server) collCreate(kind string) func(http.ResponseWriter, *http.Request
 			return
 		}
 		if id, done := collCreated(res); done {
-			http.Redirect(w, r, ui.CollRecordPath(kind, id.String())+"?done="+collKinds[kind].created, http.StatusSeeOther)
+			http.Redirect(w, r, collCreatedPath(kind, id)+"?done="+collKinds[kind].created, http.StatusSeeOther)
 			return
 		}
 		if prob, show := s.refusal(w, r, p, collKinds[kind].create, res, err); show {
@@ -302,6 +315,15 @@ func (s *Server) collCreate(kind string) func(http.ResponseWriter, *http.Request
 			s.showCollForm(w, r, p, m, kind, int(prob.Status), t, explainIn(i18n.CollRecProblems, i18n.CollRecRefused, prob, m), false)
 		}
 	}
+}
+
+// collCreatedPath is the page of the record a kind's form created: a
+// credit memo request's refund is a refund.
+func collCreatedPath(kind string, id uuid.UUID) string {
+	if kind == ui.CollRequestRefund {
+		return ui.ArDocPath(ui.ArRefunds, id.String())
+	}
+	return ui.CollRecordPath(kind, id.String())
 }
 
 // collCreated is the id of the record an answer created.
@@ -317,6 +339,10 @@ func collCreated(res any) (uuid.UUID, bool) {
 		return got.Response.ID, true
 	case *gen.DisputeCaseHeaders:
 		return got.Response.ID, true
+	case *gen.CustomerDownPaymentHeaders:
+		return got.Response.ID, true
+	case *gen.CustomerRefundHeaders:
+		return got.Response.ID, true
 	}
 	return uuid.Nil, false
 }
@@ -326,7 +352,9 @@ func collCreated(res any) (uuid.UUID, bool) {
 var collAPIFields = map[string]string{"customer_id": ui.FieldCollCustomer, "collector_id": ui.FieldCollCollector, "contacted_at": ui.FieldCollContactTime,
 	"outcome": ui.FieldOutcome, "note": ui.FieldCollNote, "contact_name": ui.FieldCollContactName, "resubmission_date": ui.FieldCollResubmission,
 	"promised_amount": ui.FieldCollAmount, "promised_amount.currency": ui.FieldCollAmount, "promised_date": ui.FieldDate, "reason": ui.FieldCollReason,
-	"valid_to": ui.FieldValidTo, "assignee_id": ui.FieldCollAssignee}
+	"valid_to": ui.FieldValidTo, "assignee_id": ui.FieldCollAssignee, "amount": ui.FieldCollAmount, "amount.currency": ui.FieldCurrency,
+	"tax_code": ui.FieldCollTaxCode, "tax_jurisdiction": ui.FieldCollJurisdiction, "due_date": ui.FieldCollDueDate, "reference": ui.FieldCollReference,
+	"payment_method": ui.FieldCollPaymentMethod}
 
 // collRefusedFields puts the API's refusal at the fields it names, in the
 // catalog's words or by its code.
@@ -348,6 +376,9 @@ func (s *Server) collParties(ctx context.Context, m me, kind string, t *collType
 	company, err := uuid.Parse(t.values[ui.FieldCompany])
 	if err != nil {
 		t.fail(ui.FieldCompany, i18n.CollRecCompanyNeeded)
+	}
+	if kind == ui.CollRequestRefund {
+		return company, gen.BusinessPartner{}
 	}
 	if ui.CollChooses(kind) && t.values[ui.FieldCollCustomerID] == "" {
 		t.fail(ui.FieldCollCustomer, i18n.CollRecCustomerNeeded)
@@ -389,6 +420,8 @@ func (s *Server) collSend(r *http.Request, m me, kind string, t *collTyped, key 
 		}
 		res, err := s.API.CreatePromiseToPay(ctx, &body, gen.CreatePromiseToPayParams{IdempotencyKey: key})
 		return res, err, true
+	case ui.CollDownPayments, ui.CollRefunds, ui.CollRequestRefund:
+		return s.arRequestSend(r, m, kind, t, key, company, customer.ID)
 	case ui.CollDisputes:
 		body := disputeBody(r, t, company)
 		if t.errs != nil {

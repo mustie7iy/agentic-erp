@@ -56,6 +56,10 @@ var collKinds = map[string]collKind{
 		statuses: map[string]i18n.Key{"active": i18n.CollRecActive, "released": i18n.CollRecReleased}, created: "placed", ended: "released"},
 	// A dispute case's form only: its list and pages are collections_disputes.go's.
 	ui.CollDisputes: {read: permReadDisputes, write: permWriteDisputes, create: "createDisputeCase", created: "opened"},
+	// The receivables documents' forms: their lists and pages are ardocs.go's.
+	ui.CollDownPayments:  {read: permReadReceivables, write: permRequestDownPayments, create: "createCustomerDownPayment", created: "requested"},
+	ui.CollRefunds:       {read: permReadReceivables, write: permRequestRefunds, create: "createCustomerRefund", created: "requested"},
+	ui.CollRequestRefund: {read: permReadReceivables, write: permRequestRefunds, create: "refundCreditMemoRequest", created: "requested"},
 }
 
 // collDone are the notices of what was just done to a record.
@@ -77,8 +81,10 @@ func (s *Server) collRecordRoutes(route func(string, http.HandlerFunc)) {
 	}
 	route("POST "+ui.CollectorsPath+"/{id}/"+ui.CollRemove, s.signedIn(s.csrf(s.collEnd(ui.CollCollectors))))
 	route("POST "+ui.BlocksPath+"/{id}/"+ui.CollRelease, s.signedIn(s.csrf(s.collEnd(ui.CollBlocks))))
-	route("GET "+ui.DisputesPath+"/new", s.signedIn(s.collNew(ui.CollDisputes)))
-	route("POST "+ui.DisputesPath+"/new", s.signedIn(s.csrf(s.collCreate(ui.CollDisputes))))
+	for _, kind := range []string{ui.CollDisputes, ui.CollDownPayments, ui.CollRefunds, ui.CollRequestRefund} {
+		route("GET "+ui.CollNewPath(kind, nil), s.signedIn(s.collNew(kind)))
+		route("POST "+ui.CollNewPath(kind, nil), s.signedIn(s.csrf(s.collCreate(kind))))
+	}
 	route("POST "+ui.DisputesPath+"/{id}/"+ui.DisputeUpdate, s.signedIn(s.csrf(s.updateDispute)))
 }
 
@@ -107,6 +113,12 @@ var collRecordScreens = func() map[string][]Operation {
 	out["GET /disputes/new"] = form
 	out["POST /disputes/new"] = append(append([]Operation{{ID: "createDisputeCase", HiddenBy: permWriteDisputes, HumanOnly: true}},
 		collFormLookups(ui.CollDisputes)...), form...)
+	for _, kind := range []string{ui.CollDownPayments, ui.CollRefunds, ui.CollRequestRefund} {
+		k, path := collKinds[kind], ui.CollNewPath(kind, nil)
+		out["GET "+path] = collFormReads(kind)
+		out["POST "+path] = append(append([]Operation{{ID: k.create, HiddenBy: k.write, HumanOnly: true}}, collFormLookups(kind)...),
+			collFormReads(kind)...)
+	}
 	out["POST /disputes/{id}/"+ui.DisputeUpdate] = append([]Operation{{ID: "updateDisputeCase", HiddenBy: permWriteDisputes, HumanOnly: true}},
 		opDispute...)
 	return out
@@ -154,11 +166,14 @@ type collTitle struct{ title, refused, record i18n.Key }
 // collTitles are the kind's titles.
 func collTitles(kind string) collTitle {
 	return map[string]collTitle{
-		ui.CollCollectors: {i18n.CollRecCollectorsTitle, i18n.CollRecCollectorsRefused, i18n.CollRecCollectorTitle},
-		ui.CollContacts:   {i18n.CollRecContactsTitle, i18n.CollRecContactsRefused, i18n.CollRecContactTitle},
-		ui.CollPromises:   {i18n.CollRecPromisesTitle, i18n.CollRecPromisesRefused, i18n.CollRecPromiseTitle},
-		ui.CollBlocks:     {i18n.CollRecBlocksTitle, i18n.CollRecBlocksRefused, i18n.CollRecBlockTitle},
-		ui.CollDisputes:   {i18n.CollectionDisputesTitle, i18n.CollectionDisputesRefusedTitle, i18n.CollectionCaseTitle},
+		ui.CollCollectors:    {i18n.CollRecCollectorsTitle, i18n.CollRecCollectorsRefused, i18n.CollRecCollectorTitle},
+		ui.CollContacts:      {i18n.CollRecContactsTitle, i18n.CollRecContactsRefused, i18n.CollRecContactTitle},
+		ui.CollPromises:      {i18n.CollRecPromisesTitle, i18n.CollRecPromisesRefused, i18n.CollRecPromiseTitle},
+		ui.CollBlocks:        {i18n.CollRecBlocksTitle, i18n.CollRecBlocksRefused, i18n.CollRecBlockTitle},
+		ui.CollDisputes:      {i18n.CollectionDisputesTitle, i18n.CollectionDisputesRefusedTitle, i18n.CollectionCaseTitle},
+		ui.CollDownPayments:  {i18n.ArDocDownPaymentsTitle, i18n.ArDocDownPaymentsRefused, i18n.ArDocDownPaymentTitle},
+		ui.CollRefunds:       {i18n.ArDocRefundsTitle, i18n.ArDocRefundsRefused, i18n.ArDocRefundTitle},
+		ui.CollRequestRefund: {i18n.ArDocRefundsTitle, i18n.ArDocRefundsRefused, i18n.ArDocRequestRefundTitle},
 	}[kind]
 }
 

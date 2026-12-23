@@ -86,7 +86,18 @@ func (s *Server) newArInvoice(w http.ResponseWriter, r *http.Request, p *person)
 // who may not enter a document gets no form and nothing read, and the
 // page says so.
 func (s *Server) showArInvoiceForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t arSent, refused *ui.Refusal, fresh bool) {
-	shell := s.page(i18n.ArInvoiceNew, ui.ArInvoicesPath, p, m)
+	s.showArInvoiceFormOf(w, r, p, m, status, t, refused, fresh, nil, ui.NewArInvoicePath)
+}
+
+// showArInvoiceFormOf renders the form sent to action, a draft's change
+// when edit names one (lane scrcoll, arinvoice_edit.go).
+func (s *Server) showArInvoiceFormOf(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t arSent, refused *ui.Refusal, fresh bool,
+	edit *ui.ArInvoiceDraft, action string) {
+	title := i18n.ArInvoiceNew
+	if edit != nil {
+		title = i18n.ArDocEditTitle
+	}
+	shell := s.page(title, ui.ArInvoicesPath, p, m)
 	if !m.may(permWriteArInvoices) {
 		s.render(w, r, http.StatusForbidden, ui.NewArInvoice(shell, ui.ArInvoiceForm{Barred: true}))
 		return
@@ -97,7 +108,7 @@ func (s *Server) showArInvoiceForm(w http.ResponseWriter, r *http.Request, p *pe
 	for id, e := range entities {
 		names[id] = e.Name
 	}
-	f := ui.ArInvoiceForm{Action: ui.NewArInvoicePath, CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(names, t.company),
+	f := ui.ArInvoiceForm{Action: action, Edit: edit, CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(names, t.company),
 		Kinds: arInvoiceKindList, Kind: t.kind, Customer: t.customer, Reference: t.reference, Date: t.date, Posting: t.posting, Currency: t.currency,
 		Term: t.term, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxArLines, Refusal: refused}
 	if company, err := uuid.Parse(defaultCompany(t.company, recentCompany(r), f.Companies)); err == nil {
