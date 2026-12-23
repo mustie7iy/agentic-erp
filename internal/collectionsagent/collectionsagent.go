@@ -73,11 +73,13 @@ const MaxCustomers = 20
 // the bad debt relief of an invoice written off (ADR-0049 As built, a
 // person's tax-relevant step), or releasing or rejecting a sales order
 // blocked for credit (ADR-0066 As built T77f: the credit manager's
-// decision); nothing in the contract sends a message to a customer, and
-// its tools hold none of these.
+// decision), or e-mailing a run's letters to its customers or setting the
+// address they go to (ADR-0065 As built V071: the contract's only message
+// to a customer, sent by a person); its tools hold none of these.
 var Never = []string{"createDunningRun", "confirmDunningRun", "cancelDunningRun", "createDisputeCase", "updateDisputeCase", "closeDisputeCase", "resolveDisputeCase",
 	"createDunningBlock", "releaseDunningBlock", "createPromiseToPay", "createCustomerContact", "createBadDebtRelief", "createCollectorAssignment",
-	"removeCollectorAssignment", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock"}
+	"removeCollectorAssignment", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock", "sendDunningRun", "createDunningRecipient",
+	"updateDunningRecipient"}
 
 // Reads are the operations the agent reads with (ADR-0072 As built,
 // T105b): the plan's, the dunning runs a notice is listed under, a
