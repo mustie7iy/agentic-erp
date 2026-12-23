@@ -52,6 +52,11 @@ type sapCustomer struct {
 	// reason it takes over, by company code (A008, customercredit.go).
 	limits map[string]plannedLimit
 	blocks map[string]string
+	// functions are the partner functions its sales data take over, by
+	// company code, from the sales areas its sales data keep (areas;
+	// V230, customerfunctions.go).
+	functions map[string]plannedFunctions
+	areas     map[string]bool
 }
 
 // customerPlan carries the extract's customer master indexed by customer,
@@ -123,6 +128,7 @@ func customersOf(e *sap.Extract, t target) ([]sapCustomer, []Issue) {
 			cp.customer(r)
 		}
 	}
+	cp.planFunctions()
 	return cp.customers, cp.issues
 }
 
@@ -167,7 +173,7 @@ func (cp *customerPlan) index(known map[string]bool) {
 		row("KNVK", r.KUNNR, r.KUNNR+"/"+r.PARNR)
 	}
 	for _, r := range cp.e.KNVP {
-		row("KNVP", r.KUNNR, r.KUNNR+"/"+r.VKORG+"/"+r.VTWEG+"/"+r.SPART+"/"+r.PARVW+"/"+r.PARZA)
+		row("KNVP", r.KUNNR, functionKey(r))
 	}
 	for _, rs := range cp.knb1 {
 		slices.SortFunc(rs, func(a, b sap.KNB1) int { return cmp.Compare(a.BUKRS, b.BUKRS) })
@@ -198,7 +204,7 @@ func (cp *customerPlan) customer(r sap.KNA1) {
 		cp.add(SevWarning, "KNA1", r.KUNNR, "no company data left in the scope's company codes; not migrated")
 		return
 	}
-	c := sapCustomer{kunnr: r.KUNNR, vendor: cp.supplierOf(r), sales: map[string]*string{}}
+	c := sapCustomer{kunnr: r.KUNNR, vendor: cp.supplierOf(r), sales: map[string]*string{}, areas: map[string]bool{}}
 	reasons := cp.companyData(r, companies, &c)
 	reasons = append(reasons, cp.salesData(r, companies, &c)...)
 	if by := cp.joinedBy[c.vendor]; c.vendor != "" && by != "" && by != r.KUNNR {
@@ -296,6 +302,7 @@ func (cp *customerPlan) salesData(r sap.KNA1, companies []sap.KNB1, c *sapCustom
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s, where the customer is blocked for posting: it gets no sales data there, "+
 				"which sales sets up for a customer it may sell to; set them up once the block is lifted", cc)
 		default:
+			c.areas[a.Area()] = true
 			if _, ok := groups[cc]; !ok {
 				groups[cc] = []string{}
 			}
@@ -485,20 +492,23 @@ func (cp *customerPlan) salesArea(a sap.KNVV, term string) {
 	}
 }
 
-// partnerFunctions warns of each partner function (KNVP) naming another
-// partner than the customer itself, and contacts of each contact person
-// (KNVK), e-mail address (ADR6) and bank account beyond the one that
-// loads.
+// partnerFunctions warns of each partner function (KNVP) the platform
+// does not hold: one naming a vendor, an employee or a contact person, and
+// one other than ship-to, bill-to and payer (WE, RE, RG) naming another
+// customer than the customer itself. Ship-to, bill-to and payer parties
+// that are customers are planned with the sales data (planFunctions).
 func (cp *customerPlan) partnerFunctions(r sap.KNA1) {
 	for _, f := range cp.e.KNVP {
 		if f.KUNNR != r.KUNNR {
 			continue
 		}
-		other := cmp.Or(namedOther("customer", f.KUNN2, r.KUNNR), namedOther("vendor", f.LIFNR, ""), namedOther("employee", f.PERNR, ""),
-			namedOther("contact person", f.PARNR, ""))
+		other := cmp.Or(namedOther("vendor", f.LIFNR, ""), namedOther("employee", f.PERNR, ""), namedOther("contact person", f.PARNR, ""))
+		if _, held := functionOf[f.PARVW]; other == "" && !held {
+			other = namedOther("customer", f.KUNN2, r.KUNNR)
+		}
 		if other != "" {
-			cp.add(SevWarning, "KNVP", r.KUNNR+"/"+f.VKORG+"/"+f.VTWEG+"/"+f.SPART+"/"+f.PARVW+"/"+f.PARZA,
-				"partner function %s names %s: the platform holds no partner functions, so it is not taken over", f.PARVW, other)
+			cp.add(SevWarning, "KNVP", functionKey(f), "partner function %s names %s: the platform holds ship-to, bill-to and payer parties "+
+				"that are customers alone, so it is not taken over", f.PARVW, other)
 		}
 	}
 }

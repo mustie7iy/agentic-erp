@@ -1624,10 +1624,11 @@ migrated_centers() {
 # Marine, whose company data names the vendor reconciliation account, was
 # held back with its reason while the rest loaded; Klondike Traders,
 # flagged for deletion, was left out; and each value the platform does not
-# hold was reported against its record. The reconciliation compared the
+# hold was reported against its record; Fundy Retail's ship-to party came
+# over with its sales data (V230). The reconciliation compared the
 # customers per company by SAP number, and the delta run loaded none again.
 migrated_customers() {
-  local bluenose
+  local bluenose fundy
   say "SAP's customer master came over too (KNA1, KNB1 and the sales areas of KNVV, by TVKO's company code; V235):"
   jq -r --arg cc "$CC" '([.KNB1[] | select(.BUKRS == $cc) | .KUNNR]) as $own | .KNA1[] | select(.KUNNR | IN($own[]))
     | "     KNA1 \(.KUNNR) \(.NAME1)\(if (.LIFNR // "") != "" then ", vendor \(.LIFNR)" else "" end)\(if .LOEVM == "X" then ", flagged for deletion" else "" end)"' \
@@ -1650,6 +1651,13 @@ migrated_customers() {
   say "which sales sets up only for a customer it may sell to; the others have theirs, without a price group, as in SAP:"
   api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code): price group \(.price_group // "none")"' listCustomerSalesData -p "legal_entity_id=$LE"
   expect "the customers with sales data" "$(field '[.items[].customer_name] | sort | join(", ")')" "Fundy Retail, Laurentian Paper, Élise Tremblay"
+  say "Fundy Retail's goods go to Hudson Outfitters, its ship-to party in SAP (KNVP WE): it came over with Fundy's sales"
+  say "data, as their ship-to party (V230); SAP's extract does not mark a default, so the first is, a warning above:"
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Fundy
+  fundy=$(field '.items[0].id')
+  api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code):", (.partner_functions[] | "  \(.function): \(.partner_number) \(.partner_name)\(if .default then ", the default" else "" end)")' \
+    listCustomerSalesData -p "customer_id=$fundy"
+  expect "Fundy's partner functions" "$(field '[.items[0].partner_functions[] | "\(.function) \(.partner_name) \(.default)"] | join(", ")')" "ship_to Hudson Outfitters true"
   say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
   grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
   if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi

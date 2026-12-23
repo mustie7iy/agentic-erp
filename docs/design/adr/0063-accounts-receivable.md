@@ -2062,8 +2062,9 @@ shows all of it. docs/migration.md §Customers has the mapping.
 - **Not taken over, reported**: dunning blocks (the platform's need an
   end date; taken over since A008, below), payment methods, central and
   sales-area blocks, currency, Incoterms, sales-area payment terms,
-  partner functions, contact persons, e-mail addresses, further bank
-  accounts; credit limits (not in V235; A008, below); the legal
+  partner functions (but ship-to, bill-to and payer parties naming
+  customers, taken over since V230, ADR-0067 As built V230), contact
+  persons, e-mail addresses, further bank accounts; credit limits (not in V235; A008, below); the legal
   registration (A002, `partner.legal_registration`), which KNA1 holds in
   no standard field: a UAE commercial invoice or credit note (480, 81) to
   such a customer is refused naming it

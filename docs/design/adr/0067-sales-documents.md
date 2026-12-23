@@ -2732,3 +2732,57 @@ partner function calls of `TestSalesDataDatabaseFailures`,
 `TestCustomerPartnerFunctionRules`,
 `TestCustomerPartnerFunctionDownRefused` and `TestDownsRevert`.
 Walkthrough: `step_partner_functions` (step 181).
+
+Second slice (V230, 2 of 2): the parties taken over from SAP. The
+customer migration (ADR-0063 As built V235) reads SAP's partner
+functions of the sales areas (KNVP) and gives each customer's sales data
+in a company the ship-to (WE), bill-to (RE) and payer (RG) parties its
+sales areas there name, once every customer of the run is loaded and
+before the customers are blocked (`load.go`).
+
+- `internal/integration/customerfunctions.go` (`planFunctions`,
+  `functionsIn`, `functionParty`, `singleParty`, `customerFunctions`,
+  `functionParties`); `customers.go`'s `partnerFunctions` now warns only
+  of the functions not held; `sales.SalesDataMigration.TakeOverFunctions`
+  locks the sales data and sets the parties through `ChangeSalesData`,
+  so its rules, audit record and event apply. No migration, contract or
+  operation change.
+
+Decisions by default (for the product owner's digest):
+
+8. A function naming a customer is taken over when the party is a
+   customer this run or an earlier one takes over; one naming a vendor,
+   an employee or a contact person, or another function than WE, RE and
+   RG, stays a warning, as before. A function naming the customer itself
+   needs no row (decision 2).
+9. The sales areas of a company are one sales data (decision 1): the
+   functions of the sales areas it keeps are taken over (one flagged for
+   deletion, or with no sales area data, is a warning), their ship-to
+   parties merged, and a bill-to party or payer that differs
+   between them is a warning and none is taken over, so the function is
+   the customer itself rather than an arbitrary one.
+10. The default ship-to party is the customer itself when SAP lists it
+    among the ship-to parties, else the first by sales area and counter
+    (PARZA), with a warning: the extract carries no default flag (SAP's
+    KNVP-DEFPA, from memory, for the specialist).
+11. A payer this run takes over must have company data in the company
+    (KNB1), else a warning and the customer pays its own invoices. A set
+    the platform refuses (a payer an earlier run blocked for posting, a
+    party no longer an active customer) is a KNVP warning of the load,
+    not a failure: the customer loads without its parties, which a user
+    sets.
+12. Parties are taken over only into sales data whose partner functions
+    were never set, so a later run never overwrites what was kept on the
+    platform since, an emptied set included.
+
+Not built: the reconciliation of the parties taken over (it compares
+customers, their company data and credit, not partner functions).
+
+The sales data is locked in a statement of its own and its functions
+read in the next, whose snapshot sees a change that held the lock first.
+
+Tests: `TestTakeOverFunctions` (with a change kept while it waits),
+`TestMigratedPartnerFunctions`, `TestMigratedFunctionsOfACustomerNotLoaded`,
+`TestMigratedPayerBlockedEarlier`, `TestMigratedCustomers`.
+Walkthrough: `migrated_customers` (Fundy's ship-to party Hudson
+Outfitters).

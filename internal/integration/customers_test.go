@@ -200,7 +200,8 @@ func (e env) customerFindings(t *testing.T, q string) {
 			"the customer is blocked with SAP's key as its reason",
 		"warning KNVV " + kundeEins + `/2000/20/00: WAERS "USD" (KNVV) are not taken over`,
 		"warning KNVV " + kundeEins + `/2000/20/00: payment terms "NT45" (KNVV-ZTERM) are not taken over: the customer takes its company data's, "NT30"`,
-		"warning KNVP " + kundeEins + "/2000/10/00/WE/: partner function WE names customer " + erika,
+		"warning KNVP " + kundeEins + "/2000: the ship-to parties (WE) of company 2000 do not include the customer itself: the first, customer " +
+			erika + ", is taken over as the default",
 		"warning KNVK " + kundeEins + "/0000000101: contact person 0000000101 is not taken over",
 		"warning ADR6 " + kundeEins + ": 1 e-mail address(es) of its central address (ADR6 A1) are not taken over",
 		"warning KNBK " + kundeEins + ": the customer has 2 bank accounts; only the one with the lowest bank details ID (none, ending 2051) loads",
@@ -238,6 +239,9 @@ func (e env) customerMasters(t *testing.T) {
 	}
 	if got := e.salesData(t, one["id"].(string)); got != "2000 01" {
 		t.Errorf("Kunde Eins's sales data: got %q, want 2000 01", got)
+	}
+	if got, want := e.partnerFunctions(t, one["id"].(string)), "2000: ship_to Erika Mustermann true"; got != want {
+		t.Errorf("Kunde Eins's partner functions: got %q, want %q", got, want)
 	}
 	tinyGmbH := e.partnerByName(t, "Tiny GmbH")
 	if got := fmt.Sprint(tinyGmbH["roles"]); got != "[customer supplier]" {

@@ -550,9 +550,10 @@ general data (KNA1), its sales areas (KNVV) whose sales organization TVKO
 assigns to one of those company codes, its bank details (KNBK), its
 dunning data (KNB5), its credit data (KNKK) in the credit control areas
 of those company codes (T001-KKBER, each area with its currency in T014;
-A008), and, read to report them, partner functions (KNVP), contact
-persons (KNVK) and the e-mail addresses of its central address (ADR6). The
-file extract carries them; the OData source has no mapping for them yet.
+A008), its ship-to, bill-to and payer parties (KNVP WE, RE, RG naming
+customers; V230), and, read to report them, its other partner functions,
+contact persons (KNVK) and the e-mail addresses of its central address
+(ADR6). The file extract carries them; the OData source has no mapping for them yet.
 
 - **The partner.** A customer becomes a business partner with the role
   customer, active at once: the run is its approval, its create change
@@ -631,7 +632,10 @@ file extract carries them; the OData source has no mapping for them yet.
   platform does not hold is a warning naming its record: central order,
   delivery and billing blocks, payment methods (KNB1-ZWELS), a sales
   area's currency, Incoterms, blocks and payment terms other than the
-  company data's, partner functions naming another partner, contact
+  company data's, partner functions naming a vendor, an employee or a
+  contact person, other than ship-to, bill-to and payer, or of a sales
+  area not taken over, a bill-to party or payer that differs between a
+  company's sales areas, a set of parties the platform refuses, contact
   persons, e-mail addresses and bank accounts beyond the one loaded.
   A legal registration (trade licence, Emirates ID, passport:
   `partner.legal_registration`), which KNA1 holds in no standard field,

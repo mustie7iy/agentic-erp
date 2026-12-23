@@ -96,9 +96,12 @@ type Customers interface {
 
 // CustomerSales sets up customers' sales data in a company with its price
 // group, nil for none, and reads it back, "" for none, by customer
-// (sales.SalesDataMigration; V235).
+// (sales.SalesDataMigration; V235); and gives sales data whose partner
+// functions were never set the ship-to parties, the first the default,
+// bill-to party and payer SAP names, nil for the customer itself (V230).
 type CustomerSales interface {
 	SetUp(ctx context.Context, legalEntity, customer uuid.UUID, group *string) error
+	TakeOverFunctions(ctx context.Context, legalEntity, customer uuid.UUID, shipTo []uuid.UUID, billTo, payer *uuid.UUID) error
 	Groups(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]string, error)
 }
 

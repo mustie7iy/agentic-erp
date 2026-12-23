@@ -5635,9 +5635,9 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "V230 (2 of 2): a customer's ship-to, bill-to and payer parties taken over from SAP's KNVP with its sales data",
-        "r": "V230 · ADR-0067 As built V230 · internal/integration/customers.go (partnerFunctions warning)",
+        "s": "D",
+        "t": "V230 (2 of 2): a customer's ship-to, bill-to and payer parties taken over from SAP's KNVP with its sales data in each company, from the sales areas taken over, once every customer is loaded; a party not taken over, a payer without company data, parties differing between sales areas or a set the platform refuses is a warning; sales data whose parties were set before keep them",
+        "r": "V230 · ADR-0067 As built V230 (decisions 8-12) · ADR-0063 As built V235 · docs/migration.md · internal/integration/customerfunctions.go · sales.SalesDataMigration.TakeOverFunctions · TestTakeOverFunctions, TestMigratedPartnerFunctions, TestMigratedFunctionsOfACustomerNotLoaded, TestMigratedPayerBlockedEarlier, TestMigratedCustomers · walkthrough migrated_customers",
         "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
         "c": []
        },
