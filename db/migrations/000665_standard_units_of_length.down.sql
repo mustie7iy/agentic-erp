@@ -3,8 +3,9 @@
 -- longer has (06 §6.4: a down migration loses no data). The columns are
 -- those materials.unit_known guards, read from its triggers as 000584's
 -- materials.unit_in_use reads them; unit_in_use itself is not called, as
--- it reads the session's tenant only and this guard reads every tenant's. standard_unit_fixed refuses deleting a standard unit;
--- it is set aside for the two rows alone.
+-- it reads the session's tenant only and this guard reads every tenant's.
+-- standard_unit_fixed refuses deleting a standard unit; it is set aside
+-- for the two rows alone.
 -- The two rows are locked first (FOR UPDATE, which a row naming either
 -- waits for: materials.unit_known holds the unit FOR KEY SHARE), so a
 -- request already writing CM or MM commits before the guard reads, and

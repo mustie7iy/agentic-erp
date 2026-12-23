@@ -39,12 +39,12 @@ type noScreen struct {
 // The open tracker leaves that plan screens for operations no screen calls
 // yet.
 const (
-	lPurchasing = "Purchasing screens left for later (batch 118's plan)"
-	lSales      = "Sales screens left for later (batch 119)"
-	lCreditLoss = "V020 screens: the provision matrix"
-	lContacts   = "V231 screens: a customer's contact persons"
-	lWriteDown  = "V373 screens: net realisable values"
-	lMassChange = "V342 screens: a mass change of materials"
+	lPurchasing    = "Purchasing screens left for later (batch 118's plan)"
+	lSales         = "Sales screens left for later (batch 119)"
+	lLossAllowance = "V020 screens: the provision matrix"
+	lContacts      = "V231 screens: a customer's contact persons"
+	lWriteDown     = "V373 screens: net realisable values"
+	lMassChange    = "V342 screens: a mass change of materials"
 )
 
 // The reasons, worded for the product owner. gapOfADR ends those of the
@@ -60,7 +60,7 @@ const (
 	rSalesLater      = "Planned among the Sales screens left for later (batch 119)."
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
-	rCreditLoss      = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
+	rLossAllowance   = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
 	rWriteDown       = "Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting."
 	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
@@ -296,17 +296,17 @@ var unscreened = map[string]noScreen{
 	"reverseCustomerDownPaymentClearing": {catUndecided, uCustomerDP, ""},
 	"resetIncomingPaymentApplication":    {catUndecided, uReset, ""},
 	"updateCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
-	"createCreditLossMatrix":             {catLater, rCreditLoss, lCreditLoss},
-	"getCreditLossMatrix":                {catLater, rCreditLoss, lCreditLoss},
-	"updateCreditLossMatrix":             {catLater, rCreditLoss, lCreditLoss},
-	"getCreditLossRateProposal":          {catLater, rCreditLoss, lCreditLoss},
-	"listCreditLossRuns":                 {catLater, rCreditLoss, lCreditLoss},
-	"createCreditLossRun":                {catLater, rCreditLoss, lCreditLoss},
-	"getCreditLossRun":                   {catLater, rCreditLoss, lCreditLoss},
-	"listCreditLossRunCustomers":         {catLater, rCreditLoss, lCreditLoss},
-	"postCreditLossRun":                  {catLater, rCreditLoss, lCreditLoss},
-	"reverseCreditLossRun":               {catLater, rCreditLoss, lCreditLoss},
-	"getCreditLossRunReport":             {catLater, rCreditLoss, lCreditLoss},
+	"createCreditLossMatrix":             {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossMatrix":                {catLater, rLossAllowance, lLossAllowance},
+	"updateCreditLossMatrix":             {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossRateProposal":          {catLater, rLossAllowance, lLossAllowance},
+	"listCreditLossRuns":                 {catLater, rLossAllowance, lLossAllowance},
+	"createCreditLossRun":                {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossRun":                   {catLater, rLossAllowance, lLossAllowance},
+	"listCreditLossRunCustomers":         {catLater, rLossAllowance, lLossAllowance},
+	"postCreditLossRun":                  {catLater, rLossAllowance, lLossAllowance},
+	"reverseCreditLossRun":               {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossRunReport":             {catLater, rLossAllowance, lLossAllowance},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},
