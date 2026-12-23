@@ -66,7 +66,7 @@ func NewInvoice(s Shell, f NewInvoiceForm) templ.Component {
 		{Kind: ds.SelectField, ID: newInvoiceID + "-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.ScrChooseCompany)}}, options(f.Companies)...)},
 		{Kind: ds.SelectField, ID: newInvoiceID + "-kind", Name: FieldNewInvKind, Label: ds.M(i18n.NewInvKind), Options: []ds.Option{
-			{Value: "invoice", Label: ds.M(i18n.NewInvKindInvoice)}, {Value: "credit_memo", Label: ds.M(i18n.NewInvKindCredit)}}},
+			{Value: "invoice", Label: ds.M(i18n.NewInvKindInvoice)}, {Value: "credit_memo", Label: ds.M(i18n.NewInvKindMemo)}}},
 		field(ds.Field{Name: FieldNewInvSupplier, Label: ds.M(i18n.DPReqSupplier), Help: ds.M(i18n.DPReqSupplierHint), Required: true,
 			Attrs: typed(newInvoiceSuppliers)}, true),
 		field(ds.Field{Name: FieldNewInvReference, Label: ds.M(i18n.NewInvReference), Help: ds.M(i18n.NewInvReferenceHint), Required: true}, true),

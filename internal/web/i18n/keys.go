@@ -10935,7 +10935,7 @@ const (
 	NewInvBarred          Key = "newinv.barred"
 	NewInvKind            Key = "newinv.kind"
 	NewInvKindInvoice     Key = "newinv.kind.invoice"
-	NewInvKindCredit      Key = "newinv.kind.credit"
+	NewInvKindMemo        Key = "newinv.kind.credit"
 	NewInvReference       Key = "newinv.reference"
 	NewInvReferenceHint   Key = "newinv.reference.hint"
 	NewInvDate            Key = "newinv.date"
