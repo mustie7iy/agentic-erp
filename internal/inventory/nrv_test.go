@@ -325,8 +325,9 @@ func TestNetRealizableValueRunsListed(t *testing.T) {
 }
 
 // TestNetRealizableValueRunRefused: a company the caller cannot act in, a
-// key date to come, a company with no stock then and a value beyond the
-// range of an amount are refused, and nothing is kept.
+// key date to come and a value beyond the range of an amount are
+// refused, and nothing is kept (a company with no stock gets a run of no
+// lines: TestNetRealizableValueRunPosted).
 func TestNetRealizableValueRunRefused(t *testing.T) {
 	e := setup(t)
 	e.post(t, "561", e.item("10000", "EA", nil))
@@ -335,8 +336,6 @@ func TestNetRealizableValueRunRefused(t *testing.T) {
 	}{
 		{"an unknown company", "request.reference_not_found", mustJSON(t, map[string]any{"legal_entity_id": uuid.New(), "key_date": daysAgo(0)})},
 		{"a day to come", "inventory.nrv_key_date_invalid", mustJSON(t, map[string]any{"legal_entity_id": e.DE, "key_date": daysAgo(-1)})},
-		{"no stock as at the day", "inventory.nrv_nothing_to_value", mustJSON(t, map[string]any{"legal_entity_id": e.DE, "key_date": daysAgo(1)})},
-		{"no stock in the company", "inventory.nrv_nothing_to_value", mustJSON(t, map[string]any{"legal_entity_id": e.US, "key_date": daysAgo(0)})},
 	} {
 		t.Run(c.name, func(t *testing.T) { e.Problem(422, c.code, "POST", nrvRuns, c.body, "") })
 	}

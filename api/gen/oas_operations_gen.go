@@ -638,6 +638,7 @@ const (
 	PostGoodsReceiptOperation                            OperationName = "PostGoodsReceipt"
 	PostIntercompanyGoodsIssueOperation                  OperationName = "PostIntercompanyGoodsIssue"
 	PostJournalEntryOperation                            OperationName = "PostJournalEntry"
+	PostNetRealizableValueRunOperation                   OperationName = "PostNetRealizableValueRun"
 	PostOutboundDeliveryGoodsIssueOperation              OperationName = "PostOutboundDeliveryGoodsIssue"
 	PostOutboundDeliveryPartialGoodsIssueOperation       OperationName = "PostOutboundDeliveryPartialGoodsIssue"
 	PostParkedJournalEntryOperation                      OperationName = "PostParkedJournalEntry"

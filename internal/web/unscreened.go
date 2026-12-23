@@ -329,4 +329,5 @@ var unscreened = map[string]noScreen{
 	"listNetRealizableValueRuns":     {catUndecided, uWriteDown, ""},
 	"getNetRealizableValueRun":       {catUndecided, uWriteDown, ""},
 	"listNetRealizableValueRunLines": {catUndecided, uWriteDown, ""},
+	"postNetRealizableValueRun":      {catUndecided, uWriteDown, ""},
 }

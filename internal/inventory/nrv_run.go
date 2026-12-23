@@ -20,9 +20,15 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
-// NRVComputed is a write-down run's status once computed: its lines are
-// kept and nothing is posted.
-const NRVComputed = "computed"
+// A write-down run's statuses: computed, its lines kept and nothing
+// posted; posted, its write-down on the books as the company's allowance
+// in force; reversed, that allowance reversed by the company's next
+// posted run (V373 slice 2).
+const (
+	NRVComputed = "computed"
+	NRVPosted   = "posted"
+	NRVReversed = "reversed"
+)
 
 // NRVRun is a company's write-down of inventories to net realisable value
 // as at a key date (V373; IAS 2 ¶9 and ¶29), item by item: its totals in
@@ -40,6 +46,15 @@ type NRVRun struct {
 	NegativeValue int32
 	CreatedAt     time.Time
 	CreatedBy     uuid.UUID
+	Version       int32
+	// PostedAt and PostedBy, once posted; Entry, the journal entry posted
+	// (none when nothing was written down); ReversedBy, the company's run
+	// posted after it, and Reversal, its entry's reversal; Replaced, the
+	// company's run in force when it was posted, which it reversed.
+	PostedAt             *time.Time
+	PostedBy             *uuid.UUID
+	Entry, Reversal      entryRef
+	ReversedBy, Replaced *uuid.UUID
 }
 
 // NRVLine is a run's line: a valuation with stock as at the key date, its
@@ -94,9 +109,10 @@ const stockAsAt = `WITH v AS (
 // end of the day, its carrying value compared with the net realisable
 // value entered for it, and keeps the run with its lines and totals,
 // changing nothing else. The company is one the caller may act in (422
-// request.reference_not_found), the key date not after its date today
-// (422 inventory.nrv_key_date_invalid), and it has stock as at the key
-// date (422 inventory.nrv_nothing_to_value). Audited.
+// request.reference_not_found) and the key date not after its date today
+// (422 inventory.nrv_key_date_invalid). A company with no stock as at the
+// key date gets a run of no lines: posted, it releases the allowance of
+// the run in force (ADR-0082 As built V373 slice 2). Audited.
 func (e *Endpoints) ComputeNRV(ctx context.Context, legalEntity uuid.UUID, keyDate time.Time) (NRVRun, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -134,7 +150,7 @@ func (e *Endpoints) ComputeNRV(ctx context.Context, legalEntity uuid.UUID, keyDa
 	if err := insertNRVRun(ctx, tx, p, run, lines); err != nil {
 		return NRVRun{}, err
 	}
-	out, err := loadNRVRun(ctx, tx, run.ID)
+	out, err := loadNRVRun(ctx, tx, run.ID, false)
 	if err != nil {
 		return NRVRun{}, err
 	}
@@ -173,9 +189,6 @@ func nrvLines(ctx context.Context, tx pgx.Tx, le tenancy.Entity, keyDate time.Ti
 			" is beyond the range of an amount.")
 	case err != nil:
 		return nil, fmt.Errorf("inventory: stock of company %s as at %s: %w", le.Code, keyDate.Format(time.DateOnly), err)
-	case len(lines) == 0:
-		return nil, problem.Unprocessable("inventory.nrv_nothing_to_value", fmt.Sprintf("Company %s has no valued stock as at %s; there is "+
-			"nothing to write down.", le.Code, keyDate.Format(time.DateOnly)))
 	}
 	return lines, nil
 }
@@ -241,24 +254,31 @@ func insertNRVRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, run NRVRun
 }
 
 const nrvRunSelect = `SELECT r.id, r.legal_entity_id, r.key_date, r.currency, c.exponent, r.status, r.carrying_value, r.write_down, r.line_count,
-		r.without_value, r.written_down, r.negative_value, r.created_at, r.created_by
+		r.without_value, r.written_down, r.negative_value, r.created_at, r.created_by, r.version, r.posted_at, r.posted_by, r.journal_entry_id,
+		r.journal_entry_year, r.journal_entry_number, r.reversed_by_run_id, r.reversal_entry_id, r.reversal_entry_year, r.reversal_entry_number,
+		(SELECT p.id FROM inventory.nrv_run p WHERE p.reversed_by_run_id = r.id) AS replaced_run_id
 	FROM inventory.nrv_run r JOIN ref.currency c ON c.code = r.currency`
 
 func scanNRVRun(row pgx.Row) (NRVRun, error) {
 	var r NRVRun
 	err := row.Scan(&r.ID, &r.LegalEntityID, &r.KeyDate, &r.Currency, &r.Exponent, &r.Status, &r.CarryingValue, &r.WriteDown, &r.LineCount,
-		&r.WithoutValue, &r.WrittenDown, &r.NegativeValue, &r.CreatedAt, &r.CreatedBy)
+		&r.WithoutValue, &r.WrittenDown, &r.NegativeValue, &r.CreatedAt, &r.CreatedBy, &r.Version, &r.PostedAt, &r.PostedBy, &r.Entry.id, &r.Entry.year,
+		&r.Entry.number, &r.ReversedBy, &r.Reversal.id, &r.Reversal.year, &r.Reversal.number, &r.Replaced)
 	return r, errs.Wrapf(err, "scan write-down run")
 }
 
-// loadNRVRun reads a run of a company the caller may act in; another
-// company's is not found.
-func loadNRVRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (NRVRun, error) {
+// loadNRVRun reads a run of a company the caller may act in, locked for
+// update when lock; another company's is not found.
+func loadNRVRun(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock bool) (NRVRun, error) {
 	a, err := access(ctx)
 	if err != nil {
 		return NRVRun{}, err
 	}
-	r, err := scanNRVRun(tx.QueryRow(ctx, nrvRunSelect+` WHERE r.id = $1`, id))
+	query := nrvRunSelect + ` WHERE r.id = $1`
+	if lock {
+		query += ` FOR UPDATE OF r`
+	}
+	r, err := scanNRVRun(tx.QueryRow(ctx, query, id))
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !a.Allows(r.LegalEntityID)) {
 		return NRVRun{}, problem.NotFoundOf("write-down run")
 	}
@@ -270,9 +290,14 @@ func loadNRVRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (NRVRun, error) {
 
 // recordNRVRun adds a run's audit record, with its totals.
 func recordNRVRun(ctx context.Context, action string, r NRVRun, company string) error {
-	detail := map[string]any{"legal_entity_id": r.LegalEntityID, "legal_entity_code": company, "key_date": r.KeyDate.Format(time.DateOnly),
+	return errs.Wrapf(audit.Record(ctx, action, "inventory.nrv_run", r.ID, nrvDetail(r, company)), "inventory: record write-down run %s", r.ID)
+}
+
+// nrvDetail is a run's audit detail: its company, key date, status and
+// totals.
+func nrvDetail(r NRVRun, company string) map[string]any {
+	return map[string]any{"legal_entity_id": r.LegalEntityID, "legal_entity_code": company, "key_date": r.KeyDate.Format(time.DateOnly),
 		"status": r.Status, "carrying_value": money.EventAmount(r.CarryingValue, r.Currency, r.Exponent),
 		"write_down": money.EventAmount(r.WriteDown, r.Currency, r.Exponent), "line_count": r.LineCount, "without_value": r.WithoutValue,
 		"written_down": r.WrittenDown, "negative_value": r.NegativeValue}
-	return errs.Wrapf(audit.Record(ctx, action, "inventory.nrv_run", r.ID, detail), "inventory: record write-down run %s", r.ID)
 }

@@ -8169,9 +8169,25 @@ erDiagram
   run as at a key date in its currency, `computed`, with the carrying value
   of its lines (of any sign: stock at a price of zero is worth nothing, and
   a line may be worth less), their write-down, how many lines (at least
-  one), how many without a value, how many written down and how many worth
+  one; none since 000622, a company with no stock as at the key date),
+  how many without a value, how many written down and how many worth
   less than nothing (`nrv_run_counts`: none written down,
-  `nrv_run_written`); insert-only, listed by `nrv_run_by_created_at`.
+  `nrv_run_written`); what it computed never changes. Slice 2 (migrations
+  000622, 000623): it moves from `computed` to `posted` and from `posted`
+  to `reversed` alone, one `version` at a time (`nrv_run_transition`, a
+  trigger; the application may update only the posting's columns) and is
+  never deleted (`nrv_run_no_delete`); a posted run names who posted it
+  and when (`nrv_run_posted`) and its journal entry by id, fiscal year
+  and document number exactly when it wrote something down
+  (`nrv_run_entry`); a reversed run names the company's run posted after
+  it (`reversed_by_run_id`, `nrv_run_reversed_by_fkey`; the run it
+  replaced is read back through `nrv_run_by_reversed_by`) and its entry's
+  reversal exactly when it had an entry (`nrv_run_reversed`); one run of
+  a company is posted at a time (`nrv_run_posted_once`, a partial unique
+  index); `ledger.account_determination` takes the keys
+  `inventory_write_down:<class>` and `inventory_write_down_allowance:<class>`
+  (`account_determination_key_check`). Runs are listed by
+  `nrv_run_by_created_at`.
   `inventory.nrv_run_line`, a run's line, once per valuation
   (`nrv_run_line_valuation_once`): its quantity as at the key date (above
   zero), carrying value (of any sign), the value entered (its id and price, with the
@@ -8179,7 +8195,9 @@ erDiagram
   that value as the quantity at the price per price unit rounded half away
   from zero (`nrv_run_line_value`) and the write-down the carrying value
   exceeds it by, zero without a value (`nrv_run_line_write_down`);
-  insert-only. The down refuses while a value or a run exists.
+  insert-only. The down refuses while a value or a run exists; 000622's
+  while a run is posted or has no lines or a company names a write-down
+  account.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

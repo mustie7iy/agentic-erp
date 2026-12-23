@@ -3129,15 +3129,16 @@ type Handler interface {
 	// rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by,
 	// nothing when it does not or when no value was entered (an item without a value is counted,
 	// `without_value`, and not written down). The run keeps the lines and their totals as computed, and
-	// changes nothing else: the material's price and stock value stay as they are, and nothing is posted.
-	// The company is one the caller may act in (422 `request.reference_not_found`), the key date not after
-	// the company's date today (422 `inventory.nrv_key_date_invalid`), and a company with no stock as at
-	// the key date has nothing to compute (422 `inventory.nrv_nothing_to_value`). Stock at a price of zero
-	// is worth nothing and is computed; stock worth less than nothing as at the key date (an invoice's
-	// price difference posted on a day before it to stock received after it can leave one so) is kept as a
-	// line with its negative carrying value, is not written down and is counted (`negative_value`) for the
-	// person to look into. Audited. A retry with the same `Idempotency-Key` answers the run created.
-	// Human-only (`x-agent: false`).
+	// changes nothing else: the material's price and stock value stay as they are, and nothing is posted
+	// until `postNetRealizableValueRun` posts it. The company is one the caller may act in (422
+	// `request.reference_not_found`), the key date not after the company's date today (422
+	// `inventory.nrv_key_date_invalid`), and a company with no stock as at the key date gets a run of no
+	// lines, which writes nothing down: posting it releases the allowance of the company's run in force.
+	// Stock at a price of zero is worth nothing and is computed; stock worth less than nothing as at the
+	// key date (an invoice's price difference posted on a day before it to stock received after it can
+	// leave one so) is kept as a line with its negative carrying value, is not written down and is counted
+	// (`negative_value`) for the person to look into. Audited. A retry with the same `Idempotency-Key`
+	// answers the run created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/net-realizable-value-runs
 	CreateNetRealizableValueRun(ctx context.Context, req *NetRealizableValueRunCreate, params CreateNetRealizableValueRunParams) (CreateNetRealizableValueRunRes, error)
@@ -9968,6 +9969,25 @@ type Handler interface {
 	//
 	// POST /v1/journal-entries
 	PostJournalEntry(ctx context.Context, req *JournalEntryCreate, params PostJournalEntryParams) (PostJournalEntryRes, error)
+	// PostNetRealizableValueRun implements postNetRealizableValueRun operation.
+	//
+	// Posts a computed write-down run at the caller's version (`If-Match`; V373; IAS 2 ¶9 and ¶34, from
+	// memory, to be confirmed by the specialist; ADR-0082 As built V373; the product owner's decision of
+	// 2026-12-21): on its key date, one journal entry (document type SA) debiting each valuation class's
+	// write-down account (an expense) and crediting its write-down allowance account (the stock's contra
+	// account) by the class's write-down, and none when nothing is written down; the company's run in
+	// force, posted before it, is reversed in the same transaction, its entry reversed on the new run's
+	// key date, so the allowance on the books is the new run's (reverse and re-post). The material's price
+	// and stock value stay as they are. Refused once posted (409 `inventory.nrv_run_not_computed`), for a
+	// key date before the run in force's (409 `inventory.nrv_run_out_of_order`), when another run of the
+	// company was posted meanwhile (409 `inventory.nrv_run_posted_meanwhile`), while the key date's period
+	// is closed (409 `ledger.period_not_open`) and when a class lacks one of the two accounts (422
+	// `inventory.no_inventory_account`). A run of no lines (a company with no stock as at its key date)
+	// posts no entry and releases the allowance in force. Answers the run posted, naming its entry and the
+	// run it replaced (`replaced_run_id`). Audited, the reversed run too. Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-value-runs/{id}:post
+	PostNetRealizableValueRun(ctx context.Context, params PostNetRealizableValueRunParams) (PostNetRealizableValueRunRes, error)
 	// PostOutboundDeliveryGoodsIssue implements postOutboundDeliveryGoodsIssue operation.
 	//
 	// Posts an outbound delivery's goods issue (ADR-0083 §5, S2b1; SAP VL02N's post goods issue), once,

@@ -30,7 +30,7 @@ An operation without a screen is in one of four categories:
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 31 | 31 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
-| inventory | 46 | 24 | 0 | 0 | 0 | 22 |
+| inventory | 47 | 24 | 0 | 0 | 0 | 23 |
 | leases | 10 | 10 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 806 | 598 | 22 | 5 | 20 | 161 |
+| **All** | 807 | 598 | 22 | 5 | 20 | 162 |
 
 ## agents
 
@@ -591,7 +591,7 @@ An operation without a screen is in one of four categories:
 | `getSerialNumber` | Get a serial number with its history | `GET /stock/serial-numbers/{id}` |
 | `listStock` | List stock by location | `GET /materials/{id}`, `GET /outbound-deliveries/new`, `POST /outbound-deliveries/new`, and 11 more |
 
-### Without a screen (22)
+### Without a screen (23)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -615,6 +615,7 @@ An operation without a screen is in one of four categories:
 | `createNetRealizableValueRun` | Compute a write-down run | undecided | No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373). |
 | `getNetRealizableValueRun` | Get a write-down run | undecided | No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373). |
 | `listNetRealizableValueRunLines` | List a write-down run's lines | undecided | No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373). |
+| `postNetRealizableValueRun` | Post a write-down run | undecided | No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373). |
 | `listNetRealizableValues` | List net realisable values | undecided | No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373). |
 | `loadNetRealizableValues` | Enter or load net realisable values | undecided | No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373). |
 

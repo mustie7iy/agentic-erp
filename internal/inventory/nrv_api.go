@@ -106,6 +106,9 @@ func (e *Endpoints) runRefs(ctx context.Context, rs []NRVRun) (runRefs, error) {
 	var companies, people []uuid.UUID
 	for _, r := range rs {
 		companies, people = append(companies, r.LegalEntityID), append(people, r.CreatedBy)
+		if r.PostedBy != nil {
+			people = append(people, *r.PostedBy)
+		}
 	}
 	r, err := e.read(ctx, nil, nil, nil, companies)
 	if err != nil {
@@ -120,10 +123,27 @@ func (e *Endpoints) runRefs(ctx context.Context, rs []NRVRun) (runRefs, error) {
 
 // runAPI is a run as the API gives it.
 func runAPI(r NRVRun, x runRefs) gen.NetRealizableValueRun {
-	return gen.NetRealizableValueRun{ID: r.ID, Version: 1, LegalEntityID: r.LegalEntityID, CompanyCode: x.companies[r.LegalEntityID].Code, KeyDate: r.KeyDate,
-		Status: r.Status, CarryingValue: apitypes.Money(r.CarryingValue, r.Currency, r.Exponent), WriteDown: apitypes.Money(r.WriteDown, r.Currency, r.Exponent),
-		LineCount: r.LineCount, WithoutValue: r.WithoutValue, WrittenDown: r.WrittenDown, NegativeValue: r.NegativeValue, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy,
-		CreatedByName: x.names[r.CreatedBy]}
+	out := gen.NetRealizableValueRun{ID: r.ID, Version: r.Version, LegalEntityID: r.LegalEntityID, CompanyCode: x.companies[r.LegalEntityID].Code,
+		KeyDate: r.KeyDate, Status: r.Status, CarryingValue: apitypes.Money(r.CarryingValue, r.Currency, r.Exponent),
+		WriteDown: apitypes.Money(r.WriteDown, r.Currency, r.Exponent), LineCount: r.LineCount, WithoutValue: r.WithoutValue, WrittenDown: r.WrittenDown,
+		NegativeValue: r.NegativeValue, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, CreatedByName: x.names[r.CreatedBy],
+		PostedAt: apitypes.OptDateTime(r.PostedAt), PostedBy: apitypes.OptUUID(r.PostedBy), JournalEntryID: apitypes.OptUUID(r.Entry.id),
+		JournalEntryNumber: apitypes.OptString(r.Entry.number), ReversedByRunID: apitypes.OptUUID(r.ReversedBy), ReplacedRunID: apitypes.OptUUID(r.Replaced),
+		ReversalEntryID: apitypes.OptUUID(r.Reversal.id), ReversalEntryNumber: apitypes.OptString(r.Reversal.number),
+		JournalEntryYear: optYear(r.Entry.year), ReversalEntryYear: optYear(r.Reversal.year)}
+	if r.PostedBy != nil {
+		out.PostedByName = gen.NewOptString(x.names[*r.PostedBy])
+	}
+	return out
+}
+
+// optYear is an entry's fiscal year as the API gives it, absent when it
+// has none.
+func optYear(y *int16) gen.OptInt32 {
+	if y == nil {
+		return gen.OptInt32{}
+	}
+	return gen.NewOptInt32(int32(*y))
 }
 
 // oneRun is a run as the API gives it.
@@ -146,7 +166,7 @@ func (e *Endpoints) CreateNetRealizableValueRun(ctx context.Context, req *gen.Ne
 	if err != nil {
 		return nil, err
 	}
-	return &gen.NetRealizableValueRunHeaders{ETag: gen.NewOptString(etag.Format(1)), Location: gen.NewOptString("/v1/net-realizable-value-runs/" +
+	return &gen.NetRealizableValueRunHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Location: gen.NewOptString("/v1/net-realizable-value-runs/" +
 		r.ID.String()), Response: out}, nil
 }
 
@@ -156,12 +176,23 @@ func (e *Endpoints) GetNetRealizableValueRun(ctx context.Context, params gen.Get
 	if err != nil {
 		return nil, err
 	}
-	r, err := loadNRVRun(ctx, tx, params.ID)
+	r, err := loadNRVRun(ctx, tx, params.ID, false)
 	out, err := e.oneRun(ctx, r, err)
 	if err != nil {
 		return nil, err
 	}
-	return &gen.GetNetRealizableValueRunOKHeaders{ETag: gen.NewOptString(etag.Format(1)), Response: out}, nil
+	return &gen.GetNetRealizableValueRunOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+}
+
+// PostNetRealizableValueRun implements POST
+// /v1/net-realizable-value-runs/{id}:post (V373 slice 2).
+func (e *Endpoints) PostNetRealizableValueRun(ctx context.Context, params gen.PostNetRealizableValueRunParams) (gen.PostNetRealizableValueRunRes, error) {
+	r, err := e.PostNRV(ctx, params.ID, etag.IfMatch(params.IfMatch))
+	out, err := e.oneRun(ctx, r, err)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PostNetRealizableValueRunOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }
 
 var nrvRunSort = pagination.Sort{Default: "created_at", DefaultDesc: true,
@@ -211,7 +242,7 @@ func (e *Endpoints) ListNetRealizableValueRunLines(ctx context.Context, params g
 	if err != nil {
 		return nil, err
 	}
-	run, err := loadNRVRun(ctx, tx, params.ID)
+	run, err := loadNRVRun(ctx, tx, params.ID, false)
 	if err != nil {
 		return nil, err
 	}

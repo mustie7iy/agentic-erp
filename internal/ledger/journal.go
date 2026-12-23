@@ -1704,11 +1704,21 @@ func requireOwnEntry(orig Entry) error {
 // number (the entry's reference, inventory's revalue), from which the
 // consumer finds the valuation.
 //
+// An IAS 2 write-down run's (SA) names its own posting: the allowance is
+// reversed by posting the company's next run, which reverses the run in
+// force (ADR-0082 As built V373), never by reversing the entry alone.
+//
 // "PR" is the document type inventory's revalue posts (inventory/price.go)
-// and its valuation tests assert; the ledger cannot import it (inventory
-// imports the ledger), and the types WE, WA and PR are S1c's contract.
+// and its valuation tests assert, "SA" the one its write-down run posts
+// (inventory/nrv_post.go); the ledger cannot import them (inventory imports
+// the ledger), and the types WE, WA and PR are S1c's contract.
 func inventoryOwned(orig Entry) error {
 	doc := orig.SourceDocumentID.String()
+	if orig.DocumentType == "SA" {
+		return problem.Conflict("ledger.entry_owned_elsewhere", fmt.Sprintf(
+			"The journal entry was posted for inventory write-down run %s; its allowance is reversed by posting the company's next run "+
+				"(POST /v1/net-realizable-value-runs then POST /v1/net-realizable-value-runs/{id}:post), which reverses the run in force.", doc))
+	}
 	if orig.DocumentType == "PR" {
 		material := ""
 		if orig.Reference != nil {

@@ -124,7 +124,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // conditions) and 000611 (pricing dates), prices2's of 000612 (a rejected
 // rest's conditions) and 000613 (converted prices), and prices3's of
 // 000614 (price batches), and nrv's of 000621 (net realisable values
-// and write-down runs) revert what their ups added,
+// and write-down runs) and of 000623 and 000622 (write-down runs posted
+// and reversed) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -247,6 +248,12 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000613_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
 		{[]string{"000614_sales_price_batch"}, "sales", "price", "batch_id", ""},
 		{[]string{"000621_net_realizable_value"}, "inventory", "nrv_run_line", "write_down", ""},
+		{[]string{"000623_validate_nrv_posting", "000622_nrv_posting"}, "inventory", "nrv_run", "reversed_by_run_id", ""},
+		{names: []string{"000623_validate_nrv_posting", "000622_nrv_posting"},
+			check: `SELECT NOT has_table_privilege('erp_app', 'inventory.nrv_run', 'UPDATE')`},
+		// The up's column grant on status, which the table grant would hide from has_column_privilege.
+		{names: []string{"000623_validate_nrv_posting", "000622_nrv_posting"}, check: `SELECT EXISTS (SELECT FROM pg_attribute a, aclexplode(a.attacl) x
+			WHERE a.attrelid = 'inventory.nrv_run'::regclass AND a.attname = 'status' AND x.privilege_type = 'UPDATE')`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

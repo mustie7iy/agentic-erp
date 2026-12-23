@@ -2,10 +2,12 @@ package inventory
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -27,5 +29,15 @@ func TestNRVTotalBeyondRange(t *testing.T) {
 	}
 	if err := totalNRV(&run, []NRVLine{{CarryingValue: money.Minor(7), WriteDown: 2, ValueID: &id}}); err != nil || run.WriteDown != 2 {
 		t.Errorf("got %v and %d, want no error and 2", err, run.WriteDown)
+	}
+}
+
+// TestNRVPostedMeanwhile: two runs of a company posted at once, the
+// second's commit finding the first posted (nrv_run_posted_once), is a
+// conflict to compute and post again, not a server error.
+func TestNRVPostedMeanwhile(t *testing.T) {
+	p := problem.From(&pgconn.PgError{Code: "23505", ConstraintName: "nrv_run_posted_once"})
+	if got, want := fmt.Sprint(p.Status, " ", p.Code), "409 inventory.nrv_run_posted_meanwhile"; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }

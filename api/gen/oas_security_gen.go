@@ -684,6 +684,7 @@ var operationRolesOidc = map[string][]string{
 	PostGoodsReceiptOperation:                            []string{},
 	PostIntercompanyGoodsIssueOperation:                  []string{},
 	PostJournalEntryOperation:                            []string{},
+	PostNetRealizableValueRunOperation:                   []string{},
 	PostOutboundDeliveryGoodsIssueOperation:              []string{},
 	PostOutboundDeliveryPartialGoodsIssueOperation:       []string{},
 	PostParkedJournalEntryOperation:                      []string{},

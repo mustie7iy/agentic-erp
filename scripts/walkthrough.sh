@@ -2645,7 +2645,9 @@ PILOT_SETTINGS='
       {"number": "5126", "name": "Scrapped materials", "type": "expense"},
       {"number": "5196", "name": "Inventory price differences", "type": "expense"},
       {"number": "5197", "name": "Inventory revaluation", "type": "expense"},
-      {"number": "5198", "name": "Inventory differences", "type": "expense"}]
+      {"number": "5198", "name": "Inventory differences", "type": "expense"},
+      {"number": "1418", "name": "Inventory - write-down allowance", "type": "asset"},
+      {"number": "5199", "name": "Write-down of inventories to net realisable value", "type": "expense"}]
     | .account_determination.right_of_use_asset = "1660"
     | .account_determination.lease_liability = "2650"
     | .account_determination.lease_interest = "6720"
@@ -2655,7 +2657,7 @@ PILOT_SETTINGS='
     | .account_determination.payment_difference_revenue = "4850"
     | .account_determination.inventory = [{"valuation_class": "3100", "stock": "1416", "receipt": "2196", "initial_entry": "3996",
         "consumption": "5116", "scrapping": "5126", "price_difference": "5196", "revaluation": "5197", "difference": "5198",
-        "cost_of_goods_sold": "5016"}]
+        "cost_of_goods_sold": "5016", "write_down": "5199", "write_down_allowance": "1418"}]
     | .inventory_difference_tolerance = "50.00"
     | .sop_approval = {"steps": [{"role": "process_owner", "approvals": 1}, {"role": "controller", "approvals": 1}]}
     | .receivables.payment_tolerance = {"underpayment_amount": "5.00", "underpayment_percent": "1", "overpayment_amount": "1.00",
@@ -26086,8 +26088,8 @@ nrv_item() {
 }
 
 step_nrv() {
-  heading "Step 189 — Write-down to net realisable value (V373): net realisable values entered for the bracket and the bolt as at today, one in another currency refused; a run of Maple as at today computed item by item, the bracket written down by what its carrying value exceeds its net realisable value by, the bolt not, the items without a value counted; a run as at a day to come refused; the valuations untouched"
-  local before run
+  heading "Step 189 — Write-down to net realisable value (V373): net realisable values entered for the bracket and the bolt as at today, one in another currency refused; a run of Maple as at today computed item by item, the bracket written down by what its carrying value exceeds its net realisable value by, the bolt not, the items without a value counted; a run as at a day to come refused; the run posted, the write-down account debited and the allowance credited; a second run posted reversing the first (reverse and re-post) and naming it, a posted run not posted again; the valuations untouched"
+  local before run down entry second wd allowance lines down2
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
   before=$(valuation "$MATERIAL")
@@ -26117,6 +26119,39 @@ step_nrv() {
     "${before%% CAD*}"
   QUIET=1 api 200 '' listNetRealizableValueRunLines -p "id=$run" -p written_down=false
   expect "the bolt not written down, worth more than it is carried at" "$(field "[.items[] | select(.material_id == \"$BOLT\" and .plant_id == \"$PLANT\") | .write_down.amount] | join(\",\")")" "0.00"
+  say "Ines posts the run on its key date (V373 slice 2): each class's write-down debited to its write-down account and credited to"
+  say "its allowance, the stock's contra account; the material's price and stock value stay as they are:"
+  api 200 '"run as at \(.key_date): \(.status), version \(.version), journal entry \(.journal_entry_number), write-down \(.write_down.amount) \(.write_down.currency)"' \
+    postNetRealizableValueRun -p "id=$run" -if-match '"1"'
+  expect "the run's status once posted" "$(field .status)" posted
+  down=$(field .write_down.amount)
+  entry=$(field .journal_entry_id)
+  accounts
+  wd=$(account 5199) allowance=$(account 1418)
+  lines='[.lines[] | "\(if .account_id == $wd then "5199" elif .account_id == $al then "1418" else .account_id end) \(.amount.amount)"] | join(", ")'
+  api 200 '"journal entry \(.document_number), posted \(.posting_date)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' getJournalEntry -p "id=$entry"
+  expect "the write-down debited to 5199 and credited to 1418" "$(jq -r --arg wd "$wd" --arg al "$allowance" "$lines" "$WORK/last.json")" "5199 $down, 1418 -$down"
+  say "A posted run is not posted again:"
+  refused 409 inventory.nrv_run_not_computed postNetRealizableValueRun -p "id=$run" -if-match '"2"'
+  say "The bracket's estimate rises to 1.50 CAD; Ines computes the run again and posts it, which reverses the first run's allowance on"
+  say "the new run's key date and posts the new one (reverse and re-post):"
+  QUIET=1 api 200 '' loadNetRealizableValues -body "{\"key_date\": \"$TODAY\", \"items\": [$(nrv_item "$MATERIAL" 1.50 CAD)]}"
+  QUIET=1 api 201 '' createNetRealizableValueRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$TODAY\"}"
+  second=$(field .id)
+  api 200 '"run as at \(.key_date): \(.status), journal entry \(.journal_entry_number), write-down \(.write_down.amount) \(.write_down.currency)"' \
+    postNetRealizableValueRun -p "id=$second" -if-match '"1"'
+  expect "the second run's status" "$(field .status)" posted
+  expect "the run it replaced" "$(field .replaced_run_id)" "$run"
+  down2=$(field .write_down.amount)
+  QUIET=1 api 200 '' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the second write-down debited to 5199 and credited to 1418" "$(jq -r --arg wd "$wd" --arg al "$allowance" "$lines" "$WORK/last.json")" \
+    "5199 $down2, 1418 -$down2"
+  api 200 '"the first run: \(.status), reversed by the run \(.reversed_by_run_id[0:8])…, its entry reversed by \(.reversal_entry_number)"' getNetRealizableValueRun -p "id=$run"
+  expect "the first run's status" "$(field .status)" reversed
+  expect "the run that reversed it" "$(field .reversed_by_run_id)" "$second"
+  api 200 '"journal entry \(.document_number), posted \(.posting_date)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
+    getJournalEntry -p "id=$(field .reversal_entry_id)"
+  expect "the first allowance reversed" "$(jq -r --arg wd "$wd" --arg al "$allowance" "$lines" "$WORK/last.json")" "5199 -$down, 1418 $down"
   expect "the bracket's valuation, untouched" "$(valuation "$MATERIAL")" "$before"
   passed
 }

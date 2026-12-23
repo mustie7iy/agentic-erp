@@ -108,12 +108,14 @@ func TestNetRealizableValueRules(t *testing.T) {
 			return []stmt{step(`INSERT INTO inventory.nrv_run (tenant_id, id, legal_entity_id, key_date, currency, carrying_value, write_down, line_count,
 				without_value, written_down, negative_value, created_by) VALUES ($1, $2, $3, '2026-12-31', 'EUR', -1, 0, 1, 0, 0, 2, $1)`, s.tenant, s.run, s.company)}
 		}, false, "nrv_run_counts"},
-		{"a run of no lines", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 0, 0, 0, 0)} }, false, "nrv_run_line_count_check"},
+		// 000622 widened the check: a company with no stock gets a run of no lines (V373 slice 2).
+		{"a run of no lines", func(s nrvScene) []stmt { return []stmt{s.nrvRun(0, 0, 0, 0, 0)} }, false, ""},
 		{"more counted than lines", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 10, 1, 1, 1)} }, false, "nrv_run_counts"},
 		{"a write-down of no line", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 10, 1, 0, 0)} }, false, "nrv_run_written"},
 		{"a run changed", func(s nrvScene) []stmt {
-			return []stmt{s.nrvRun(100, 0, 1, 1, 0), step(`UPDATE inventory.nrv_run SET write_down = 0 WHERE id = $1`, s.run)}
-		}, true, "insert-only"},
+			return []stmt{s.nrvRun(100, 0, 1, 1, 0), step(`UPDATE inventory.nrv_run SET carrying_value = 99, version = 2, status = 'posted', posted_at = now(),
+				posted_by = $2 WHERE id = $1`, s.run, s.tenant)}
+		}, true, "what it computed unchanged"},
 		{"a line changed", func(s nrvScene) []stmt {
 			return []stmt{s.nrvRun(2000, 0, 1, 1, 0), s.nrvLine("10", 2000, nil, nil, 0), step(`DELETE FROM inventory.nrv_run_line WHERE run_id = $1`, s.run)}
 		}, true, "insert-only"},
@@ -154,4 +156,115 @@ func TestNetRealizableValueDownRefused(t *testing.T) {
 			downRefused(t, down, s.tenant, c.steps(s), "net realisable values or write-down runs exist")
 		})
 	}
+}
+
+// posted marks the scene's run posted at version 2, with an entry when
+// entry.
+func (s nrvScene) posted(entry bool) stmt {
+	var je any
+	if entry {
+		je = id()
+	}
+	return step(`UPDATE inventory.nrv_run SET status = 'posted', version = 2, posted_at = now(), posted_by = $2, journal_entry_id = $3,
+			journal_entry_year = CASE WHEN $3::uuid IS NULL THEN NULL ELSE 2026 END, journal_entry_number = CASE WHEN $3::uuid IS NULL THEN NULL ELSE '100001' END
+		WHERE id = $1`, s.run, s.tenant, je)
+}
+
+// another keeps a second run of the scene's company, writing 10 down.
+func (s nrvScene) another(run string) stmt {
+	return step(`INSERT INTO inventory.nrv_run (tenant_id, id, legal_entity_id, key_date, currency, carrying_value, write_down, line_count,
+			without_value, written_down, negative_value, created_by) VALUES ($1, $2, $3, '2027-12-31', 'EUR', 100, 10, 1, 0, 1, 0, $1)`,
+		s.tenant, run, s.company)
+}
+
+// TestNRVPostingRules (V373 slice 2, migration 000622; ADR-0082 As built
+// V373): a run moves from computed to posted and from posted to reversed
+// alone, one version at a time, what it computed unchanged; a posted run
+// names who posted it and when, and its entry exactly when it wrote
+// something down; a reversed run names the run that reversed it, and its
+// entry's reversal exactly when it had an entry; one run of a company is
+// posted at a time.
+func TestNRVPostingRules(t *testing.T) {
+	need(t)
+	second := id().String()
+	reverse := func(s nrvScene, entry bool) stmt {
+		var rev any
+		if entry {
+			rev = id()
+		}
+		return step(`UPDATE inventory.nrv_run SET status = 'reversed', version = 3, reversed_by_run_id = $2, reversal_entry_id = $3,
+				reversal_entry_year = CASE WHEN $3::uuid IS NULL THEN NULL ELSE 2027 END,
+				reversal_entry_number = CASE WHEN $3::uuid IS NULL THEN NULL ELSE '100002' END WHERE id = $1`, s.run, second, rev)
+	}
+	for _, c := range []struct {
+		name  string
+		steps func(s nrvScene) []stmt
+		want  string // empty: allowed
+	}{
+		{"posted with its entry", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 10, 1, 0, 1), s.posted(true)} }, ""},
+		{"posted writing nothing down, without an entry", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 0, 1, 1, 0), s.posted(false)} }, ""},
+		{"posted without its entry", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 10, 1, 0, 1), s.posted(false)} }, "nrv_run_entry"},
+		{"posted with an entry for nothing", func(s nrvScene) []stmt { return []stmt{s.nrvRun(100, 0, 1, 1, 0), s.posted(true)} }, "nrv_run_entry"},
+		{"posted by nobody", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 0, 1, 1, 0), step(`UPDATE inventory.nrv_run SET status = 'posted', version = 2, posted_at = now() WHERE id = $1`, s.run)}
+		}, "nrv_run_posted"},
+		{"posted at the same version", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 0, 1, 1, 0), step(`UPDATE inventory.nrv_run SET status = 'posted', posted_at = now(), posted_by = $2 WHERE id = $1`,
+				s.run, s.tenant)}
+		}, "one version at a time"},
+		{"reversed while computed", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 0, 1, 1, 0), s.another(second), reverse(s, false)}
+		},
+			"moves from computed to posted"},
+		{"reversed by the next run, its entry reversed", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 10, 1, 0, 1), s.posted(true), s.another(second), reverse(s, true)}
+		}, ""},
+		{"reversed without reversing its entry", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 10, 1, 0, 1), s.posted(true), s.another(second), reverse(s, false)}
+		}, "nrv_run_reversed"},
+		{"reversed by no run", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 0, 1, 1, 0), s.posted(false), step(`UPDATE inventory.nrv_run SET status = 'reversed', version = 3 WHERE id = $1`, s.run)}
+		}, "nrv_run_reversed"},
+		{"its entry changed once posted", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 10, 1, 0, 1), s.posted(true), s.another(second), reverse(s, true),
+				step(`UPDATE inventory.nrv_run SET version = 4, journal_entry_number = '100009' WHERE id = $1`, s.run)}
+		}, "moves from computed to posted"},
+		{"two posted at once", func(s nrvScene) []stmt {
+			return []stmt{s.nrvRun(100, 0, 1, 1, 0), s.posted(false), s.another(second),
+				step(`UPDATE inventory.nrv_run SET status = 'posted', version = 2, posted_at = now(), posted_by = $2, journal_entry_id = $3,
+					journal_entry_year = 2027, journal_entry_number = '100003' WHERE id = $1`, second, s.tenant, id())}
+		}, "nrv_run_posted_once"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newNRVScene()
+			steps := append([]stmt{s.valuation()}, c.steps(s)...)
+			err := asApp(t, s.tenant, func(tx pgx.Tx) error { return all(tx, steps...) })
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+}
+
+// TestNRVPostingDownRefused: a run is never deleted, the owner neither;
+// 000622's down refuses while a run is posted or has no lines or a company names a
+// write-down account, reading every tenant's rows (06 §6.4).
+func TestNRVPostingDownRefused(t *testing.T) {
+	need(t)
+	t.Run("a run deleted", func(t *testing.T) {
+		s := newNRVScene()
+		err := asApp(t, s.tenant, asOwner(func(tx pgx.Tx) error {
+			return all(tx, s.valuation(), s.nrvRun(100, 0, 1, 1, 0), step(`DELETE FROM inventory.nrv_run WHERE id = $1`, s.run))
+		}))
+		failsWith(t, err, "insert-only")
+	})
+	down := migrationNamed(t, "000622_nrv_posting").Down
+	s := newNRVScene()
+	downRefused(t, down, s.tenant, []stmt{s.valuation(), s.nrvRun(100, 0, 1, 1, 0), s.posted(false)}, "write-down runs are posted")
+	s = newNRVScene()
+	downRefused(t, down, s.tenant, []stmt{s.valuation(), s.nrvRun(0, 0, 0, 0, 0)}, "or have no lines")
 }

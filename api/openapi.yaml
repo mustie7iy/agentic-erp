@@ -30289,14 +30289,16 @@ paths:
       tags:
         - inventory
       summary: Compute a write-down run
-      description: "Computes a company's write-down of inventories to net realisable value as at a key date, item by item (V373; IAS 2 ¶9, ¶29 and ¶33; ADR-0082 As built V373; the product owner's decision of 2026-12-21): a line for each of the company's valuations (a material in a plant) with stock as at the end of the key date, its quantity and carrying value then (the valuation's quantity and value now less what its material documents' lines and revaluations posted after the key date moved, as `listMaterialRevaluations` explains), the net realisable value entered for it and that key date (`loadNetRealizableValues`), that value of its stock (its quantity at the value per price unit, rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by, nothing when it does not or when no value was entered (an item without a value is counted, `without_value`, and not written down). The run keeps the lines and their totals as computed, and changes nothing else: the material's price and stock value stay as they are, and nothing is posted. The company is one the caller may act in (422 `request.reference_not_found`), the key date not after the company's date today (422 `inventory.nrv_key_date_invalid`), and a company with no stock as at the key date has nothing to compute (422 `inventory.nrv_nothing_to_value`). Stock at a price of zero is worth nothing and is computed; stock worth less than nothing as at the key date (an invoice's price difference posted on a day before it to stock received after it can leave one so) is kept as a line with its negative carrying value, is not written down and is counted (`negative_value`) for the person to look into. Audited. A retry with the same `Idempotency-Key` answers the run created. Human-only (`x-agent: false`)."
+      description: "Computes a company's write-down of inventories to net realisable value as at a key date, item by item (V373; IAS 2 ¶9, ¶29 and ¶33; ADR-0082 As built V373; the product owner's decision of 2026-12-21): a line for each of the company's valuations (a material in a plant) with stock as at the end of the key date, its quantity and carrying value then (the valuation's quantity and value now less what its material documents' lines and revaluations posted after the key date moved, as `listMaterialRevaluations` explains), the net realisable value entered for it and that key date (`loadNetRealizableValues`), that value of its stock (its quantity at the value per price unit, rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by, nothing when it does not or when no value was entered (an item without a value is counted, `without_value`, and not written down). The run keeps the lines and their totals as computed, and changes nothing else: the material's price and stock value stay as they are, and nothing is posted until `postNetRealizableValueRun` posts it. The company is one the caller may act in (422 `request.reference_not_found`), the key date not after the company's date today (422 `inventory.nrv_key_date_invalid`), and a company with no stock as at the key date gets a run of no lines, which writes nothing down: posting it releases the allowance of the company's run in force. Stock at a price of zero is worth nothing and is computed; stock worth less than nothing as at the key date (an invoice's price difference posted on a day before it to stock received after it can leave one so) is kept as a line with its negative carrying value, is not written down and is counted (`negative_value`) for the person to look into. Audited. A retry with the same `Idempotency-Key` answers the run created. Human-only (`x-agent: false`)."
       x-permission: inventory.valuation.write
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
         - inventory.amount_too_large
         - inventory.nrv_key_date_invalid
-        - inventory.nrv_nothing_to_value
+        # The database's answer to a second posted run of a company (nrv_run_posted_once), which TestProblemCodes lists for every
+        # operation that writes runs; this one cannot reach it, as it keeps a computed run.
+        - inventory.nrv_run_posted_meanwhile
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -30367,6 +30369,117 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/net-realizable-value-runs/{id}:post":
+    post:
+      operationId: postNetRealizableValueRun
+      tags:
+        - inventory
+      summary: Post a write-down run
+      description: "Posts a computed write-down run at the caller's version (`If-Match`; V373; IAS 2 ¶9 and ¶34, from memory, to be confirmed by the specialist; ADR-0082 As built V373; the product owner's decision of 2026-12-21): on its key date, one journal entry (document type SA) debiting each valuation class's write-down account (an expense) and crediting its write-down allowance account (the stock's contra account) by the class's write-down, and none when nothing is written down; the company's run in force, posted before it, is reversed in the same transaction, its entry reversed on the new run's key date, so the allowance on the books is the new run's (reverse and re-post). The material's price and stock value stay as they are. Refused once posted (409 `inventory.nrv_run_not_computed`), for a key date before the run in force's (409 `inventory.nrv_run_out_of_order`), when another run of the company was posted meanwhile (409 `inventory.nrv_run_posted_meanwhile`), while the key date's period is closed (409 `ledger.period_not_open`) and when a class lacks one of the two accounts (422 `inventory.no_inventory_account`). A run of no lines (a company with no stock as at its key date) posts no entry and releases the allowance in force. Answers the run posted, naming its entry and the run it replaced (`replaced_run_id`). Audited, the reversed run too. Human-only (`x-agent: false`)."
+      x-permission: inventory.valuation.write
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - inventory.no_inventory_account
+        - inventory.nrv_run_not_computed
+        - inventory.nrv_run_out_of_order
+        - inventory.nrv_run_posted_meanwhile
+        - ledger.account_not_postable
+        - ledger.already_reversed
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cannot_reverse_reversal
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.currency_mismatch
+        - ledger.entry_cleared
+        - ledger.entry_is_copy
+        - ledger.entry_owned_elsewhere
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_tax_code
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.ledger_not_kept
+        - ledger.ledger_or_group
+        - ledger.ledger_specific_reconciliation
+        - ledger.legal_entity_not_active
+        - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
+        - ledger.no_fx_account
+        - ledger.no_gr_ir_account
+        - ledger.no_price_difference_account
+        - ledger.no_tax_rate
+        - ledger.output_tax_mismatch
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.rate_not_recordable
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.tax_base_inconsistent
+        - ledger.tax_base_mismatch
+        - ledger.tax_base_not_import
+        - ledger.tax_code_components
+        - ledger.tax_code_off_leading
+        - ledger.tax_date_in_return
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unbalanced
+        - ledger.unknown_currency
+        - ledger.unknown_ledger
+        - ledger.unknown_ledger_group
+        - ledger.unknown_tax_code
+        - ledger.unknown_unit
+        - ledger.zero_amount
+        - ledger.zero_tax_base
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The run, posted.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetRealizableValueRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   "/v1/net-realizable-value-runs/{id}/lines":
@@ -80250,7 +80363,7 @@ components:
         key_date: {type: string, format: date, description: "The day the stock is valued as at its end, not after the company's date today; usually its fiscal year's last day."}
     NetRealizableValueRun:
       type: object
-      description: "A company's write-down of inventories to net realisable value as at a key date, as computed (V373; IAS 2 ¶9). It is never changed."
+      description: "A company's write-down of inventories to net realisable value as at a key date (V373; IAS 2 ¶9): what it computed never changes; it is posted once (`postNetRealizableValueRun`) and reversed when the company's next run is posted."
       required: [id, version, legal_entity_id, company_code, key_date, status, carrying_value, write_down, line_count, without_value, written_down, negative_value, created_at, created_by, created_by_name]
       properties:
         id: {type: string, format: uuid, description: "Identifier (UUIDv7).", readOnly: true}
@@ -80260,17 +80373,28 @@ components:
         key_date: {type: string, format: date, description: "The day its stock is valued as at the end of."}
         status:
           type: string
-          description: "`computed`: its lines are kept and nothing is posted."
-          x-extensible-enum: [computed]
+          description: "`computed`: its lines are kept and nothing is posted; `posted`: its write-down is on the books, the company's allowance in force; `reversed`: that allowance reversed by the company's next posted run (`reversed_by_run_id`)."
+          x-extensible-enum: [computed, posted, reversed]
         carrying_value: {$ref: "#/components/schemas/Money", description: "The carrying value of its lines' stock as at the key date, in the company's currency; below zero only when lines worth less than nothing outweigh the rest."}
         write_down: {$ref: "#/components/schemas/Money", description: "The write-down its lines need, in the company's currency."}
-        line_count: {type: integer, format: int32, description: "Its lines: the company's valuations with stock as at the key date."}
+        line_count: {type: integer, format: int32, description: "Its lines: the company's valuations with stock as at the key date; `0` when it had none, a run that releases the allowance in force when posted."}
         without_value: {type: integer, format: int32, description: "The lines no net realisable value was entered for, which are not written down."}
         written_down: {type: integer, format: int32, description: "The lines written down."}
         negative_value: {type: integer, format: int32, description: "The lines whose stock is worth less than nothing as at the key date (an invoice's price difference posted on a day before it to stock received after it can leave one so): kept with their negative carrying value, never written down, for the person to look into."}
         created_at: {type: string, format: date-time, description: "When it was computed (UTC).", readOnly: true}
         created_by: {type: string, format: uuid, description: "The person who computed it (`GET /v1/principals/{id}`).", readOnly: true}
         created_by_name: {type: string, description: "That person's name, as it is now.", readOnly: true}
+        posted_at: {type: string, format: date-time, description: "When it was posted (UTC); absent while computed.", readOnly: true}
+        posted_by: {type: string, format: uuid, description: "The person who posted it; absent while computed.", readOnly: true}
+        posted_by_name: {type: string, description: "That person's name, as it is now; absent while computed.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The journal entry posting its write-down on its key date (`GET /v1/journal-entries/{id}`); absent while computed and when nothing was written down.", readOnly: true}
+        journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+        journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+        replaced_run_id: {type: string, format: uuid, description: "The company's run in force when it was posted, which its posting reversed; absent while computed and when none was in force.", readOnly: true}
+        reversed_by_run_id: {type: string, format: uuid, description: "The company's run posted after it, which reversed it; present once reversed.", readOnly: true}
+        reversal_entry_id: {type: string, format: uuid, description: "The journal entry reversing its entry on that run's key date; present once reversed, when it had an entry.", readOnly: true}
+        reversal_entry_year: {type: integer, format: int32, description: "That reversal's fiscal year.", readOnly: true}
+        reversal_entry_number: {type: string, description: "That reversal's document number.", readOnly: true}
     NetRealizableValueRunPage:
       type: object
       description: One page of write-down runs.

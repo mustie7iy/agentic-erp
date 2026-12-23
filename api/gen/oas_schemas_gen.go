@@ -31892,6 +31892,7 @@ func (*ConflictHeaders) postExpenseReportRes()                           {}
 func (*ConflictHeaders) postGoodsReceiptRes()                            {}
 func (*ConflictHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*ConflictHeaders) postJournalEntryRes()                            {}
+func (*ConflictHeaders) postNetRealizableValueRunRes()                   {}
 func (*ConflictHeaders) postOutboundDeliveryGoodsIssueRes()              {}
 func (*ConflictHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*ConflictHeaders) postParkedJournalEntryRes()                      {}
@@ -94936,8 +94937,9 @@ func (s *NetRealizableValuePage) SetNextPageToken(val OptString) {
 
 func (*NetRealizableValuePage) listNetRealizableValuesRes() {}
 
-// A company's write-down of inventories to net realisable value as at a key date, as computed (V373;
-// IAS 2 ¶9). It is never changed.
+// A company's write-down of inventories to net realisable value as at a key date (V373; IAS 2 ¶9):
+// what it computed never changes; it is posted once (`postNetRealizableValueRun`) and reversed when
+// the company's next run is posted.
 // Ref: #/components/schemas/NetRealizableValueRun
 type NetRealizableValueRun struct {
 	// Identifier (UUIDv7).
@@ -94950,14 +94952,17 @@ type NetRealizableValueRun struct {
 	CompanyCode string `json:"company_code"`
 	// The day its stock is valued as at the end of.
 	KeyDate time.Time `json:"key_date"`
-	// `computed`: its lines are kept and nothing is posted.
+	// `computed`: its lines are kept and nothing is posted; `posted`: its write-down is on the books, the
+	// company's allowance in force; `reversed`: that allowance reversed by the company's next posted run
+	// (`reversed_by_run_id`).
 	Status string `json:"status"`
 	// The carrying value of its lines' stock as at the key date, in the company's currency; below zero
 	// only when lines worth less than nothing outweigh the rest.
 	CarryingValue Money `json:"carrying_value"`
 	// The write-down its lines need, in the company's currency.
 	WriteDown Money `json:"write_down"`
-	// Its lines: the company's valuations with stock as at the key date.
+	// Its lines: the company's valuations with stock as at the key date; `0` when it had none, a run that
+	// releases the allowance in force when posted.
 	LineCount int32 `json:"line_count"`
 	// The lines no net realisable value was entered for, which are not written down.
 	WithoutValue int32 `json:"without_value"`
@@ -94973,6 +94978,31 @@ type NetRealizableValueRun struct {
 	CreatedBy uuid.UUID `json:"created_by"`
 	// That person's name, as it is now.
 	CreatedByName string `json:"created_by_name"`
+	// When it was posted (UTC); absent while computed.
+	PostedAt OptDateTime `json:"posted_at"`
+	// The person who posted it; absent while computed.
+	PostedBy OptUUID `json:"posted_by"`
+	// That person's name, as it is now; absent while computed.
+	PostedByName OptString `json:"posted_by_name"`
+	// The journal entry posting its write-down on its key date (`GET /v1/journal-entries/{id}`); absent
+	// while computed and when nothing was written down.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The company's run in force when it was posted, which its posting reversed; absent while computed and
+	// when none was in force.
+	ReplacedRunID OptUUID `json:"replaced_run_id"`
+	// The company's run posted after it, which reversed it; present once reversed.
+	ReversedByRunID OptUUID `json:"reversed_by_run_id"`
+	// The journal entry reversing its entry on that run's key date; present once reversed, when it had an
+	// entry.
+	ReversalEntryID OptUUID `json:"reversal_entry_id"`
+	// That reversal's fiscal year.
+	ReversalEntryYear OptInt32 `json:"reversal_entry_year"`
+	// That reversal's document number.
+	ReversalEntryNumber OptString `json:"reversal_entry_number"`
 }
 
 // GetID returns the value of ID.
@@ -95050,6 +95080,61 @@ func (s *NetRealizableValueRun) GetCreatedByName() string {
 	return s.CreatedByName
 }
 
+// GetPostedAt returns the value of PostedAt.
+func (s *NetRealizableValueRun) GetPostedAt() OptDateTime {
+	return s.PostedAt
+}
+
+// GetPostedBy returns the value of PostedBy.
+func (s *NetRealizableValueRun) GetPostedBy() OptUUID {
+	return s.PostedBy
+}
+
+// GetPostedByName returns the value of PostedByName.
+func (s *NetRealizableValueRun) GetPostedByName() OptString {
+	return s.PostedByName
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *NetRealizableValueRun) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *NetRealizableValueRun) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *NetRealizableValueRun) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetReplacedRunID returns the value of ReplacedRunID.
+func (s *NetRealizableValueRun) GetReplacedRunID() OptUUID {
+	return s.ReplacedRunID
+}
+
+// GetReversedByRunID returns the value of ReversedByRunID.
+func (s *NetRealizableValueRun) GetReversedByRunID() OptUUID {
+	return s.ReversedByRunID
+}
+
+// GetReversalEntryID returns the value of ReversalEntryID.
+func (s *NetRealizableValueRun) GetReversalEntryID() OptUUID {
+	return s.ReversalEntryID
+}
+
+// GetReversalEntryYear returns the value of ReversalEntryYear.
+func (s *NetRealizableValueRun) GetReversalEntryYear() OptInt32 {
+	return s.ReversalEntryYear
+}
+
+// GetReversalEntryNumber returns the value of ReversalEntryNumber.
+func (s *NetRealizableValueRun) GetReversalEntryNumber() OptString {
+	return s.ReversalEntryNumber
+}
+
 // SetID sets the value of ID.
 func (s *NetRealizableValueRun) SetID(val uuid.UUID) {
 	s.ID = val
@@ -95123,6 +95208,61 @@ func (s *NetRealizableValueRun) SetCreatedBy(val uuid.UUID) {
 // SetCreatedByName sets the value of CreatedByName.
 func (s *NetRealizableValueRun) SetCreatedByName(val string) {
 	s.CreatedByName = val
+}
+
+// SetPostedAt sets the value of PostedAt.
+func (s *NetRealizableValueRun) SetPostedAt(val OptDateTime) {
+	s.PostedAt = val
+}
+
+// SetPostedBy sets the value of PostedBy.
+func (s *NetRealizableValueRun) SetPostedBy(val OptUUID) {
+	s.PostedBy = val
+}
+
+// SetPostedByName sets the value of PostedByName.
+func (s *NetRealizableValueRun) SetPostedByName(val OptString) {
+	s.PostedByName = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *NetRealizableValueRun) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *NetRealizableValueRun) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *NetRealizableValueRun) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetReplacedRunID sets the value of ReplacedRunID.
+func (s *NetRealizableValueRun) SetReplacedRunID(val OptUUID) {
+	s.ReplacedRunID = val
+}
+
+// SetReversedByRunID sets the value of ReversedByRunID.
+func (s *NetRealizableValueRun) SetReversedByRunID(val OptUUID) {
+	s.ReversedByRunID = val
+}
+
+// SetReversalEntryID sets the value of ReversalEntryID.
+func (s *NetRealizableValueRun) SetReversalEntryID(val OptUUID) {
+	s.ReversalEntryID = val
+}
+
+// SetReversalEntryYear sets the value of ReversalEntryYear.
+func (s *NetRealizableValueRun) SetReversalEntryYear(val OptInt32) {
+	s.ReversalEntryYear = val
+}
+
+// SetReversalEntryNumber sets the value of ReversalEntryNumber.
+func (s *NetRealizableValueRun) SetReversalEntryNumber(val OptString) {
+	s.ReversalEntryNumber = val
 }
 
 // A write-down run to compute: a company and a key date (V373).
@@ -114937,6 +115077,69 @@ func (*PostJournalEntryPreconditionRequired) postJournalEntryRes() {}
 type PostJournalEntryUnprocessableEntity Problem
 
 func (*PostJournalEntryUnprocessableEntity) postJournalEntryRes() {}
+
+type PostNetRealizableValueRunBadRequest Problem
+
+func (*PostNetRealizableValueRunBadRequest) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunForbidden Problem
+
+func (*PostNetRealizableValueRunForbidden) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunNotFound Problem
+
+func (*PostNetRealizableValueRunNotFound) postNetRealizableValueRunRes() {}
+
+// PostNetRealizableValueRunOKHeaders wraps NetRealizableValueRun with response headers.
+type PostNetRealizableValueRunOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           NetRealizableValueRun
+}
+
+// GetETag returns the value of ETag.
+func (s *PostNetRealizableValueRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *PostNetRealizableValueRunOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *PostNetRealizableValueRunOKHeaders) GetResponse() NetRealizableValueRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *PostNetRealizableValueRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *PostNetRealizableValueRunOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PostNetRealizableValueRunOKHeaders) SetResponse(val NetRealizableValueRun) {
+	s.Response = val
+}
+
+func (*PostNetRealizableValueRunOKHeaders) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunPreconditionFailed Problem
+
+func (*PostNetRealizableValueRunPreconditionFailed) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunPreconditionRequired Problem
+
+func (*PostNetRealizableValueRunPreconditionRequired) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunUnprocessableEntity Problem
+
+func (*PostNetRealizableValueRunUnprocessableEntity) postNetRealizableValueRunRes() {}
 
 type PostOutboundDeliveryGoodsIssueBadRequest Problem
 
@@ -150917,6 +151120,7 @@ func (*TooManyRequestsHeaders) postExpenseReportRes()                           
 func (*TooManyRequestsHeaders) postGoodsReceiptRes()                            {}
 func (*TooManyRequestsHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*TooManyRequestsHeaders) postJournalEntryRes()                            {}
+func (*TooManyRequestsHeaders) postNetRealizableValueRunRes()                   {}
 func (*TooManyRequestsHeaders) postOutboundDeliveryGoodsIssueRes()              {}
 func (*TooManyRequestsHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*TooManyRequestsHeaders) postParkedJournalEntryRes()                      {}
@@ -152027,6 +152231,7 @@ func (*UnauthorizedHeaders) postExpenseReportRes()                           {}
 func (*UnauthorizedHeaders) postGoodsReceiptRes()                            {}
 func (*UnauthorizedHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*UnauthorizedHeaders) postJournalEntryRes()                            {}
+func (*UnauthorizedHeaders) postNetRealizableValueRunRes()                   {}
 func (*UnauthorizedHeaders) postOutboundDeliveryGoodsIssueRes()              {}
 func (*UnauthorizedHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*UnauthorizedHeaders) postParkedJournalEntryRes()                      {}

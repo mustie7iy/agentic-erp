@@ -5766,7 +5766,9 @@ period end).
   (`without_value`): a valuation the person gave no value is taken as
   worth its cost, as nothing says otherwise (decided by default; the
   person sees the count and the lines). A company with no stock as at the
-  key date has nothing to compute (422 `inventory.nrv_nothing_to_value`);
+  key date had nothing to compute (422 `inventory.nrv_nothing_to_value`),
+  withdrawn by slice 2: it gets a run of no lines, which releases the
+  allowance when posted;
   a value beyond the range of an amount is 422 `inventory.amount_too_large`.
   **Stock at a price of zero** (a moving average may be zero) is computed
   and worth nothing, and so may a whole run be. **Stock worth less than
@@ -5808,3 +5810,76 @@ period end).
   `TestNRVTotalBeyondRange` (inventory); `TestNetRealizableValueRules`,
   `TestNetRealizableValueDownRefused` (db). Walkthrough step 189
   (`step_nrv`).
+
+### V373 Write-down of inventories to net realisable value, slice 2: posting and reversal (2026-12-23)
+
+The second slice of the product owner's decision of 2026-12-21 (PO
+2026-12-21): the write-down posts to an inventory allowance account
+against expense, the material's price and stock value untouched, and the
+next run reverses the previous allowance and posts the new one. IAS 2
+¶34 (a write-down an expense of the period it occurs in, its reversal
+recognised as a reduction of the expense) is cited from memory, **to be
+confirmed by the specialist**.
+
+- **Accounts.** A valuation class gains two account kinds,
+  `write_down` (an expense) and `write_down_allowance` (an asset: the
+  stock's contra account, which carries a credit balance), in
+  `companies[].account_determination.inventory[]` and as the keys
+  `inventory_write_down:<class>` and `inventory_write_down_allowance:<class>`
+  (migrations 000622, 000623 widen and validate
+  `account_determination_key_check`). Both are automatic accounts, as the
+  class's others are: nothing posts to them by hand. A class lacking one
+  refuses the post (422 `inventory.no_inventory_account`), as a movement
+  does. The allowance's account type, an asset, is **decided by default**
+  (SAP keeps it as a G/L adjustment to stock outside the material ledger,
+  from memory); the specialist confirms it.
+- **Posting.** `POST /v1/net-realizable-value-runs/{id}:post` at the
+  run's version (`If-Match`) posts one journal entry on the run's key date
+  (document date and posting date; document type SA, decided by default:
+  it is a general G/L adjustment, not a goods movement or a price change),
+  each valuation class with a write-down debiting its write-down account
+  and crediting its allowance by the class's write-down, in class order.
+  A run writing nothing down posts no entry and is posted still: it
+  replaces the run in force all the same. The run becomes `posted`, its
+  version moves on, and it names who posted it, when and its entry.
+- **Reverse and re-post.** The company's run in force (its one `posted`
+  run, read `FOR UPDATE`) is reversed in the same transaction: its entry,
+  if it had one, through the ledger's reversal on the **new run's key
+  date** (decided by default: the allowance on the books on any day is
+  the latest run's, and a period between the two key dates keeps the
+  earlier allowance), and the run marked `reversed`, naming the run that
+  reversed it and the reversal. A run as at a key date before the run in
+  force's is refused (409 `inventory.nrv_run_out_of_order`): the
+  allowance is never set back to an earlier year's; one as at the same
+  key date replaces it (a correction of the same year-end). A posted run
+  is not posted again (409 `inventory.nrv_run_not_computed`). There is no
+  separate reversal operation (decided by default): the allowance is
+  released by posting a run that writes nothing down. **A company with no
+  stock as at the key date gets a run of no lines** (`line_count` 0,
+  000622 widening `nrv_run_line_count_check`; slice 1's 422
+  `inventory.nrv_nothing_to_value` withdrawn, decided by default), so a
+  company that sold or scrapped all its stock releases its allowance by
+  computing and posting that run, as a company whose items carry no
+  write-down does. The posted run names the run it replaced
+  (`replaced_run_id`, read through `nrv_run_by_reversed_by`). Two runs of a company
+  posted at once: the second's update waits on `nrv_run_posted_once` (a
+  partial unique index) and fails once the first commits and is answered 409
+  `inventory.nrv_run_posted_meanwhile`; it is posted again.
+- **Locks.** The run, then the run in force, `FOR UPDATE`, then the
+  ledger's own locks; the caller's version is checked on the locked run,
+  and the database trigger moves each run one version at a time.
+- **The entry is the run's.** The ledger refuses a manual reversal of the
+  SA entry (409 `ledger.entry_owned_elsewhere`), naming the run and the
+  way its allowance is reversed: posting the company's next run.
+- **Audit, no event.** `inventory.nrv_run.post` names the entry and the
+  run replaced, `inventory.nrv_run.reverse` the run that reversed it and
+  the reversal; the ledger's entries publish what the ledger publishes. No
+  inventory event: nothing consumes one yet.
+- One operation added (`postNetRealizableValueRun`).
+- Tests: `TestNetRealizableValueRunPosted`, `TestNetRealizableValueRunPostRefused`,
+  `TestNetRealizableValuePostDatabaseFailures`, `TestNRVPostedMeanwhile`
+  (inventory); `TestNRVPostingRules`, `TestNRVPostingDownRefused`,
+  `TestInventoryKeys`, `TestDownsRevert` (db); `TestInventoryAccounts`
+  (config); `TestReversalBelongsToTheOwner`'s inventory SA row (ledger). Walkthrough
+  step 189 (`step_nrv`) posts the run, then a second, which reverses the
+  first; Maple's class 3100 names 5199 (write-down) and 1418 (allowance).

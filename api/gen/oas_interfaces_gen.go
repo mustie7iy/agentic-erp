@@ -2529,6 +2529,10 @@ type PostJournalEntryRes interface {
 	postJournalEntryRes()
 }
 
+type PostNetRealizableValueRunRes interface {
+	postNetRealizableValueRunRes()
+}
+
 type PostOutboundDeliveryGoodsIssueRes interface {
 	postOutboundDeliveryGoodsIssueRes()
 }
