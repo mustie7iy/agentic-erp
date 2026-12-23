@@ -50,7 +50,7 @@ func (e *Endpoints) partnerFunctions(ctx context.Context, le tenancy.Entity, in 
 	out := make([]PartnerFunction, len(in))
 	count := map[string]int{}
 	for i, f := range in {
-		c, err := e.functionParty(ctx, le, fmt.Sprintf("partner_functions[%d].partner_id", i), f)
+		c, err := e.functionParty(ctx, le, fmt.Sprintf("partner_functions[%d].partner_id", i), f.Function+" party", f)
 		if err != nil {
 			return nil, err
 		}
@@ -114,8 +114,10 @@ func invalidFunction(field, code, message string) error {
 // party is an active customer; a payer, whose open items the invoices
 // become, is also set up in the company and not blocked for posting
 // there (partner.Customer.Usable), while goods are shipped and invoices
-// addressed to a customer the company does not post to.
-func (e *Endpoints) functionParty(ctx context.Context, le tenancy.Entity, field string, f PartnerFunction) (partner.Customer, error) {
+// addressed to a customer the company does not post to. what names the
+// party in the refusal, its number following ("ship_to party", "default
+// ship_to party").
+func (e *Endpoints) functionParty(ctx context.Context, le tenancy.Entity, field, what string, f PartnerFunction) (partner.Customer, error) {
 	c, ok, err := e.CustomerData.Customer(ctx, f.PartnerID, le.ID)
 	if err != nil {
 		return partner.Customer{}, fmt.Errorf("sales: %s party %s: %w", f.Function, f.PartnerID, err)
@@ -128,7 +130,7 @@ func (e *Endpoints) functionParty(ctx context.Context, le tenancy.Entity, field 
 		why = "" // the company data is the payer's alone
 	}
 	if why != "" {
-		return partner.Customer{}, problem.Invalid("sales.customer_not_usable", field, "The "+f.Function+" party cannot be named: "+why+".")
+		return partner.Customer{}, problem.Invalid("sales.customer_not_usable", field, "The "+what+" "+c.Number+" cannot be named: "+why+".")
 	}
 	return c, nil
 }

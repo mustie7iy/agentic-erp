@@ -76,6 +76,16 @@ func TestOrderParties(t *testing.T) {
 			t.Errorf("parties: got %s, want Moncton the ship-to party", p)
 		}
 	})
+	t.Run("kept as created", func(t *testing.T) {
+		got, _ := e.In(t).Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", e.item(line{})), "")
+		page, _ := e.In(t).Must(200, "GET", "/v1/customer-sales-data?customer_id="+e.customer.String(), "", "")
+		data := items(t, page)[0]
+		e.In(t).Must(200, "PATCH", "/v1/customer-sales-data/"+data["id"].(string), `{"partner_functions": []}`, fmt.Sprintf(`"%v"`, data["version"]))
+		read, _ := e.In(t).Must(200, "GET", "/v1/sales-orders/"+got["id"].(string), "", "")
+		if p := partiesOf(t, read); p != partiesOf(t, got) {
+			t.Errorf("after the sales data changed: got %s, want %s, as created", p, partiesOf(t, got))
+		}
+	})
 }
 
 // TestOrderPartyRefusals (V251): a party the customer's sales data do
@@ -103,6 +113,9 @@ func TestOrderPartyRefusals(t *testing.T) {
 		pgtest.Exec(t, `UPDATE partner.business_partner SET status = 'inactive', version = version + 1 WHERE id = $1`, halifax)
 		p := e.In(t).Problem(422, "sales.customer_not_usable", "POST", "/v1/sales-orders", e.direct(e.customer, "", e.item(line{})), "")
 		fieldCode(t, p, "ship_to_id", "")
+		if d, _ := p["detail"].(string); !strings.HasPrefix(d, "The default ship_to party BP70000011 cannot be named") {
+			t.Errorf("detail: got %q, want it to name the default ship_to party BP70000011", d)
+		}
 	})
 }
 

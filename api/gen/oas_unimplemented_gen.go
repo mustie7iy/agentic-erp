@@ -924,9 +924,12 @@ func (UnimplementedHandler) CancelSupplierInvoice(ctx context.Context, req *Reas
 // `payables.upload_used`), naming no order. Extraction can take longer than a synchronous answer, so
 // this returns an Operation, completed within the request, whose `resource` is the order and whose
 // `result` names it with any warning (a confidence below high). Audited and published as
-// SalesOrderChanged, as an order created by hand. Human-only (`x-agent: false`): an agent or a service
-// cannot capture an order. The upload is started with `createSalesOrderUpload`, which asks the same
-// permission.
+// SalesOrderChanged, as an order created by hand. The order takes the default ship-to, bill-to and
+// payer parties of the customer's sales data in the company (V251; `createSalesOrder`): one that can
+// no longer play its function refuses the capture, 422 `sales.customer_not_usable` naming its field
+// (`ship_to_id`, `bill_to_id` or `payer_id`) and the party's number. Human-only (`x-agent: false`): an
+// agent or a service cannot capture an order. The upload is started with `createSalesOrderUpload`,
+// which asks the same permission.
 //
 // POST /v1/sales-orders:capture
 func (UnimplementedHandler) CaptureSalesOrder(ctx context.Context, req *SalesOrderCaptureRequest, params CaptureSalesOrderParams) (r CaptureSalesOrderRes, _ error) {
@@ -4232,7 +4235,11 @@ func (UnimplementedHandler) CreateRoleAssignment(ctx context.Context, req *RoleA
 // establishment's for a stock item even when the order has a plant (a quotation has none). It is
 // created `draft`, dated the company's date today in its time zone, with a document number from the
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
-// delivered or billed. Amounts are net; nothing is posted. Audited, and published as
+// delivered or billed. Its ship-to, bill-to and payer parties (V251) are the ones `ship_to_id`,
+// `bill_to_id` and `payer_id` name, else each function's default in the customer's sales data in the
+// company, else the customer itself; a party other than the customer, named or the default, is checked
+// when the order is created (422 `sales.customer_not_usable` naming the field, even one the request
+// left out, and the party's number). Amounts are net; nothing is posted. Audited, and published as
 // SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
 // (`x-agent: false`).
 //

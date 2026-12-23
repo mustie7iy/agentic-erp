@@ -27708,7 +27708,7 @@ step_partner_functions() {
 # names another of the sales data's parties, and one they do not name is
 # refused, the field named.
 step_order_parties() {
-  heading "Step 182 — Ship-to, bill-to and payer parties on a sales order: Northwind's order goes to its dock by default and to Contoso when Sally names it; a party Northwind's sales data do not name refused"
+  heading "Step 182 — Ship-to, bill-to and payer parties on a sales order: Northwind's order goes to Contoso by default and to its own dock when Sally names it; a party Northwind's sales data do not name refused"
   local customer=$CUSTOMER contoso data sales body parties
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as ruth
@@ -27720,20 +27720,21 @@ step_order_parties() {
   data=$(field '.items[0].id')
   as sally
   QUIET=1 api 200 '' getCustomerSalesData -p "id=$data"
-  say "Sally names Northwind's dock the default ship-to party again and Contoso the other, for Contoso's project:"
+  say "Northwind's goods go to Contoso for the season, so Sally makes Contoso the default ship-to party and Northwind's"
+  say "own dock the other:"
   api 200 '"sales data of \(.customer_name): " + ([.partner_functions[] | "\(.function) \(.partner_name)\(if .default then " (default)" else "" end)"] | join(", "))' \
     updateCustomerSalesData -p "id=$data" -if-match "$ETAG" \
-    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$customer\", \"default\": true}, {\"function\": \"ship_to\", \"partner_id\": \"$contoso\"}]}"
+    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$contoso\", \"default\": true}, {\"function\": \"ship_to\", \"partner_id\": \"$customer\"}]}"
   body="\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]"
   parties='"sales order \(.document_number) of \(.customer_name): ship to \(.ship_to.partner_name), bill to \(.bill_to.partner_name), paid by \(.payer.partner_name)"'
-  say "An order that names no party takes the defaults: the dock, and Northwind itself as bill-to party and payer,"
+  say "An order that names no party takes the defaults: Contoso, and Northwind itself as bill-to party and payer,"
   say "which its sales data do not name:"
   api 201 "$parties" createSalesOrder -body "{$body}"
   expect "the order's parties" "$(field '"\(.ship_to.partner_name), \(.bill_to.partner_name), \(.payer.partner_name)"')" \
-    "Northwind Traders, Northwind Traders, Northwind Traders"
-  say "For the project's order Sally names Contoso, one of Northwind's ship-to parties:"
-  api 201 "$parties" createSalesOrder -body "{$body, \"ship_to_id\": \"$contoso\"}"
-  expect "the order's ship-to party" "$(field .ship_to.partner_name)" "Contoso Ltd"
+    "Contoso Ltd, Northwind Traders, Northwind Traders"
+  say "For an order to its own dock Sally names Northwind, one of its ship-to parties:"
+  api 201 "$parties" createSalesOrder -body "{$body, \"ship_to_id\": \"$customer\"}"
+  expect "the order's ship-to party" "$(field .ship_to.partner_name)" "Northwind Traders"
   say "Contoso is no bill-to party of Northwind's, so an order naming it so is refused, the field named:"
   refused 422 request.validation_failed createSalesOrder -body "{$body, \"bill_to_id\": \"$contoso\"}"
   expect "the field refused" "$(field '"\(.errors[0].field) \(.errors[0].code)"')" "bill_to_id not_a_party"

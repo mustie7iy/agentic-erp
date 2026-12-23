@@ -206,7 +206,8 @@ var orderSelect, publishedSelect = orderQuery(""), orderQuery(itemDeliveries + i
 
 func scanOrder(row pgx.Row) (Order, error) {
 	var o Order
-	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.Parties.ShipTo, &o.Parties.BillTo, &o.Parties.Payer, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
+	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.Parties.ShipTo, &o.Parties.BillTo, &o.Parties.Payer,
+		&o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
 		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt}
 	err := row.Scan(append(header, &o.Items, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)

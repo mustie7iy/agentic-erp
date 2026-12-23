@@ -136120,19 +136120,22 @@ type SalesOrderCreate struct {
 	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `ship_to` parties,
 	// or the customer itself when they name none (422 `request.validation_failed`, field code
 	// `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the default ship-to
-	// party, else the customer itself. Kept as created, with the order (V251).
+	// party, else the customer itself, the default checked as a party named is and refused naming this
+	// field, with the party's number. Kept as created, with the order (V251).
 	ShipToID OptUUID `json:"ship_to_id"`
 	// The party the invoices are addressed to (V251). The customer's sales data in the order's company
 	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `bill_to` parties,
 	// or the customer itself when they name none (422 `request.validation_failed`, field code
 	// `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the bill-to party,
-	// else the customer itself. Kept as created, with the order (V251).
+	// else the customer itself, the default checked as a party named is and refused naming this field,
+	// with the party's number. Kept as created, with the order (V251).
 	BillToID OptUUID `json:"bill_to_id"`
 	// The party that pays the invoices (V251). The customer's sales data in the order's company
 	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `payer` parties, or
 	// the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`).
 	// An active customer with data in the company, not blocked for posting there (422
-	// `sales.customer_not_usable`). Absent: the payer, else the customer itself. Kept as created, with the
+	// `sales.customer_not_usable`). Absent: the payer, else the customer itself, the default checked as a
+	// party named is and refused naming this field, with the party's number. Kept as created, with the
 	// order (V251).
 	PayerID OptUUID `json:"payer_id"`
 }

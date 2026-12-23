@@ -2825,18 +2825,24 @@ Decisions by default (for the product owner's digest):
    refused (422 `request.validation_failed`, field code `not_a_party`,
    naming `ship_to_id`, `bill_to_id` or `payer_id`), so an order never
    goes to a party the customer's master data do not hold.
-4. A party other than the customer is checked when the order is created,
-   as the sales data check it (V230 decision 4): an active customer, a
-   payer also set up in the company and not blocked for posting there (422
-   `sales.customer_not_usable` naming the field). The customer itself is
-   checked as before.
+4. A party other than the customer, named or the default, is checked
+   when the order is created, as the sales data check it (V230 decision
+   4): an active customer, a payer also set up in the company and not
+   blocked for posting there (422 `sales.customer_not_usable` naming the
+   field, even one the request left out, and the party's number, a
+   default called so). An order, or its capture, waits for the sales data
+   to be put right rather than going to another party than the master
+   data say. The customer itself is checked as before.
 5. An order created before V251 has no parties stored; each of its
    parties is its customer, which is what it was billed to. The columns
    are all three set or none (`sales_order_parties_check`); the down
    refuses an order whose parties are not its customer.
 6. The response names each party by number and current name, as it
    names the customer; the audit record and the event name them by id
-   alone (product owner 2026-11-05: no names in events).
+   alone (product owner 2026-11-05: no names in events), a consumer
+   reading the order's numbers from `getSalesOrder` as it reads its
+   items, so that every SalesOrderChanged of the order (confirm, change,
+   cancel) carries them without reading the partners again.
 7. Billing is unchanged: the billing document is addressed to the
    order's customer and its open item is the customer's. Billing the
    bill-to party and posting the open item to the payer change
