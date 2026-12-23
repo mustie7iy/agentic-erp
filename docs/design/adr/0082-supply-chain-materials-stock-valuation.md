@@ -5698,3 +5698,113 @@ to be moved to unrestricted in SAP before the cutover.
   `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
   `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
   go-live run (`migrated_stock_types`).
+
+### V373 Write-down of inventories to net realisable value, slice 1: values and a computed run (2026-12-21)
+
+An item of "later: valuation variants" (the lowest value principle) the
+product owner approved on 2026-12-02 and decided on 2026-12-21 (PO
+2026-12-21: "approved, raise the ceiling and proceed with all seven
+recommendations"; V373, lane nrv). **The decision is the product
+owner's:** an IAS 2 year-end run, item by item (material and valuation
+area), comparing the carrying value with a net realisable value a person
+enters or loads per item; the write-down posts to an inventory allowance
+account against expense; the material's price and stock value are NOT
+touched; the next run reverses the previous allowance and posts the new
+one. This slice builds the values and a computed run; posting and the
+reversal are slice 2. **The IAS 2 paragraphs below are cited from
+memory and are to be confirmed by the accounting specialist:** ¶6 (net
+realisable value is the estimated selling price in the ordinary course
+of business less the estimated costs of completion and the estimated
+costs necessary to make the sale), ¶9 (inventories are measured at the
+lower of cost and net realisable value), ¶29 (written down item by item,
+or by groups of similar items), ¶33 (a new assessment at each subsequent
+period end).
+
+- **An item is a valuation:** a material in a plant, the valuation area
+  (§7). Its net realisable value is entered per the valuation's price unit
+  of the base unit in its company's currency, as its price is, for a key
+  date (`inventory.net_realizable_value`, migration 000621), never derived
+  by the system: estimating the selling price and the costs to sell is the
+  person's (PO 2026-12-21). `POST /v1/net-realizable-values`
+  (`loadNetRealizableValues`, `inventory.valuation.write`, human-only)
+  enters one item or up to 1,000 at once, so a value is entered and a
+  list is loaded by the same operation; every item is checked first and
+  any wrong one refuses the whole load naming each field (422
+  `inventory.nrv_load_invalid`, at most 100 fields, as a plan batch names
+  its lines): the material and plant of a valuation of a company the
+  caller may act in, the company's currency, not negative, the currency's
+  decimals, each item once. A value entered again replaces the item's
+  value for the key date at a new version; one given unchanged is left at
+  its version and not audited. Values are kept, never deleted (04 §4.3).
+  `GET /v1/net-realizable-values` lists them by key date, company,
+  material and plant (`inventory.valuation.read`).
+- **The carrying value is the stock's value as at the end of the key
+  date** (decided by default, following ADR-0044 As built V549): the
+  valuation's quantity and value now less what its material documents'
+  lines posted after the key date moved and what its price changes and
+  invoice differences posted after it added; documents created before the
+  valuation, which it never held (S1c), are left out. So a run computed in
+  January for 31 December values the stock as it stood that evening, not
+  as later receipts and issues left it. The carrying value is the
+  valuation's whole stock, every stock type (S1c3) and stock in transit
+  (S2h) included, as the stock account carries it.
+- **A run** (`POST /v1/net-realizable-value-runs`, `createNetRealizableValueRun`,
+  `inventory.valuation.write`, human-only) is of one company the caller
+  may act in (422 `request.reference_not_found`) and a key date not after
+  the company's date today (422 `inventory.nrv_key_date_invalid`: a value
+  as at a day to come is not a carrying value yet). Decided by default:
+  any such day, not only a fiscal year's last, as IAS 2 ¶33 asks a new
+  assessment at every period end and interim reports (IAS 34) measure
+  inventories the same way; the year end is the run the product owner
+  named. A line for each of the company's valuations with stock as at the
+  key date, in the order they were created; the net realisable value of
+  the line's stock is its quantity at the value per price unit, rounded
+  half away from zero once (as `valuation_standard_value` values a
+  standard-priced stock), and its write-down is what the carrying value
+  exceeds it by, zero when it does not (IAS 2 ¶9: the lower of the two).
+  **An item without a value is not written down** and is counted
+  (`without_value`): a valuation the person gave no value is taken as
+  worth its cost, as nothing says otherwise (decided by default; the
+  person sees the count and the lines). A company with no stock as at the
+  key date has nothing to compute (422 `inventory.nrv_nothing_to_value`);
+  a value beyond the range of an amount is 422 `inventory.amount_too_large`.
+  **Stock at a price of zero** (a moving average may be zero) is computed
+  and worth nothing, and so may a whole run be. **Stock worth less than
+  nothing as at the key date** is kept as a line with its negative
+  carrying value, is not written down, and is counted (`negative_value`)
+  for the person to look into (decided by default): an invoice's price
+  difference posted on a day before the key date to stock received after
+  it can leave one so (V549: a revaluation applies to the stock as it
+  is). Refusing the run instead would block the company's run for that
+  key date for good, as no correction can be dated on or before a past
+  key date (a price change posts on the company's today); a write-down
+  needs a positive carrying value above the net realisable value, so
+  none is due on such a line. The run's carrying value is the sum of its
+  lines', of any sign.
+  The run keeps its lines and totals as computed (`inventory.nrv_run`,
+  `inventory.nrv_run_line`, insert-only in this slice) and is audited
+  (`inventory.nrv_run.create`); it changes no valuation and posts nothing,
+  so the material's price and stock value stay as they are (PO
+  2026-12-21). `GET /v1/net-realizable-value-runs` lists runs the latest
+  first, `GET /v1/net-realizable-value-runs/{id}` reads one and
+  `GET /v1/net-realizable-value-runs/{id}/lines` its lines in order,
+  filtered to those written down or not.
+- **Groups of similar items** (IAS 2 ¶29's alternative) are not built:
+  the product owner decided item by item.
+- **Locks.** A load locks the values it may change in the valuations'
+  order before it writes them (`FOR UPDATE`, then an insert that updates
+  on conflict, in the same order), so two loads of the same items wait for
+  each other; it locks no valuation, so it never waits on a goods movement.
+  A run reads the stock as at the key date in one statement, one snapshot,
+  and locks nothing: it writes only its own rows.
+- Six operations added (`loadNetRealizableValues`, `listNetRealizableValues`,
+  `createNetRealizableValueRun`, `listNetRealizableValueRuns`,
+  `getNetRealizableValueRun`, `listNetRealizableValueRunLines`), no event.
+- Tests: `TestNetRealizableValues`, `TestNetRealizableValuesRefused`,
+  `TestNetRealizableValueRun`, `TestNetRealizableValueRunAsAt` (a price
+  change after the key date, a document older than its valuation, stock
+  worth nothing and less than nothing), `TestNetRealizableValueRunsListed`,
+  `TestNetRealizableValueRunRefused`, `TestNetRealizableValueDatabaseFailures`,
+  `TestNRVTotalBeyondRange` (inventory); `TestNetRealizableValueRules`,
+  `TestNetRealizableValueDownRefused` (db). Walkthrough step 189
+  (`step_nrv`).

@@ -26069,6 +26069,58 @@ step_recognition_reversal() {
   passed
 }
 
+# step_nrv is V373 (ADR-0082 As built V373; IAS 2 ¶9 and ¶28-¶33, to be
+# confirmed by the accounting specialist): at the year end Ines, the
+# inventory accountant, enters the net realisable values of the bracket
+# and the hex bolt in Toronto as at today, the bracket below what it cost
+# and the bolt above; a value in another currency is refused, and so is a
+# run as at a day to come. Her run compares each of Maple's valuations
+# with stock as at today with its value: the bracket is written down by
+# what its carrying value exceeds its stock's net realisable value by, the
+# bolt not, and the items she gave no value are counted, not written down.
+# The valuations stay as they were.
+# nrv_item is an item of a load of net realisable values: the material in
+# the Toronto plant at the amount in the currency.
+nrv_item() {
+  printf '{"material_id": "%s", "plant_id": "%s", "price": {"amount": "%s", "currency": "%s"}}' "$1" "$PLANT" "$2" "$3"
+}
+
+step_nrv() {
+  heading "Step 189 — Write-down to net realisable value (V373): net realisable values entered for the bracket and the bolt as at today, one in another currency refused; a run of Maple as at today computed item by item, the bracket written down by what its carrying value exceeds its net realisable value by, the bolt not, the items without a value counted; a run as at a day to come refused; the valuations untouched"
+  local before run
+  [ -n "$BOLT" ] || fail "step 124's valuations are not there"
+  as ines
+  before=$(valuation "$MATERIAL")
+  case "$before" in 0\ *) fail "the bracket has no stock in Toronto left to write down: $before" ;; esac
+  say "The bracket's valuation in Toronto today: $before. Ines enters the net realisable values as at today, the"
+  say "estimated selling price less the costs to sell, per price unit: 1.00 CAD for a bracket, 0.80 CAD for a bolt (IAS 2 ¶6):"
+  api 200 '.items[] | "  \(.material_number) in \(.plant_code) as at \(.key_date): \(.price.amount) \(.price.currency) per \(.price_unit), version \(.version)"' \
+    loadNetRealizableValues -body "{\"key_date\": \"$TODAY\", \"items\": [$(nrv_item "$MATERIAL" 1.00 CAD), $(nrv_item "$BOLT" 0.80 CAD)]}"
+  expect "the values entered" "$(field '[.items[] | .price.amount] | join(" ")')" "1.00 0.80"
+  say "A value is in the company's currency; one in US dollars is refused, naming the item, and nothing is written:"
+  refused 422 inventory.nrv_load_invalid loadNetRealizableValues -body "{\"key_date\": \"$TODAY\", \"items\": [$(nrv_item "$MATERIAL" 0.90 USD)]}"
+  say "Stock is valued as at a day the company has reached; a run as at tomorrow is refused:"
+  refused 422 inventory.nrv_key_date_invalid createNetRealizableValueRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$(date_add "$TODAY" 1)\"}"
+  say "Ines computes Maple's write-down run as at today, item by item:"
+  api 201 '"run of \(.company_code) as at \(.key_date) (\(.status)): \(.line_count) items with stock worth \(.carrying_value.amount) \(.carrying_value.currency), \(.written_down) written down by \(.write_down.amount), \(.without_value) without a value"' \
+    createNetRealizableValueRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$TODAY\"}"
+  run=$(field .id)
+  expect "the run's status" "$(field .status)" computed
+  say "The lines written down:"
+  api 200 '.items[] | "  line \(.line_no): \(.material_number) in \(.plant_code), \(.quantity.value) \(.quantity.unit) carried at \(.carrying_value.amount), worth \(.net_realizable_value.amount) at \(.price.amount) per \(.price_unit): written down by \(.write_down.amount)"' \
+    listNetRealizableValueRunLines -p "id=$run" -p written_down=true
+  # Amounts compared in cents: jq's numbers are binary floats (67.77 - 27 is
+  # not 40.77 in them).
+  expect "the bracket written down, carried at its valuation's value, by what that exceeds its stock at 1.00" \
+    "$(field "[.items[] | select(.material_id == \"$MATERIAL\" and .plant_id == \"$PLANT\")] | length == 1 and (.[0] | ((.carrying_value.amount | sub(\"[.]\"; \"\") | tonumber) - (.net_realizable_value.amount | sub(\"[.]\"; \"\") | tonumber) == (.write_down.amount | sub(\"[.]\"; \"\") | tonumber)) and ((.quantity.value | tonumber) == (.net_realizable_value.amount | tonumber)))")" true
+  expect "the bracket's carrying value, its valuation's" "$(field "[.items[] | select(.material_id == \"$MATERIAL\")][0] | \"\(.quantity.value) \(.quantity.unit): \(.carrying_value.amount)\"")" \
+    "${before%% CAD*}"
+  QUIET=1 api 200 '' listNetRealizableValueRunLines -p "id=$run" -p written_down=false
+  expect "the bolt not written down, worth more than it is carried at" "$(field "[.items[] | select(.material_id == \"$BOLT\" and .plant_id == \"$PLANT\") | .write_down.amount] | join(\",\")")" "0.00"
+  expect "the bracket's valuation, untouched" "$(valuation "$MATERIAL")" "$before"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -28280,7 +28332,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_nrv step_close'
 
 main() {
   stop_unseen

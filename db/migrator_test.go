@@ -123,7 +123,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // they name), pricing's of 000609 (fixed amounts), 000610 (header
 // conditions) and 000611 (pricing dates), prices2's of 000612 (a rejected
 // rest's conditions) and 000613 (converted prices), and prices3's of
-// 000614 (price batches) revert what their ups added,
+// 000614 (price batches), and nrv's of 000621 (net realisable values
+// and write-down runs) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -245,6 +246,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000613_sales_price_conversion"}, "sales", "quotation_item", "price_conversion", ""},
 		{[]string{"000613_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
 		{[]string{"000614_sales_price_batch"}, "sales", "price", "batch_id", ""},
+		{[]string{"000621_net_realizable_value"}, "inventory", "nrv_run_line", "write_down", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

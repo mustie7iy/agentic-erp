@@ -3117,6 +3117,30 @@ type Handler interface {
 	//
 	// POST /v1/migration-runs
 	CreateMigrationRun(ctx context.Context, req *MigrationRunCreate, params CreateMigrationRunParams) (CreateMigrationRunRes, error)
+	// CreateNetRealizableValueRun implements createNetRealizableValueRun operation.
+	//
+	// Computes a company's write-down of inventories to net realisable value as at a key date, item by
+	// item (V373; IAS 2 ¶9, ¶29 and ¶33; ADR-0082 As built V373; the product owner's decision of
+	// 2026-12-21): a line for each of the company's valuations (a material in a plant) with stock as at
+	// the end of the key date, its quantity and carrying value then (the valuation's quantity and value
+	// now less what its material documents' lines and revaluations posted after the key date moved, as
+	// `listMaterialRevaluations` explains), the net realisable value entered for it and that key date
+	// (`loadNetRealizableValues`), that value of its stock (its quantity at the value per price unit,
+	// rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by,
+	// nothing when it does not or when no value was entered (an item without a value is counted,
+	// `without_value`, and not written down). The run keeps the lines and their totals as computed, and
+	// changes nothing else: the material's price and stock value stay as they are, and nothing is posted.
+	// The company is one the caller may act in (422 `request.reference_not_found`), the key date not after
+	// the company's date today (422 `inventory.nrv_key_date_invalid`), and a company with no stock as at
+	// the key date has nothing to compute (422 `inventory.nrv_nothing_to_value`). Stock at a price of zero
+	// is worth nothing and is computed; stock worth less than nothing as at the key date (an invoice's
+	// price difference posted on a day before it to stock received after it can leave one so) is kept as a
+	// line with its negative carrying value, is not written down and is counted (`negative_value`) for the
+	// person to look into. Audited. A retry with the same `Idempotency-Key` answers the run created.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-value-runs
+	CreateNetRealizableValueRun(ctx context.Context, req *NetRealizableValueRunCreate, params CreateNetRealizableValueRunParams) (CreateNetRealizableValueRunRes, error)
 	// CreateOrgUnit implements createOrgUnit operation.
 	//
 	// Creates an org unit in status `inactive`. A plant may name its `region`, the country subdivision of
@@ -6198,6 +6222,15 @@ type Handler interface {
 	//
 	// GET /v1/mrp-runs/{id}
 	GetMrpRun(ctx context.Context, params GetMrpRunParams) (GetMrpRunRes, error)
+	// GetNetRealizableValueRun implements getNetRealizableValueRun operation.
+	//
+	// A write-down run (V373; ADR-0082 As built V373): its company, key date and status, the carrying
+	// value of its lines, their write-down and how many lines it has, how many have no net realisable
+	// value and how many are written down, who computed it and when; its lines are
+	// `listNetRealizableValueRunLines`. One of a company the caller cannot act in is not found.
+	//
+	// GET /v1/net-realizable-value-runs/{id}
+	GetNetRealizableValueRun(ctx context.Context, params GetNetRealizableValueRunParams) (GetNetRealizableValueRunRes, error)
 	// GetNumberRange implements getNumberRange operation.
 	//
 	// Returns one number range.
@@ -8501,6 +8534,33 @@ type Handler interface {
 	//
 	// GET /v1/mrp-runs
 	ListMrpRuns(ctx context.Context, params ListMrpRunsParams) (ListMrpRunsRes, error)
+	// ListNetRealizableValueRunLines implements listNetRealizableValueRunLines operation.
+	//
+	// A write-down run's lines in their order (V373; ADR-0082 As built V373): each valuation with stock as
+	// at the key date, its material, plant and valuation class, its quantity and carrying value then, the
+	// net realisable value per price unit entered for it, that value of its stock and its write-down; a
+	// line without a value has none of the three and no write-down. Filtered to the lines written down
+	// (`written_down=true`) or not. One of a run of a company the caller cannot act in is not found.
+	// Sortable by: `line_no`.
+	//
+	// GET /v1/net-realizable-value-runs/{id}/lines
+	ListNetRealizableValueRunLines(ctx context.Context, params ListNetRealizableValueRunLinesParams) (ListNetRealizableValueRunLinesRes, error)
+	// ListNetRealizableValueRuns implements listNetRealizableValueRuns operation.
+	//
+	// The write-down runs of the companies the caller may act in (V373; ADR-0082 As built V373), each as
+	// `getNetRealizableValueRun` gives it, the latest first. Filtered by company and key date. Sortable
+	// by: `created_at`.
+	//
+	// GET /v1/net-realizable-value-runs
+	ListNetRealizableValueRuns(ctx context.Context, params ListNetRealizableValueRunsParams) (ListNetRealizableValueRunsRes, error)
+	// ListNetRealizableValues implements listNetRealizableValues operation.
+	//
+	// The net realisable values entered for the valuations in the plants of the companies the caller may
+	// act in (V373; ADR-0082 As built V373), in the order they were first entered, each with its material,
+	// plant and company. Filtered by key date, company, material and plant. Sortable by: `created_at`.
+	//
+	// GET /v1/net-realizable-values
+	ListNetRealizableValues(ctx context.Context, params ListNetRealizableValuesParams) (ListNetRealizableValuesRes, error)
 	// ListNumberRanges implements listNumberRanges operation.
 	//
 	// Document number ranges. Sortable by: `document_type`, `fiscal_year`.
@@ -9284,6 +9344,25 @@ type Handler interface {
 	//
 	// GET /v1/year-closes
 	ListYearCloses(ctx context.Context, params ListYearClosesParams) (ListYearClosesRes, error)
+	// LoadNetRealizableValues implements loadNetRealizableValues operation.
+	//
+	// Enters the net realisable values of items for a key date, one or many at once (V373; IAS 2 ¶6 and
+	// ¶28-¶33; ADR-0082 As built V373): an item is a material's valuation in a plant, the valuation area
+	// (SAP's, from memory), and its net realisable value the estimated selling price less the estimated
+	// costs of completion and of the sale, per the valuation's price unit of the base unit, in its
+	// company's currency, as its price is (`GET /v1/material-valuations`). A value already entered for the
+	// item and key date is replaced at a new version; one given again unchanged is left as it is. Every
+	// item is checked first; if any is wrong nothing is written and the 422 `inventory.nrv_load_invalid`
+	// names every wrong field as `items[N].field` (at most 100): the material and plant of a valuation of
+	// a company the caller may act in (`items[N].plant_id`), an amount in that company's currency
+	// (`items[N].price.currency`), not negative, with no more decimals than the currency has
+	// (`items[N].price.amount`), and an item at most once. The material's price and stock value are never
+	// changed: a write-down run (`createNetRealizableValueRun`) compares the values with the stock's
+	// carrying value. Each value written is audited. Answers the values of the request, in its order.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-values
+	LoadNetRealizableValues(ctx context.Context, req *NetRealizableValueLoad, params LoadNetRealizableValuesParams) (LoadNetRealizableValuesRes, error)
 	// LockCostCenter implements lockCostCenter operation.
 	//
 	// Sets or clears the cost center's locks for actual primary costs, actual revenue and plan from

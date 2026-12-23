@@ -31708,6 +31708,7 @@ func (*ConflictHeaders) createMaterialValuationRes()                     {}
 func (*ConflictHeaders) createMemoRecordRes()                            {}
 func (*ConflictHeaders) createMetricWatcherRes()                         {}
 func (*ConflictHeaders) createMigrationRunRes()                          {}
+func (*ConflictHeaders) createNetRealizableValueRunRes()                 {}
 func (*ConflictHeaders) createOrgUnitRes()                               {}
 func (*ConflictHeaders) createOutboundDeliveryRes()                      {}
 func (*ConflictHeaders) createOutgoingEInvoiceRes()                      {}
@@ -40994,6 +40995,18 @@ func (*CreateMigrationRunPreconditionRequired) createMigrationRunRes() {}
 type CreateMigrationRunUnprocessableEntity Problem
 
 func (*CreateMigrationRunUnprocessableEntity) createMigrationRunRes() {}
+
+type CreateNetRealizableValueRunBadRequest Problem
+
+func (*CreateNetRealizableValueRunBadRequest) createNetRealizableValueRunRes() {}
+
+type CreateNetRealizableValueRunForbidden Problem
+
+func (*CreateNetRealizableValueRunForbidden) createNetRealizableValueRunRes() {}
+
+type CreateNetRealizableValueRunUnprocessableEntity Problem
+
+func (*CreateNetRealizableValueRunUnprocessableEntity) createNetRealizableValueRunRes() {}
 
 type CreateOrgUnitBadRequest Problem
 
@@ -63496,6 +63509,46 @@ type GetMrpRunNotFound Problem
 
 func (*GetMrpRunNotFound) getMrpRunRes() {}
 
+type GetNetRealizableValueRunBadRequest Problem
+
+func (*GetNetRealizableValueRunBadRequest) getNetRealizableValueRunRes() {}
+
+type GetNetRealizableValueRunForbidden Problem
+
+func (*GetNetRealizableValueRunForbidden) getNetRealizableValueRunRes() {}
+
+type GetNetRealizableValueRunNotFound Problem
+
+func (*GetNetRealizableValueRunNotFound) getNetRealizableValueRunRes() {}
+
+// GetNetRealizableValueRunOKHeaders wraps NetRealizableValueRun with response headers.
+type GetNetRealizableValueRunOKHeaders struct {
+	ETag     OptString
+	Response NetRealizableValueRun
+}
+
+// GetETag returns the value of ETag.
+func (s *GetNetRealizableValueRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetNetRealizableValueRunOKHeaders) GetResponse() NetRealizableValueRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetNetRealizableValueRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetNetRealizableValueRunOKHeaders) SetResponse(val NetRealizableValueRun) {
+	s.Response = val
+}
+
+func (*GetNetRealizableValueRunOKHeaders) getNetRealizableValueRunRes() {}
+
 type GetNumberRangeBadRequest Problem
 
 func (*GetNumberRangeBadRequest) getNumberRangeRes() {}
@@ -83097,6 +83150,34 @@ type ListMrpRunsForbidden Problem
 
 func (*ListMrpRunsForbidden) listMrpRunsRes() {}
 
+type ListNetRealizableValueRunLinesBadRequest Problem
+
+func (*ListNetRealizableValueRunLinesBadRequest) listNetRealizableValueRunLinesRes() {}
+
+type ListNetRealizableValueRunLinesForbidden Problem
+
+func (*ListNetRealizableValueRunLinesForbidden) listNetRealizableValueRunLinesRes() {}
+
+type ListNetRealizableValueRunLinesNotFound Problem
+
+func (*ListNetRealizableValueRunLinesNotFound) listNetRealizableValueRunLinesRes() {}
+
+type ListNetRealizableValueRunsBadRequest Problem
+
+func (*ListNetRealizableValueRunsBadRequest) listNetRealizableValueRunsRes() {}
+
+type ListNetRealizableValueRunsForbidden Problem
+
+func (*ListNetRealizableValueRunsForbidden) listNetRealizableValueRunsRes() {}
+
+type ListNetRealizableValuesBadRequest Problem
+
+func (*ListNetRealizableValuesBadRequest) listNetRealizableValuesRes() {}
+
+type ListNetRealizableValuesForbidden Problem
+
+func (*ListNetRealizableValuesForbidden) listNetRealizableValuesRes() {}
+
 type ListNumberRangesBadRequest Problem
 
 func (*ListNumberRangesBadRequest) listNumberRangesRes() {}
@@ -83796,6 +83877,18 @@ func (*ListYearClosesBadRequest) listYearClosesRes() {}
 type ListYearClosesForbidden Problem
 
 func (*ListYearClosesForbidden) listYearClosesRes() {}
+
+type LoadNetRealizableValuesBadRequest Problem
+
+func (*LoadNetRealizableValuesBadRequest) loadNetRealizableValuesRes() {}
+
+type LoadNetRealizableValuesForbidden Problem
+
+func (*LoadNetRealizableValuesForbidden) loadNetRealizableValuesRes() {}
+
+type LoadNetRealizableValuesUnprocessableEntity Problem
+
+func (*LoadNetRealizableValuesUnprocessableEntity) loadNetRealizableValuesRes() {}
 
 type LockCostCenterBadRequest Problem
 
@@ -94485,6 +94578,882 @@ func (s *MrpRunStart) SetPlantID(val uuid.UUID) {
 func (s *MrpRunStart) SetSopPlanDemand(val OptBool) {
 	s.SopPlanDemand = val
 }
+
+// Merged schema.
+// Ref: #/components/schemas/NetRealizableValue
+type NetRealizableValue struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The valuation (`GET /v1/material-valuations/{id}`).
+	ValuationID uuid.UUID `json:"valuation_id"`
+	// The material.
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+	// The material's default description, as it is now.
+	MaterialDescription string `json:"material_description"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The day the value is for.
+	KeyDate time.Time `json:"key_date"`
+	// The net realisable value per price unit of the base unit, in the company's currency.
+	Price Money `json:"price"`
+	// The valuation's price unit: how many base units the value is for.
+	PriceUnit int32 `json:"price_unit"`
+}
+
+// GetID returns the value of ID.
+func (s *NetRealizableValue) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *NetRealizableValue) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NetRealizableValue) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *NetRealizableValue) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *NetRealizableValue) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *NetRealizableValue) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetValuationID returns the value of ValuationID.
+func (s *NetRealizableValue) GetValuationID() uuid.UUID {
+	return s.ValuationID
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *NetRealizableValue) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *NetRealizableValue) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// GetMaterialDescription returns the value of MaterialDescription.
+func (s *NetRealizableValue) GetMaterialDescription() string {
+	return s.MaterialDescription
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *NetRealizableValue) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *NetRealizableValue) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *NetRealizableValue) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *NetRealizableValue) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValue) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetPrice returns the value of Price.
+func (s *NetRealizableValue) GetPrice() Money {
+	return s.Price
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *NetRealizableValue) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// SetID sets the value of ID.
+func (s *NetRealizableValue) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *NetRealizableValue) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NetRealizableValue) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *NetRealizableValue) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *NetRealizableValue) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *NetRealizableValue) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetValuationID sets the value of ValuationID.
+func (s *NetRealizableValue) SetValuationID(val uuid.UUID) {
+	s.ValuationID = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *NetRealizableValue) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *NetRealizableValue) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// SetMaterialDescription sets the value of MaterialDescription.
+func (s *NetRealizableValue) SetMaterialDescription(val string) {
+	s.MaterialDescription = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *NetRealizableValue) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *NetRealizableValue) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *NetRealizableValue) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *NetRealizableValue) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValue) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetPrice sets the value of Price.
+func (s *NetRealizableValue) SetPrice(val Money) {
+	s.Price = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *NetRealizableValue) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// The net realisable values entered.
+// Ref: #/components/schemas/NetRealizableValueList
+type NetRealizableValueList struct {
+	// The values, in the request's order.
+	Items []NetRealizableValue `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueList) GetItems() []NetRealizableValue {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueList) SetItems(val []NetRealizableValue) {
+	s.Items = val
+}
+
+// NetRealizableValueListHeaders wraps NetRealizableValueList with response headers.
+type NetRealizableValueListHeaders struct {
+	IdempotentReplayed OptBool
+	Response           NetRealizableValueList
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *NetRealizableValueListHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *NetRealizableValueListHeaders) GetResponse() NetRealizableValueList {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *NetRealizableValueListHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *NetRealizableValueListHeaders) SetResponse(val NetRealizableValueList) {
+	s.Response = val
+}
+
+func (*NetRealizableValueListHeaders) loadNetRealizableValuesRes() {}
+
+// Net realisable values to enter for a key date (V373).
+// Ref: #/components/schemas/NetRealizableValueLoad
+type NetRealizableValueLoad struct {
+	// The day the values are for, the key date of the write-down run that reads them.
+	KeyDate time.Time `json:"key_date"`
+	// The items' values, each item at most once.
+	Items []NetRealizableValueLoadItem `json:"items"`
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValueLoad) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueLoad) GetItems() []NetRealizableValueLoadItem {
+	return s.Items
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValueLoad) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueLoad) SetItems(val []NetRealizableValueLoadItem) {
+	s.Items = val
+}
+
+// An item's net realisable value to enter: a material's valuation in a plant and its value per the
+// valuation's price unit.
+// Ref: #/components/schemas/NetRealizableValueLoadItem
+type NetRealizableValueLoadItem struct {
+	// The material (`GET /v1/materials/{id}`).
+	MaterialID uuid.UUID `json:"material_id"`
+	// The plant it is valued in (`GET /v1/material-valuations?material_id=`).
+	PlantID uuid.UUID `json:"plant_id"`
+	// Its net realisable value per the valuation's price unit of the base unit, in the company's currency,
+	// zero or more.
+	Price Money `json:"price"`
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *NetRealizableValueLoadItem) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *NetRealizableValueLoadItem) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPrice returns the value of Price.
+func (s *NetRealizableValueLoadItem) GetPrice() Money {
+	return s.Price
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *NetRealizableValueLoadItem) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *NetRealizableValueLoadItem) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPrice sets the value of Price.
+func (s *NetRealizableValueLoadItem) SetPrice(val Money) {
+	s.Price = val
+}
+
+// One page of net realisable values.
+// Ref: #/components/schemas/NetRealizableValuePage
+type NetRealizableValuePage struct {
+	// The values on this page.
+	Items []NetRealizableValue `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValuePage) GetItems() []NetRealizableValue {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *NetRealizableValuePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValuePage) SetItems(val []NetRealizableValue) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *NetRealizableValuePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*NetRealizableValuePage) listNetRealizableValuesRes() {}
+
+// A company's write-down of inventories to net realisable value as at a key date, as computed (V373;
+// IAS 2 ¶9). It is never changed.
+// Ref: #/components/schemas/NetRealizableValueRun
+type NetRealizableValueRun struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// The run's version.
+	Version int32 `json:"version"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The day its stock is valued as at the end of.
+	KeyDate time.Time `json:"key_date"`
+	// `computed`: its lines are kept and nothing is posted.
+	Status string `json:"status"`
+	// The carrying value of its lines' stock as at the key date, in the company's currency; below zero
+	// only when lines worth less than nothing outweigh the rest.
+	CarryingValue Money `json:"carrying_value"`
+	// The write-down its lines need, in the company's currency.
+	WriteDown Money `json:"write_down"`
+	// Its lines: the company's valuations with stock as at the key date.
+	LineCount int32 `json:"line_count"`
+	// The lines no net realisable value was entered for, which are not written down.
+	WithoutValue int32 `json:"without_value"`
+	// The lines written down.
+	WrittenDown int32 `json:"written_down"`
+	// The lines whose stock is worth less than nothing as at the key date (an invoice's price difference
+	// posted on a day before it to stock received after it can leave one so): kept with their negative
+	// carrying value, never written down, for the person to look into.
+	NegativeValue int32 `json:"negative_value"`
+	// When it was computed (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// The person who computed it (`GET /v1/principals/{id}`).
+	CreatedBy uuid.UUID `json:"created_by"`
+	// That person's name, as it is now.
+	CreatedByName string `json:"created_by_name"`
+}
+
+// GetID returns the value of ID.
+func (s *NetRealizableValueRun) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *NetRealizableValueRun) GetVersion() int32 {
+	return s.Version
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *NetRealizableValueRun) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *NetRealizableValueRun) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValueRun) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetStatus returns the value of Status.
+func (s *NetRealizableValueRun) GetStatus() string {
+	return s.Status
+}
+
+// GetCarryingValue returns the value of CarryingValue.
+func (s *NetRealizableValueRun) GetCarryingValue() Money {
+	return s.CarryingValue
+}
+
+// GetWriteDown returns the value of WriteDown.
+func (s *NetRealizableValueRun) GetWriteDown() Money {
+	return s.WriteDown
+}
+
+// GetLineCount returns the value of LineCount.
+func (s *NetRealizableValueRun) GetLineCount() int32 {
+	return s.LineCount
+}
+
+// GetWithoutValue returns the value of WithoutValue.
+func (s *NetRealizableValueRun) GetWithoutValue() int32 {
+	return s.WithoutValue
+}
+
+// GetWrittenDown returns the value of WrittenDown.
+func (s *NetRealizableValueRun) GetWrittenDown() int32 {
+	return s.WrittenDown
+}
+
+// GetNegativeValue returns the value of NegativeValue.
+func (s *NetRealizableValueRun) GetNegativeValue() int32 {
+	return s.NegativeValue
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NetRealizableValueRun) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *NetRealizableValueRun) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetCreatedByName returns the value of CreatedByName.
+func (s *NetRealizableValueRun) GetCreatedByName() string {
+	return s.CreatedByName
+}
+
+// SetID sets the value of ID.
+func (s *NetRealizableValueRun) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *NetRealizableValueRun) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *NetRealizableValueRun) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *NetRealizableValueRun) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValueRun) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetStatus sets the value of Status.
+func (s *NetRealizableValueRun) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetCarryingValue sets the value of CarryingValue.
+func (s *NetRealizableValueRun) SetCarryingValue(val Money) {
+	s.CarryingValue = val
+}
+
+// SetWriteDown sets the value of WriteDown.
+func (s *NetRealizableValueRun) SetWriteDown(val Money) {
+	s.WriteDown = val
+}
+
+// SetLineCount sets the value of LineCount.
+func (s *NetRealizableValueRun) SetLineCount(val int32) {
+	s.LineCount = val
+}
+
+// SetWithoutValue sets the value of WithoutValue.
+func (s *NetRealizableValueRun) SetWithoutValue(val int32) {
+	s.WithoutValue = val
+}
+
+// SetWrittenDown sets the value of WrittenDown.
+func (s *NetRealizableValueRun) SetWrittenDown(val int32) {
+	s.WrittenDown = val
+}
+
+// SetNegativeValue sets the value of NegativeValue.
+func (s *NetRealizableValueRun) SetNegativeValue(val int32) {
+	s.NegativeValue = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NetRealizableValueRun) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *NetRealizableValueRun) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetCreatedByName sets the value of CreatedByName.
+func (s *NetRealizableValueRun) SetCreatedByName(val string) {
+	s.CreatedByName = val
+}
+
+// A write-down run to compute: a company and a key date (V373).
+// Ref: #/components/schemas/NetRealizableValueRunCreate
+type NetRealizableValueRunCreate struct {
+	// The company (`GET /v1/legal-entities/{id}`).
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The day the stock is valued as at its end, not after the company's date today; usually its fiscal
+	// year's last day.
+	KeyDate time.Time `json:"key_date"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *NetRealizableValueRunCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValueRunCreate) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *NetRealizableValueRunCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValueRunCreate) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// NetRealizableValueRunHeaders wraps NetRealizableValueRun with response headers.
+type NetRealizableValueRunHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           NetRealizableValueRun
+}
+
+// GetETag returns the value of ETag.
+func (s *NetRealizableValueRunHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *NetRealizableValueRunHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *NetRealizableValueRunHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *NetRealizableValueRunHeaders) GetResponse() NetRealizableValueRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *NetRealizableValueRunHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *NetRealizableValueRunHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *NetRealizableValueRunHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *NetRealizableValueRunHeaders) SetResponse(val NetRealizableValueRun) {
+	s.Response = val
+}
+
+func (*NetRealizableValueRunHeaders) createNetRealizableValueRunRes() {}
+
+// A write-down run's line: a valuation with stock as at the key date (V373).
+// Ref: #/components/schemas/NetRealizableValueRunLine
+type NetRealizableValueRunLine struct {
+	// The line's number in the run.
+	LineNo int32 `json:"line_no"`
+	// The valuation (`GET /v1/material-valuations/{id}`).
+	ValuationID uuid.UUID `json:"valuation_id"`
+	// The material.
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+	// The material's default description, as it is now.
+	MaterialDescription string `json:"material_description"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The valuation's class when the run was computed.
+	ValuationClass string `json:"valuation_class"`
+	// Its stock as at the key date, in the base unit.
+	Quantity Quantity `json:"quantity"`
+	// That stock's value as at the key date; below zero when a revaluation dated on or before the key date
+	// reached stock received after it, and then not written down.
+	CarryingValue Money `json:"carrying_value"`
+	// The net realisable value entered for it (`listNetRealizableValues`); absent when none was.
+	NetRealizableValueID OptUUID `json:"net_realizable_value_id"`
+	// That value per price unit, as it was when the run was computed; absent when none was entered.
+	Price OptMoney `json:"price"`
+	// The valuation's price unit.
+	PriceUnit int32 `json:"price_unit"`
+	// The stock's net realisable value: its quantity at the price per price unit, rounded half away from
+	// zero; absent when none was entered.
+	NetRealizableValue OptMoney `json:"net_realizable_value"`
+	// What the carrying value exceeds the net realisable value by; zero when it does not or none was
+	// entered.
+	WriteDown Money `json:"write_down"`
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *NetRealizableValueRunLine) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetValuationID returns the value of ValuationID.
+func (s *NetRealizableValueRunLine) GetValuationID() uuid.UUID {
+	return s.ValuationID
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *NetRealizableValueRunLine) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *NetRealizableValueRunLine) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// GetMaterialDescription returns the value of MaterialDescription.
+func (s *NetRealizableValueRunLine) GetMaterialDescription() string {
+	return s.MaterialDescription
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *NetRealizableValueRunLine) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *NetRealizableValueRunLine) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetValuationClass returns the value of ValuationClass.
+func (s *NetRealizableValueRunLine) GetValuationClass() string {
+	return s.ValuationClass
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *NetRealizableValueRunLine) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// GetCarryingValue returns the value of CarryingValue.
+func (s *NetRealizableValueRunLine) GetCarryingValue() Money {
+	return s.CarryingValue
+}
+
+// GetNetRealizableValueID returns the value of NetRealizableValueID.
+func (s *NetRealizableValueRunLine) GetNetRealizableValueID() OptUUID {
+	return s.NetRealizableValueID
+}
+
+// GetPrice returns the value of Price.
+func (s *NetRealizableValueRunLine) GetPrice() OptMoney {
+	return s.Price
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *NetRealizableValueRunLine) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetNetRealizableValue returns the value of NetRealizableValue.
+func (s *NetRealizableValueRunLine) GetNetRealizableValue() OptMoney {
+	return s.NetRealizableValue
+}
+
+// GetWriteDown returns the value of WriteDown.
+func (s *NetRealizableValueRunLine) GetWriteDown() Money {
+	return s.WriteDown
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *NetRealizableValueRunLine) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetValuationID sets the value of ValuationID.
+func (s *NetRealizableValueRunLine) SetValuationID(val uuid.UUID) {
+	s.ValuationID = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *NetRealizableValueRunLine) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *NetRealizableValueRunLine) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// SetMaterialDescription sets the value of MaterialDescription.
+func (s *NetRealizableValueRunLine) SetMaterialDescription(val string) {
+	s.MaterialDescription = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *NetRealizableValueRunLine) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *NetRealizableValueRunLine) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetValuationClass sets the value of ValuationClass.
+func (s *NetRealizableValueRunLine) SetValuationClass(val string) {
+	s.ValuationClass = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *NetRealizableValueRunLine) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
+// SetCarryingValue sets the value of CarryingValue.
+func (s *NetRealizableValueRunLine) SetCarryingValue(val Money) {
+	s.CarryingValue = val
+}
+
+// SetNetRealizableValueID sets the value of NetRealizableValueID.
+func (s *NetRealizableValueRunLine) SetNetRealizableValueID(val OptUUID) {
+	s.NetRealizableValueID = val
+}
+
+// SetPrice sets the value of Price.
+func (s *NetRealizableValueRunLine) SetPrice(val OptMoney) {
+	s.Price = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *NetRealizableValueRunLine) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetNetRealizableValue sets the value of NetRealizableValue.
+func (s *NetRealizableValueRunLine) SetNetRealizableValue(val OptMoney) {
+	s.NetRealizableValue = val
+}
+
+// SetWriteDown sets the value of WriteDown.
+func (s *NetRealizableValueRunLine) SetWriteDown(val Money) {
+	s.WriteDown = val
+}
+
+// One page of a write-down run's lines.
+// Ref: #/components/schemas/NetRealizableValueRunLinePage
+type NetRealizableValueRunLinePage struct {
+	// The lines on this page.
+	Items []NetRealizableValueRunLine `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueRunLinePage) GetItems() []NetRealizableValueRunLine {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *NetRealizableValueRunLinePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueRunLinePage) SetItems(val []NetRealizableValueRunLine) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *NetRealizableValueRunLinePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*NetRealizableValueRunLinePage) listNetRealizableValueRunLinesRes() {}
+
+// One page of write-down runs.
+// Ref: #/components/schemas/NetRealizableValueRunPage
+type NetRealizableValueRunPage struct {
+	// The runs on this page.
+	Items []NetRealizableValueRun `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueRunPage) GetItems() []NetRealizableValueRun {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *NetRealizableValueRunPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueRunPage) SetItems(val []NetRealizableValueRun) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *NetRealizableValueRunPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*NetRealizableValueRunPage) listNetRealizableValueRunsRes() {}
 
 // NewNilDateTime returns new NilDateTime with value set to v.
 func NewNilDateTime(v time.Time) NilDateTime {
@@ -149453,6 +150422,7 @@ func (*TooManyRequestsHeaders) createMaterialValuationRes()                     
 func (*TooManyRequestsHeaders) createMemoRecordRes()                            {}
 func (*TooManyRequestsHeaders) createMetricWatcherRes()                         {}
 func (*TooManyRequestsHeaders) createMigrationRunRes()                          {}
+func (*TooManyRequestsHeaders) createNetRealizableValueRunRes()                 {}
 func (*TooManyRequestsHeaders) createOrgUnitRes()                               {}
 func (*TooManyRequestsHeaders) createOutboundDeliveryRes()                      {}
 func (*TooManyRequestsHeaders) createOutgoingEInvoiceRes()                      {}
@@ -149643,6 +150613,7 @@ func (*TooManyRequestsHeaders) getMetricAlertRes()                              
 func (*TooManyRequestsHeaders) getMetricWatcherRes()                            {}
 func (*TooManyRequestsHeaders) getMigrationRunRes()                             {}
 func (*TooManyRequestsHeaders) getMrpRunRes()                                   {}
+func (*TooManyRequestsHeaders) getNetRealizableValueRunRes()                    {}
 func (*TooManyRequestsHeaders) getNumberRangeRes()                              {}
 func (*TooManyRequestsHeaders) getOperationRes()                                {}
 func (*TooManyRequestsHeaders) getOrgUnitRes()                                  {}
@@ -149841,6 +150812,9 @@ func (*TooManyRequestsHeaders) listMetricAlertsRes()                            
 func (*TooManyRequestsHeaders) listMetricWatchersRes()                          {}
 func (*TooManyRequestsHeaders) listMigrationRunsRes()                           {}
 func (*TooManyRequestsHeaders) listMrpRunsRes()                                 {}
+func (*TooManyRequestsHeaders) listNetRealizableValueRunLinesRes()              {}
+func (*TooManyRequestsHeaders) listNetRealizableValueRunsRes()                  {}
+func (*TooManyRequestsHeaders) listNetRealizableValuesRes()                     {}
 func (*TooManyRequestsHeaders) listNumberRangesRes()                            {}
 func (*TooManyRequestsHeaders) listOpenItemsRes()                               {}
 func (*TooManyRequestsHeaders) listOperationsRes()                              {}
@@ -149915,6 +150889,7 @@ func (*TooManyRequestsHeaders) listWMSMessagesRes()                             
 func (*TooManyRequestsHeaders) listWebhookDeliveriesRes()                       {}
 func (*TooManyRequestsHeaders) listWebhookSubscriptionsRes()                    {}
 func (*TooManyRequestsHeaders) listYearClosesRes()                              {}
+func (*TooManyRequestsHeaders) loadNetRealizableValuesRes()                     {}
 func (*TooManyRequestsHeaders) lockCostCenterRes()                              {}
 func (*TooManyRequestsHeaders) lockFiscalPeriodRes()                            {}
 func (*TooManyRequestsHeaders) lockPlanCategoryRes()                            {}
@@ -150557,6 +151532,7 @@ func (*UnauthorizedHeaders) createMaterialValuationRes()                     {}
 func (*UnauthorizedHeaders) createMemoRecordRes()                            {}
 func (*UnauthorizedHeaders) createMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) createMigrationRunRes()                          {}
+func (*UnauthorizedHeaders) createNetRealizableValueRunRes()                 {}
 func (*UnauthorizedHeaders) createOrgUnitRes()                               {}
 func (*UnauthorizedHeaders) createOutboundDeliveryRes()                      {}
 func (*UnauthorizedHeaders) createOutgoingEInvoiceRes()                      {}
@@ -150747,6 +151723,7 @@ func (*UnauthorizedHeaders) getMetricAlertRes()                              {}
 func (*UnauthorizedHeaders) getMetricWatcherRes()                            {}
 func (*UnauthorizedHeaders) getMigrationRunRes()                             {}
 func (*UnauthorizedHeaders) getMrpRunRes()                                   {}
+func (*UnauthorizedHeaders) getNetRealizableValueRunRes()                    {}
 func (*UnauthorizedHeaders) getNumberRangeRes()                              {}
 func (*UnauthorizedHeaders) getOperationRes()                                {}
 func (*UnauthorizedHeaders) getOrgUnitRes()                                  {}
@@ -150945,6 +151922,9 @@ func (*UnauthorizedHeaders) listMetricAlertsRes()                            {}
 func (*UnauthorizedHeaders) listMetricWatchersRes()                          {}
 func (*UnauthorizedHeaders) listMigrationRunsRes()                           {}
 func (*UnauthorizedHeaders) listMrpRunsRes()                                 {}
+func (*UnauthorizedHeaders) listNetRealizableValueRunLinesRes()              {}
+func (*UnauthorizedHeaders) listNetRealizableValueRunsRes()                  {}
+func (*UnauthorizedHeaders) listNetRealizableValuesRes()                     {}
 func (*UnauthorizedHeaders) listNumberRangesRes()                            {}
 func (*UnauthorizedHeaders) listOpenItemsRes()                               {}
 func (*UnauthorizedHeaders) listOperationsRes()                              {}
@@ -151019,6 +151999,7 @@ func (*UnauthorizedHeaders) listWMSMessagesRes()                             {}
 func (*UnauthorizedHeaders) listWebhookDeliveriesRes()                       {}
 func (*UnauthorizedHeaders) listWebhookSubscriptionsRes()                    {}
 func (*UnauthorizedHeaders) listYearClosesRes()                              {}
+func (*UnauthorizedHeaders) loadNetRealizableValuesRes()                     {}
 func (*UnauthorizedHeaders) lockCostCenterRes()                              {}
 func (*UnauthorizedHeaders) lockFiscalPeriodRes()                            {}
 func (*UnauthorizedHeaders) lockPlanCategoryRes()                            {}

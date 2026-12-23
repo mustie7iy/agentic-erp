@@ -756,7 +756,8 @@ company's account determination; a price change revalues the stock.
 the material ledger and actual costing (SAP CKM3, multiple currencies and
 valuations), split valuation (by batch or origin), future and previous
 period prices, valuation of special stocks, the lowest value principle at
-year end, revaluation with a price change in a past period, below-zero
+year end (built as V373, the write-down to net realisable value: ADR-0082
+As built V373), revaluation with a price change in a past period, below-zero
 moving prices, small-difference tolerances (SAP's OMR4-like checks).
 
 ### S1e Purchase order goods receipt into stock, GR/IR and the invoice (pilot)

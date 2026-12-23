@@ -6560,9 +6560,16 @@
      },
      {
       "s": "T",
-      "t": "later: valuation variants: the material ledger and actual costing, split valuation, future and previous period prices, lowest value principle, special stock valuation (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: valuation variants: the material ledger and actual costing, split valuation, future and previous period prices, special stock valuation (after the plan's slices; product owner 2026-11-17; the lowest value principle built as V373, below)",
       "r": "docs/design/plan-supply-chain.md §S1d, Later",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "V373 (1 of 2): an inventory accountant enters or loads the net realisable value of each item (a material in a plant) for a key date, and computes a company's write-down run as at a day it has reached: each valuation with stock as at the key date compared item by item with its stock's net realisable value, the write-down kept per line and in total, an item without a value counted and not written down, the material's price and stock value untouched",
+      "r": "V373 · ADR-0082 As built V373 slice 1 · migration 000621 (inventory.net_realizable_value, inventory.nrv_run, inventory.nrv_run_line) · POST /v1/net-realizable-values (loadNetRealizableValues; inventory.nrv_load_invalid) · GET /v1/net-realizable-values · POST /v1/net-realizable-value-runs (createNetRealizableValueRun; inventory.nrv_key_date_invalid, inventory.nrv_nothing_to_value) · GET /v1/net-realizable-value-runs, /{id}, /{id}/lines · TestNetRealizableValues, TestNetRealizableValuesRefused, TestNetRealizableValueRun, TestNetRealizableValueRunsListed, TestNetRealizableValueRunRefused, TestNetRealizableValueDatabaseFailures, TestNRVTotalBeyondRange, TestNetRealizableValueRules, TestNetRealizableValueDownRefused · walkthrough step_nrv (step 189)",
+      "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0082",
       "c": []
      },
      {

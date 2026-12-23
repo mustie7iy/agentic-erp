@@ -32,7 +32,7 @@ func (e orderEnv) revalued(t *testing.T, query string) string {
 
 // changePrice changes the material's price in P1 to price in EUR and
 // returns the change.
-func (e orderEnv) changePrice(t *testing.T, material, price string) map[string]any {
+func (e env) changePrice(t *testing.T, material, price string) map[string]any {
 	t.Helper()
 	page, _ := e.Must(200, "GET", valuations+"?material_id="+material+"&plant_id="+e.p1.String(), "", "")
 	id := rows(t, page, "items")[0]["id"].(string)

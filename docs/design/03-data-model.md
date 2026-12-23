@@ -8156,6 +8156,30 @@ erDiagram
   `GET /v1/material-revaluations` lists the price changes that revalued
   stock and the invoice differences by `invoice_difference_by_created_at`
   and `price_change_by_created_at`.
+- V373 (migration 000621; ADR-0082 As built V373): the write-down of
+  inventories to net realisable value (IAS 2). `inventory.net_realizable_value`,
+  an item's net realisable value for a key date: a valuation's
+  (`net_realizable_value_valuation_fkey`) value per its price unit in its
+  currency, not negative (`net_realizable_value_price_check`), once per
+  valuation and key date (`net_realizable_value_once`); its valuation and
+  key date never change (`net_realizable_value_fixed`, a trigger; the
+  application may update its price, version and `updated_by` alone) and it
+  is never deleted (`net_realizable_value_no_delete`); the list reads by
+  `net_realizable_value_by_created_at`. `inventory.nrv_run`, a company's
+  run as at a key date in its currency, `computed`, with the carrying value
+  of its lines (of any sign: stock at a price of zero is worth nothing, and
+  a line may be worth less), their write-down, how many lines (at least
+  one), how many without a value, how many written down and how many worth
+  less than nothing (`nrv_run_counts`: none written down,
+  `nrv_run_written`); insert-only, listed by `nrv_run_by_created_at`.
+  `inventory.nrv_run_line`, a run's line, once per valuation
+  (`nrv_run_line_valuation_once`): its quantity as at the key date (above
+  zero), carrying value (of any sign), the value entered (its id and price, with the
+  stock's net realisable value, all three or none: `nrv_run_line_valued`),
+  that value as the quantity at the price per price unit rounded half away
+  from zero (`nrv_run_line_value`) and the write-down the carrying value
+  exceeds it by, zero without a value (`nrv_run_line_write_down`);
+  insert-only. The down refuses while a value or a run exists.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

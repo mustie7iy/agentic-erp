@@ -549,6 +549,10 @@ type CreateMigrationRunRes interface {
 	createMigrationRunRes()
 }
 
+type CreateNetRealizableValueRunRes interface {
+	createNetRealizableValueRunRes()
+}
+
 type CreateOrgUnitRes interface {
 	createOrgUnitRes()
 }
@@ -1307,6 +1311,10 @@ type GetMigrationRunRes interface {
 
 type GetMrpRunRes interface {
 	getMrpRunRes()
+}
+
+type GetNetRealizableValueRunRes interface {
+	getNetRealizableValueRunRes()
 }
 
 type GetNumberRangeRes interface {
@@ -2101,6 +2109,18 @@ type ListMrpRunsRes interface {
 	listMrpRunsRes()
 }
 
+type ListNetRealizableValueRunLinesRes interface {
+	listNetRealizableValueRunLinesRes()
+}
+
+type ListNetRealizableValueRunsRes interface {
+	listNetRealizableValueRunsRes()
+}
+
+type ListNetRealizableValuesRes interface {
+	listNetRealizableValuesRes()
+}
+
 type ListNumberRangesRes interface {
 	listNumberRangesRes()
 }
@@ -2395,6 +2415,10 @@ type ListWebhookSubscriptionsRes interface {
 
 type ListYearClosesRes interface {
 	listYearClosesRes()
+}
+
+type LoadNetRealizableValuesRes interface {
+	loadNetRealizableValuesRes()
 }
 
 type LockCostCenterRes interface {
