@@ -373,12 +373,17 @@ func TestSalesDataDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"change": func(ctx context.Context) error {
-			_, err := h.UpdateCustomerSalesData(ctx, &gen.CustomerSalesDataUpdate{PriceGroup: gen.NewNilString("02")},
+			_, err := h.UpdateCustomerSalesData(ctx, &gen.CustomerSalesDataUpdate{PriceGroup: gen.NewOptNilString("02")},
 				gen.UpdateCustomerSalesDataParams{ID: id, IfMatch: `"1"`})
 			return err
 		},
 		"change to none": func(ctx context.Context) error {
-			_, err := h.UpdateCustomerSalesData(ctx, &gen.CustomerSalesDataUpdate{PriceGroup: gen.NilString{Null: true}},
+			_, err := h.UpdateCustomerSalesData(ctx, &gen.CustomerSalesDataUpdate{PriceGroup: gen.OptNilString{Set: true, Null: true}},
+				gen.UpdateCustomerSalesDataParams{ID: id, IfMatch: `"1"`})
+			return err
+		},
+		"change the partial delivery rule": func(ctx context.Context) error {
+			_, err := h.UpdateCustomerSalesData(ctx, &gen.CustomerSalesDataUpdate{PartialDelivery: gen.NewOptString("complete_item")},
 				gen.UpdateCustomerSalesDataParams{ID: id, IfMatch: `"1"`})
 			return err
 		},

@@ -262,6 +262,7 @@ type Endpoints struct {
 	Materials     Materials
 	OrgUnits      OrgUnits
 	Stock         Stock
+	Prices        Prices // SAP's condition records as price records (V277)
 	Actuals       CenterActuals
 	Secrets       Secrets
 	Requesters    Requesters       // the workflow's Execute refuses a requester no longer active
