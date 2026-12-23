@@ -10,6 +10,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
@@ -22,6 +23,18 @@ func materialSetup(t *testing.T) env {
 	dir := t.TempDir()
 	f.API = apitest.NewWith(t, func(c *app.Config) { c.ExtractDir = dir })
 	return env{Env: f, dir: dir}
+}
+
+// configureMaterials activates a configuration version whose materials
+// section is the JSON given, as a change request's activation leaves it.
+func (e env) configureMaterials(t *testing.T, materials string) {
+	t.Helper()
+	pgtest.Exec(t, `INSERT INTO config.config_version (tenant_id, id, number, document, hash, source, restored_from, activated_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.number + 1, v.document || jsonb_build_object('materials', $2::jsonb),
+			v.hash, 'rollback', v.number, v.activated_by
+		FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number WHERE v.tenant_id = $1`,
+		e.Tenant.ID, materials)
+	pgtest.Exec(t, `UPDATE config.active_version SET number = number + 1, version = version + 1 WHERE tenant_id = $1`, e.Tenant.ID)
 }
 
 // withMaterials is tiny with company 2000's plants P1 (storage locations

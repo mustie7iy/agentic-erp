@@ -1755,6 +1755,12 @@ migrated_materials() {
   expect "the laser distance meter held back for its serial numbers" \
     "$(grep -c '\[warning\] MARA 000000000000500002: held back: its 4 serial numbers in stock at 3100/0002 (EQBS) are not its unrestricted stock 5 there (MARD LABST)' "$WORK/golive.out" || true)" 1
   expect "the materials flagged for deletion" "$(grep -c '\[warning\] MARA .*: flagged for deletion' "$WORK/golive.out" || true)" 1
+  say "SAP's status 02 of the steel sheet at Mississauga (MARC MMSTA, valid from MMSTD; V335) is none of the plant"
+  say "statuses Maple's configuration lists yet, so the sheet came over to the plant without it:"
+  expect "the plant status left out" \
+    "$(grep -c '\[warning\] MARC 000000000000100001/3100: plant status "02" (MMSTA) is not one of the configuration'"'"'s (materials.plant_statuses); the material is extended to the plant without it' "$WORK/golive.out" || true)" 1
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  expect "the steel sheet at Mississauga without a status" "$(field '.items[] | select(.description == "Steel sheet 2 mm") | [.plants[] | "\(.plant_code) \(.status // "none")"] | join(", ")')" "3100 none"
   say "The run of $PREV compared the plants and storage locations, the go-live run of $YEAR the materials:"
   grep -E 'Plants|Storage locations' "$WORK/migrate.out" | sed 's/^/     /'
   grep -E 'Materials' "$WORK/golive.out" | sed 's/^/     /'
@@ -2392,11 +2398,24 @@ cutover_extract() {
   jq '.ACDOCA = [] | .EKKO = [] | .EKPO = [] | .MSEG = [] | .RBKP = [] | .RSEG = []' "$WORK/data/delta.json" >"$WORK/data/cutover.json" ||
     fail "SAP's extract at the cutover could not be made"
   cutover_stock_types
+  cutover_plant_status
   local f
   for f in extract delta; do
     jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
       mv "$WORK/data/$f.books.json" "$WORK/data/$f.json" || fail "the extract of $PREV's books could not be made"
   done
+}
+
+# cutover_plant_status is V335 (ADR-0082 As built V335): at the cutover
+# SAP gives the steel sheet the status 02 at Mississauga (MARC MMSTA),
+# valid from the first of next year (MMSTD). Maple's configuration lists
+# no plant statuses at go-live (step 122 configures them), so the
+# go-live run takes the steel sheet over to the plant without it, with a
+# warning (migrated_materials).
+cutover_plant_status() {
+  jq --arg day "$((YEAR + 1))0101" '(.MARC[] | select(.MATNR == "000000000000100001" and .WERKS == "3100")) |= (.MMSTA = "02" | .MMSTD = $day)' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.status.json" && mv "$WORK/data/cutover.status.json" "$WORK/data/cutover.json" ||
+    fail "SAP's plant status could not be set in the extract at the cutover"
 }
 
 # cutover_stock_types is V358 (ADR-0082 As built V358): at the cutover

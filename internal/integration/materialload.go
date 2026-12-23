@@ -202,7 +202,7 @@ func kindName(kind string) string {
 func (l *loader) material(ctx context.Context, m sapMaterial, company, numbers map[string]string) error {
 	plants := make([]materials.PlantInput, 0, len(m.plants))
 	for _, p := range m.plants {
-		in := materials.PlantInput{PlantID: l.refs["T001W/"+p.werks]}
+		in := materials.PlantInput{PlantID: l.refs["T001W/"+p.werks], Status: p.status, StatusValidFrom: p.validFrom}
 		if in.PlantID == uuid.Nil {
 			l.issue("MARC", m.number+"/"+p.werks, "plant "+p.werks+" was not loaded")
 			return nil
