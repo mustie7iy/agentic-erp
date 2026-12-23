@@ -1841,7 +1841,9 @@ delivered, are the reference.
   value checks the increase of its gross value against the limit, the
   exposure already holding the order as it was, and blocks the order
   again over it, clearing an earlier release (the audit trail keeps
-  it); a blocked order is not checked again; (6) `:change` and `:cancel`
+  it); a blocked order is not checked again (lifted by V063, ADR-0066
+  As built V063: a change moving a blocked order's value checks it again
+  whole, lifting the block within the limit); (6) `:change` and `:cancel`
   take `sales.order.write` (no new permission); (7) a cancelled order's
   quotation stays ordered; (8) a confirmed order with a revenue contract
   keeps its items' values and is not cancelled (above); a contract that
@@ -3054,3 +3056,356 @@ transaction as a **price batch**.
 - Tests: sales' `TestCreditMemoRequestRefund`,
   `TestCreditMemoRequestRefundFailures`. Walkthrough step 191
   (`step_credit_memo_request_refund`).
+
+### V277 Prices taken over from SAP at cutover (migration 000635)
+The product owner's approved list of 2026-12-02 (V277, take prices over
+from SAP at cutover), started on 2026-12-21 (po:2026-12-20). A migration
+run takes SAP's sales condition records over as the company's price
+records, in the extract-and-convert pattern of the customers (V235), the
+material master (S2o) and the credit data (A008): the same run records,
+quality gate, rehearsal first, load, external references and
+reconciliation (docs/migration.md, Sales prices).
+- **Settled by existing decisions:** records are recorded through V276's
+  batches (`recordBatch`), each checked as `createSalesPrice` checks one
+  (`checkPrice`), audited as `sales.price.create`, published as
+  `SalesPriceChanged` with the batch's id, and the batch audited with its
+  reason ("Migration run <id>: SAP's condition records"), so a take-over
+  is listed by `listSalesPrices` `batch_id`. Records stay insert-only
+  (§10); the item key of a material is its platform number (S1f1). A
+  record the platform cannot hold is a quality warning naming the record
+  and every reason, never guessed, as every migrated master's; a record
+  the extract does not describe whole refuses the run.
+- `internal/sap/prices.go` (A004, A005, A305, KONP, KONM, KONW,
+  `ConditionKeys`, `filterPrices`); `internal/integration/prices.go`
+  (`pricesOf`: the plan and its issues), `pricesload.go` (`l.prices`,
+  last in the load order), `pricesreconcile.go`; the integration port
+  `Prices` with integration's own types, adapted in
+  `internal/app/prices.go` to `sales.PriceMigration` (integration does
+  not import sales, as `creditMigration`); `sales.PriceMigration`
+  (`TakeOver`, `Prices`) in `internal/sales/price_migration.go`.
+- **What is taken over.** Access tables A004 (material), A005 (customer
+  and material) and A305 (customer and material with release status) of
+  application V, with each record's item (KONP); KONH is not read, since
+  the access row carries the validity and the record number. The company
+  is the one TVKO assigns the sales organization to; the condition type
+  is the configuration's of the same code (`pricing.condition_types`,
+  never mapped to another code); the kind of that type says what KONP must
+  be: a price KRECH C, a rate above zero in KONWA per KPEIN (blank 1) of
+  KMEIN, read in the extract's amount form; a percentage discount KRECH A,
+  a negative rate in tenths of a percent of at most two decimals (KBETR
+  −50.00 is 5 percent), less than 100 percent, read from an extract in
+  internal form only: one in external form holds its percentages back
+  (decided by default (7), until the specialist confirms the external
+  form); a fixed
+  discount KRECH B below zero, a surcharge KRECH B above zero, kept
+  without its sign. Valid from DATAB until DATBI, open for 9999-12-31.
+  The material is the one the run or an earlier one migrated
+  (`MARA/<MATNR>`), the customer the partner of `KNA1/<KUNNR>`. Each
+  record is kept as `KONP/<KNUMH>`; a later run skips it.
+- **Left out silently:** an item flagged for deletion (KONP-LOEVM_KO) and
+  a record valid until a day before the run's day in the company, which
+  SAP no longer applies.
+- **Held back (warning per record):** application other than V; a
+  release status other than released (A305-KFRST); more than one item; a
+  scale (KONM, KONW: the platform's scale is recorded by hand,
+  §12); a condition type the configuration lacks or a header type; a
+  calculation type, sign, currency, pricing unit or unit that does not
+  fit the kind; a material not taken over; a customer this run's plan
+  does not take over into the company (one an earlier run took over is
+  planned again while the extract carries it), without sales data there,
+  or blocked for posting there (KNB1-SPERR, KNA1-SPERR), which
+  `checkPrice` would refuse; and records the platform would hold as one: the same company,
+  material, customer, condition type, unit and currency from more than
+  one sales area (a platform price is the company's) or valid from the
+  same day.
+- **Refused (error):** a record of no item, named by two access rows, of
+  a sales organization TVKO does not assign, whose DATAB or DATBI is no
+  date or DATBI before DATAB; an item listed twice. A record `checkPrice` refuses at the load
+  (an earlier run's customer blocked on the platform since) refuses the
+  load (422 `sales.price_takeover_invalid`, its fields named
+  `KONP/<KNUMH>.<field>`, as an issue of the step `KONP <company code>`),
+  and the run's load is rolled back as any refused record's is.
+- **Reconciliation:** per company, "Prices" (count) and "Prices: records
+  with differences", by condition record: material, customer, condition
+  type, rate and validity, SAP's planned records against the records runs
+  took over in the company. A record that expired after the load shows
+  as a difference in a later reconciliation, SAP's side leaving it out.
+- Migration 000635 widens `sales.price_batch.origin` to `sap`; its down is
+  refused while a batch of origin sap is recorded
+  (`sap_price_batches_kept`), with `TestSalesPriceBatchSAPDown` and the
+  `TestDownsRevert` entry.
+- Contract: no new operation. `MigrationRunReport.price_batches`
+  (`MigrationPriceBatch`), `MigrationLoadedCounts.prices`, the extract
+  counts `a004`, `a005`, `a305`, `konp`, `konm`, `konw`, `sap` added to
+  `SalesPriceBatch.origin` (an open enumeration) and the `batch_id`
+  descriptions; one new problem code, `sales.price_takeover_invalid`,
+  listed with the price checks the load reaches on `startMigrationRun`.
+  Event contract: `prices` in `MigrationLoadedCounts` of
+  MigrationRunCompletedV1's summary (added within v1).
+- Walkthrough: step 3 (`step_migrate`) extended: the go-live run takes
+  the pilot's prices over; see `scripts/walkthrough.sh`.
+- **Decided by default:** (1) one batch per company of the run (a batch
+  belongs to one legal entity), and a company's records beyond 5,000 in
+  further batches of the same run: the brief's "one batch per run" is
+  kept per company, the bound of a batch being the database's; (2)
+  records from more than one distribution channel of a key are held
+  back, never one chosen; (3) a scaled record is held back rather than
+  taken over without its scale; (4) a customer without sales data in the
+  company is held back; (5) A304 and access tables by price group (KONDA)
+  or other keys are not read: their records are not taken over and the
+  extract does not carry them (listed for the SAP specialist); (6) the
+  file extract alone carries the tables, as the customers'; (7)
+  percentages of an extract in external form are held back.
+- **For the SAP specialist** (stated from memory or a single source):
+  KONP-KBETR keeps a percentage in tenths (SAP knowledge base article
+  2131049, read 2026-12-21), and how an export in external form shows
+  it; discounts are kept with a negative sign; KONW
+  is the value scale as KONM the quantity scale; A305-KFRST blank is
+  released and A, B, C are blocked or simulation only (leanx.eu's table
+  pages, read 2026-12-21); which other access tables (A304, A007 by
+  price group) a pilot uses.
+
+### V259 Delivery blocks on sales orders (migration 000637)
+
+Approved list V259 (product owner 2026-12-02, 2026-12-20; "later:
+order-to-delivery variants", delivery blocks). SAP's VA01 and VA02 set
+an order's header delivery block (VBAK-LIFSK) from the blocks configured
+in TVLS, which keeps the order out of delivery until a person removes it
+(from memory, for the specialist).
+
+- `internal/sales/delivery_block.go` (`heldBlock`, `blockOf`,
+  `deliveryBlock`, `notDeliveryBlocked`); `orders.go` (`Order`'s
+  `DeliveryBlockCode` and `DeliveryBlock`, `OrderInput.DeliveryBlockCode`,
+  `makeOrder` writes the block, `recordOrder` publishes it);
+  `order_change.go` (`OrderChangeInput.DeliveryBlockSet` and
+  `DeliveryBlockCode`, `changedBlock`, `writeChange` keeps the block
+  before and after, `changeDetail` audits the block before);
+  `deliveries.go` (`ConfirmDelivery`), `shipments.go` (`shippable` for
+  `Ship`, and `Issue`) refuse a blocked order; `rejection.go`'s settings
+  reader is `salesSettings`, shared. Configuration: `sales.delivery_blocks`
+  (`internal/config/sales.go`, a code once with a description of 1 to 80
+  characters, at most 100, never removed once activated, tier 2, a
+  description tier 3, as `sales.rejection_reasons`).
+- Migration 000637: `sales.sales_order.delivery_block_code` and
+  `delivery_block`; `sales.sales_order_change.delivery_block_changed` and
+  the block's code and description before and after; the trigger
+  `sales_order_delivery_block_changed` (a block changes only with a kept
+  change); `sales.record_delivery` refuses a blocked order's delivery as
+  it refuses one blocked for credit; the index
+  `sales_order_delivery_blocked` (03-data-model §3.29). Schema tests in
+  `db/sales_delivery_block_test.go`; the down refuses while an order is
+  blocked or a change changed a block.
+- Contract, additive, no new operation: `delivery_block_code` on
+  `createSalesOrder` and (nullable, `null` removes it) on
+  `changeSalesOrder`; `SalesOrder.delivery_block_code` and
+  `delivery_block`; `SalesOrderChange.delivery_block_changed` and the
+  block before and after; `listSalesOrders?delivery_blocked=`;
+  `SalesOrderChanged.delivery_block_code` (not required, ADR-0041).
+  Refusals: 409 `sales.order_delivery_blocked` on
+  `confirmSalesDelivery`, `createOutboundDelivery`,
+  `postOutboundDeliveryGoodsIssue` and
+  `postOutboundDeliveryPartialGoodsIssue`, naming the block; 422
+  `sales.unknown_delivery_block` naming `delivery_block_code` on
+  `createSalesOrder` and `changeSalesOrder`.
+- Walkthrough `step_order_delivery_block`: Ada configures the blocks
+  (tier 2, Priya approves); Sally takes an order awaiting prepayment
+  blocked; its delivery is refused naming the block; the list finds it;
+  Sally removes the block when the prepayment is in, the change keeping
+  the block before; the delivery is confirmed.
+- **Decided by default:** (1) a block on the order's header alone, as
+  the item named ("delivery blocks on sales orders"); a block per item
+  or schedule line (SAP's VBEP-LIFSP) is remainder; (2) set when the
+  order is created or by a change, and removed by a change
+  (`changeSalesOrder`), each kept as a numbered change with the block
+  before and after, rather than operations of their own: the order's
+  change is where its requested date and payment term change, and the
+  item adds no operation; (3) under `sales.order.write`, the change's
+  permission, with no permission of its own (see the question below);
+  (4) what a block stops is what a credit block stops (T77b, S2a, S2b1):
+  a delivery confirmed by hand, an outbound delivery, and the goods issue
+  of an outbound delivery made before the block; not the order's
+  confirmation, its credit or availability check, its change or
+  cancellation, the picking of a delivery already made, nor billing what
+  was delivered before (a billing block is another variant); (5) the
+  blocks are configured, never removed once activated, since orders and
+  their changes keep a block's code, and the order keeps the block's
+  description as it was when set, as a rejection keeps its reason's
+  (T78f); (6) a change naming the block the order already has, or none
+  on an order without one, changes nothing (422 `sales.nothing_changed`
+  when it is all the change does); (7) a draft may carry a block, and an
+  order from a quotation may be created with one; order capture (T90a)
+  sets none; (8) the database holds the rule for a delivery (the
+  delivery's trigger) as it does for a credit block; an outbound
+  delivery's assignment is refused by the application under the order's
+  lock, as a credit block's is; (9) `SalesOrderChanged` carries the
+  block after each change, so a warehouse or a shop following the event
+  sees an order blocked or released without a new event type.
+- **For the product owner:** whether removing a delivery block, in
+  particular one set awaiting prepayment, needs a permission of its own
+  apart from changing the order (as releasing a credit block does,
+  `sales.order.credit_release`): a security posture question, built
+  without one.
+
+### V260 Partial delivery rules per customer (migration 000638)
+
+Approved list V260 (product owner 2026-12-02, 2026-12-20; "later:
+order-to-delivery variants", partial delivery rules and tolerances). SAP
+keeps a customer's partial delivery rule per item in its sales area data
+(KNVV-KZTLF), copied into the order's items, and the delivery takes no
+less than it allows (from memory, for the specialist).
+
+- `internal/sales/partial_delivery.go` (`PartialAllowed`, `PartialItem`,
+  `partialRule`, `whole`, `wholeOpen`, `wholeIssue`, `wholeChange`);
+  `sales_data.go` (`SalesData.Partial`, `SetUpSalesData` takes a rule,
+  `SalesDataChange` and `salesDataAfter` for `ChangeSalesData`,
+  `recordSalesData` audits and publishes the rule before and after);
+  `orders.go` (`Order.Partial`; `makeOrder` writes the customer's rule
+  in the company, `allowed` without sales data); `deliveries.go`
+  (`ConfirmDelivery`), `shipments.go` (`Ship`, `Issue`) and
+  `order_change.go` (one call of `wholeChange`) refuse what the rule
+  does not allow; `sales_data_migration.go` sets up migrated sales data
+  `allowed`.
+- Migration 000638: `sales.customer_sales_data.partial_delivery` (granted
+  to the application) and `sales.sales_order.partial_delivery` (not
+  granted: an order keeps the rule it was created with), each `allowed`
+  or `complete_item`, `allowed` by default (03-data-model §3.29). Schema
+  tests in `db/sales_partial_delivery_test.go`; the down refuses while a
+  rule other than `allowed` is held.
+- Contract, additive, no new operation: `partial_delivery` on
+  `createCustomerSalesData` and `updateCustomerSalesData` (whose
+  `price_group` is no longer required: a merge patch changes either or
+  both), on `CustomerSalesData` and on `SalesOrder`;
+  `CustomerSalesDataChanged.partial_delivery` and
+  `partial_delivery_before` (not required, ADR-0041). Refusals: 422
+  `sales.unknown_partial_delivery` naming `partial_delivery`; 422
+  `sales.partial_delivery_not_allowed` naming `items[i].quantity.value`
+  on `confirmSalesDelivery`, `createOutboundDelivery` and
+  `changeSalesOrder`; 409 `sales.partial_delivery_not_allowed` on
+  `postOutboundDeliveryGoodsIssue` and
+  `postOutboundDeliveryPartialGoodsIssue`.
+- Walkthrough `step_order_partial_delivery`: Sally sets Contoso's rule to
+  `complete_item` (an unknown rule refused); Contoso's order of an
+  installation and two days of training takes it; a delivery of one day
+  is refused, the installation alone is delivered, then both days; Sally
+  sets the rule back to `allowed`, and the order keeps `complete_item`.
+- **Decided by default:** (1) two rules, `allowed` (as before V260) and
+  `complete_item` (each item in full in one delivery, items apart);
+  SAP's complete delivery of the whole order (VBAK-AUTLF) is not built:
+  here a service is delivered by a confirmation by hand and a stock item
+  by an outbound delivery from one storage location, so no one document
+  takes every item of a mixed order, and such an order could never be
+  delivered (round 1 of the review); it is remainder with SAP's "one
+  delivery, the rest closed" (KZTLF B); (2) the rule is the customer's in
+  a company, on its sales data (ADR-0067 §13), and an order takes it when
+  it is created and keeps it: a change of the customer's rule holds for
+  its later orders; an order's own rule set when it is taken is
+  remainder; (3) the rule is checked where a delivery is made: a
+  delivery confirmed by hand and an outbound delivery take all of an
+  item, none of it delivered or held before; an outbound delivery of
+  what is open takes the items open in full and leaves the others; a
+  goods issue issues all its delivery holds of each item at once (no
+  partial goods issue, nothing picked short); an outbound delivery
+  closed short or cancelled gives back what it held, as before, so the
+  item is delivered whole later; (4) an item that cannot be delivered in
+  full yet, because its availability check confirmed less or confirmed a
+  part for a later day, waits: no delivery takes part of it; (5) a
+  change does not alter the quantity of an item something of which is
+  delivered or held, whose rest would be a second delivery; an added
+  item is delivered on its own; (6) a draft and the order's confirmation
+  are not checked; (7) the rule is held by the application under the
+  order's lock: the database keeps the rule on the order fixed, not each
+  delivery's quantities; (8) migrated sales data (V235) take `allowed`;
+  SAP's rule is not read yet.
+- **Not built, for the product owner:** the delivery tolerances (SAP's
+  under- and over-delivery tolerances, KNVV-UNTTO and UEBTO). An
+  over-delivery delivers and bills more than the order's quantity and
+  net value, and an under-delivery within tolerance closes the item's
+  rest, which the order's open value, the customer's credit exposure
+  (credit `OpenOrders`) and its revenue contract count today: both are
+  money rules (what is billed, what counts as exposure), so they wait
+  for the product owner's answer: (a) is an over-delivered quantity
+  billed at the item's price beyond the order's value, and (b) does an
+  item closed within its under-delivery tolerance leave the credit
+  exposure and the open order value at once?
+
+### V287 Billing without a delivery: services and charges billed as ordered (migrations 000642, 000643)
+Approved list item V287 (product owner 2026-12-02, 2026-12-20): "Service
+and charge lines need invoicing". §9 billed only what is delivered, so a
+service or a charge had to be confirmed as delivered by hand
+(`confirmSalesDelivery`) before it could be billed.
+- **The billing basis of an item.** A quotation or sales order item
+  names `billing_basis`: `delivery`, the default and every earlier
+  item's, billed as delivered (§9), or `order`, billed as ordered with no
+  delivery. It is SAP's billing relevance of the item category (`A`
+  delivery-related, `B` order-related, as the service item category TAD
+  carries; from memory, not confirmed in the repository) and Odoo's
+  invoicing policy (ordered or delivered quantities), kept on the item
+  rather than on a configured item category, which the product has not:
+  an item without a material, the usual service or charge, has nothing
+  else to carry it.
+- `internal/sales/items.go` (`ItemInput.BillingBasis`,
+  `Item.BillingBasis`, `itemCheck.billingBasis`, `insertItems`,
+  `itemsJSONWhere`), `billing.go` (`billable`, `billableUpTo`, the
+  document item's `billing_basis` in `billingSelect`), `order_change.go`
+  (`changedInput` keeps it; `taken` words what is billed beyond what is
+  delivered), `rejection.go` (`rejectable`), `quotation_api.go`.
+- Migration 000642: `billing_basis` on `sales.quotation_item` and
+  `sales.sales_order_item` (`delivery` by default; `quotation_item_billing_basis`,
+  `sales_order_item_billing_basis`), no update grant, so it is fixed once
+  written; `sales_order_item_quantities` widened: an item billed as
+  ordered may have more billed than delivered, never more than ordered;
+  the trigger `sales_order_cancelled_unbilled` refuses cancelling an
+  order with anything billed (beside 000355's rule, which it leaves as it
+  is). The rules are added `NOT VALID` and validated by 000643 (06
+  §6.4). The down refuses while an item is billed as ordered. Schema
+  tests `db/sales_billing_basis_test.go`.
+- Contract: `billing_basis` on `SalesItemCreate` (quotations, orders,
+  order changes' new items, revisions' added items) and on `SalesItem`
+  (quotations, orders and billing documents' items, the latter their
+  order item's). `createBillingDocument`'s, `cancelSalesOrder`'s and
+  `rejectSalesOrderCreditBlock`'s descriptions say what changed. No new
+  operation, event or permission.
+- Refusals: another value 422 `request.validation_failed`
+  (`items[i].billing_basis`); `order` for a new item of a material kept
+  in stock 422 `sales.billed_by_delivery` (`items[i].billing_basis`): its
+  delivery is an outbound delivery's goods issue (ADR-0083 §5), so what
+  is billed of it is what that delivers; an order whose credit block
+  holds back an item billed as ordered, with nothing else to bill, 409
+  `sales.order_credit_blocked`. An item with more billed than delivered
+  is not removed (422 `sales.order_item_delivered`), its rest is not
+  rejected (422 `sales.order_item_not_rejectable`) and its order is not
+  cancelled or rejected for credit (409 `sales.order_delivered`), with
+  the quantity billed in the message.
+- Walkthrough `step_billing_without_delivery` (step 197): Sally's order
+  of ten brackets billed as delivered with a site survey and freight
+  billed as ordered; a stocked material's item refused as ordered; Ruth
+  bills the survey and the freight with nothing delivered (releasing the
+  order's credit block first, should Northwind's limit be reached, which
+  refuses the billing until then) and posts them, 330.00 CAD and GST of
+  16.50; the order is not cancelled; the brackets delivered, a second
+  document bills them alone.
+- **Decided by default:** (1) the basis is the item's, entered with it,
+  `delivery` when absent, so every existing item and client keeps §9;
+  (2) `order` is refused only for a material kept in stock: a free-text
+  item and one of a material kept in no stock (a service, a non-stock
+  material) may take it; (3) an item billed as ordered is billed for its
+  whole open quantity by the next document: billing it in parts by date
+  or milestone is a billing plan, not built; (4) only a confirmed order's
+  items billed as ordered are billed: a draft has nothing to bill, as
+  before (`sales.nothing_to_bill`); (5) a credit block holds them back as
+  it holds a delivery (ADR-0066, As built T77b; the confirmation's
+  contract says a blocked order takes "no delivery, and so no billing"),
+  while delivered items of a blocked order bill as before; (6) such an
+  item may still be confirmed as delivered: revenue recognition reads
+  deliveries for an obligation satisfied at a point in time (ADR-0068
+  §8), so billing ahead of the delivery shows as a contract liability
+  until then, as the revenue run already computes from what is billed and
+  recognized; (7) the order's completeness stays by delivery (T78f);
+  (8) the basis is copied from the quotation to the order, kept by an
+  order change and a quotation revision, and taken by an item they add;
+  a captured order's items (T90a) are billed as delivered; (9) what is
+  billed of such an item beyond what is delivered holds it as a delivery
+  does (not removed, not cancelled, its rest not rejected), so no billed
+  quantity is ever left above an item's quantity; (10) tax follows the
+  existing determination: the billing date is the tax date (ADR-0063 §4),
+  nothing new.

@@ -123,7 +123,7 @@ func (e *Endpoints) CaptureOrder(ctx context.Context, in CaptureInput) (operatio
 	if err != nil {
 		return operations.Operation{}, err
 	}
-	o, err := e.makeOrder(ctx, order, captured)
+	o, err := e.makeOrder(ctx, order, captured, heldBlock{})
 	if err != nil {
 		return operations.Operation{}, fieldsOfCapture(err)
 	}

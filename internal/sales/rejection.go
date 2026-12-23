@@ -41,12 +41,13 @@ type ItemRejectionInput struct {
 	ReasonCode string
 }
 
-// rejectionReasons are the active configuration's sales settings, whose
-// rejection reasons a rejection names.
-func (e *Endpoints) rejectionReasons(ctx context.Context) (config.Sales, error) {
+// salesSettings are the active configuration's sales settings: the
+// rejection reasons a rejection names (T78f) and the delivery blocks an
+// order is blocked with (V259).
+func (e *Endpoints) salesSettings(ctx context.Context) (config.Sales, error) {
 	cfg, _, err := e.Settings.Document(ctx)
 	if err != nil {
-		return config.Sales{}, fmt.Errorf("sales: rejection reasons: %w", err)
+		return config.Sales{}, fmt.Errorf("sales: sales settings: %w", err)
 	}
 	return cfg.Sales, nil
 }
@@ -64,7 +65,7 @@ func (e *Endpoints) rejectItems(ctx context.Context, o Order, items []OrderItem,
 	if len(in.Rejected) == 0 {
 		return items, changes, nil
 	}
-	reasons, err := e.rejectionReasons(ctx)
+	reasons, err := e.salesSettings(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -134,7 +135,9 @@ func itemRejected(field string, o Order, it OrderItem) *problem.Problem {
 }
 
 // rejectable words why the item's rest cannot be rejected, "" when it
-// can: something of it is delivered (an item with nothing delivered is
+// can: no more of it is billed than is delivered, which only an item
+// billed as ordered can have (V287), since the item would keep less than
+// is billed; something of it is delivered (an item with nothing delivered is
 // removed instead, T78e), nothing is in an outbound delivery, whose goods
 // issue would deliver more than the item then keeps, something is still
 // open, and what is delivered is worth at least a minor unit, as an item's
@@ -142,6 +145,8 @@ func itemRejected(field string, o Order, it OrderItem) *problem.Problem {
 func (it OrderItem) rejectable() string {
 	delivered := money.ParseRat(it.Delivered)
 	switch {
+	case money.ParseRat(it.Billed).Cmp(delivered) > 0:
+		return fmt.Sprintf("is billed as ordered and has %s %s billed, more than is delivered; cancel its billing documents first", it.Billed, it.Unit)
 	case delivered.Sign() == 0:
 		return "has nothing delivered; remove it instead (removed_items)"
 	case money.ParseRat(it.InDelivery).Sign() != 0:

@@ -27,14 +27,16 @@ func init() {
 
 // SalesData is a row of sales.customer_sales_data (ADR-0067 §13): a
 // customer's sales data in a company, its customer price group of the
-// configuration, nil for none. CustomerNumber is the customer's number
-// when it was set up, which the list sorts by.
+// configuration, nil for none, and its partial delivery rule (V260),
+// which the customer's orders there take. CustomerNumber is the
+// customer's number when it was set up, which the list sorts by.
 type SalesData struct {
 	ID             uuid.UUID
 	LegalEntityID  uuid.UUID
 	CustomerID     uuid.UUID
 	CustomerNumber string
 	PriceGroup     *string
+	Partial        string
 	Version        int32
 	CreatedAt      time.Time
 	CreatedBy      uuid.UUID
@@ -43,13 +45,13 @@ type SalesData struct {
 }
 
 const salesDataSelect = `SELECT d.id, d.legal_entity_id, d.customer_id, d.customer_number, d.price_group, d.version, d.created_at, d.created_by,
-		d.updated_at, d.updated_by
+		d.updated_at, d.updated_by, d.partial_delivery
 	FROM sales.customer_sales_data d`
 
 func scanSalesData(row pgx.Row) (SalesData, error) {
 	var d SalesData
 	err := row.Scan(&d.ID, &d.LegalEntityID, &d.CustomerID, &d.CustomerNumber, &d.PriceGroup, &d.Version, &d.CreatedAt, &d.CreatedBy,
-		&d.UpdatedAt, &d.UpdatedBy)
+		&d.UpdatedAt, &d.UpdatedBy, &d.Partial)
 	return d, errs.Wrapf(err, "scan customer sales data")
 }
 
@@ -70,11 +72,13 @@ func GetSalesData(ctx context.Context, id uuid.UUID) (SalesData, error) {
 
 // SetUpSalesData sets up a customer's sales data in a company (ADR-0067
 // §13): the customer is checked as a price record's is (customer), the
-// price group, when given, is one of the configuration's (priceGroup).
+// price group, when given, is one of the configuration's (priceGroup),
+// and the partial delivery rule, when given, one of the rules (V260;
+// partialRule), else allowed.
 // A customer's second sales data in a company is refused by the database,
 // 409 sales.customer_sales_data_exists. It writes the audit record and
 // CustomerSalesDataChanged.
-func (e *Endpoints) SetUpSalesData(ctx context.Context, legalEntity, customer uuid.UUID, group *string) (SalesData, error) {
+func (e *Endpoints) SetUpSalesData(ctx context.Context, legalEntity, customer uuid.UUID, group, partial *string) (SalesData, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return SalesData{}, err
@@ -90,24 +94,42 @@ func (e *Endpoints) SetUpSalesData(ctx context.Context, legalEntity, customer uu
 	if err := e.priceGroup(ctx, group); err != nil {
 		return SalesData{}, err
 	}
+	rule := PartialAllowed
+	if partial != nil {
+		if err := partialRule(*partial); err != nil {
+			return SalesData{}, err
+		}
+		rule = *partial
+	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.customer_sales_data (tenant_id, id, legal_entity_id, customer_id, customer_number, price_group,
-			created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, p.TenantID, id, le.ID, customer, named.Number, group, p.ID); err != nil {
+			created_by, updated_by, partial_delivery) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)`,
+		p.TenantID, id, le.ID, customer, named.Number, group, p.ID, rule); err != nil {
 		return SalesData{}, fmt.Errorf("sales: insert the sales data of customer %s in company %s: %w", named.Number, le.Code, err)
 	}
 	d, err := salesDataStore.read(ctx, tx, id, false)
 	if err != nil {
 		return SalesData{}, err
 	}
-	return d, recordSalesData(ctx, "sales.customer_sales_data.create", d, le, nil)
+	return d, recordSalesData(ctx, "sales.customer_sales_data.create", d, le, SalesData{})
 }
 
-// ChangeSalesData changes a customer's price group with the caller's
-// version of its sales data (ADR-0008): the row is locked, the version
-// compared, and the change recorded with the group before and after. A
-// group is one of the configuration's or nil for none; the one the sales
-// data has is refused (422 sales.nothing_to_change).
-func (e *Endpoints) ChangeSalesData(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, group *string) (SalesData, error) {
+// SalesDataChange is a change of a customer's sales data: its price
+// group when GroupSet, one of the configuration's or nil for none, and
+// its partial delivery rule when Partial is not nil (V260).
+type SalesDataChange struct {
+	GroupSet bool
+	Group    *string
+	Partial  *string
+}
+
+// ChangeSalesData changes a customer's price group, its partial delivery
+// rule or both with the caller's version of its sales data (ADR-0008):
+// the row is locked, the version compared, and the change recorded with
+// the values before and after. A change that leaves both as they are is
+// refused (422 sales.nothing_to_change). A new rule holds for the orders
+// created from then on; those created before keep theirs.
+func (e *Endpoints) ChangeSalesData(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, c SalesDataChange) (SalesData, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return SalesData{}, err
@@ -119,25 +141,47 @@ func (e *Endpoints) ChangeSalesData(ctx context.Context, id uuid.UUID, ifMatch f
 	if err := ifMatch(d.Version); err != nil {
 		return SalesData{}, err
 	}
-	if err := e.priceGroup(ctx, group); err != nil {
+	group, rule, err := e.salesDataAfter(ctx, d, c)
+	if err != nil {
 		return SalesData{}, err
-	}
-	if apitypes.SamePtr(d.PriceGroup, group) {
-		return SalesData{}, problem.Unprocessable("sales.nothing_to_change", "The change would leave the customer's sales data as it is.")
 	}
 	le, _, err := e.LegalEntities.Entity(ctx, d.LegalEntityID) // a stored sales data's legal entity exists
 	if err != nil {
 		return SalesData{}, fmt.Errorf("sales: company of customer sales data %s: %w", id, err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE sales.customer_sales_data SET price_group = $2, version = version + 1, updated_by = $3 WHERE id = $1`,
-		id, group, p.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE sales.customer_sales_data SET price_group = $2, partial_delivery = $4, version = version + 1, updated_by = $3
+		WHERE id = $1`, id, group, p.ID, rule); err != nil {
 		return SalesData{}, fmt.Errorf("sales: change customer sales data %s: %w", id, err)
 	}
 	after, err := salesDataStore.read(ctx, tx, id, false)
 	if err != nil {
 		return SalesData{}, err
 	}
-	return after, recordSalesData(ctx, "sales.customer_sales_data.change", after, le, d.PriceGroup)
+	return after, recordSalesData(ctx, "sales.customer_sales_data.change", after, le, d)
+}
+
+// salesDataAfter is the price group and the partial delivery rule the
+// change leaves the sales data with, each checked when it is given;
+// either not given stays as it is. A change that leaves both as they are
+// is refused (422 sales.nothing_to_change).
+func (e *Endpoints) salesDataAfter(ctx context.Context, d SalesData, c SalesDataChange) (*string, string, error) {
+	group, rule := d.PriceGroup, d.Partial
+	if c.GroupSet {
+		if err := e.priceGroup(ctx, c.Group); err != nil {
+			return nil, "", err
+		}
+		group = c.Group
+	}
+	if c.Partial != nil {
+		if err := partialRule(*c.Partial); err != nil {
+			return nil, "", err
+		}
+		rule = *c.Partial
+	}
+	if apitypes.SamePtr(d.PriceGroup, group) && d.Partial == rule {
+		return nil, "", problem.Unprocessable("sales.nothing_to_change", "The change would leave the customer's sales data as it is.")
+	}
+	return group, rule, nil
 }
 
 // priceGroup refuses a price group the active configuration does not
@@ -173,13 +217,19 @@ func customerGroup(ctx context.Context, tx pgx.Tx, le, customer uuid.UUID) (*str
 
 // recordSalesData adds the audit record of sales data set up or changed
 // and publishes CustomerSalesDataChanged in the same transaction
-// (ADR-0007, ADR-0011), both with the price group after and before;
-// before is nil for sales data just set up. The event names the customer
-// by id and number, never by name (product owner, 2026-11-05).
-func recordSalesData(ctx context.Context, action string, d SalesData, le tenancy.Entity, before *string) error {
+// (ADR-0007, ADR-0011), both with the price group and the partial
+// delivery rule after and before; before is the zero SalesData for sales
+// data just set up, whose values before are null. The event names the
+// customer by id and number, never by name (product owner, 2026-11-05).
+func recordSalesData(ctx context.Context, action string, d SalesData, le tenancy.Entity, before SalesData) error {
+	var partialBefore *string
+	if before.Partial != "" {
+		partialBefore = &before.Partial
+	}
 	detail := map[string]any{"legal_entity_id": d.LegalEntityID, "customer_id": d.CustomerID, "customer_number": d.CustomerNumber,
-		"price_group": d.PriceGroup, "price_group_before": before}
+		"price_group": d.PriceGroup, "price_group_before": before.PriceGroup, "partial_delivery": d.Partial, "partial_delivery_before": partialBefore}
 	payload := map[string]any{"customer_sales_data_id": d.ID, "legal_entity_id": d.LegalEntityID, "legal_entity_code": le.Code,
-		"customer_id": d.CustomerID, "customer_number": d.CustomerNumber, "price_group": d.PriceGroup, "price_group_before": before, "version": d.Version}
+		"customer_id": d.CustomerID, "customer_number": d.CustomerNumber, "price_group": d.PriceGroup, "price_group_before": before.PriceGroup,
+		"partial_delivery": d.Partial, "partial_delivery_before": partialBefore, "version": d.Version}
 	return record(ctx, action, "customer_sales_data", "customer_sales_data_changed", d.ID, detail, payload)
 }

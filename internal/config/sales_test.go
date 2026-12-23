@@ -9,11 +9,13 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 )
 
-// withRejectionReasons is the fixture with two rejection reasons (T78f).
+// withRejectionReasons is the fixture with two rejection reasons (T78f)
+// and two delivery blocks (V259).
 func withRejectionReasons(t *testing.T) *Config {
 	t.Helper()
 	c := fixture(t)
-	c.Sales = Sales{RejectionReasons: []RejectionReason{{Code: "PRICE", Description: "Price too high"}, {Code: "LATE", Description: "Delivery too late"}}}
+	c.Sales = Sales{RejectionReasons: []RejectionReason{{Code: "PRICE", Description: "Price too high"}, {Code: "LATE", Description: "Delivery too late"}},
+		DeliveryBlocks: []DeliveryBlock{{Code: "PREPAY", Description: "Awaiting prepayment"}, {Code: "WAIT", Description: "Customer asked to wait"}}}
 	return c
 }
 
@@ -25,8 +27,10 @@ func TestRejectionReasonsValid(t *testing.T) {
 		t.Fatalf("two reasons: got %v, want no errors", fs)
 	}
 	many := make([]RejectionReason, MaxRejectionReasons+1)
+	blocks := make([]DeliveryBlock, MaxRejectionReasons+1)
 	for i := range many {
 		many[i] = RejectionReason{Code: fmt.Sprintf("R%03d", i), Description: "Reason"}
+		blocks[i] = DeliveryBlock{Code: fmt.Sprintf("B%03d", i), Description: "Block"}
 	}
 	cases := []struct {
 		name          string
@@ -40,6 +44,12 @@ func TestRejectionReasonsValid(t *testing.T) {
 		{"no description", func(s *Sales) { s.RejectionReasons[0].Description = "" }, "sales.rejection_reasons[PRICE].description", "1 to 80 characters"},
 		{"a description of 81", func(s *Sales) { s.RejectionReasons[0].Description = strings.Repeat("d", 81) }, "sales.rejection_reasons[PRICE].description",
 			"1 to 80 characters"},
+		{"too many delivery blocks", func(s *Sales) { s.DeliveryBlocks = blocks }, "sales.delivery_blocks", "at most 100 delivery blocks"},
+		{"a block code in small letters", func(s *Sales) { s.DeliveryBlocks[1].Code = "wait" }, "sales.delivery_blocks[1].code", "1-10 capital letters"},
+		{"a block code twice", func(s *Sales) { s.DeliveryBlocks[1].Code = "PREPAY" }, "sales.delivery_blocks[PREPAY]", "duplicate reason code"},
+		{"a block without description", func(s *Sales) { s.DeliveryBlocks[0].Description = "" }, "sales.delivery_blocks[PREPAY].description",
+			"1 to 80 characters"},
+		{"a rejection reason's code as a block's", func(s *Sales) { s.DeliveryBlocks[0].Code = "PRICE" }, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,8 +85,23 @@ func TestRejectionReasonRead(t *testing.T) {
 	}
 }
 
-// TestRejectionReasonTransitions: a reason is never removed once
-// activated; its description may change and reasons may be added (T78f).
+// TestDeliveryBlockRead: a delivery block by code; nothing for a code not
+// configured, a rejection reason's among them (V259).
+func TestDeliveryBlockRead(t *testing.T) {
+	s := withRejectionReasons(t).Sales
+	for code, want := range map[string]string{"PREPAY": "Awaiting prepayment", "WAIT": "Customer asked to wait", "PRICE": ""} {
+		t.Run(code, func(t *testing.T) {
+			b, ok := s.DeliveryBlock(code)
+			if b.Description != want || ok != (want != "") {
+				t.Errorf("block: got %q %v, want %q", b.Description, ok, want)
+			}
+		})
+	}
+}
+
+// TestRejectionReasonTransitions: a reason or a delivery block is never
+// removed once activated; a description may change and codes may be
+// added (T78f, V259).
 func TestRejectionReasonTransitions(t *testing.T) {
 	for name, c := range map[string]struct {
 		base   bool
@@ -91,6 +116,12 @@ func TestRejectionReasonTransitions(t *testing.T) {
 		}, ""},
 		"removed":             {true, func(s *Sales) { s.RejectionReasons = s.RejectionReasons[:1] }, "sales.rejection_reasons[LATE]"},
 		"the section removed": {true, func(s *Sales) { *s = Sales{} }, "sales.rejection_reasons[PRICE]"},
+		"a block described":   {true, func(s *Sales) { s.DeliveryBlocks[0].Description = "Prepayment not in" }, ""},
+		"a block added": {true, func(s *Sales) {
+			s.DeliveryBlocks = append(s.DeliveryBlocks, DeliveryBlock{Code: "EXPORT", Description: "Export papers missing"})
+		}, ""},
+		"a block removed":    {true, func(s *Sales) { s.DeliveryBlocks = s.DeliveryBlocks[:1] }, "sales.delivery_blocks[WAIT]"},
+		"the blocks removed": {true, func(s *Sales) { s.DeliveryBlocks = nil }, "sales.delivery_blocks[PREPAY]"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var base *Config
@@ -110,21 +141,28 @@ func TestRejectionReasonTransitions(t *testing.T) {
 	}
 }
 
-// TestRejectionReasonTier: rejection reasons post nothing, so their
-// changes are tier 2, operational, listed by code, and a reason's
-// description is cosmetic.
+// TestRejectionReasonTier: rejection reasons and delivery blocks post
+// nothing, so their changes are tier 2, operational, listed by code, and
+// a description is cosmetic.
 func TestRejectionReasonTier(t *testing.T) {
 	described := withRejectionReasons(t)
 	described.Sales.RejectionReasons[0].Description = "Too dear"
 	added := withRejectionReasons(t)
 	added.Sales.RejectionReasons = append(added.Sales.RejectionReasons, RejectionReason{Code: "DUP", Description: "Ordered twice"})
+	blockDescribed := withRejectionReasons(t)
+	blockDescribed.Sales.DeliveryBlocks[1].Description = "Customer asks to wait"
+	blockAdded := withRejectionReasons(t)
+	blockAdded.Sales.DeliveryBlocks = append(blockAdded.Sales.DeliveryBlocks, DeliveryBlock{Code: "EXPORT", Description: "Export papers missing"})
 	for _, tc := range []struct {
 		name      string
 		old, new  *Config
 		tier      Tier
 		wantPaths string
 	}{
-		{"set", fixture(t), withRejectionReasons(t), TierOperational, "sales.rejection_reasons[LATE] sales.rejection_reasons[PRICE]"},
+		{"set", fixture(t), withRejectionReasons(t), TierOperational,
+			"sales.delivery_blocks[PREPAY] sales.delivery_blocks[WAIT] sales.rejection_reasons[LATE] sales.rejection_reasons[PRICE]"},
+		{"a block added", withRejectionReasons(t), blockAdded, TierOperational, "sales.delivery_blocks[EXPORT]"},
+		{"a block's description", withRejectionReasons(t), blockDescribed, TierCosmetic, "sales.delivery_blocks[WAIT].description"},
 		{"added", withRejectionReasons(t), added, TierOperational, "sales.rejection_reasons[DUP]"},
 		{"a description", withRejectionReasons(t), described, TierCosmetic, "sales.rejection_reasons[PRICE].description"},
 	} {

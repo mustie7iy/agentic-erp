@@ -22,6 +22,9 @@ type Report struct {
 type LoadResult struct {
 	Refusals []Issue      `json:"load"`
 	Loaded   LoadedCounts `json:"loaded"`
+	// PriceBatches are the price batches the load recorded of SAP's
+	// condition records (V277), by which its records are listed.
+	PriceBatches []PriceBatchRef `json:"price_batches,omitempty"`
 }
 
 // LoadedCounts counts what a run's load created, by kind. A kind it created none
@@ -61,6 +64,7 @@ type LoadedCounts struct {
 	InitialEntries         int `json:"initial_entries,omitempty"`
 	BatchStocks            int `json:"batch_stocks,omitempty"`
 	SerialNumbers          int `json:"serial_numbers,omitempty"`
+	Prices                 int `json:"prices,omitempty"`
 }
 
 // reportToAPI is the report as the contract declares it. The lists of a
@@ -71,6 +75,10 @@ func reportToAPI(r Report) gen.MigrationRunReport {
 	if r.LoadResult != nil {
 		out.Load = listOf(r.Refusals, issueToAPI)
 		out.Loaded.SetTo(loadedToAPI(r.Loaded))
+		for _, b := range r.PriceBatches {
+			out.PriceBatches = append(out.PriceBatches, gen.MigrationPriceBatch{CompanyCode: b.CompanyCode, LegalEntityID: b.LegalEntityID,
+				BatchID: b.BatchID, Records: b.Records})
+		}
 	}
 	if r.Reconciliation != nil {
 		out.Checks = listOf(r.Checks, func(c Check) gen.MigrationCheck {
@@ -105,7 +113,7 @@ func extractToAPI(c map[string]int) gen.MigrationExtractCounts {
 		Mbew: c["MBEW"], T001w: c["T001W"], T001l: c["T001L"], Kna1: c["KNA1"], Knb1: c["KNB1"], Knb5: c["KNB5"], Knvv: c["KNVV"],
 		Knvp: c["KNVP"], Knvk: c["KNVK"], Knbk: c["KNBK"], Tvko: c["TVKO"], Adr6: c["ADR6"],
 		Mch1: c["MCH1"], Mcha: c["MCHA"], Mchb: c["MCHB"], Equi: c["EQUI"], Eqbs: c["EQBS"],
-		Knkk: c["KNKK"], T014: c["T014"]}
+		Knkk: c["KNKK"], T014: c["T014"], A004: c["A004"], A005: c["A005"], A305: c["A305"], Konp: c["KONP"], Konm: c["KONM"], Konw: c["KONW"]}
 }
 
 func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
@@ -121,7 +129,7 @@ func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
 		HierarchyNodes: count(l.HierarchyNodes), HierarchyPlaces: count(l.HierarchyPlaces), Plants: count(l.Plants), StorageLocations: count(l.StorageLocations),
 		Materials: count(l.Materials), MaterialsExtended: count(l.MaterialsExtended), MaterialValuations: count(l.MaterialValuations),
 		InitialEntries: count(l.InitialEntries), BatchStocks: count(l.BatchStocks),
-		SerialNumbers: count(l.SerialNumbers)}
+		SerialNumbers: count(l.SerialNumbers), Prices: count(l.Prices)}
 }
 
 // count is a loaded count as the contract has it: absent when nothing of
