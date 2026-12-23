@@ -1653,11 +1653,10 @@ migrated_customers() {
   expect "the customers with sales data" "$(field '[.items[].customer_name] | sort | join(", ")')" "Fundy Retail, Laurentian Paper, Élise Tremblay"
   say "Fundy Retail's goods go to Hudson Outfitters, its ship-to party in SAP (KNVP WE): it came over with Fundy's sales"
   say "data, as their ship-to party (V230); SAP's extract does not mark a default, so the first is, a warning above:"
-  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Fundy
-  fundy=$(field '.items[0].id')
-  api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code):", (.partner_functions[] | "  \(.function): \(.partner_number) \(.partner_name)\(if .default then ", the default" else "" end)")' \
-    listCustomerSalesData -p "customer_id=$fundy"
-  expect "Fundy's partner functions" "$(field '[.items[0].partner_functions[] | "\(.function) \(.partner_name) \(.default)"] | join(", ")')" "ship_to Hudson Outfitters true"
+  fundy='.items[] | select(.customer_name == "Fundy Retail")'
+  api 200 "$fundy"' | "sales data of \(.customer_name) in \(.company_code):", (.partner_functions[] | "  \(.function): \(.partner_number) \(.partner_name)\(if .default then ", the default" else "" end)")' \
+    listCustomerSalesData -p "legal_entity_id=$LE"
+  expect "Fundy's partner functions" "$(field "[$fundy"' | .partner_functions[] | "\(.function) \(.partner_name) \(.default)"] | join(", ")')" "ship_to Hudson Outfitters true"
   say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
   grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
   if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi
