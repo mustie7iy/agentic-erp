@@ -118,6 +118,9 @@ func arInvoiceDecisions(ip ArInvoicePage) ds.Decisions {
 	if ip.Post != nil {
 		d.Forms = append(d.Forms, arInvoicePostForm(*ip.Post))
 	}
+	if ip.Refund != nil {
+		d.Forms = append(d.Forms, refundOfferForm("arinvoice-refund", *ip.Refund, i18n.RefundMemoHelp))
+	}
 	if ip.Reverse != nil {
 		d.Forms = append(d.Forms, arInvoiceReverseForm(*ip.Reverse))
 	}

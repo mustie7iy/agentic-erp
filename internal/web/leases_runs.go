@@ -185,5 +185,6 @@ func (s *Server) leaseRunDoc(w http.ResponseWriter, r *http.Request, p *person) 
 			Interest: moneyOf(pt.InterestAmount), Depreciation: moneyOf(pt.DepreciationAmount),
 			Entry: leaseEntryOf(m, pt.JournalEntryID, pt.JournalEntryYear, pt.JournalEntryNumber)})
 	}
+	d.Payments = leaseRunPayments(run, q, m)
 	s.render(w, r, http.StatusOK, ui.LeaseRun(s.page(i18n.LeaseRunTitle, ui.LeaseRunsPath, p, m), d))
 }

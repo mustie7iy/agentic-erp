@@ -76,6 +76,7 @@ type ArReceiptList struct {
 	Rows      []ArReceiptRow
 	More      string
 	Unapplied string
+	Refunds   string // the customer refunds' list (batch 142's screens)
 	Refusal   *Refusal
 	Invalid   bool
 }
@@ -177,6 +178,19 @@ type ArReceiptResetForm struct {
 	ReasonError             i18n.Key
 }
 
+// ArReceiptDispute is the segment of a dispute case opened on what a
+// payment paid short (V078).
+const ArReceiptDispute = "dispute"
+
+// ArReceiptDisputeForm opens a dispute case on what the payment paid
+// short: the form's own idempotency key, and the reason as typed with
+// what is wrong with it.
+type ArReceiptDisputeForm struct {
+	Action, CSRF, Key string
+	Reason            string
+	ReasonError       i18n.Key
+}
+
 // ArReceiptPage is one incoming payment (getIncomingPayment): its
 // document, status, company, customer and posting date; the receipt's
 // amount, the payment difference and cash discount, what it left on
@@ -210,6 +224,8 @@ type ArReceiptPage struct {
 	ResetEntry     string
 	Reset          *ArReceiptResetForm
 	Apply          string
+	Refund         *RefundOffer          // a refund of its credit on account (V011)
+	Dispute        *ArReceiptDisputeForm // a dispute case on what it paid short (V078)
 	Done           i18n.Key
 	Refusal        *Refusal
 }

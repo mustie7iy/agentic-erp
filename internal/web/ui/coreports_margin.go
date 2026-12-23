@@ -51,6 +51,7 @@ type CoReportMarginPage struct {
 // rows as a chart.
 func CoReportMarginReport(s Shell, pg CoReportMarginPage) templ.Component {
 	p := ds.ListPage{Header: coReportHeader(i18n.CoReportMarginTitle, i18n.CoReportMarginLead, nil, "", nil), Filters: coReportFilterBar(pg.Filters)}
+	p.Header.Actions = coLevelsLink("co-node-levels", i18n.CoLevelsNodesTitle, NodeLevelsPath, pg.Filters.Keep)
 	if n := coReportNotice(pg.State); n != nil {
 		p.Notice = n
 		return Screen(s, p)
@@ -162,6 +163,7 @@ type CoReportProfitPage struct {
 // margin by customer and item key over regular periods of a fiscal year.
 func CoReportProfitabilityReport(s Shell, pg CoReportProfitPage) templ.Component {
 	p := ds.ListPage{Header: coReportHeader(i18n.CoReportProfitTitle, i18n.CoReportProfitLead, nil, "", nil), Filters: coReportFilterBar(pg.Filters)}
+	p.Header.Actions = coLevelsLink("co-segment-levels", i18n.CoLevelsSegmentsTitle, SegmentLevelsPath, pg.Filters.Keep)
 	if n := coReportNotice(pg.State); n != nil {
 		p.Notice = n
 		return Screen(s, p)

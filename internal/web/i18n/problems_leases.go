@@ -38,4 +38,14 @@ var LeaseProblems = map[string]Key{
 	"ledger.ledger_not_kept":             ProblemLedgerNotKept,
 	"request.invalid_amount":             ProblemInvalidAmount,
 	"config.no_number_range":             ProblemNoNumberRange,
+	// A modification or reassessment (V093, V105; batch 142's screens).
+	"leases.changes_before_effective_date":      LeaseProblemModChangesBefore,
+	"leases.changes_not_from_interval_start":    LeaseProblemModNotInterval,
+	"leases.effective_date_before_commencement": LeaseProblemModBeforeStart,
+	"leases.modification_before_posted":         LeaseProblemModPosted,
+	"leases.modification_changes_nothing":       LeaseProblemModNothing,
+	"leases.rate_unchanged_on_reassessment":     LeaseProblemModRateKept,
+	"leases.revised_rate_required":              LeaseProblemModRateNeeded,
+	"leases.term_ends_before_changes":           LeaseProblemModTermEnds,
+	"leases.unknown_modification_kind":          LeaseProblemModKind,
 }

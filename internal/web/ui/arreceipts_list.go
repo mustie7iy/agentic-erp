@@ -19,7 +19,8 @@ func ArReceipts(s Shell, l ArReceiptList) templ.Component {
 // primary action: a payment begins with one.
 func arReceiptsPage(l ArReceiptList) ds.ListPage {
 	p := ds.ListPage{Header: ds.PageHeader{Title: ds.M(i18n.ArReceiptTitle), Sub: ds.M(i18n.ArReceiptLead),
-		Actions: ds.Button{Label: ds.M(i18n.ArReceiptUnappliedLink), Kind: ds.Primary, Href: l.Unapplied}},
+		Actions: ds.Group(ds.Button{Label: ds.M(i18n.ArReceiptUnappliedLink), Kind: ds.Primary, Href: l.Unapplied},
+			ds.Button{Label: ds.M(i18n.RefundTitle), Icon: "money-hand", Href: l.Refunds, Attrs: templ.Attributes{"id": "arreceipts-refunds"}})},
 		Filters: companyFilter(ArReceiptsPath, "arreceipts-company", l.Companies, nil)}
 	switch {
 	case l.Invalid:
