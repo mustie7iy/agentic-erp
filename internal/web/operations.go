@@ -468,5 +468,10 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, coSegmentScreens)
 	maps.Copy(screens, priceBatchScreens)
 	maps.Copy(screens, scheduleLineScreens)
+	// And the screens' search (lane shellnav, screens_search.go).
+	maps.Copy(screens, screenSearchScreens)
+	// And the person's preferences: the fragment every page asks for once
+	// loaded, and their forms (lane shellnav, preferences.go).
+	maps.Copy(screens, prefScreens)
 	return screens
 }()

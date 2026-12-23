@@ -1341,6 +1341,10 @@ type GetMrpRunRes interface {
 	getMrpRunRes()
 }
 
+type GetMyPreferencesRes interface {
+	getMyPreferencesRes()
+}
+
 type GetNumberRangeRes interface {
 	getNumberRangeRes()
 }
@@ -2665,6 +2669,10 @@ type RecordAgentToolCallRes interface {
 	recordAgentToolCallRes()
 }
 
+type RecordScreenVisitRes interface {
+	recordScreenVisitRes()
+}
+
 type RecountPhysicalInventoryItemsRes interface {
 	recountPhysicalInventoryItemsRes()
 }
@@ -3183,6 +3191,10 @@ type UpdateMaterialValuationRes interface {
 
 type UpdateMemoRecordRes interface {
 	updateMemoRecordRes()
+}
+
+type UpdateMyPreferencesRes interface {
+	updateMyPreferencesRes()
 }
 
 type UpdateOrgUnitRes interface {

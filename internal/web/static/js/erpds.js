@@ -2,8 +2,9 @@
    dependencies, no eval, no inline handlers or styles (the workspace's
    Content Security Policy refuses them): it is loaded as a file with the
    response's nonce. Every page works without it; it adds the theme switch,
-   the navigation rail, in-page tabs, dialogs, select-all, menus that close
-   and chart tooltips. Icons are drawn by the server (ds.Icon), not here. */
+   the navigation rail, the side bar's module and colour remembered, the search's
+   shortcut, in-page tabs, dialogs, select-all, menus that close and chart
+   tooltips. Icons are drawn by the server (ds.Icon), not here. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -90,13 +91,58 @@
   document.addEventListener('focusin', function (e) { var t = tipTarget(e.target); if (t) { var r = t.getBoundingClientRect(); showTip(t.getAttribute('data-tip'), r.left + r.width / 2, r.top + 8); } });
   document.addEventListener('focusout', hideTip);
   document.addEventListener('click', click);
+  /* The header's search: "/" (outside a field) or Ctrl/Cmd+K goes to it. */
+  function typing(t) { return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); }
   document.addEventListener('keydown', function (e) {
+    var find = document.querySelector('.erp-shell-search input');
+    if (find && ((e.key === '/' && !typing(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) ||
+        ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')))) {
+      e.preventDefault(); find.focus(); find.select(); return;
+    }
     if (e.key !== 'Escape') return;
     var menus = closeMenus(null);
     for (var k = 0; k < menus.length; k++) { var s = menus[k].querySelector('summary'); if (s) s.focus(); }
   });
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();
+  /* The side bar's modules (details sharing a name, one open at a time
+     without script): each summary says whether its module is open, and the
+     module last opened on this browser opens again on a page of no module
+     (the home page); a page of a module opens its own (the server). */
+  var MODULES = 'details[name="erp-nav-module"]';
+  function modules() {
+    var all = document.querySelectorAll(MODULES), i, open = false, s;
+    for (i = 0; i < all.length; i++) open = open || all[i].open;
+    var kept = stored('erp-nav-module');
+    for (i = 0; i < all.length; i++) {
+      if (!open && kept && all[i].getAttribute('data-erp-module') === kept) all[i].open = true;
+      s = all[i].querySelector('summary'); if (s) s.setAttribute('aria-expanded', all[i].open ? 'true' : 'false');
+    }
+  }
+  document.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (!d.matches || !d.matches(MODULES)) return;
+    var s = d.querySelector('summary'); if (s) s.setAttribute('aria-expanded', d.open ? 'true' : 'false');
+    if (d.open) store('erp-nav-module', d.getAttribute('data-erp-module') || '');
+    else if (stored('erp-nav-module') === d.getAttribute('data-erp-module') && !document.querySelector(MODULES + '[open]')) store('erp-nav-module', '');
+  }, true);
+
+  /* The side bar's colour, the person's (the fragment of their
+     preferences gives it): kept on this browser so the next page has it
+     before the fragment comes; the default is no attribute. */
+  function sidebar(value) {
+    var shell = document.querySelector('.erp-shell');
+    if (!shell || !value) return;
+    if (value === 'indigo') shell.removeAttribute('data-erp-sidebar'); else shell.setAttribute('data-erp-sidebar', value);
+  }
+  document.addEventListener('htmx:afterSettle', function () {
+    var q = document.querySelector('[data-erp-sidebar-value]');
+    if (!q) return;
+    var v = q.getAttribute('data-erp-sidebar-value');
+    store('erp-sidebar', v); sidebar(v);
+  });
+
+  function ready() { sync(); modules(); sidebar(stored('erp-sidebar')); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
   /* htmx swaps a fragment in: its switches say what is chosen too. */
   document.addEventListener('htmx:afterSwap', sync);
 })();

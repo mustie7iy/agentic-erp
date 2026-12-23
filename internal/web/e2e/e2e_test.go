@@ -598,7 +598,7 @@ func TestSignInInTheBrowser(t *testing.T) {
 	}
 	// Sign-out is in the shell's account menu (ADR-0085 §5).
 	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("header details.erp-menu > summary")),
-		chromedp.Click(chromedp.CSS("header form button"))); err != nil {
+		chromedp.Click(chromedp.CSS("header form.erp-shell-signout button"))); err != nil {
 		t.Fatal(err)
 	}
 	pgtest.Eventually(t, 20*time.Second, func() bool {
