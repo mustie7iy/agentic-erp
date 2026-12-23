@@ -5901,6 +5901,8 @@ erDiagram
     date valid_until "not before quotation_date"
     char currency
     bigint net_amount "sum of the items'"
+    bigint tax_amount "the items' output tax, not negative; none before V244"
+    int tax_revision "the revision it was calculated at; shown while it is revision's"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
     int version
@@ -6129,7 +6131,16 @@ erDiagram
   moves `revision` (1 as made, `quotation_revision_positive`) by one to a
   revision kept in `sales.quotation_revision`. The application may update
   `status`, `valid_until`, `net_amount`, `revision`, `version` and
-  `updated_by` alone and delete nothing.
+  `updated_by` alone and delete nothing. V244 (migration 000602; ADR-0067
+  As built V244) adds `tax_amount`, the output tax of its items as
+  calculated when it was made or last revised (`quotation_tax_not_negative`;
+  none for a quotation made before V244 and not revised since), with
+  `tax_revision`, the revision it was calculated at, set with it and not
+  after `revision` (`quotation_tax_revision`): it is shown only while that
+  is the quotation's revision, so a revision the previous version writes
+  during a rolling release hides it rather than shows it beside another
+  net value. The customer's answer leaves both as they are, a revision may
+  calculate the tax again, and the application may update both.
   The list reads a company's quotations by date and a customer's
   (`quotation_by_date`, `quotation_by_customer`).
 - `sales.quotation_item`: a description, and an item key when it has

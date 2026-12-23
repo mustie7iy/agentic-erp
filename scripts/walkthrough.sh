@@ -9505,13 +9505,16 @@ step_catalog() {
 # representative, makes a quotation to the customer of step_customer,
 # valid for thirty days, and reads it back with each item's value and its
 # net value; an input tax code and an unknown unit are refused naming the
-# item's own field; she records that Northwind accepted it, once. T78a2
+# item's own field; she records that Northwind accepted it, once. V244
+# (ADR-0067, As built V244): the quotation shows its GST, the output tax
+# its items' codes give on its date, and its value with it. T78a2
 # (ADR-0067, As built T78a2): she revises a second, open quotation, an
 # item's quantity and its validity, kept as revision 2 with its values
-# before and after; the accepted quotation is not revised. Nothing is
-# posted. QUOTATION is the accepted quotation for later steps.
+# before and after, and its GST calculated again; the accepted quotation
+# is not revised. Nothing is posted. QUOTATION is the accepted quotation
+# for later steps.
 step_quotation() {
-  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after; nothing posted"
+  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value and the GST shown on it; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after, its GST calculated again; nothing posted"
   local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
@@ -9524,12 +9527,13 @@ step_quotation() {
   say "Northwind Traders asks for a price for 120 machined brackets and their installation. Sally makes a"
   say "quotation, valid until $until. An item names what is sold by a description and Maple's own item key (there is"
   say "no material master), with its quantity, its price, the revenue account its billing will credit and the"
-  say "output tax code it will be billed with. Amounts are net: the GST is calculated when the order is billed"
-  say "(ADR-0067 §3). 2.5 hours at 95.01 are 237.525: 237.53, rounded half away from zero."
+  say "output tax code it will be billed with. Item amounts are net; the quotation shows the GST its items' codes"
+  say "give on its date, 5% of 1,737.53, 86.8765, so 86.88 (V244), and the invoice calculates it again on its own"
+  say "date (ADR-0067 §3). 2.5 hours at 95.01 are 237.525: 237.53, rounded half away from zero."
   item1="{\"item_key\": \"BRACKET-M8\", \"description\": \"Machined bracket M8\", \"quantity\": {\"value\": \"120\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"12.50\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
   item2="{\"description\": \"Installation on site\", \"quantity\": {\"value\": \"2.5\", \"unit\": \"H\"}, \"unit_price\": {\"amount\": \"95.01\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
   before=$(company_day)
-  api 201 '"quotation \(.document_number) to \(.customer_number) \(.customer_name), \(.company_code) \(.company_name): \(.status), made \(.quotation_date), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.item_key // "-") \(.description): \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) per \(.price_unit) = \(.net_amount.amount), on \(.account_number) \(.account_name), \(.tax_code // "no tax code")")' \
+  api 201 '"quotation \(.document_number) to \(.customer_number) \(.customer_name), \(.company_code) \(.company_name): \(.status), made \(.quotation_date), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency), GST \(.tax_amount.amount), with it \(.gross_amount.amount)", (.items[] | "  item \(.item_no) \(.item_key // "-") \(.description): \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) per \(.price_unit) = \(.net_amount.amount), on \(.account_number) \(.account_name), \(.tax_code // "no tax code")")' \
     createQuotation -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [$item1, $item2]}"
   quotation=$(field .id)
   number=$(field .document_number)
@@ -9537,6 +9541,7 @@ step_quotation() {
   expect_today "the quotation's date, Maple's today" "$(field .quotation_date)" "$before"
   expect "each item's net value" "$(field '[.items[] | .net_amount.amount] | join(" ")')" "1500.00 237.53"
   expect "the net value" "$(field '"\(.net_amount.amount) \(.net_amount.currency)"')" "1737.53 CAD"
+  expect "the GST shown and the value with it" "$(field '"\(.tax_amount.amount) \(.gross_amount.amount) \(.gross_amount.currency)"')" "86.88 1824.41 CAD"
   expect "the customer by name" "$(field .customer_name)" "Northwind Traders"
   say "Read back, it is the same quotation, and it is among Northwind's open ones:"
   api 200 '"quotation \(.document_number): \(.status), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency), \(.items | length) items"' \
@@ -9556,7 +9561,7 @@ step_quotation() {
   say "Northwind accepts. Sally records the answer at the version she read; it is recorded once:"
   QUIET=1 api 200 '' getQuotation -p "id=$quotation"
   api 200 '"quotation \(.document_number): \(.status), version \(.version)"' acceptQuotation -p "id=$quotation" -if-match "$ETAG"
-  expect "the accepted quotation" "$(field '"\(.status) \(.version) \(.net_amount.amount)"')" "accepted 2 1737.53"
+  expect "the accepted quotation" "$(field '"\(.status) \(.version) \(.net_amount.amount) \(.tax_amount.amount)"')" "accepted 2 1737.53 86.88"
   refused 409 sales.invalid_status declineQuotation -p "id=$quotation" -if-match "$ETAG"
   QUIET=1 api 200 '' listQuotations -p "customer_id=$customer" -p status=accepted
   expect "the customer's accepted quotations" "$(field '[.items[].document_number] | join(" ")')" "$number"
@@ -9571,6 +9576,7 @@ step_quotation() {
     changeQuotation -p "id=$second" -if-match "$ETAG" \
     -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
   expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
+  expect "its GST calculated again, 5% of 750.00" "$(field '"\(.tax_amount.amount) \(.gross_amount.amount)"')" "37.50 787.50"
   api 200 '.items[] | "  revision \(.revision) by \(.created_by_name), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
     listQuotationRevisions -p "id=$second"
   expect "revision 2, before and after" \

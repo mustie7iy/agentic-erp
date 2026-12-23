@@ -38,6 +38,10 @@ const QuotationRange = "quotation"
 // those no revision removed (T78a2). Amounts are minor units of Currency,
 // whose minor-unit digits are Exponent; Net is the sum of the items' net
 // values. Revision is 1 as made, then the number of its latest revision.
+// Tax is the output tax of its items as calculated when it was made or
+// last revised (V244): nil for one made before V244 and not revised
+// since, and for one whose latest revision did not calculate it (one the
+// previous version wrote during a rolling release, migration 000602).
 type Quotation struct {
 	ID             uuid.UUID
 	DocumentNumber string
@@ -48,6 +52,7 @@ type Quotation struct {
 	Currency       string
 	Exponent       int
 	Net            money.Minor
+	Tax            *money.Minor
 	Status         string
 	Revision       int32
 	Items          []Item
@@ -68,14 +73,14 @@ type QuotationInput struct {
 }
 
 var quotationSelect = `SELECT q.id, q.document_number, q.legal_entity_id, q.customer_id, q.quotation_date, q.valid_until, q.currency, c.exponent,
-		q.net_amount, q.status, q.revision, ` + itemsJSONWhere("quotation_item", "quotation_id", "q", "", standingQuotationItems) + `,
+		q.net_amount, CASE WHEN q.tax_revision = q.revision THEN q.tax_amount END, q.status, q.revision, ` + itemsJSONWhere("quotation_item", "quotation_id", "q", "", standingQuotationItems) + `,
 		q.version, q.created_at, q.created_by, q.updated_at, q.updated_by
 	FROM sales.quotation q JOIN ref.currency c ON c.code = q.currency`
 
 func scanQuotation(row pgx.Row) (Quotation, error) {
 	var q Quotation
 	err := row.Scan(&q.ID, &q.DocumentNumber, &q.LegalEntityID, &q.CustomerID, &q.QuotationDate, &q.ValidUntil, &q.Currency, &q.Exponent,
-		&q.Net, &q.Status, &q.Revision, &q.Items, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
+		&q.Net, &q.Tax, &q.Status, &q.Revision, &q.Items, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
 	return q, errs.Wrapf(err, "scan quotation")
 }
 
@@ -129,8 +134,9 @@ func GetQuotation(ctx context.Context, id uuid.UUID) (Quotation, error) {
 
 // MakeQuotation makes a quotation to a customer (ADR-0067 §2-§4): open,
 // dated the company's date today, numbered from the company's quotation
-// range of that date's fiscal year, its items checked and priced and its
-// net value their sum. It publishes QuotationChanged with its audit
+// range of that date's fiscal year, its items checked and priced, its
+// net value their sum and its output tax calculated (quotationTax, V244).
+// It publishes QuotationChanged with its audit
 // record. Nothing is posted.
 func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quotation, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -160,11 +166,15 @@ func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quota
 	if err != nil {
 		return Quotation{}, err
 	}
+	tax, err := e.quotationTax(ctx, le, number, doc.date, in.Currency, items, net)
+	if err != nil {
+		return Quotation{}, err
+	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.quotation (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_date, valid_until,
-			currency, net_amount, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
-		p.TenantID, id, number, le.ID, in.CustomerID, doc.date, in.ValidUntil, in.Currency, net, Open, p.ID); err != nil {
+			currency, net_amount, tax_amount, tax_revision, status, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11, $12, $12)`,
+		p.TenantID, id, number, le.ID, in.CustomerID, doc.date, in.ValidUntil, in.Currency, net, tax, Open, p.ID); err != nil {
 		return Quotation{}, fmt.Errorf("sales: insert quotation %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, "quotation_item", "quotation_id", p.TenantID, id, items, nil); err != nil {
@@ -373,7 +383,8 @@ func validOn(q Quotation, today time.Time, zone *time.Location) error {
 // publishes QuotationChanged in the same transaction (ADR-0007,
 // ADR-0011); before is its status before, nil when it had none. The event
 // names the customer by id and number, never by name (product owner,
-// 2026-11-05), and carries the net value and the revision, not the items.
+// 2026-11-05), and carries the net value and the revision, not the items;
+// the audit detail adds the output tax (V244), null when it has none.
 // extra is what the action adds to the audit detail, nil for nothing.
 func recordQuotation(ctx context.Context, action string, q Quotation, le tenancy.Entity, customer partner.Named, before *string,
 	extra map[string]any) error {
@@ -383,7 +394,17 @@ func recordQuotation(ctx context.Context, action string, q Quotation, le tenancy
 		"quotation_date": q.QuotationDate.Format(time.DateOnly), "valid_until": q.ValidUntil.Format(time.DateOnly), "net_amount": net,
 		"status": q.Status, "status_before": before, "version": q.Version, "revision": q.Revision}
 	detail := map[string]any{"document_number": q.DocumentNumber, "customer_id": q.CustomerID, "status": q.Status, "status_before": before,
-		"valid_until": q.ValidUntil.Format(time.DateOnly), "net_amount": net, "items": len(q.Items)}
+		"valid_until": q.ValidUntil.Format(time.DateOnly), "net_amount": net, "tax_amount": eventAmount(q.Tax, q.Currency, q.Exponent),
+		"items": len(q.Items)}
 	maps.Copy(detail, extra)
 	return record(ctx, action, "quotation", "quotation_changed", q.ID, detail, payload)
+}
+
+// eventAmount is an optional amount as events and audit details give one,
+// nil for none.
+func eventAmount(m *money.Minor, currency string, exp int) any {
+	if m == nil {
+		return nil
+	}
+	return money.EventAmount(*m, currency, exp)
 }

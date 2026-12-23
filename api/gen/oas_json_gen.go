@@ -286893,6 +286893,18 @@ func (s *Quotation) encodeFields(e *jx.Encoder) {
 		s.NetAmount.Encode(e)
 	}
 	{
+		if s.TaxAmount.Set {
+			e.FieldStart("tax_amount")
+			s.TaxAmount.Encode(e)
+		}
+	}
+	{
+		if s.GrossAmount.Set {
+			e.FieldStart("gross_amount")
+			s.GrossAmount.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("status")
 		e.Str(s.Status)
 	}
@@ -286910,7 +286922,7 @@ func (s *Quotation) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfQuotation = [20]string{
+var jsonFieldsNameOfQuotation = [22]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -286928,9 +286940,11 @@ var jsonFieldsNameOfQuotation = [20]string{
 	14: "valid_until",
 	15: "currency",
 	16: "net_amount",
-	17: "status",
-	18: "revision",
-	19: "items",
+	17: "tax_amount",
+	18: "gross_amount",
+	19: "status",
+	20: "revision",
+	21: "items",
 }
 
 // Decode decodes Quotation from json.
@@ -287142,8 +287156,28 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
+		case "tax_amount":
+			if err := func() error {
+				s.TaxAmount.Reset()
+				if err := s.TaxAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_amount\"")
+			}
+		case "gross_amount":
+			if err := func() error {
+				s.GrossAmount.Reset()
+				if err := s.GrossAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"gross_amount\"")
+			}
 		case "status":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -287155,7 +287189,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "revision":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.Revision = int32(v)
@@ -287167,7 +287201,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"revision\"")
 			}
 		case "items":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				s.Items = make([]SalesItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -287196,7 +287230,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11011111,
 		0b11111111,
-		0b00001111,
+		0b00111001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

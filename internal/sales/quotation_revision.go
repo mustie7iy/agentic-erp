@@ -77,12 +77,13 @@ func revisedItem(ch ItemChange, it Item) RevisedItem {
 // revised is what a revision makes of a quotation: the items that stand
 // after it, the changes of those it changed, added or removed (by item
 // number), the items it priced again and those it added, as they are
-// after it, its net value and its validity.
+// after it, its net value, its output tax calculated again (V244) and its
+// validity.
 type revised struct {
 	items         []Item
 	changes       []RevisedItem
 	priced, added []Item
-	net           money.Minor
+	net, tax      money.Minor
 	validUntil    time.Time
 }
 
@@ -130,11 +131,13 @@ func (e *Endpoints) ReviseQuotation(ctx context.Context, id uuid.UUID, ifMatch f
 }
 
 // revisionDetail is the audit detail a revision adds: its number and
-// reason, how many items it changed, the net value and validity before,
-// and the default jurisdictions of the items it added.
+// reason, how many items it changed, the net value, output tax (null for
+// none, V244) and validity before, and the default jurisdictions of the
+// items it added.
 func revisionDetail(q Quotation, r revised, reason *string) map[string]any {
 	detail := map[string]any{"revision": q.Revision + 1, "reason": reason, "items_changed": len(r.changes),
-		"net_amount_before": money.EventAmount(q.Net, q.Currency, q.Exponent), "valid_until_before": q.ValidUntil.Format(time.DateOnly)}
+		"net_amount_before": money.EventAmount(q.Net, q.Currency, q.Exponent), "tax_amount_before": eventAmount(q.Tax, q.Currency, q.Exponent),
+		"valid_until_before": q.ValidUntil.Format(time.DateOnly)}
 	if defaults := jurisdictionDefaults(r.added); defaults != nil {
 		detail["tax_jurisdiction_defaults"] = defaults
 	}
@@ -145,7 +148,10 @@ func revisionDetail(q Quotation, r revised, reason *string) map[string]any {
 // valid on the company's date today: its validity, not before that date
 // (422 sales.invalid_validity), and its items (reviseItems) priced on the
 // quotation's own date, the date its prices were determined on; a request
-// that changes nothing is refused (422 sales.nothing_changed).
+// that changes nothing is refused (422 sales.nothing_changed). The items'
+// output tax is calculated again on that date (quotationTax, V244), also
+// when only the validity moves: a quotation made before V244 shows its tax
+// from its first revision on.
 func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenancy.Entity, in QuotationChangeInput) (revised, error) {
 	doc, err := e.document(ctx, tx, le, q.CustomerID, q.Currency)
 	if err != nil {
@@ -175,6 +181,9 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 	}
 	if r.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return revised{}, errTooLarge()
+	}
+	if r.tax, err = e.quotationTax(ctx, le, q.DocumentNumber, q.QuotationDate, q.Currency, r.items, r.net); err != nil {
+		return revised{}, err
 	}
 	return r, nil
 }
@@ -310,7 +319,7 @@ func addQuotationItems(ctx context.Context, tx pgx.Tx, check itemCheck, q Quotat
 
 // writeRevision keeps the revision as the quotation's next and writes the
 // items it changed, removed and added and the quotation's validity, net
-// value, revision and version. The revision is written first: the
+// value, output tax, revision and version. The revision is written first: the
 // quotation's and its items' rules find it (quotation_answered_once,
 // quotation_item_revised, quotation_item_added_kept).
 func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string, q Quotation, r revised, reason *string) error {
@@ -345,8 +354,9 @@ func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name stri
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE sales.quotation SET valid_until = $2, net_amount = $3, revision = $4, version = version + 1, updated_by = $5
-		WHERE id = $1`, q.ID, r.validUntil, r.net, no, p.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE sales.quotation SET valid_until = $2, net_amount = $3, tax_amount = $6, tax_revision = $4, revision = $4,
+			version = version + 1, updated_by = $5
+		WHERE id = $1`, q.ID, r.validUntil, r.net, no, p.ID, r.tax); err != nil {
 		return fmt.Errorf("sales: write revision %d of quotation %s: %w", no, q.ID, err)
 	}
 	return nil

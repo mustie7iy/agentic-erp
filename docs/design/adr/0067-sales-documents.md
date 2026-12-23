@@ -2906,3 +2906,64 @@ person may change per item (from memory, for the specialist).
   T53l1) still dates an open order's receipt from the order's requested
   delivery date, one flow per order: splitting it by the items' own days
   is remainder (listed for the product owner); (9) no web screen (January).
+
+### V244 Output tax shown on a quotation (migration 000602)
+
+Approved list V244 (product owner 2026-12-02, 2026-12-20; "later:
+quotation variants", the tax shown on it). SAP's VA21 shows a quotation's
+tax beside its net value, from the pricing procedure's tax condition
+(from memory, for the specialist).
+
+- `internal/sales/quotation_tax.go` (`quotationTax`); `credit.go`
+  (`openOrder.Kind`, `openOrder.kind`: the valuation's refusals and
+  errors name a quotation as they name a sales order); `quotations.go`
+  (`Quotation.Tax`, `MakeQuotation` writes it, the audit detail's
+  `tax_amount`, `eventAmount`); `quotation_revision.go` (`revised.tax`,
+  `revise` calculates it again, `writeRevision` writes it, the audit
+  detail's `tax_amount_before`); `quotation_api.go` (`tax_amount`,
+  `gross_amount`).
+- Migration 000602: `sales.quotation.tax_amount` (none or not negative,
+  `quotation_tax_not_negative`) and `tax_revision`, the revision it was
+  calculated at (set with it, not after `revision`,
+  `quotation_tax_revision`); the tax is read only while `tax_revision` is
+  the quotation's `revision` (`quotationSelect`), so a revision the
+  previous version writes during a rolling release, which leaves the tax
+  as it was, hides it until the next revision rather than showing it
+  beside a net value it was not calculated on (review:V244 round 1);
+  `check_quotation_change` re-created so
+  the customer's answer leaves it as it was (`quotation_answered_once`,
+  for the tables' owner too) while a revision kept may calculate it
+  again; the grant of its update (03-data-model §3.29). Schema tests in
+  `db/sales_quotation_tax_test.go`; the down refuses while a quotation
+  shows its tax and restores 000551's rule.
+- Contract, additive, no new operation and no new code:
+  `Quotation.tax_amount` and `gross_amount` (read-only, absent together);
+  `createQuotation` and `changeQuotation` say how they are calculated and
+  that `sales.amount_too_large` and `sales.unknown_tax_code` (both listed
+  already) refuse a value with its tax out of range and a code no longer
+  an output code on the quotation's date.
+- Walkthrough `step_quotation` (Step 62) extended: the GST of the
+  quotation as made (86.88 on 1,737.53 at GO5) and as revised (37.50 on
+  750.00).
+- **Decided by default (no tax rule, rate or legal reference of its
+  own):** (1) the tax is the one the product already calculates for a
+  sales order's value with its tax (`valuation.gross`, ADR-0066 As built
+  T77b): the calculator's (`internal/tax`) over the items that carry an
+  output tax code, on the quotation's date, rounded as the company's tax
+  settings say, which is how receivables calculates an invoice's
+  (ADR-0063 §4); the quotation's date stands in for the invoice date as
+  the order's date does for the credit check, and the invoice calculates
+  its tax again at its own date; (2) kept on the quotation as calculated
+  when it was made and at each revision (a revision of the validity alone
+  included), not calculated on each read: the quotation shows what the
+  customer was given even after a tax code's configuration changes, and a
+  list reads no tax codes; (3) a quotation made before V244 shows none
+  (`tax_amount` and `gross_amount` absent) until a revision calculates it;
+  no backfill, and none either after a revision of the previous version
+  until the next; (4) one tax amount for the quotation, in its currency,
+  never converted; the tax per item and per tax code, and the tax in
+  `QuotationChanged` (whose contract is unchanged), are remainder, listed
+  in the quotation variants' later leaf; the audit records carry it; (5)
+  a revision does not keep the tax before and after in
+  `quotation_revision` (its net values do): the revision's audit record
+  has `tax_amount_before`; (6) no web screen (January).

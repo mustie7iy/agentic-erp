@@ -143,6 +143,10 @@ func quotationAPI(q Quotation, refs references) gen.Quotation {
 	for i, it := range q.Items {
 		out.Items[i] = itemAPI(it, q.Currency, q.Exponent, refs)
 	}
+	if q.Tax != nil { // the value with its tax was calculated within an amount's range (quotationTax)
+		out.TaxAmount = gen.NewOptMoney(apitypes.Money(*q.Tax, q.Currency, q.Exponent))
+		out.GrossAmount = gen.NewOptMoney(apitypes.Money(q.Net+*q.Tax, q.Currency, q.Exponent))
+	}
 	return out
 }
 

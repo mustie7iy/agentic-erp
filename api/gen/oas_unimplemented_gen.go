@@ -1000,7 +1000,11 @@ func (UnimplementedHandler) ChangeMaterialPrice(ctx context.Context, req *Materi
 // (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with
 // the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`). An item
 // added asks for no delivery date of its own (V253; 422 `sales.invalid_requested_delivery_date` naming
-// `new_items[i].requested_delivery_date`).
+// `new_items[i].requested_delivery_date`). Each revision calculates the quotation's output tax again
+// over its items as they stand, on the quotation's date (`tax_amount`, `gross_amount`; V244), also
+// when it moves only the validity; a tax code no longer an output code of the company on that date is
+// refused (422 `sales.unknown_tax_code` naming the quotation and the item), and a value with its tax
+// too large for an amount too (422 `sales.amount_too_large`).
 //
 // POST /v1/quotations/{id}:change
 func (UnimplementedHandler) ChangeQuotation(ctx context.Context, req *QuotationChangeRequest, params ChangeQuotationParams) (r ChangeQuotationRes, _ error) {
@@ -3910,11 +3914,16 @@ func (UnimplementedHandler) CreatePurchaseOrderChange(ctx context.Context, req *
 // quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`);
 // `conditions` lists the price and the discounts applied, and `net_amount` is the value less the
 // discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final
-// net price: no discount is taken off it, and its price is its only condition. Amounts are net: the
-// tax is calculated when the order is billed, at the invoice date. A retry with the same
-// `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`). A quotation's item
-// asks for no delivery date of its own (V253): one that sends `requested_delivery_date` is refused
-// (422 `sales.invalid_requested_delivery_date` naming `items[i].requested_delivery_date`).
+// net price: no discount is taken off it, and its price is its only condition. Item amounts are net.
+// The quotation shows its output tax (V244; ADR-0067, As built V244): `tax_amount`, the tax the items'
+// output tax codes give on the quotation's date, rounded as the company's tax settings say, as a sales
+// order's value with its tax is calculated for the customer's credit, and `gross_amount`, its net
+// value plus that tax; an item without a tax code bears none. The invoice calculates its tax again at
+// its own date. A value with its tax too large for an amount is refused (422
+// `sales.amount_too_large`). A retry with the same `Idempotency-Key` answers the quotation created.
+// Human-only (`x-agent: false`). A quotation's item asks for no delivery date of its own (V253): one
+// that sends `requested_delivery_date` is refused (422 `sales.invalid_requested_delivery_date` naming
+// `items[i].requested_delivery_date`).
 //
 // POST /v1/quotations
 func (UnimplementedHandler) CreateQuotation(ctx context.Context, req *QuotationCreate, params CreateQuotationParams) (r CreateQuotationRes, _ error) {
