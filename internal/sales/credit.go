@@ -100,12 +100,42 @@ const openOrders = `SELECT o.document_number, o.order_date, o.currency, x.lines`
 const openOrdersOf = `
 	FROM sales.sales_order o CROSS JOIN LATERAL (
 		SELECT json_agg(json_build_object('item_no', t.item_no, 'net_amount', t.net_amount - p.posted, 'tax_code', t.tax_code) ORDER BY t.item_no) AS lines
-		FROM sales.sales_order_item t CROSS JOIN LATERAL (
-			SELECT coalesce(sum(i.net_amount), 0)::bigint AS posted
-			FROM sales.billing_document_item i JOIN sales.billing_document b ON b.tenant_id = i.tenant_id AND b.id = i.billing_document_id
-			WHERE i.tenant_id = t.tenant_id AND i.sales_order_id = t.sales_order_id AND i.order_item_no = t.item_no AND b.status = 'posted') p
+		FROM sales.sales_order_item t CROSS JOIN LATERAL (` + postedOfItem + `) p
 		WHERE t.tenant_id = o.tenant_id AND t.sales_order_id = o.id AND t.removed_in_change IS NULL AND t.net_amount > p.posted) x
 	WHERE o.legal_entity_id = $1 AND o.status = 'confirmed' AND o.credit_block <> 'blocked' AND x.lines IS NOT NULL`
+
+// postedOfItem is what posted billing documents billed of the order item
+// t (posted): the part of it that is an open item, or paid, and no longer
+// the order's.
+const postedOfItem = `
+			SELECT coalesce(sum(i.net_amount), 0)::bigint AS posted
+			FROM sales.billing_document_item i JOIN sales.billing_document b ON b.tenant_id = i.tenant_id AND b.id = i.billing_document_id
+			WHERE i.tenant_id = t.tenant_id AND i.sales_order_id = t.sales_order_id AND i.order_item_no = t.item_no AND b.status = 'posted'`
+
+// openPart is what is open of the order's items: each item's net value
+// less what posted billing documents billed of it (postedOfItem), read in
+// the transaction under the order's lock; an item billed whole is left
+// out. It is the rule of openOrdersOf for an order whatever its block, and
+// for items as a change leaves them, an item added by it billed of
+// nothing.
+func openPart(ctx context.Context, tx pgx.Tx, o Order, items []OrderItem) ([]OrderItem, error) {
+	rows, _ := tx.Query(ctx, `SELECT t.item_no, p.posted FROM sales.sales_order_item t CROSS JOIN LATERAL (`+postedOfItem+`) p
+		WHERE t.sales_order_id = $1 AND p.posted > 0`, o.ID)
+	posted := map[int32]money.Minor{}
+	var no int32
+	var amount money.Minor
+	if _, err := pgx.ForEachRow(rows, []any{&no, &amount}, func() error { posted[no] = amount; return nil }); err != nil {
+		return nil, fmt.Errorf("sales: what is billed of sales order %s: %w", o.ID, err)
+	}
+	open := make([]OrderItem, 0, len(items))
+	for _, it := range items {
+		if it.Net > posted[it.ItemNo] {
+			it.Net -= posted[it.ItemNo]
+			open = append(open, it)
+		}
+	}
+	return open, nil
+}
 
 // OpenOrders is the sales context's published read for the customer's
 // credit exposure (ADR-0066 §3, As built T77b): how many confirmed
@@ -267,18 +297,33 @@ func (v *valuation) convert(ctx context.Context, o openOrder, amount money.Minor
 	return c.Convert(amount)
 }
 
-// checked is the credit check of an order at its confirmation or its
-// change: the block it gives, the order's gross value in its own currency
-// and in the company's (local), the amount checked in the company's (the
-// whole value at a confirmation, the increase at a change), whose
-// minor-unit digits are exp, and credit's answer.
+// What checked an order's credit (V063): its confirmation, a change of
+// it, or the creation of an outbound delivery of it. The audit record of
+// the check and SalesOrderCreditBlocked name it as `occasion`.
+const (
+	onConfirmation = "confirmation"
+	onChange       = "change"
+	onDelivery     = "delivery"
+)
+
+// checked is the credit check of an order: the block it gives, what
+// checked it (occasion), the order's gross value in its own currency and
+// in the company's (local), the amount checked in the company's (the
+// whole value at a confirmation and of an order blocked already, the
+// increase at a change, what is open of the order at a delivery), whose
+// minor-unit digits are exp, and credit's answer, its exposure without
+// the order. again marks the check of an order blocked already, which a
+// change makes (V063): within the limit it lifts the block, over it the
+// block stays and records the value checked.
 type checked struct {
-	block  string
-	gross  money.Minor
-	local  money.Minor
-	amount money.Minor
-	exp    int
-	answer CreditCheck
+	block    string
+	occasion string
+	again    bool
+	gross    money.Minor
+	local    money.Minor
+	amount   money.Minor
+	exp      int
+	answer   CreditCheck
 }
 
 // blockRecord is what an order blocked by a check records of its block
@@ -291,10 +336,15 @@ type blockRecord struct {
 	gross, local *money.Minor
 }
 
-// record is c's block record at instant now.
+// record is c's block record at instant now: when the order was blocked
+// and its value then. An order blocked already that a check keeps blocked
+// (again) records the value checked and keeps the date its block began.
 func (c *checked) record(now time.Time) blockRecord {
 	if c == nil || c.block != Blocked {
 		return blockRecord{}
+	}
+	if c.again {
+		return blockRecord{gross: &c.gross, local: &c.local}
 	}
 	return blockRecord{at: &now, gross: &c.gross, local: &c.local}
 }
@@ -309,20 +359,64 @@ func (e *Endpoints) creditCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 	if err != nil {
 		return checked{}, err
 	}
-	items := standing(o.Items) // a removed item is out of the order's value (T78e)
+	c := checked{block: NoBlock, occasion: onConfirmation}
+	if c.gross, c.amount, err = v.value(ctx, linesOf(o, standing(o.Items))); err != nil { // a removed item is out of its value (T78e)
+		return checked{}, err
+	}
+	c.local = c.amount // a draft is billed of nothing: all of it is checked
+	return c, e.ask(ctx, tx, o, le, &c)
+}
+
+// blockedCheck checks an order blocked for credit again when a change
+// moves its value (V063; ADR-0066, As built V063): what is open of the
+// order after the change (valueOpen), with the customer's exposure,
+// which does not hold a blocked order and holds its billed part as open
+// items while unpaid. Within the limit the block is lifted; over it the
+// order stays blocked, recording its whole value.
+func (e *Endpoints) blockedCheck(ctx context.Context, tx pgx.Tx, o Order, after []OrderItem, le tenancy.Entity) (checked, error) {
+	c := checked{block: NoBlock, occasion: onChange, again: true}
+	if err := e.valueOpen(ctx, tx, o, after, le, &c); err != nil {
+		return checked{}, err
+	}
+	return c, e.ask(ctx, tx, o, le, &c)
+}
+
+// ask asks credit about c's amount and gives c the company currency's
+// minor-unit digits.
+func (e *Endpoints) ask(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *checked) error {
+	if err := e.askCredit(ctx, o, le, c); err != nil {
+		return err
+	}
+	return companyExponent(ctx, tx, le, c)
+}
+
+// valueOpen gives c the order's gross value with items, a removed item
+// out of it (T78e), in the order's currency and the company's, which a
+// block records, and as amount what is open of it in the company's: the
+// items less what posted billing documents billed of them (openPart).
+func (e *Endpoints) valueOpen(ctx context.Context, tx pgx.Tx, o Order, items []OrderItem, le tenancy.Entity, c *checked) error {
+	open, err := openPart(ctx, tx, o, standing(items))
+	if err != nil {
+		return err
+	}
+	v, err := e.valuation(ctx, le)
+	if err != nil {
+		return err
+	}
+	if c.gross, c.local, err = v.value(ctx, linesOf(o, standing(items))); err != nil {
+		return err
+	}
+	_, c.amount, err = v.value(ctx, linesOf(o, open))
+	return err
+}
+
+// linesOf is the order with items as its value is calculated.
+func linesOf(o Order, items []OrderItem) openOrder {
 	lines := make([]openLine, len(items))
 	for i, it := range items {
 		lines[i] = openLine{ItemNo: it.ItemNo, Net: it.Net, TaxCode: it.TaxCode}
 	}
-	c := checked{block: NoBlock}
-	if c.gross, c.amount, err = v.value(ctx, openOrder{Number: o.DocumentNumber, Date: o.OrderDate, Currency: o.Currency, Lines: lines}); err != nil {
-		return checked{}, err
-	}
-	c.local = c.amount
-	if err := e.askCredit(ctx, o, le, &c); err != nil {
-		return checked{}, err
-	}
-	return c, companyExponent(ctx, tx, le, &c)
+	return openOrder{Number: o.DocumentNumber, Date: o.OrderDate, Currency: o.Currency, Lines: lines}
 }
 
 // askCredit asks credit whether c's amount is within the order's
@@ -361,17 +455,10 @@ func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o Order, after
 	if err != nil {
 		return checked{}, err
 	}
-	value := func(items []OrderItem) (money.Minor, money.Minor, error) {
-		lines := make([]openLine, len(items))
-		for i, it := range items {
-			lines[i] = openLine{ItemNo: it.ItemNo, Net: it.Net, TaxCode: it.TaxCode}
-		}
-		return v.value(ctx, openOrder{Number: o.DocumentNumber, Date: o.OrderDate, Currency: o.Currency, Lines: lines})
-	}
-	c := checked{block: NoBlock}
+	c := checked{block: NoBlock, occasion: onChange}
 	var inCompany [2]money.Minor                                              // before and after the change
 	for i, items := range [][]OrderItem{standing(o.Items), standing(after)} { // a removed item is out of the order's value (T78e)
-		if c.gross, inCompany[i], err = value(items); err != nil {
+		if c.gross, inCompany[i], err = v.value(ctx, linesOf(o, items)); err != nil {
 			return checked{}, err
 		}
 	}
@@ -384,28 +471,135 @@ func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o Order, after
 	return c, companyExponent(ctx, tx, le, &c)
 }
 
-// blockedEvent is SalesOrderCreditBlocked for the confirmed order: its
-// gross value, the amount checked, and the limit and the exposure it was
-// checked against, the last three in the company's currency.
+// blockedEvent is SalesOrderCreditBlocked for the order: what checked
+// it, its gross value, the amount checked, and the limit and the exposure
+// it was checked against, the last three in the company's currency.
 func (c checked) blockedEvent(o Order, le tenancy.Entity, customerNumber string) outbox.Event {
 	local := func(m money.Minor) map[string]string { return money.EventAmount(m, le.LocalCurrency, c.exp) }
 	return outbox.Event{Context: "sales", Name: "sales_order_credit_blocked", AggregateType: "sales.sales_order", AggregateID: o.ID,
 		Payload: map[string]any{"sales_order_id": o.ID, "document_number": o.DocumentNumber, "legal_entity_id": o.LegalEntityID,
-			"legal_entity_code": le.Code, "customer_id": o.CustomerID, "customer_number": customerNumber,
+			"legal_entity_code": le.Code, "customer_id": o.CustomerID, "customer_number": customerNumber, "occasion": c.occasion,
 			"gross_amount": money.EventAmount(c.gross, o.Currency, o.Exponent), "checked_amount": local(c.amount),
 			"limit": local(c.answer.Limit), "exposure": local(c.answer.Exposure), "version": o.Version}}
 }
 
-// detail is what the confirmation's audit record says of the check: the
-// amount checked, and the limit and the exposure when the customer has a
-// limit.
+// blocks says whether the check blocked an order that was not blocked,
+// which SalesOrderCreditBlocked announces; an order a check keeps blocked
+// (again) was announced when its block began.
+func (c checked) blocks() bool { return c.block == Blocked && !c.again }
+
+// detail is what the audit record of the order's confirmation, change or
+// delivery says of the check: what checked it, the amount checked, and
+// the limit and the exposure when the customer has a limit; for an order
+// blocked already, whether its block stays.
 func (c checked) detail(le tenancy.Entity) map[string]any {
-	d := map[string]any{"amount": money.EventAmount(c.amount, le.LocalCurrency, c.exp), "has_limit": c.answer.HasLimit}
+	d := map[string]any{"occasion": c.occasion, "amount": money.EventAmount(c.amount, le.LocalCurrency, c.exp), "has_limit": c.answer.HasLimit}
 	if c.answer.HasLimit {
 		d["limit"] = money.EventAmount(c.answer.Limit, le.LocalCurrency, c.exp)
 		d["exposure"] = money.EventAmount(c.answer.Exposure, le.LocalCurrency, c.exp)
 	}
+	if c.again {
+		d["block_kept"] = c.block == Blocked
+	}
 	return d
+}
+
+// atDelivery is the credit check of an order at an outbound delivery's
+// creation: the order's company and the check, nil when none was made.
+type atDelivery struct {
+	le    tenancy.Entity
+	check *checked
+}
+
+// deliveryCheck checks an order's credit again at the creation of an
+// outbound delivery of it (V063; ADR-0066, As built V063): the customer's
+// exposure, which holds what is open of the order (it is confirmed and
+// not blocked), is compared with the limit, so a customer that went over
+// its limit since the order was confirmed is stopped before anything
+// ships. An order a credit manager released is not checked: the release
+// is their decision, which a change raising the order's value ends
+// (T78d). Credit is asked first and the order valued only for a customer
+// with a limit in effect, so a customer without one is answered without a
+// valuation; with one, the exposure has valued the order already. The
+// amount checked is what is open of the order, and the exposure reported
+// is without it, as at a confirmation. A check that finds the customer
+// over the limit blocks the order (atDelivery.block).
+func (e *Endpoints) deliveryCheck(ctx context.Context, tx pgx.Tx, o Order) (atDelivery, error) {
+	if o.CreditBlock != NoBlock {
+		return atDelivery{}, nil // released; a blocked order takes no delivery (shippable)
+	}
+	le, _, err := e.LegalEntities.Entity(ctx, o.LegalEntityID) // a stored order's legal entity exists
+	if err != nil {
+		return atDelivery{}, fmt.Errorf("sales: company of sales order %s: %w", o.ID, err)
+	}
+	c := checked{block: NoBlock, occasion: onDelivery}
+	if err := e.askCredit(ctx, o, le, &c); err != nil {
+		return atDelivery{}, err
+	}
+	if c.answer.HasLimit {
+		if err := e.deliveryValue(ctx, tx, o, le, &c); err != nil {
+			return atDelivery{}, err
+		}
+	}
+	return atDelivery{le: le, check: &c}, companyExponent(ctx, tx, le, &c)
+}
+
+// block blocks the order, read under its row lock, when the check found
+// its customer over the limit, recording the block (As built T77e) at
+// instant now; the change rule admits a confirmed order's block without a
+// change (sales_order_confirmed_once, migration 000636).
+func (d atDelivery) block(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, now time.Time) error {
+	if !d.blocked() {
+		return nil
+	}
+	rec := d.check.record(now)
+	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order SET credit_block = $2, credit_blocked_at = $3, credit_block_gross = $4,
+			credit_block_gross_local = $5, version = version + 1, updated_by = $6 WHERE id = $1 AND credit_block = $7`,
+		o.ID, Blocked, rec.at, rec.gross, rec.local, p.ID, NoBlock); err != nil {
+		return fmt.Errorf("sales: block sales order %s at its delivery: %w", o.ID, err)
+	}
+	return nil
+}
+
+// blocked says whether the check blocked the order.
+func (d atDelivery) blocked() bool { return d.check != nil && d.check.block == Blocked }
+
+// detail is what the shipping's audit record says of the check, nil when
+// none was made.
+func (d atDelivery) detail() map[string]any {
+	if d.check == nil {
+		return nil
+	}
+	return d.check.detail(d.le)
+}
+
+// record audits the block the check made, once the delivery holds the
+// order's items, and publishes the order as SalesOrderChanged and
+// SalesOrderCreditBlocked (recordOrder), naming the delivery whose
+// creation checked it. A check that blocked nothing records nothing more
+// than the shipping's audit record says.
+func (d atDelivery) record(ctx context.Context, tx pgx.Tx, o Order, customerNumber string, delivery map[string]any) error {
+	if !d.blocked() {
+		return nil
+	}
+	after, err := loadOrder(ctx, tx, o.ID, false)
+	if err != nil {
+		return err
+	}
+	return recordOrder(ctx, "sales.sales_order.check_credit", after, d.le, customerNumber, &o.Status, d.check, delivery)
+}
+
+// deliveryValue gives c the order's value (valueOpen), what is open of
+// it being its part of the exposure credit answered with, which it takes
+// out of that exposure, valued from the same lines the same way. Both
+// are read in the request's transaction under the order's lock, as the
+// exposure was.
+func (e *Endpoints) deliveryValue(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *checked) error {
+	if err := e.valueOpen(ctx, tx, o, o.Items, le, c); err != nil {
+		return err
+	}
+	c.answer.Exposure -= c.amount // in range: the exposure holds the amount
+	return nil
 }
 
 // ReleaseCreditBlock releases the credit block of an order confirmed

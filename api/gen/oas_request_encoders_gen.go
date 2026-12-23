@@ -1378,6 +1378,20 @@ func encodeCreateDunningBlockRequest(
 	return nil
 }
 
+func encodeCreateDunningRecipientRequest(
+	req *DunningRecipientCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateDunningRunRequest(
 	req *DunningRunCreate,
 	r *http.Request,
@@ -4444,6 +4458,20 @@ func encodeUpdateCycleCountMaterialRequest(
 
 func encodeUpdateDisputeCaseRequest(
 	req *DisputeCaseUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateDunningRecipientRequest(
+	req *DunningRecipientUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"

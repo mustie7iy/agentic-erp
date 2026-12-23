@@ -19808,7 +19808,8 @@ func (s *BillingDocumentCancel) SetCancellationDate(val OptDate) {
 }
 
 // Create a billing document for a sales order: it bills what is delivered of the order's items and not
-// yet billed. It is created `created`.
+// yet billed, and, of a confirmed order, what is ordered of its items billed as ordered
+// (`billing_basis` `order`, V287) and not yet billed, with no delivery. It is created `created`.
 // Ref: #/components/schemas/BillingDocumentCreate
 type BillingDocumentCreate struct {
 	// The sales order to bill: one of a company the caller may act in.
@@ -19907,6 +19908,11 @@ type BillingDocumentItem struct {
 	UnitPrice Money `json:"unit_price"`
 	// The quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what
+	// is ordered, with no delivery (a service or a charge). A billing document's item has its order
+	// item's. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
+	BillingBasis string `json:"billing_basis"`
 	// Where the unit price came from: `manual`, entered with the item; `price_list`, the price record
 	// valid for the item key on the document's date when the item was created (ADR-0067 §10). The price
 	// is fixed on the item: a later price record does not change it. Open enumeration: clients must accept
@@ -19979,6 +19985,11 @@ func (s *BillingDocumentItem) GetUnitPrice() Money {
 // GetPriceUnit returns the value of PriceUnit.
 func (s *BillingDocumentItem) GetPriceUnit() int32 {
 	return s.PriceUnit
+}
+
+// GetBillingBasis returns the value of BillingBasis.
+func (s *BillingDocumentItem) GetBillingBasis() string {
+	return s.BillingBasis
 }
 
 // GetPriceSource returns the value of PriceSource.
@@ -20069,6 +20080,11 @@ func (s *BillingDocumentItem) SetUnitPrice(val Money) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *BillingDocumentItem) SetPriceUnit(val int32) {
 	s.PriceUnit = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *BillingDocumentItem) SetBillingBasis(val string) {
+	s.BillingBasis = val
 }
 
 // SetPriceSource sets the value of PriceSource.
@@ -31750,6 +31766,7 @@ func (*ConflictHeaders) createCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) createDisputeCaseRes()                           {}
 func (*ConflictHeaders) createDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) createDunningBlockRes()                          {}
+func (*ConflictHeaders) createDunningRecipientRes()                      {}
 func (*ConflictHeaders) createDunningRunRes()                            {}
 func (*ConflictHeaders) createEntryTemplateRes()                         {}
 func (*ConflictHeaders) createExchangeRateRes()                          {}
@@ -31866,6 +31883,7 @@ func (*ConflictHeaders) getCreditExposureRes()                           {}
 func (*ConflictHeaders) getCustomerSalesDataRes()                        {}
 func (*ConflictHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
+func (*ConflictHeaders) getDunningLetterRes()                            {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
@@ -32059,6 +32077,7 @@ func (*ConflictHeaders) runAnalyticsQueryRes()                           {}
 func (*ConflictHeaders) runBalanceCarryForwardRes()                      {}
 func (*ConflictHeaders) runReportRes()                                   {}
 func (*ConflictHeaders) scheduleReportRes()                              {}
+func (*ConflictHeaders) sendDunningRunRes()                              {}
 func (*ConflictHeaders) sendOutgoingEInvoiceRes()                        {}
 func (*ConflictHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*ConflictHeaders) settleInternalOrderRes()                         {}
@@ -32101,6 +32120,7 @@ func (*ConflictHeaders) updateCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) updateCycleCountIndicatorRes()                   {}
 func (*ConflictHeaders) updateCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) updateDisputeCaseRes()                           {}
+func (*ConflictHeaders) updateDunningRecipientRes()                      {}
 func (*ConflictHeaders) updateEntryTemplateRes()                         {}
 func (*ConflictHeaders) updateInternalOrderSettlementRuleRes()           {}
 func (*ConflictHeaders) updateLeaseContractRes()                         {}
@@ -32197,7 +32217,13 @@ type Connector struct {
 	// compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 	// service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 	// outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-	// one active `gts` connector at most (409 `integration.plant_has_gts`).
+	// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+	// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+	// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+	// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+	// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+	// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+	// `integration.mail_server_exists`.
 	Settings ConnectorSettings `json:"settings"`
 	// A reference to the credentials in the vault, under the tenant's own namespace:
 	// `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other
@@ -32368,7 +32394,13 @@ type ConnectorCreate struct {
 	// compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 	// service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 	// outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-	// one active `gts` connector at most (409 `integration.plant_has_gts`).
+	// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+	// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+	// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+	// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+	// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+	// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+	// `integration.mail_server_exists`.
 	Settings ConnectorCreateSettings `json:"settings"`
 	// A reference to the credentials in the vault, under the tenant's own namespace:
 	// `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other
@@ -32458,7 +32490,13 @@ func (s *ConnectorCreate) SetSecretRef(val OptString) {
 // compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 // service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 // outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-// one active `gts` connector at most (409 `integration.plant_has_gts`).
+// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+// `integration.mail_server_exists`.
 type ConnectorCreateSettings map[string]jx.Raw
 
 func (s *ConnectorCreateSettings) init() ConnectorCreateSettings {
@@ -32604,7 +32642,13 @@ func (*ConnectorPage) listConnectorsRes() {}
 // compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 // service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 // outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-// one active `gts` connector at most (409 `integration.plant_has_gts`).
+// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+// `integration.mail_server_exists`.
 type ConnectorSettings map[string]jx.Raw
 
 func (s *ConnectorSettings) init() ConnectorSettings {
@@ -32656,7 +32700,13 @@ type ConnectorUpdate struct {
 	// compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 	// service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 	// outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-	// one active `gts` connector at most (409 `integration.plant_has_gts`).
+	// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+	// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+	// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+	// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+	// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+	// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+	// `integration.mail_server_exists`.
 	Settings OptConnectorUpdateSettings `json:"settings"`
 	// A reference to the credentials in the vault, under the tenant's own namespace:
 	// `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other
@@ -32731,7 +32781,13 @@ func (s *ConnectorUpdate) SetSecretRef(val OptNilString) {
 // compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the
 // service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose
 // outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by
-// one active `gts` connector at most (409 `integration.plant_has_gts`).
+// one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the
+// tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or
+// `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`),
+// `username`, `from_address` (the address dunning letters come from, without a name) and optionally
+// `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault
+// namespace. A tenant has one active `email` connector: creating or enabling a second answers 409
+// `integration.mail_server_exists`.
 type ConnectorUpdateSettings map[string]jx.Raw
 
 func (s *ConnectorUpdateSettings) init() ConnectorUpdateSettings {
@@ -40601,6 +40657,22 @@ type CreateDunningBlockUnprocessableEntity Problem
 
 func (*CreateDunningBlockUnprocessableEntity) createDunningBlockRes() {}
 
+type CreateDunningRecipientBadRequest Problem
+
+func (*CreateDunningRecipientBadRequest) createDunningRecipientRes() {}
+
+type CreateDunningRecipientForbidden Problem
+
+func (*CreateDunningRecipientForbidden) createDunningRecipientRes() {}
+
+type CreateDunningRecipientPreconditionRequired Problem
+
+func (*CreateDunningRecipientPreconditionRequired) createDunningRecipientRes() {}
+
+type CreateDunningRecipientUnprocessableEntity Problem
+
+func (*CreateDunningRecipientUnprocessableEntity) createDunningRecipientRes() {}
+
 type CreateDunningRunBadRequest Problem
 
 func (*CreateDunningRunBadRequest) createDunningRunRes() {}
@@ -42111,13 +42183,16 @@ type CreditBlockedSalesOrder struct {
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
 	// The order's gross value in its own currency when it was blocked: its items' net values plus their
-	// output tax, as the confirmation or the change that blocked it checked it. Absent for an order
-	// blocked before the block's value was recorded (T77e).
+	// output tax, as the confirmation, the change or the outbound delivery's creation that blocked it
+	// valued it, or the latest change that kept it blocked (V063). Absent for an order blocked before the
+	// block's value was recorded (T77e).
 	GrossAmount OptMoney `json:"gross_amount"`
-	// The same value in the company's currency, as the check compared it with the customer's credit limit
-	// (an order in another currency at the average rate valid on its date). Absent when `gross_amount` is.
+	// The same value in the company's currency (an order in another currency at the average rate valid on
+	// its date). A confirmation compared all of it with the customer's credit limit; a later check
+	// compares what is open of it, not yet billed (V063). Absent when `gross_amount` is.
 	CompanyGrossAmount OptMoney `json:"company_gross_amount"`
-	// When the order was blocked: its confirmation, or the change that blocked it again.
+	// When the order was blocked: its confirmation, the change that blocked it again or the creation of an
+	// outbound delivery of it (V063); a change that keeps it blocked keeps it.
 	BlockedAt time.Time `json:"blocked_at"`
 	// The company's date when the order was blocked.
 	BlockedOn time.Time `json:"blocked_on"`
@@ -48103,6 +48178,15 @@ type CustomerSalesData struct {
 	PriceGroup OptString `json:"price_group"`
 	// The price group's name in the active configuration; absent without a group.
 	PriceGroupName OptString `json:"price_group_name"`
+	// The customer's partial delivery rule in the company (V260), which its sales orders there take when
+	// they are created. `allowed`: an item is delivered in as many deliveries as it takes;
+	// `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery
+	// per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is
+	// refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its
+	// delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	PartialDelivery string `json:"partial_delivery"`
 }
 
 // GetID returns the value of ID.
@@ -48175,6 +48259,11 @@ func (s *CustomerSalesData) GetPriceGroupName() OptString {
 	return s.PriceGroupName
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesData) GetPartialDelivery() string {
+	return s.PartialDelivery
+}
+
 // SetID sets the value of ID.
 func (s *CustomerSalesData) SetID(val uuid.UUID) {
 	s.ID = val
@@ -48245,6 +48334,11 @@ func (s *CustomerSalesData) SetPriceGroupName(val OptString) {
 	s.PriceGroupName = val
 }
 
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesData) SetPartialDelivery(val string) {
+	s.PartialDelivery = val
+}
+
 // Set up a customer's sales data in a company.
 // Ref: #/components/schemas/CustomerSalesDataCreate
 type CustomerSalesDataCreate struct {
@@ -48256,6 +48350,15 @@ type CustomerSalesDataCreate struct {
 	// The customer's price group, one of the active configuration's (`pricing.price_groups`); absent:
 	// none, and the customer takes the general price records.
 	PriceGroup OptString `json:"price_group"`
+	// The customer's partial delivery rule in the company (V260), which each of its sales orders there
+	// takes when it is created; absent: `allowed`. `allowed`: an item is delivered in as many deliveries
+	// as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's
+	// partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking
+	// part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing
+	// part of what its delivery holds (409), and an item something of which is delivered or held keeps its
+	// quantity. Open enumeration: a value not listed here is refused (422
+	// `sales.unknown_partial_delivery`).
+	PartialDelivery OptString `json:"partial_delivery"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -48273,6 +48376,11 @@ func (s *CustomerSalesDataCreate) GetPriceGroup() OptString {
 	return s.PriceGroup
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesDataCreate) GetPartialDelivery() OptString {
+	return s.PartialDelivery
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CustomerSalesDataCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -48286,6 +48394,11 @@ func (s *CustomerSalesDataCreate) SetCustomerID(val uuid.UUID) {
 // SetPriceGroup sets the value of PriceGroup.
 func (s *CustomerSalesDataCreate) SetPriceGroup(val OptString) {
 	s.PriceGroup = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesDataCreate) SetPartialDelivery(val OptString) {
+	s.PartialDelivery = val
 }
 
 // CustomerSalesDataHeaders wraps CustomerSalesData with response headers.
@@ -48369,21 +48482,36 @@ func (s *CustomerSalesDataPage) SetNextPageToken(val OptString) {
 
 func (*CustomerSalesDataPage) listCustomerSalesDataRes() {}
 
-// Merge patch of a customer's sales data: its price group.
+// Merge patch of a customer's sales data: its price group, its partial delivery rule or both; what is
+// absent stays as it is.
 // Ref: #/components/schemas/CustomerSalesDataUpdate
 type CustomerSalesDataUpdate struct {
 	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none.
-	PriceGroup NilString `json:"price_group"`
+	PriceGroup OptNilString `json:"price_group"`
+	// The new partial delivery rule (V260); the customer's orders created from now on take it, those
+	// created before keep theirs. Open enumeration: a value not listed here is refused (422
+	// `sales.unknown_partial_delivery`).
+	PartialDelivery OptString `json:"partial_delivery"`
 }
 
 // GetPriceGroup returns the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) GetPriceGroup() NilString {
+func (s *CustomerSalesDataUpdate) GetPriceGroup() OptNilString {
 	return s.PriceGroup
 }
 
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *CustomerSalesDataUpdate) GetPartialDelivery() OptString {
+	return s.PartialDelivery
+}
+
 // SetPriceGroup sets the value of PriceGroup.
-func (s *CustomerSalesDataUpdate) SetPriceGroup(val NilString) {
+func (s *CustomerSalesDataUpdate) SetPriceGroup(val OptNilString) {
 	s.PriceGroup = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *CustomerSalesDataUpdate) SetPartialDelivery(val OptString) {
+	s.PartialDelivery = val
 }
 
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3).
@@ -54676,6 +54804,317 @@ func (s *DunningChargeDocument) SetReversalDate(val OptDate) {
 	s.ReversalDate = val
 }
 
+// A notice of a dunning run as an e-mail (collections, V071).
+// Ref: #/components/schemas/DunningEmail
+type DunningEmail struct {
+	// The e-mail; absent for a notice never queued (`no_address`). Its Message-ID is
+	// `<id@the sender's domain>`, the same each attempt.
+	ID OptUUID `json:"id"`
+	// The notice (`getDunningLetter`).
+	DunningNoticeID uuid.UUID `json:"dunning_notice_id"`
+	// The customer.
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The notice's dunning level.
+	Level int32 `json:"level"`
+	// `pending`: queued or being sent; `sent`: the tenant's mail server took it; `failed`: the server
+	// refused it or its last attempt failed, sent again with the run (`sendDunningRun`); `withdrawn`: its
+	// run was cancelled before it went; `no_address`: never queued, the customer has no dunning address in
+	// the company. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	Status string `json:"status"`
+	// The address it was queued to; absent for `no_address`.
+	Recipient OptString `json:"recipient"`
+	// The language of its letter; absent for `no_address`.
+	Language OptString `json:"language"`
+	// The attempts made since it was queued.
+	Attempts int32 `json:"attempts"`
+	// When it is tried next, while `pending`.
+	NextAttemptAt OptDateTime `json:"next_attempt_at"`
+	// The code of its last failed attempt: `collections.mail_refused` (a 5xx reply, final),
+	// `collections.mail_sign_in_refused` (a 5xx reply to the sign-in or the sender: final, the connector
+	// to put right, not the address), `collections.mail_deferred` (a 4xx reply),
+	// `collections.mail_unreachable` (no connection, or the server's certificate not trusted),
+	// `collections.mail_insecure` (no STARTTLS offered), `collections.no_mail_server`,
+	// `collections.mail_outcome_unknown` (the last attempt's outcome never came), or the connector's own
+	// (`integration.secret_unavailable`, `integration.invalid_settings`). Open enumeration.
+	LastError OptString `json:"last_error"`
+	// When the server took it, once `sent`.
+	SentAt OptDateTime `json:"sent_at"`
+}
+
+// GetID returns the value of ID.
+func (s *DunningEmail) GetID() OptUUID {
+	return s.ID
+}
+
+// GetDunningNoticeID returns the value of DunningNoticeID.
+func (s *DunningEmail) GetDunningNoticeID() uuid.UUID {
+	return s.DunningNoticeID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningEmail) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *DunningEmail) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetLevel returns the value of Level.
+func (s *DunningEmail) GetLevel() int32 {
+	return s.Level
+}
+
+// GetStatus returns the value of Status.
+func (s *DunningEmail) GetStatus() string {
+	return s.Status
+}
+
+// GetRecipient returns the value of Recipient.
+func (s *DunningEmail) GetRecipient() OptString {
+	return s.Recipient
+}
+
+// GetLanguage returns the value of Language.
+func (s *DunningEmail) GetLanguage() OptString {
+	return s.Language
+}
+
+// GetAttempts returns the value of Attempts.
+func (s *DunningEmail) GetAttempts() int32 {
+	return s.Attempts
+}
+
+// GetNextAttemptAt returns the value of NextAttemptAt.
+func (s *DunningEmail) GetNextAttemptAt() OptDateTime {
+	return s.NextAttemptAt
+}
+
+// GetLastError returns the value of LastError.
+func (s *DunningEmail) GetLastError() OptString {
+	return s.LastError
+}
+
+// GetSentAt returns the value of SentAt.
+func (s *DunningEmail) GetSentAt() OptDateTime {
+	return s.SentAt
+}
+
+// SetID sets the value of ID.
+func (s *DunningEmail) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetDunningNoticeID sets the value of DunningNoticeID.
+func (s *DunningEmail) SetDunningNoticeID(val uuid.UUID) {
+	s.DunningNoticeID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningEmail) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *DunningEmail) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetLevel sets the value of Level.
+func (s *DunningEmail) SetLevel(val int32) {
+	s.Level = val
+}
+
+// SetStatus sets the value of Status.
+func (s *DunningEmail) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetRecipient sets the value of Recipient.
+func (s *DunningEmail) SetRecipient(val OptString) {
+	s.Recipient = val
+}
+
+// SetLanguage sets the value of Language.
+func (s *DunningEmail) SetLanguage(val OptString) {
+	s.Language = val
+}
+
+// SetAttempts sets the value of Attempts.
+func (s *DunningEmail) SetAttempts(val int32) {
+	s.Attempts = val
+}
+
+// SetNextAttemptAt sets the value of NextAttemptAt.
+func (s *DunningEmail) SetNextAttemptAt(val OptDateTime) {
+	s.NextAttemptAt = val
+}
+
+// SetLastError sets the value of LastError.
+func (s *DunningEmail) SetLastError(val OptString) {
+	s.LastError = val
+}
+
+// SetSentAt sets the value of SentAt.
+func (s *DunningEmail) SetSentAt(val OptDateTime) {
+	s.SentAt = val
+}
+
+// A page of a dunning run's notices as e-mails, by customer number (V071).
+// Ref: #/components/schemas/DunningEmailPage
+type DunningEmailPage struct {
+	// The notices on this page, by customer number.
+	Items []DunningEmail `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *DunningEmailPage) GetItems() []DunningEmail {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *DunningEmailPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *DunningEmailPage) SetItems(val []DunningEmail) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *DunningEmailPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*DunningEmailPage) listDunningEmailsRes() {}
+
+// A dunning notice written out as the letter the customer is sent (collections, V071).
+// Ref: #/components/schemas/DunningLetter
+type DunningLetter struct {
+	// The notice (`GET /v1/dunning-runs/{id}/notices`).
+	DunningNoticeID uuid.UUID `json:"dunning_notice_id"`
+	// The run that proposed it (`GET /v1/dunning-runs/{id}`).
+	DunningRunID uuid.UUID `json:"dunning_run_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The notice's dunning level, which the letter is chosen by.
+	Level int32 `json:"level"`
+	// The language of the letter's text (ISO 639-1): the customer's where the company has a letter of the
+	// level in it.
+	Language string `json:"language"`
+	// Where the text came from: `configured`, the company's letter (`companies[].dunning.letters`);
+	// `shipped`, the product's English text, where the company has no letter for the level. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	Source string `json:"source"`
+	// The subject, the notice's values in place of its placeholders.
+	Subject string `json:"subject"`
+	// The plain-text body, lines separated by line feeds, the notice's values in place of its
+	// placeholders.
+	Body string `json:"body"`
+}
+
+// GetDunningNoticeID returns the value of DunningNoticeID.
+func (s *DunningLetter) GetDunningNoticeID() uuid.UUID {
+	return s.DunningNoticeID
+}
+
+// GetDunningRunID returns the value of DunningRunID.
+func (s *DunningLetter) GetDunningRunID() uuid.UUID {
+	return s.DunningRunID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningLetter) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *DunningLetter) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetLevel returns the value of Level.
+func (s *DunningLetter) GetLevel() int32 {
+	return s.Level
+}
+
+// GetLanguage returns the value of Language.
+func (s *DunningLetter) GetLanguage() string {
+	return s.Language
+}
+
+// GetSource returns the value of Source.
+func (s *DunningLetter) GetSource() string {
+	return s.Source
+}
+
+// GetSubject returns the value of Subject.
+func (s *DunningLetter) GetSubject() string {
+	return s.Subject
+}
+
+// GetBody returns the value of Body.
+func (s *DunningLetter) GetBody() string {
+	return s.Body
+}
+
+// SetDunningNoticeID sets the value of DunningNoticeID.
+func (s *DunningLetter) SetDunningNoticeID(val uuid.UUID) {
+	s.DunningNoticeID = val
+}
+
+// SetDunningRunID sets the value of DunningRunID.
+func (s *DunningLetter) SetDunningRunID(val uuid.UUID) {
+	s.DunningRunID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningLetter) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *DunningLetter) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetLevel sets the value of Level.
+func (s *DunningLetter) SetLevel(val int32) {
+	s.Level = val
+}
+
+// SetLanguage sets the value of Language.
+func (s *DunningLetter) SetLanguage(val string) {
+	s.Language = val
+}
+
+// SetSource sets the value of Source.
+func (s *DunningLetter) SetSource(val string) {
+	s.Source = val
+}
+
+// SetSubject sets the value of Subject.
+func (s *DunningLetter) SetSubject(val string) {
+	s.Subject = val
+}
+
+// SetBody sets the value of Body.
+func (s *DunningLetter) SetBody(val string) {
+	s.Body = val
+}
+
+func (*DunningLetter) getDunningLetterRes() {}
+
 // A dunning notice (collections, ADR-0065 §3): what a dunning run proposes for one customer.
 // Ref: #/components/schemas/DunningNotice
 type DunningNotice struct {
@@ -55052,6 +55491,271 @@ func (s *DunningNoticePage) SetNextPageToken(val OptString) {
 }
 
 func (*DunningNoticePage) listDunningNoticesRes() {}
+
+// Merged schema.
+// Ref: #/components/schemas/DunningRecipient
+type DunningRecipient struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number when the address was added.
+	CustomerNumber string `json:"customer_number"`
+	// The address the company's dunning letters to the customer are e-mailed to.
+	Email string `json:"email"`
+}
+
+// GetID returns the value of ID.
+func (s *DunningRecipient) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *DunningRecipient) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *DunningRecipient) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *DunningRecipient) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *DunningRecipient) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *DunningRecipient) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *DunningRecipient) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningRecipient) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *DunningRecipient) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetEmail returns the value of Email.
+func (s *DunningRecipient) GetEmail() string {
+	return s.Email
+}
+
+// SetID sets the value of ID.
+func (s *DunningRecipient) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *DunningRecipient) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *DunningRecipient) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *DunningRecipient) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *DunningRecipient) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *DunningRecipient) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *DunningRecipient) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningRecipient) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *DunningRecipient) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetEmail sets the value of Email.
+func (s *DunningRecipient) SetEmail(val string) {
+	s.Email = val
+}
+
+// A customer's dunning e-mail address in a company (V071).
+// Ref: #/components/schemas/DunningRecipientCreate
+type DunningRecipientCreate struct {
+	// The company whose dunning letters go to the address: a legal entity the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (a business partner).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The address, alone, as an envelope holds it: no name, no angle brackets; another is refused (422
+	// `collections.invalid_email`).
+	Email string `json:"email"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *DunningRecipientCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *DunningRecipientCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetEmail returns the value of Email.
+func (s *DunningRecipientCreate) GetEmail() string {
+	return s.Email
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *DunningRecipientCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *DunningRecipientCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetEmail sets the value of Email.
+func (s *DunningRecipientCreate) SetEmail(val string) {
+	s.Email = val
+}
+
+// DunningRecipientHeaders wraps DunningRecipient with response headers.
+type DunningRecipientHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           DunningRecipient
+}
+
+// GetETag returns the value of ETag.
+func (s *DunningRecipientHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *DunningRecipientHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *DunningRecipientHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *DunningRecipientHeaders) GetResponse() DunningRecipient {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *DunningRecipientHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *DunningRecipientHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *DunningRecipientHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *DunningRecipientHeaders) SetResponse(val DunningRecipient) {
+	s.Response = val
+}
+
+func (*DunningRecipientHeaders) createDunningRecipientRes() {}
+
+// One page of dunning addresses.
+// Ref: #/components/schemas/DunningRecipientPage
+type DunningRecipientPage struct {
+	// The dunning addresses on this page.
+	Items []DunningRecipient `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *DunningRecipientPage) GetItems() []DunningRecipient {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *DunningRecipientPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *DunningRecipientPage) SetItems(val []DunningRecipient) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *DunningRecipientPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*DunningRecipientPage) listDunningRecipientsRes() {}
+
+// Merge patch of a dunning address: the address alone changes.
+// Ref: #/components/schemas/DunningRecipientUpdate
+type DunningRecipientUpdate struct {
+	// The new address, alone (422 `collections.invalid_email` otherwise).
+	Email string `json:"email"`
+}
+
+// GetEmail returns the value of Email.
+func (s *DunningRecipientUpdate) GetEmail() string {
+	return s.Email
+}
+
+// SetEmail sets the value of Email.
+func (s *DunningRecipientUpdate) SetEmail(val string) {
+	s.Email = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/DunningRun
@@ -56102,6 +56806,137 @@ func (s *DunningRunPromisedItem) SetAmount(val Money) {
 func (s *DunningRunPromisedItem) SetLocalAmount(val Money) {
 	s.LocalAmount = val
 }
+
+// What sending a dunning run did (V071): the e-mails it queued and queued again, and the run's notices
+// counted by e-mail status after it. A status added to `DunningEmail.status` within /v1 is counted in
+// a field added here.
+// Ref: #/components/schemas/DunningRunSent
+type DunningRunSent struct {
+	// The run.
+	DunningRunID uuid.UUID `json:"dunning_run_id"`
+	// E-mails this send queued for the first time.
+	Queued int32 `json:"queued"`
+	// Failed e-mails this send queued again.
+	Requeued int32 `json:"requeued"`
+	// The run's e-mails waiting to go, these included.
+	Pending int32 `json:"pending"`
+	// The run's e-mails the server took.
+	Sent int32 `json:"sent"`
+	// The run's e-mails failed for now (none after a send, which queues them again).
+	Failed int32 `json:"failed"`
+	// The run's e-mails withdrawn (none: only a confirmed run is sent).
+	Withdrawn int32 `json:"withdrawn"`
+	// The run's notices whose customer has no dunning address in the company, nothing queued.
+	NoAddress int32 `json:"no_address"`
+}
+
+// GetDunningRunID returns the value of DunningRunID.
+func (s *DunningRunSent) GetDunningRunID() uuid.UUID {
+	return s.DunningRunID
+}
+
+// GetQueued returns the value of Queued.
+func (s *DunningRunSent) GetQueued() int32 {
+	return s.Queued
+}
+
+// GetRequeued returns the value of Requeued.
+func (s *DunningRunSent) GetRequeued() int32 {
+	return s.Requeued
+}
+
+// GetPending returns the value of Pending.
+func (s *DunningRunSent) GetPending() int32 {
+	return s.Pending
+}
+
+// GetSent returns the value of Sent.
+func (s *DunningRunSent) GetSent() int32 {
+	return s.Sent
+}
+
+// GetFailed returns the value of Failed.
+func (s *DunningRunSent) GetFailed() int32 {
+	return s.Failed
+}
+
+// GetWithdrawn returns the value of Withdrawn.
+func (s *DunningRunSent) GetWithdrawn() int32 {
+	return s.Withdrawn
+}
+
+// GetNoAddress returns the value of NoAddress.
+func (s *DunningRunSent) GetNoAddress() int32 {
+	return s.NoAddress
+}
+
+// SetDunningRunID sets the value of DunningRunID.
+func (s *DunningRunSent) SetDunningRunID(val uuid.UUID) {
+	s.DunningRunID = val
+}
+
+// SetQueued sets the value of Queued.
+func (s *DunningRunSent) SetQueued(val int32) {
+	s.Queued = val
+}
+
+// SetRequeued sets the value of Requeued.
+func (s *DunningRunSent) SetRequeued(val int32) {
+	s.Requeued = val
+}
+
+// SetPending sets the value of Pending.
+func (s *DunningRunSent) SetPending(val int32) {
+	s.Pending = val
+}
+
+// SetSent sets the value of Sent.
+func (s *DunningRunSent) SetSent(val int32) {
+	s.Sent = val
+}
+
+// SetFailed sets the value of Failed.
+func (s *DunningRunSent) SetFailed(val int32) {
+	s.Failed = val
+}
+
+// SetWithdrawn sets the value of Withdrawn.
+func (s *DunningRunSent) SetWithdrawn(val int32) {
+	s.Withdrawn = val
+}
+
+// SetNoAddress sets the value of NoAddress.
+func (s *DunningRunSent) SetNoAddress(val int32) {
+	s.NoAddress = val
+}
+
+// DunningRunSentHeaders wraps DunningRunSent with response headers.
+type DunningRunSentHeaders struct {
+	IdempotentReplayed OptBool
+	Response           DunningRunSent
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *DunningRunSentHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *DunningRunSentHeaders) GetResponse() DunningRunSent {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *DunningRunSentHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *DunningRunSentHeaders) SetResponse(val DunningRunSent) {
+	s.Response = val
+}
+
+func (*DunningRunSentHeaders) sendDunningRunRes() {}
 
 // A document the tenant's accredited e-invoicing provider delivered (ADR-0061 §4, §7, §15):
 // recorded once per connector and the provider's message id, its bytes kept as received.
@@ -63216,6 +64051,18 @@ func (s *GetDunningBlockOKHeaders) SetResponse(val DunningBlock) {
 }
 
 func (*GetDunningBlockOKHeaders) getDunningBlockRes() {}
+
+type GetDunningLetterBadRequest Problem
+
+func (*GetDunningLetterBadRequest) getDunningLetterRes() {}
+
+type GetDunningLetterForbidden Problem
+
+func (*GetDunningLetterForbidden) getDunningLetterRes() {}
+
+type GetDunningLetterNotFound Problem
+
+func (*GetDunningLetterNotFound) getDunningLetterRes() {}
 
 type GetDunningRunBadRequest Problem
 
@@ -84720,6 +85567,18 @@ type ListDunningBlocksForbidden Problem
 
 func (*ListDunningBlocksForbidden) listDunningBlocksRes() {}
 
+type ListDunningEmailsBadRequest Problem
+
+func (*ListDunningEmailsBadRequest) listDunningEmailsRes() {}
+
+type ListDunningEmailsForbidden Problem
+
+func (*ListDunningEmailsForbidden) listDunningEmailsRes() {}
+
+type ListDunningEmailsNotFound Problem
+
+func (*ListDunningEmailsNotFound) listDunningEmailsRes() {}
+
 type ListDunningNoticesBadRequest Problem
 
 func (*ListDunningNoticesBadRequest) listDunningNoticesRes() {}
@@ -84731,6 +85590,14 @@ func (*ListDunningNoticesForbidden) listDunningNoticesRes() {}
 type ListDunningNoticesNotFound Problem
 
 func (*ListDunningNoticesNotFound) listDunningNoticesRes() {}
+
+type ListDunningRecipientsBadRequest Problem
+
+func (*ListDunningRecipientsBadRequest) listDunningRecipientsRes() {}
+
+type ListDunningRecipientsForbidden Problem
+
+func (*ListDunningRecipientsForbidden) listDunningRecipientsRes() {}
 
 type ListDunningRunsBadRequest Problem
 
@@ -94311,6 +95178,23 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of
 	// their credit limits; A008).
 	T014 int `json:"t014"`
+	// Rows of SAP table A004 (condition records by material in the scope's sales organizations, taken over
+	// as price records; V277).
+	A004 int `json:"a004"`
+	// Rows of SAP table A005 (condition records by customer and material in the scope's sales
+	// organizations; V277).
+	A005 int `json:"a005"`
+	// Rows of SAP table A305 (condition records by customer and material with a release status, S/4HANA's;
+	// V277).
+	A305 int `json:"a305"`
+	// Rows of SAP table KONP (the items of those condition records, with their rates; V277).
+	Konp int `json:"konp"`
+	// Rows of SAP table KONM (the quantity scales of those condition records, read to hold a scaled record
+	// back; V277).
+	Konm int `json:"konm"`
+	// Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record
+	// back; V277).
+	Konw int `json:"konw"`
 }
 
 // GetT001 returns the value of T001.
@@ -94598,6 +95482,36 @@ func (s *MigrationExtractCounts) GetT014() int {
 	return s.T014
 }
 
+// GetA004 returns the value of A004.
+func (s *MigrationExtractCounts) GetA004() int {
+	return s.A004
+}
+
+// GetA005 returns the value of A005.
+func (s *MigrationExtractCounts) GetA005() int {
+	return s.A005
+}
+
+// GetA305 returns the value of A305.
+func (s *MigrationExtractCounts) GetA305() int {
+	return s.A305
+}
+
+// GetKonp returns the value of Konp.
+func (s *MigrationExtractCounts) GetKonp() int {
+	return s.Konp
+}
+
+// GetKonm returns the value of Konm.
+func (s *MigrationExtractCounts) GetKonm() int {
+	return s.Konm
+}
+
+// GetKonw returns the value of Konw.
+func (s *MigrationExtractCounts) GetKonw() int {
+	return s.Konw
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -94883,6 +95797,36 @@ func (s *MigrationExtractCounts) SetT014(val int) {
 	s.T014 = val
 }
 
+// SetA004 sets the value of A004.
+func (s *MigrationExtractCounts) SetA004(val int) {
+	s.A004 = val
+}
+
+// SetA005 sets the value of A005.
+func (s *MigrationExtractCounts) SetA005(val int) {
+	s.A005 = val
+}
+
+// SetA305 sets the value of A305.
+func (s *MigrationExtractCounts) SetA305(val int) {
+	s.A305 = val
+}
+
+// SetKonp sets the value of Konp.
+func (s *MigrationExtractCounts) SetKonp(val int) {
+	s.Konp = val
+}
+
+// SetKonm sets the value of Konm.
+func (s *MigrationExtractCounts) SetKonm(val int) {
+	s.Konm = val
+}
+
+// SetKonw sets the value of Konw.
+func (s *MigrationExtractCounts) SetKonw(val int) {
+	s.Konw = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -95055,6 +95999,16 @@ type MigrationLoadedCounts struct {
 	// a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back,
 	// a quality warning saying why.
 	SerialNumbers OptInt `json:"serial_numbers"`
+	// Price records taken over from SAP's condition records of sales (A004, A005, A305 with KONP; V277),
+	// each kept as an external reference by its condition record number, of the company its sales
+	// organization belongs to (TVKO) and the condition type of the same code in the configuration, for the
+	// item key of the material's migrated number and for the customer's migrated partner, valid from DATAB
+	// until DATBI (open for 9999-12-31): a price per pricing unit of a unit (KONP-KRECH C), a discount as
+	// a percentage (A, SAP's rate in tenths of a percent, negative), or a fixed amount taken off (B,
+	// negative) or added (B, positive). Recorded in price batches of origin `sap`, which `price_batches`
+	// names. A record valid until a day before the run's or flagged for deletion is left out; one the
+	// platform cannot hold is held back, a quality warning saying why.
+	Prices OptInt `json:"prices"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -95222,6 +96176,11 @@ func (s *MigrationLoadedCounts) GetSerialNumbers() OptInt {
 	return s.SerialNumbers
 }
 
+// GetPrices returns the value of Prices.
+func (s *MigrationLoadedCounts) GetPrices() OptInt {
+	return s.Prices
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -95385,6 +96344,66 @@ func (s *MigrationLoadedCounts) SetBatchStocks(val OptInt) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *MigrationLoadedCounts) SetSerialNumbers(val OptInt) {
 	s.SerialNumbers = val
+}
+
+// SetPrices sets the value of Prices.
+func (s *MigrationLoadedCounts) SetPrices(val OptInt) {
+	s.Prices = val
+}
+
+// A price batch a migration run's load recorded of SAP's condition records (V277): its records are
+// listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in
+// further batches.
+// Ref: #/components/schemas/MigrationPriceBatch
+type MigrationPriceBatch struct {
+	// The SAP company code, the company's code.
+	CompanyCode string `json:"company_code"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The price batch, of origin `sap`.
+	BatchID uuid.UUID `json:"batch_id"`
+	// The records it holds.
+	Records int `json:"records"`
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MigrationPriceBatch) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MigrationPriceBatch) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetBatchID returns the value of BatchID.
+func (s *MigrationPriceBatch) GetBatchID() uuid.UUID {
+	return s.BatchID
+}
+
+// GetRecords returns the value of Records.
+func (s *MigrationPriceBatch) GetRecords() int {
+	return s.Records
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MigrationPriceBatch) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MigrationPriceBatch) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetBatchID sets the value of BatchID.
+func (s *MigrationPriceBatch) SetBatchID(val uuid.UUID) {
+	s.BatchID = val
+}
+
+// SetRecords sets the value of Records.
+func (s *MigrationPriceBatch) SetRecords(val int) {
+	s.Records = val
 }
 
 // Merged schema.
@@ -95751,6 +96770,10 @@ type MigrationRunReport struct {
 	// What the load created, by kind; for a rehearsal, or a load with an `error` refusal, what it created
 	// before it was rolled back.
 	Loaded OptMigrationLoadedCounts `json:"loaded"`
+	// The price batches the load recorded of SAP's condition records, one per company of the scope that
+	// took records over (more for one of over 5,000 records), in company code order (V277); absent when it
+	// recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it.
+	PriceBatches []MigrationPriceBatch `json:"price_batches"`
 	// The reconciliation controls, each figure computed from the raw SAP extract and from the platform
 	// (docs/migration.md, Reconciliation controls).
 	Checks []MigrationCheck `json:"checks"`
@@ -95785,6 +96808,11 @@ func (s *MigrationRunReport) GetLoad() []MigrationIssue {
 // GetLoaded returns the value of Loaded.
 func (s *MigrationRunReport) GetLoaded() OptMigrationLoadedCounts {
 	return s.Loaded
+}
+
+// GetPriceBatches returns the value of PriceBatches.
+func (s *MigrationRunReport) GetPriceBatches() []MigrationPriceBatch {
+	return s.PriceBatches
 }
 
 // GetChecks returns the value of Checks.
@@ -95830,6 +96858,11 @@ func (s *MigrationRunReport) SetLoad(val []MigrationIssue) {
 // SetLoaded sets the value of Loaded.
 func (s *MigrationRunReport) SetLoaded(val OptMigrationLoadedCounts) {
 	s.Loaded = val
+}
+
+// SetPriceBatches sets the value of PriceBatches.
+func (s *MigrationRunReport) SetPriceBatches(val []MigrationPriceBatch) {
+	s.PriceBatches = val
 }
 
 // SetChecks sets the value of Checks.
@@ -105986,6 +107019,11 @@ type OutboundDelivery struct {
 	// `listTMSMessages`); absent until one is recorded. Recorded once, also after the goods issue; nothing
 	// is posted.
 	Shipment OptOutboundDeliveryShipment `json:"shipment"`
+	// True in the answer to the delivery's creation (`createOutboundDelivery`) when its credit check
+	// blocked its sales order (V063; ADR-0066, As built V063): its goods issue waits for a credit
+	// manager's release. Absent otherwise, and from every later read of the delivery: the order's
+	// `credit_block` says whether it is blocked still.
+	SalesOrderCreditBlocked OptBool `json:"sales_order_credit_blocked"`
 	// Its screening by a trade compliance service (S2s, `listGTSMessages`); absent when no active `gts`
 	// connector screened its plant when it was created.
 	TradeCompliance OptOutboundDeliveryTradeCompliance `json:"trade_compliance"`
@@ -106169,6 +107207,11 @@ func (s *OutboundDelivery) GetPartialGoodsIssues() []OutboundDeliveryPartialIssu
 // GetShipment returns the value of Shipment.
 func (s *OutboundDelivery) GetShipment() OptOutboundDeliveryShipment {
 	return s.Shipment
+}
+
+// GetSalesOrderCreditBlocked returns the value of SalesOrderCreditBlocked.
+func (s *OutboundDelivery) GetSalesOrderCreditBlocked() OptBool {
+	return s.SalesOrderCreditBlocked
 }
 
 // GetTradeCompliance returns the value of TradeCompliance.
@@ -106374,6 +107417,11 @@ func (s *OutboundDelivery) SetPartialGoodsIssues(val []OutboundDeliveryPartialIs
 // SetShipment sets the value of Shipment.
 func (s *OutboundDelivery) SetShipment(val OptOutboundDeliveryShipment) {
 	s.Shipment = val
+}
+
+// SetSalesOrderCreditBlocked sets the value of SalesOrderCreditBlocked.
+func (s *OutboundDelivery) SetSalesOrderCreditBlocked(val OptBool) {
+	s.SalesOrderCreditBlocked = val
 }
 
 // SetTradeCompliance sets the value of TradeCompliance.
@@ -106706,6 +107754,11 @@ type OutboundDeliveryItem struct {
 	// S2g2): what each of its lines issued, by line, one per batch; its reversal gives them back. Absent
 	// before, on another item and on one picked at nothing.
 	IssueLines []OutboundDeliveryIssueLine `json:"issue_lines"`
+	// For an item whose latest pick named its batches or serial numbers (V400, V415): what is picked and
+	// not issued, by line, which the goods issue issues unless its body names the item; kept after it.
+	// Absent on an item whose pick named none, and after a partial goods issue of the item, which issued
+	// part of it (the rest is named again by a pick or at the goods issue).
+	PickedLines []OutboundDeliveryPickedLine `json:"picked_lines"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -106758,6 +107811,11 @@ func (s *OutboundDeliveryItem) GetIssueLines() []OutboundDeliveryIssueLine {
 	return s.IssueLines
 }
 
+// GetPickedLines returns the value of PickedLines.
+func (s *OutboundDeliveryItem) GetPickedLines() []OutboundDeliveryPickedLine {
+	return s.PickedLines
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *OutboundDeliveryItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -106806,6 +107864,11 @@ func (s *OutboundDeliveryItem) SetCost(val OptMoney) {
 // SetIssueLines sets the value of IssueLines.
 func (s *OutboundDeliveryItem) SetIssueLines(val []OutboundDeliveryIssueLine) {
 	s.IssueLines = val
+}
+
+// SetPickedLines sets the value of PickedLines.
+func (s *OutboundDeliveryItem) SetPickedLines(val []OutboundDeliveryPickedLine) {
+	s.PickedLines = val
 }
 
 // An item of an outbound delivery to create: a quantity of a sales order item.
@@ -107098,6 +108161,13 @@ type OutboundDeliveryPickItem struct {
 	ItemNo int32 `json:"item_no"`
 	// The quantity picked of it, zero or more, in its unit; it replaces what was recorded before.
 	Quantity Quantity `json:"quantity"`
+	// For an item of a batch-managed or serial-managed material (V400, V415; ADR-0083 As built V400,
+	// V415): what is picked and not issued, one line per batch it leaves from (one or more lines for a
+	// material without batches), each with its units' serial numbers for a serial-managed material, adding
+	// up to the quantity picked less what its partial goods issues took; its goods issue then issues them
+	// unless its body names the item. Absent: the batches and serial numbers are named at the goods issue,
+	// and any named by an earlier pick are dropped.
+	Lines []OutboundDeliveryPickLine `json:"lines"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -107110,6 +108180,11 @@ func (s *OutboundDeliveryPickItem) GetQuantity() Quantity {
 	return s.Quantity
 }
 
+// GetLines returns the value of Lines.
+func (s *OutboundDeliveryPickItem) GetLines() []OutboundDeliveryPickLine {
+	return s.Lines
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *OutboundDeliveryPickItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -107118,6 +108193,126 @@ func (s *OutboundDeliveryPickItem) SetItemNo(val int32) {
 // SetQuantity sets the value of Quantity.
 func (s *OutboundDeliveryPickItem) SetQuantity(val Quantity) {
 	s.Quantity = val
+}
+
+// SetLines sets the value of Lines.
+func (s *OutboundDeliveryPickItem) SetLines(val []OutboundDeliveryPickLine) {
+	s.Lines = val
+}
+
+// What a picked item leaves from, named at picking (V400, V415): a quantity, from one batch of a
+// batch-managed material, with the serial numbers of its units for a serial-managed material.
+// Ref: #/components/schemas/OutboundDeliveryPickLine
+type OutboundDeliveryPickLine struct {
+	// The quantity picked, more than zero, in the item's unit.
+	Quantity Quantity `json:"quantity"`
+	// The batch of a batch-managed material, by its number, one of the material's, at most once per item
+	// (`GET /v1/batch-stock?material_id=`); required for such a material (422 `shipping.batch_required`),
+	// refused for another (422 `shipping.batch_not_allowed`).
+	BatchNumber OptString `json:"batch_number"`
+	// The serial numbers of the units of a serial-managed material (V415), one for each unit of the base
+	// unit (422 `shipping.serial_count_mismatch`), each in stock at the delivery's storage location (422
+	// `shipping.serial_not_in_stock`; `GET /v1/serial-numbers?material_id=`) and named once in the
+	// delivery's picks (422 `shipping.serial_repeated`); refused for another material (422
+	// `shipping.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *OutboundDeliveryPickLine) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *OutboundDeliveryPickLine) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *OutboundDeliveryPickLine) GetSerialNumbers() []string {
+	return s.SerialNumbers
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *OutboundDeliveryPickLine) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *OutboundDeliveryPickLine) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *OutboundDeliveryPickLine) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
+}
+
+// What an outbound delivery's item was picked from (V400, V415): a line of its latest pick, naming
+// what is picked and not issued by batch and serial number.
+// Ref: #/components/schemas/OutboundDeliveryPickedLine
+type OutboundDeliveryPickedLine struct {
+	// The line's number in the pick, from 1, in the order the pick named them.
+	LineNo int32 `json:"line_no"`
+	// The quantity picked from it, in the item's unit.
+	Quantity Quantity `json:"quantity"`
+	// The batch (`GET /v1/batches/{id}`); absent for a line naming no batch.
+	BatchID OptUUID `json:"batch_id"`
+	// That batch's number; absent with it.
+	BatchNumber OptString `json:"batch_number"`
+	// The serial numbers of its units, of a serial-managed material (V415,
+	// `GET /v1/serial-numbers?number=`), sorted by number; absent for another material.
+	SerialNumbers []string `json:"serial_numbers"`
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *OutboundDeliveryPickedLine) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *OutboundDeliveryPickedLine) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// GetBatchID returns the value of BatchID.
+func (s *OutboundDeliveryPickedLine) GetBatchID() OptUUID {
+	return s.BatchID
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *OutboundDeliveryPickedLine) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *OutboundDeliveryPickedLine) GetSerialNumbers() []string {
+	return s.SerialNumbers
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *OutboundDeliveryPickedLine) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *OutboundDeliveryPickedLine) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
+// SetBatchID sets the value of BatchID.
+func (s *OutboundDeliveryPickedLine) SetBatchID(val OptUUID) {
+	s.BatchID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *OutboundDeliveryPickedLine) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *OutboundDeliveryPickedLine) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
 }
 
 // An outbound delivery's proof of delivery (S2a2; ADR-0083 As built S2a2): the customer's receipt of
@@ -138055,6 +139250,11 @@ type SalesItem struct {
 	UnitPrice Money `json:"unit_price"`
 	// The quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what
+	// is ordered, with no delivery (a service or a charge). A billing document's item has its order
+	// item's. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
+	BillingBasis string `json:"billing_basis"`
 	// Where the unit price came from: `manual`, entered with the item; `price_list`, the price record
 	// valid for the item key on the document's date when the item was created (ADR-0067 §10). The price
 	// is fixed on the item: a later price record does not change it. Open enumeration: clients must accept
@@ -138122,6 +139322,11 @@ func (s *SalesItem) GetUnitPrice() Money {
 // GetPriceUnit returns the value of PriceUnit.
 func (s *SalesItem) GetPriceUnit() int32 {
 	return s.PriceUnit
+}
+
+// GetBillingBasis returns the value of BillingBasis.
+func (s *SalesItem) GetBillingBasis() string {
+	return s.BillingBasis
 }
 
 // GetPriceSource returns the value of PriceSource.
@@ -138202,6 +139407,11 @@ func (s *SalesItem) SetUnitPrice(val Money) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesItem) SetPriceUnit(val int32) {
 	s.PriceUnit = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *SalesItem) SetBillingBasis(val string) {
+	s.BillingBasis = val
 }
 
 // SetPriceSource sets the value of PriceSource.
@@ -138307,6 +139517,14 @@ type SalesItemCreate struct {
 	// item's default and whether the item differs from it. The customer invoice its billing posts names it
 	// on the item.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// What a billing document bills of the item (V287; ADR-0067, As built V287): `delivery`, what is
+	// delivered of it and not yet billed; `order`, what is ordered and not yet billed, with no delivery: a
+	// service or a charge, billed once its order is confirmed (`createBillingDocument`). Absent:
+	// `delivery`. An item of a material kept in stock is billed as delivered: `order` is refused for it
+	// (422 `sales.billed_by_delivery`); another value is refused (422 `request.validation_failed`). An
+	// order created from a quotation takes its items' billing basis; it is fixed once the item is created.
+	// Open enumeration: values may be added within /v1.
+	BillingBasis OptString `json:"billing_basis"`
 }
 
 // GetItemKey returns the value of ItemKey.
@@ -138354,6 +139572,11 @@ func (s *SalesItemCreate) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
 }
 
+// GetBillingBasis returns the value of BillingBasis.
+func (s *SalesItemCreate) GetBillingBasis() OptString {
+	return s.BillingBasis
+}
+
 // SetItemKey sets the value of ItemKey.
 func (s *SalesItemCreate) SetItemKey(val OptString) {
 	s.ItemKey = val
@@ -138397,6 +139620,11 @@ func (s *SalesItemCreate) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *SalesItemCreate) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *SalesItemCreate) SetBillingBasis(val OptString) {
+	s.BillingBasis = val
 }
 
 // Merged schema.
@@ -138453,6 +139681,23 @@ type SalesOrder struct {
 	// The day the customer asks to be delivered on; absent when none is asked for. Changed by
 	// `changeSalesOrder`.
 	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
+	// The order's delivery block (V259), a code of the configuration's `sales.delivery_blocks`, set when
+	// the order was created or by a change (`changeSalesOrder`): while it stands, no delivery is confirmed
+	// (`confirmSalesDelivery`), no outbound delivery is created (`createOutboundDelivery`) and no goods
+	// issue is posted (409 `sales.order_delivery_blocked`). Absent when the order has none.
+	DeliveryBlockCode OptString `json:"delivery_block_code"`
+	// That block's description as the configuration gave it when it was set; absent, as
+	// `delivery_block_code` is, when the order has none.
+	DeliveryBlock OptString `json:"delivery_block"`
+	// The order's partial delivery rule (V260), the one the customer's sales data in the company had when
+	// the order was created (`allowed` without sales data); it stays as it was. `allowed`: an item is
+	// delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one
+	// delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or
+	// an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`),
+	// as is a goods issue issuing part of what its delivery holds (409), and an item something of which is
+	// delivered or held keeps its quantity. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	PartialDelivery string `json:"partial_delivery"`
 	// The plant the order delivers from (`plant_id` of `createSalesOrder`, S2j): where its items of a
 	// material kept in stock are checked for availability and shipped from. Absent when it names none.
 	PlantID OptUUID `json:"plant_id"`
@@ -138473,7 +139718,9 @@ type SalesOrder struct {
 	CancelledAt OptDateTime `json:"cancelled_at"`
 	// The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order
 	// confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed
-	// over the limit, taking no delivery until it is released; `released`: the block was released
+	// over the limit, or found over it when an outbound delivery of it was created or a change checked it
+	// again (V063), taking no delivery or goods issue until it is released; a change checking a blocked
+	// order again within the limit lifts the block (`none`); `released`: the block was released
 	// (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled
 	// (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open
 	// enumeration: clients must accept and preserve values not listed here; values may be added within
@@ -138614,6 +139861,21 @@ func (s *SalesOrder) GetStatus() string {
 // GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
 func (s *SalesOrder) GetRequestedDeliveryDate() OptDate {
 	return s.RequestedDeliveryDate
+}
+
+// GetDeliveryBlockCode returns the value of DeliveryBlockCode.
+func (s *SalesOrder) GetDeliveryBlockCode() OptString {
+	return s.DeliveryBlockCode
+}
+
+// GetDeliveryBlock returns the value of DeliveryBlock.
+func (s *SalesOrder) GetDeliveryBlock() OptString {
+	return s.DeliveryBlock
+}
+
+// GetPartialDelivery returns the value of PartialDelivery.
+func (s *SalesOrder) GetPartialDelivery() string {
+	return s.PartialDelivery
 }
 
 // GetPlantID returns the value of PlantID.
@@ -138804,6 +140066,21 @@ func (s *SalesOrder) SetStatus(val string) {
 // SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
 func (s *SalesOrder) SetRequestedDeliveryDate(val OptDate) {
 	s.RequestedDeliveryDate = val
+}
+
+// SetDeliveryBlockCode sets the value of DeliveryBlockCode.
+func (s *SalesOrder) SetDeliveryBlockCode(val OptString) {
+	s.DeliveryBlockCode = val
+}
+
+// SetDeliveryBlock sets the value of DeliveryBlock.
+func (s *SalesOrder) SetDeliveryBlock(val OptString) {
+	s.DeliveryBlock = val
+}
+
+// SetPartialDelivery sets the value of PartialDelivery.
+func (s *SalesOrder) SetPartialDelivery(val string) {
+	s.PartialDelivery = val
 }
 
 // SetPlantID sets the value of PlantID.
@@ -139144,6 +140421,18 @@ type SalesOrderChange struct {
 	PaymentTermCodeBefore OptString `json:"payment_term_code_before"`
 	// The payment term after it; absent when the change kept it.
 	PaymentTermCodeAfter OptString `json:"payment_term_code_after"`
+	// Whether the change set, removed or replaced the order's delivery block (V259); the block before and
+	// after it are then given, each absent for none.
+	DeliveryBlockChanged bool `json:"delivery_block_changed"`
+	// The order's delivery block before the change, a code of the configuration's `sales.delivery_blocks`;
+	// absent when it had none or the change kept it.
+	DeliveryBlockCodeBefore OptString `json:"delivery_block_code_before"`
+	// That block's description as it was set; absent with `delivery_block_code_before`.
+	DeliveryBlockBefore OptString `json:"delivery_block_before"`
+	// The order's delivery block after the change; absent when it has none or the change kept it.
+	DeliveryBlockCodeAfter OptString `json:"delivery_block_code_after"`
+	// That block's description as the configuration gave it then; absent with `delivery_block_code_after`.
+	DeliveryBlockAfter OptString `json:"delivery_block_after"`
 	// The order's credit block before the change. Open enumeration: clients must accept and preserve
 	// values not listed here; values may be added within /v1.
 	CreditBlockBefore string `json:"credit_block_before"`
@@ -139213,6 +140502,31 @@ func (s *SalesOrderChange) GetPaymentTermCodeBefore() OptString {
 // GetPaymentTermCodeAfter returns the value of PaymentTermCodeAfter.
 func (s *SalesOrderChange) GetPaymentTermCodeAfter() OptString {
 	return s.PaymentTermCodeAfter
+}
+
+// GetDeliveryBlockChanged returns the value of DeliveryBlockChanged.
+func (s *SalesOrderChange) GetDeliveryBlockChanged() bool {
+	return s.DeliveryBlockChanged
+}
+
+// GetDeliveryBlockCodeBefore returns the value of DeliveryBlockCodeBefore.
+func (s *SalesOrderChange) GetDeliveryBlockCodeBefore() OptString {
+	return s.DeliveryBlockCodeBefore
+}
+
+// GetDeliveryBlockBefore returns the value of DeliveryBlockBefore.
+func (s *SalesOrderChange) GetDeliveryBlockBefore() OptString {
+	return s.DeliveryBlockBefore
+}
+
+// GetDeliveryBlockCodeAfter returns the value of DeliveryBlockCodeAfter.
+func (s *SalesOrderChange) GetDeliveryBlockCodeAfter() OptString {
+	return s.DeliveryBlockCodeAfter
+}
+
+// GetDeliveryBlockAfter returns the value of DeliveryBlockAfter.
+func (s *SalesOrderChange) GetDeliveryBlockAfter() OptString {
+	return s.DeliveryBlockAfter
 }
 
 // GetCreditBlockBefore returns the value of CreditBlockBefore.
@@ -139293,6 +140607,31 @@ func (s *SalesOrderChange) SetPaymentTermCodeBefore(val OptString) {
 // SetPaymentTermCodeAfter sets the value of PaymentTermCodeAfter.
 func (s *SalesOrderChange) SetPaymentTermCodeAfter(val OptString) {
 	s.PaymentTermCodeAfter = val
+}
+
+// SetDeliveryBlockChanged sets the value of DeliveryBlockChanged.
+func (s *SalesOrderChange) SetDeliveryBlockChanged(val bool) {
+	s.DeliveryBlockChanged = val
+}
+
+// SetDeliveryBlockCodeBefore sets the value of DeliveryBlockCodeBefore.
+func (s *SalesOrderChange) SetDeliveryBlockCodeBefore(val OptString) {
+	s.DeliveryBlockCodeBefore = val
+}
+
+// SetDeliveryBlockBefore sets the value of DeliveryBlockBefore.
+func (s *SalesOrderChange) SetDeliveryBlockBefore(val OptString) {
+	s.DeliveryBlockBefore = val
+}
+
+// SetDeliveryBlockCodeAfter sets the value of DeliveryBlockCodeAfter.
+func (s *SalesOrderChange) SetDeliveryBlockCodeAfter(val OptString) {
+	s.DeliveryBlockCodeAfter = val
+}
+
+// SetDeliveryBlockAfter sets the value of DeliveryBlockAfter.
+func (s *SalesOrderChange) SetDeliveryBlockAfter(val OptString) {
+	s.DeliveryBlockAfter = val
 }
 
 // SetCreditBlockBefore sets the value of CreditBlockBefore.
@@ -139525,6 +140864,11 @@ type SalesOrderChangeRequest struct {
 	// item the request does not name names `reprice`. Absent or `false`: the items are priced on the
 	// order's `pricing_date`.
 	Reprice OptBool `json:"reprice"`
+	// The order's delivery block from now on (V259): the code of one of the active configuration's
+	// delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block`), which keeps the order
+	// from being delivered; `null` removes the block, and the order is delivered again. The change keeps
+	// the block before and after it. A cancelled order is not changed.
+	DeliveryBlockCode OptNilString `json:"delivery_block_code"`
 	// The payment term the order is billed with from now on (T78e): a configured term (422
 	// `sales.unknown_payment_term`), changed only while no billing document of the order stands that is
 	// not cancelled (422 `sales.order_billed`), since a billing document is billed with its order's term.
@@ -139566,6 +140910,11 @@ func (s *SalesOrderChangeRequest) GetReprice() OptBool {
 	return s.Reprice
 }
 
+// GetDeliveryBlockCode returns the value of DeliveryBlockCode.
+func (s *SalesOrderChangeRequest) GetDeliveryBlockCode() OptNilString {
+	return s.DeliveryBlockCode
+}
+
 // GetPaymentTermCode returns the value of PaymentTermCode.
 func (s *SalesOrderChangeRequest) GetPaymentTermCode() OptString {
 	return s.PaymentTermCode
@@ -139604,6 +140953,11 @@ func (s *SalesOrderChangeRequest) SetRequestedDeliveryDate(val OptNilDate) {
 // SetReprice sets the value of Reprice.
 func (s *SalesOrderChangeRequest) SetReprice(val OptBool) {
 	s.Reprice = val
+}
+
+// SetDeliveryBlockCode sets the value of DeliveryBlockCode.
+func (s *SalesOrderChangeRequest) SetDeliveryBlockCode(val OptNilString) {
+	s.DeliveryBlockCode = val
 }
 
 // SetPaymentTermCode sets the value of PaymentTermCode.
@@ -139653,6 +141007,12 @@ type SalesOrderCreate struct {
 	// The day the customer asks to be delivered on: the order's date, the company's date today, or later
 	// (422 `sales.invalid_requested_delivery_date`). Absent: none is asked for.
 	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
+	// A delivery block the order is created with (V259; SAP's delivery block, from memory): the code of
+	// one of the active configuration's delivery blocks (`sales.delivery_blocks`,
+	// `GET /v1/config-versions`; 422 `sales.unknown_delivery_block`). While it stands the order takes no
+	// delivery (409 `sales.order_delivery_blocked`); a change removes it (`changeSalesOrder`). Absent:
+	// none.
+	DeliveryBlockCode OptString `json:"delivery_block_code"`
 	// The plant the order delivers from (S2j): an active org unit of kind `plant` of the order's company
 	// (`GET /v1/org-units/{id}`; 422 `sales.plant_invalid`), with or without `quotation_id`. Its
 	// confirmation checks the availability of the items of a material kept in stock there, and its
@@ -139711,6 +141071,11 @@ func (s *SalesOrderCreate) GetRequestedDeliveryDate() OptDate {
 	return s.RequestedDeliveryDate
 }
 
+// GetDeliveryBlockCode returns the value of DeliveryBlockCode.
+func (s *SalesOrderCreate) GetDeliveryBlockCode() OptString {
+	return s.DeliveryBlockCode
+}
+
 // GetPlantID returns the value of PlantID.
 func (s *SalesOrderCreate) GetPlantID() OptUUID {
 	return s.PlantID
@@ -139754,6 +141119,11 @@ func (s *SalesOrderCreate) SetPaymentTermCode(val OptString) {
 // SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
 func (s *SalesOrderCreate) SetRequestedDeliveryDate(val OptDate) {
 	s.RequestedDeliveryDate = val
+}
+
+// SetDeliveryBlockCode sets the value of DeliveryBlockCode.
+func (s *SalesOrderCreate) SetDeliveryBlockCode(val OptString) {
+	s.DeliveryBlockCode = val
 }
 
 // SetPlantID sets the value of PlantID.
@@ -139840,6 +141210,11 @@ type SalesOrderItem struct {
 	UnitPrice Money `json:"unit_price"`
 	// The quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what
+	// is ordered, with no delivery (a service or a charge). A billing document's item has its order
+	// item's. Open enumeration: clients must accept and preserve values not listed here; values may be
+	// added within /v1.
+	BillingBasis string `json:"billing_basis"`
 	// Where the unit price came from: `manual`, entered with the item; `price_list`, the price record
 	// valid for the item key on the document's date when the item was created (ADR-0067 §10). The price
 	// is fixed on the item: a later price record does not change it. Open enumeration: clients must accept
@@ -139989,6 +141364,11 @@ func (s *SalesOrderItem) GetUnitPrice() Money {
 // GetPriceUnit returns the value of PriceUnit.
 func (s *SalesOrderItem) GetPriceUnit() int32 {
 	return s.PriceUnit
+}
+
+// GetBillingBasis returns the value of BillingBasis.
+func (s *SalesOrderItem) GetBillingBasis() string {
+	return s.BillingBasis
 }
 
 // GetPriceSource returns the value of PriceSource.
@@ -140159,6 +141539,11 @@ func (s *SalesOrderItem) SetUnitPrice(val Money) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesOrderItem) SetPriceUnit(val int32) {
 	s.PriceUnit = val
+}
+
+// SetBillingBasis sets the value of BillingBasis.
+func (s *SalesOrderItem) SetBillingBasis(val string) {
+	s.BillingBasis = val
 }
 
 // SetPriceSource sets the value of PriceSource.
@@ -140587,7 +141972,8 @@ type SalesPrice struct {
 	// The scale levels by `from`, the lowest first; empty for a record without a scale, whose own rate
 	// applies to every item.
 	Scale []SalesPriceScaleLevel `json:"scale"`
-	// The mass change or upload that recorded it (V276, `SalesPriceBatch`); absent for a record recorded
+	// The mass change or upload that recorded it (V276, `SalesPriceBatch`), or the migration run's
+	// take-over of SAP's condition records (V277, `MigrationPriceBatch`); absent for a record recorded
 	// alone.
 	BatchID OptUUID `json:"batch_id"`
 }
@@ -140883,9 +142269,10 @@ type SalesPriceBatch struct {
 	CompanyCode string `json:"company_code"`
 	// The company's name, as it is now.
 	CompanyName string `json:"company_name"`
-	// How it was recorded: a mass `change` (`changeSalesPrices`) or an `upload` (`uploadSalesPrices`).
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// How it was recorded: a mass `change` (`changeSalesPrices`), an `upload` (`uploadSalesPrices`) or
+	// `sap`, SAP's condition records a migration run took over (V277, the run's report names it). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	Origin string `json:"origin"`
 	// Why it was recorded.
 	Reason string `json:"reason"`
@@ -143362,6 +144749,30 @@ func (s *SegmentUpdate) SetName(val OptString) {
 func (s *SegmentUpdate) SetDescription(val OptNilString) {
 	s.Description = val
 }
+
+type SendDunningRunBadRequest Problem
+
+func (*SendDunningRunBadRequest) sendDunningRunRes() {}
+
+type SendDunningRunForbidden Problem
+
+func (*SendDunningRunForbidden) sendDunningRunRes() {}
+
+type SendDunningRunNotFound Problem
+
+func (*SendDunningRunNotFound) sendDunningRunRes() {}
+
+type SendDunningRunPreconditionFailed Problem
+
+func (*SendDunningRunPreconditionFailed) sendDunningRunRes() {}
+
+type SendDunningRunPreconditionRequired Problem
+
+func (*SendDunningRunPreconditionRequired) sendDunningRunRes() {}
+
+type SendDunningRunUnprocessableEntity Problem
+
+func (*SendDunningRunUnprocessableEntity) sendDunningRunRes() {}
 
 type SendOutgoingEInvoiceBadRequest Problem
 
@@ -152623,6 +154034,7 @@ func (*TooManyRequestsHeaders) createCycleCountMaterialRes()                    
 func (*TooManyRequestsHeaders) createDisputeCaseRes()                           {}
 func (*TooManyRequestsHeaders) createDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) createDunningBlockRes()                          {}
+func (*TooManyRequestsHeaders) createDunningRecipientRes()                      {}
 func (*TooManyRequestsHeaders) createDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) createEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) createExchangeRateRes()                          {}
@@ -152796,6 +154208,7 @@ func (*TooManyRequestsHeaders) getDepreciationRunRes()                          
 func (*TooManyRequestsHeaders) getDisputeCaseRes()                              {}
 func (*TooManyRequestsHeaders) getDownPaymentRequestRes()                       {}
 func (*TooManyRequestsHeaders) getDunningBlockRes()                             {}
+func (*TooManyRequestsHeaders) getDunningLetterRes()                            {}
 func (*TooManyRequestsHeaders) getDunningRunRes()                               {}
 func (*TooManyRequestsHeaders) getEInvoiceContentRes()                          {}
 func (*TooManyRequestsHeaders) getEInvoiceRes()                                 {}
@@ -152990,7 +154403,9 @@ func (*TooManyRequestsHeaders) listDepreciationRunsRes()                        
 func (*TooManyRequestsHeaders) listDisputeCasesRes()                            {}
 func (*TooManyRequestsHeaders) listDownPaymentRequestsRes()                     {}
 func (*TooManyRequestsHeaders) listDunningBlocksRes()                           {}
+func (*TooManyRequestsHeaders) listDunningEmailsRes()                           {}
 func (*TooManyRequestsHeaders) listDunningNoticesRes()                          {}
+func (*TooManyRequestsHeaders) listDunningRecipientsRes()                       {}
 func (*TooManyRequestsHeaders) listDunningRunsRes()                             {}
 func (*TooManyRequestsHeaders) listEInvoiceTransmissionDeadlinesRes()           {}
 func (*TooManyRequestsHeaders) listEInvoicesRes()                               {}
@@ -153241,6 +154656,7 @@ func (*TooManyRequestsHeaders) runAnalyticsQueryRes()                           
 func (*TooManyRequestsHeaders) runBalanceCarryForwardRes()                      {}
 func (*TooManyRequestsHeaders) runReportRes()                                   {}
 func (*TooManyRequestsHeaders) scheduleReportRes()                              {}
+func (*TooManyRequestsHeaders) sendDunningRunRes()                              {}
 func (*TooManyRequestsHeaders) sendOutgoingEInvoiceRes()                        {}
 func (*TooManyRequestsHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*TooManyRequestsHeaders) settleInternalOrderRes()                         {}
@@ -153283,6 +154699,7 @@ func (*TooManyRequestsHeaders) updateCustomerSalesDataRes()                     
 func (*TooManyRequestsHeaders) updateCycleCountIndicatorRes()                   {}
 func (*TooManyRequestsHeaders) updateCycleCountMaterialRes()                    {}
 func (*TooManyRequestsHeaders) updateDisputeCaseRes()                           {}
+func (*TooManyRequestsHeaders) updateDunningRecipientRes()                      {}
 func (*TooManyRequestsHeaders) updateEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) updateInternalOrderBudgetRes()                   {}
 func (*TooManyRequestsHeaders) updateInternalOrderSettlementRuleRes()           {}
@@ -153739,6 +155156,7 @@ func (*UnauthorizedHeaders) createCycleCountMaterialRes()                    {}
 func (*UnauthorizedHeaders) createDisputeCaseRes()                           {}
 func (*UnauthorizedHeaders) createDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) createDunningBlockRes()                          {}
+func (*UnauthorizedHeaders) createDunningRecipientRes()                      {}
 func (*UnauthorizedHeaders) createDunningRunRes()                            {}
 func (*UnauthorizedHeaders) createEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) createExchangeRateRes()                          {}
@@ -153912,6 +155330,7 @@ func (*UnauthorizedHeaders) getDepreciationRunRes()                          {}
 func (*UnauthorizedHeaders) getDisputeCaseRes()                              {}
 func (*UnauthorizedHeaders) getDownPaymentRequestRes()                       {}
 func (*UnauthorizedHeaders) getDunningBlockRes()                             {}
+func (*UnauthorizedHeaders) getDunningLetterRes()                            {}
 func (*UnauthorizedHeaders) getDunningRunRes()                               {}
 func (*UnauthorizedHeaders) getEInvoiceContentRes()                          {}
 func (*UnauthorizedHeaders) getEInvoiceRes()                                 {}
@@ -154106,7 +155525,9 @@ func (*UnauthorizedHeaders) listDepreciationRunsRes()                        {}
 func (*UnauthorizedHeaders) listDisputeCasesRes()                            {}
 func (*UnauthorizedHeaders) listDownPaymentRequestsRes()                     {}
 func (*UnauthorizedHeaders) listDunningBlocksRes()                           {}
+func (*UnauthorizedHeaders) listDunningEmailsRes()                           {}
 func (*UnauthorizedHeaders) listDunningNoticesRes()                          {}
+func (*UnauthorizedHeaders) listDunningRecipientsRes()                       {}
 func (*UnauthorizedHeaders) listDunningRunsRes()                             {}
 func (*UnauthorizedHeaders) listEInvoiceTransmissionDeadlinesRes()           {}
 func (*UnauthorizedHeaders) listEInvoicesRes()                               {}
@@ -154357,6 +155778,7 @@ func (*UnauthorizedHeaders) runAnalyticsQueryRes()                           {}
 func (*UnauthorizedHeaders) runBalanceCarryForwardRes()                      {}
 func (*UnauthorizedHeaders) runReportRes()                                   {}
 func (*UnauthorizedHeaders) scheduleReportRes()                              {}
+func (*UnauthorizedHeaders) sendDunningRunRes()                              {}
 func (*UnauthorizedHeaders) sendOutgoingEInvoiceRes()                        {}
 func (*UnauthorizedHeaders) setPurchaseOrderItemDeliveryCompletedRes()       {}
 func (*UnauthorizedHeaders) settleInternalOrderRes()                         {}
@@ -154399,6 +155821,7 @@ func (*UnauthorizedHeaders) updateCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) updateCycleCountIndicatorRes()                   {}
 func (*UnauthorizedHeaders) updateCycleCountMaterialRes()                    {}
 func (*UnauthorizedHeaders) updateDisputeCaseRes()                           {}
+func (*UnauthorizedHeaders) updateDunningRecipientRes()                      {}
 func (*UnauthorizedHeaders) updateEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) updateInternalOrderBudgetRes()                   {}
 func (*UnauthorizedHeaders) updateInternalOrderSettlementRuleRes()           {}
@@ -155715,6 +157138,69 @@ func (*UpdateDisputeCasePreconditionRequired) updateDisputeCaseRes() {}
 type UpdateDisputeCaseUnprocessableEntity Problem
 
 func (*UpdateDisputeCaseUnprocessableEntity) updateDisputeCaseRes() {}
+
+type UpdateDunningRecipientBadRequest Problem
+
+func (*UpdateDunningRecipientBadRequest) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientForbidden Problem
+
+func (*UpdateDunningRecipientForbidden) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientNotFound Problem
+
+func (*UpdateDunningRecipientNotFound) updateDunningRecipientRes() {}
+
+// UpdateDunningRecipientOKHeaders wraps DunningRecipient with response headers.
+type UpdateDunningRecipientOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           DunningRecipient
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateDunningRecipientOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateDunningRecipientOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateDunningRecipientOKHeaders) GetResponse() DunningRecipient {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateDunningRecipientOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateDunningRecipientOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateDunningRecipientOKHeaders) SetResponse(val DunningRecipient) {
+	s.Response = val
+}
+
+func (*UpdateDunningRecipientOKHeaders) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientPreconditionFailed Problem
+
+func (*UpdateDunningRecipientPreconditionFailed) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientPreconditionRequired Problem
+
+func (*UpdateDunningRecipientPreconditionRequired) updateDunningRecipientRes() {}
+
+type UpdateDunningRecipientUnprocessableEntity Problem
+
+func (*UpdateDunningRecipientUnprocessableEntity) updateDunningRecipientRes() {}
 
 type UpdateEntryTemplateBadRequest Problem
 

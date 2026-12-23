@@ -71,7 +71,9 @@ type PartialItem struct {
 // billing bills it. The issue, its items and its lines are written, the
 // delivery's version moves, and its audit record and
 // OutboundDeliveryChanged are written in the request's transaction. Locks
-// are taken as the goods issue takes them.
+// are taken as the goods issue takes them. The batches an item's latest
+// pick named (V400) are dropped once it issues something of the item
+// (dropPicked).
 func (e *Endpoints) PostPartialGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in []IssueInput) (Delivery, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -113,6 +115,9 @@ func (e *Endpoints) PostPartialGoodsIssue(ctx context.Context, id uuid.UUID, ifM
 		return Delivery{}, err
 	}
 	if err := plan.writeLines(ctx, tx, d, doc, no); err != nil {
+		return Delivery{}, err
+	}
+	if err := dropPicked(ctx, tx, d, in); err != nil {
 		return Delivery{}, err
 	}
 	after, err := touch(ctx, tx, p, d)

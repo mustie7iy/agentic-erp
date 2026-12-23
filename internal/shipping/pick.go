@@ -14,10 +14,13 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// PickInput is a quantity picked of a delivery's item ItemNo, in its unit.
+// PickInput is a quantity picked of a delivery's item ItemNo, in its
+// unit, and the batches and serial numbers it leaves from (V400, V415),
+// none when they are named at the goods issue.
 type PickInput struct {
 	ItemNo         int32
 	Quantity, Unit string
+	Lines          []PickLine
 }
 
 // Pick records what is picked of a delivery's items (ADR-0083 §5): the
@@ -29,7 +32,12 @@ type PickInput struct {
 // (422 shipping.below_issued_quantity, S2b5). With the delivery's other
 // items of the material, what is picked of it and not issued is at most
 // what the storage location holds now in the base unit (422
-// shipping.insufficient_stock); nothing is reserved. The version moves; the audit record and
+// shipping.insufficient_stock); nothing is reserved. An item of a
+// batch-managed or serial-managed material may name the batches and
+// serial numbers what is picked and not issued leaves from (pickedLines,
+// V400, V415); each named item's pick is
+// numbered anew, so lines an earlier pick named are dropped
+// (writePicked). The version moves; the audit record and
 // OutboundDeliveryChanged are written in the request's transaction.
 func (e *Endpoints) Pick(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in []PickInput) (Delivery, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -43,14 +51,19 @@ func (e *Endpoints) Pick(ctx context.Context, id uuid.UUID, ifMatch func(int32) 
 	if err := picks(d, in); err != nil {
 		return Delivery{}, err
 	}
-	if err := e.inStock(ctx, d, in); err != nil {
+	ms, err := e.deliveryMaterials(ctx, d)
+	if err != nil {
 		return Delivery{}, err
 	}
-	for _, it := range in {
-		if _, err := tx.Exec(ctx, `UPDATE shipping.outbound_delivery_item SET picked_quantity = $3::numeric
-			WHERE outbound_delivery_id = $1 AND item_no = $2`, d.ID, it.ItemNo, it.Quantity); err != nil {
-			return Delivery{}, fmt.Errorf("shipping: pick item %d of outbound delivery %s: %w", it.ItemNo, d.Number, err)
-		}
+	if err := e.inStock(ctx, d, ms, in); err != nil {
+		return Delivery{}, err
+	}
+	lines, err := e.pickedLines(ctx, d, ms, in)
+	if err != nil {
+		return Delivery{}, err
+	}
+	if err := writePicked(ctx, tx, d, in, lines); err != nil {
+		return Delivery{}, err
 	}
 	after, err := touch(ctx, tx, p, d)
 	if err != nil {
@@ -141,21 +154,13 @@ func picks(d Delivery, in []PickInput) error {
 // shipping.insufficient_stock naming the first item of the material the
 // request names). A read, not a reservation: the goods issue takes the
 // stock under inventory's locks, refusing it then if it has gone.
-func (e *Endpoints) inStock(ctx context.Context, d Delivery, in []PickInput) error {
+func (e *Endpoints) inStock(ctx context.Context, d Delivery, ms map[uuid.UUID]materials.Material, in []PickInput) error {
 	picked, at := map[int32]string{}, map[int32]int{}
 	for _, it := range d.Items {
 		picked[it.ItemNo] = it.Picked
 	}
 	for i, it := range in {
 		picked[it.ItemNo], at[it.ItemNo] = it.Quantity, i
-	}
-	ids := make([]uuid.UUID, len(d.Items))
-	for i, it := range d.Items {
-		ids[i] = it.MaterialID
-	}
-	ms, err := e.Materials.Materials(ctx, ids)
-	if err != nil {
-		return fmt.Errorf("shipping: materials of outbound delivery %s: %w", d.Number, err)
 	}
 	need := map[uuid.UUID]*big.Rat{}
 	for _, it := range d.Items {
@@ -182,6 +187,19 @@ func (e *Endpoints) inStock(ctx context.Context, d Delivery, in []PickInput) err
 		}
 	}
 	return nil
+}
+
+// deliveryMaterials reads the delivery's materials.
+func (e *Endpoints) deliveryMaterials(ctx context.Context, d Delivery) (map[uuid.UUID]materials.Material, error) {
+	ids := make([]uuid.UUID, len(d.Items))
+	for i, it := range d.Items {
+		ids[i] = it.MaterialID
+	}
+	ms, err := e.Materials.Materials(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("shipping: materials of outbound delivery %s: %w", d.Number, err)
+	}
+	return ms, nil
 }
 
 // held refuses picking more of the material than the location holds.

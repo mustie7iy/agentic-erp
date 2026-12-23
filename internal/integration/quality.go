@@ -109,6 +109,9 @@ type target struct {
 	// accounts (companies[].account_determination.inventory), which a
 	// migrated valuation's BKLAS must name (stock.go).
 	classes map[string]map[string]config.InventoryAccounts
+	// pricing is the configuration's pricing, whose condition types a
+	// migrated condition record's KSCHL must name (prices.go, V277).
+	pricing config.Pricing
 }
 
 func (t target) hasRange(company, documentType string) bool {
@@ -176,6 +179,7 @@ func checkQuality(e *sap.Extract, t target) []Issue {
 	q.vendorCompanies()
 	q.vendorBanks()
 	q.customers()
+	q.prices()
 	q.purchaseOrders()
 	q.movements()
 	q.ledgers()

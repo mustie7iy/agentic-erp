@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -274,6 +275,13 @@ type Config struct {
 	// stand-in, ERP_WALKTHROUGH_SFTP, refused outside development); nil:
 	// public addresses only.
 	SFTPControl func(network, address string, c syscall.RawConn) error
+	// SMTPControl judges every address a tenant's mail server is dialled
+	// at (egress.DialControl: public addresses, and the walkthrough's SMTP
+	// stand-in, ERP_WALKTHROUGH_SMTP, refused outside development); nil:
+	// public addresses only. SMTPRoots are the certificates its TLS
+	// trusts; nil: the system's (the stand-in's in the walkthrough).
+	SMTPControl func(network, address string, c syscall.RawConn) error
+	SMTPRoots   *x509.CertPool
 }
 
 // certifications bounds agents' autonomy by their type's certification
@@ -547,6 +555,7 @@ func Integration(cfg Config) *integration.Endpoints {
 		Dunning: collections.Migration{Endpoints: Collections(cfg)}, Orders: Procurement(cfg), OrderLocks: procurement.Orders{}, OrderValues: procurement.Orders{},
 		Invoices: payablesEndpoints(cfg, uploads(cfg)), InvoiceCounts: payables.Invoices{}, Invoiced: payables.Invoices{}, Postings: postings(), Reports: ledger.Reports{}, Centers: ledger.CenterMigration{}, Actuals: ledger.AssignmentBalances{},
 		Materials: materials.Migration{Endpoints: Materials(cfg)}, OrgUnits: tenancy.OrgUnitMigration{}, Stock: Inventory(cfg),
+		Prices:  priceMigration{sales.PriceMigration{Endpoints: Sales(cfg)}},
 		Secrets: resolver(cfg.Secrets), Requesters: identity.Actors{}, Keys: cfg.FieldKeys, Resolver: net.DefaultResolver, Receiver: cfg.WebhookReceiver, ExtractDir: cfg.ExtractDir, SAP: sapClient(cfg.SAP), Workflows: cfg.Workflows != nil, RefuseEBICS: cfg.RefuseEBICS,
 		Now: cfg.Now} // the clock a migration run's day is read from (the company's date, review:batch63)
 }
@@ -684,7 +693,19 @@ func (receivablesStatements) Lines(ctx context.Context, entries []ledger.ItemRef
 func Collections(cfg Config) *collections.Endpoints {
 	return &collections.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Partners: partner.Payees{},
 		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Payments: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
-		Resolving: collections.Resolving{Postings: postings(), Accounts: ledger.Accounts{}, Sources: ledger.OpenItems{}}}
+		Mail: mail(cfg), Resolving: collections.Resolving{Postings: postings(), Accounts: ledger.Accounts{}, Sources: ledger.OpenItems{}}}
+}
+
+// mail is the tenant's mail server, integration's email connector, as
+// collections sends its dunning letters over it (V071).
+func mail(cfg Config) integration.Mail {
+	return integration.Mail{Secrets: resolver(cfg.Secrets), Control: cfg.SMTPControl, Roots: cfg.SMTPRoots}
+}
+
+// DunningMailer sends the dunning e-mails a run's send queued (V071); the
+// caller sets its pool, roles and log.
+func DunningMailer(cfg Config) *collections.Mailer {
+	return &collections.Mailer{Mail: mail(cfg), Now: cfg.Now}
 }
 
 // Audit is the audit context as the API wires it (ADR-0011): its

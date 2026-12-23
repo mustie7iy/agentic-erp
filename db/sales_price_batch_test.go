@@ -9,7 +9,8 @@ import (
 )
 
 // TestSalesPriceBatchRules (V276, migration 000614; ADR-0067 As built
-// V276): a price batch is a change or an upload of 1 to 5,000 records for
+// V276): a price batch is a change, an upload or a take-over from SAP
+// (V277, migration 000635) of 1 to 5,000 records for
 // a reason that is not white space and at most 200 characters, never
 // changed or deleted, by the tables' owner neither; a price record names
 // a batch of its tenant or none.
@@ -31,6 +32,7 @@ func TestSalesPriceBatchRules(t *testing.T) {
 				return all(tx, ok(tenant, id), step(batch, tenant, other, "upload", "Price list", 5000), step(price, tenant, id), step(price, tenant, nil))
 			}
 		}, ""},
+		{"a take-over from SAP", batchRow(batch, "sap", "Migration run", 1), ""},
 		{"another origin", batchRow(batch, "copy", "r", 1), "price_batch_origin_check"},
 		{"a reason of white space", batchRow(batch, "change", " ", 1), "price_batch_reason_check"},
 		{"a reason of 201 characters", batchRow(batch, "change", strings.Repeat("x", 201), 1), "price_batch_reason_check"},
@@ -83,4 +85,16 @@ func TestSalesPriceBatchDown(t *testing.T) {
 		step(`INSERT INTO sales.price_batch (tenant_id, id, legal_entity_id, origin, reason, records, created_by)
 			VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'upload', 'Price list', 1, $1)`, tenant),
 	}, "price_batches_kept")
+}
+
+// TestSalesPriceBatchSAPDown (migration 000635's down, V277): the revert
+// is refused, before it changes anything, while a batch taken over from
+// SAP is recorded, which the narrower CHECK would not hold.
+func TestSalesPriceBatchSAPDown(t *testing.T) {
+	need(t)
+	tenant := id()
+	downRefused(t, migrationNamed(t, "000635_sales_price_batch_sap").Down, tenant, []stmt{
+		step(`INSERT INTO sales.price_batch (tenant_id, id, legal_entity_id, origin, reason, records, created_by)
+			VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'sap', 'Migration run', 1, $1)`, tenant),
+	}, "sap_price_batches_kept")
 }

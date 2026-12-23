@@ -61,7 +61,7 @@ const (
 	uCash           = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
 	uMemo           = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
 	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
-	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
+	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
 	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch          = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
@@ -151,6 +151,12 @@ var unscreened = map[string]noScreen{
 	"listDunningBlocks":         {catUndecided, uCollections, ""},
 	"createDunningBlock":        {catUndecided, uCollections, ""},
 	"getDunningBlock":           {catUndecided, uCollections, ""},
+	"getDunningLetter":          {catUndecided, uCollections, ""},
+	"sendDunningRun":            {catUndecided, uCollections, ""},
+	"listDunningEmails":         {catUndecided, uCollections, ""},
+	"listDunningRecipients":     {catUndecided, uCollections, ""},
+	"createDunningRecipient":    {catUndecided, uCollections, ""},
+	"updateDunningRecipient":    {catUndecided, uCollections, ""},
 	"releaseDunningBlock":       {catUndecided, uCollections, ""},
 	"listPromisesToPay":         {catUndecided, uCollections, ""},
 	"createPromiseToPay":        {catUndecided, uCollections, ""},

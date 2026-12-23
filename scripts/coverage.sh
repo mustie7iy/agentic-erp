@@ -2,7 +2,7 @@
 # Whole-suite statement coverage of production code, with a minimum,
 # compared on exact statement counts.
 # Excluded from the figure: test-only packages (nfr, llmtest, app's apitest, einvoicing's einvoicetest, integration's wmstest, and the
-# platform's pgtest, authntest, natstest, tlstest, blobstoretest, sftptest, webhooktest, vaulttest, kmstest, workflowtest, fixture;
+# platform's pgtest, authntest, natstest, tlstest, blobstoretest, sftptest, smtptest, webhooktest, vaulttest, kmstest, workflowtest, fixture;
 # internal/layout's testSupport lists the same packages) and code generated from the
 # API contract (api/gen). Database-backed packages need DATABASE_URL; without
 # it their tests skip and the gate fails, so run `make db-up` first.
@@ -24,7 +24,7 @@
 #                                  cannot change another package's figure)
 set -euo pipefail
 MIN="${COVERAGE_MIN:-100.0}"
-excluded='/internal/(nfr|llm/llmtest|app/apitest|einvoicing/einvoicetest|integration/wmstest)/|/internal/platform/(pgtest|authn/authntest|natsbus/natstest|tlsconf/tlstest|blobstore/blobstoretest|sftpclient/sftptest|webhook/webhooktest|secrets/vaulttest|fieldcrypt/kmstest|workflow/workflowtest|fixture)/|/api/gen/'
+excluded='/internal/(nfr|llm/llmtest|app/apitest|einvoicing/einvoicetest|integration/wmstest)/|/internal/platform/(pgtest|authn/authntest|natsbus/natstest|tlsconf/tlstest|blobstore/blobstoretest|sftpclient/sftptest|smtpclient/smtptest|webhook/webhooktest|secrets/vaulttest|fieldcrypt/kmstest|workflow/workflowtest|fixture)/|/api/gen/'
 
 # run OUT PKG... tests the packages and writes their reduced profile.
 run() {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
@@ -64,17 +65,24 @@ type ShipInput struct {
 // two deliveries of one order, or one and an order change, wait for one
 // another and the second is judged on what the first left; an order of a
 // company the caller may not act in is not found. Only a confirmed order
-// not blocked for credit is shipped (409 sales.order_not_confirmed,
-// sales.order_credit_blocked). Named items are checked as a delivery's
+// not blocked for credit or for delivery is shipped (409
+// sales.order_not_confirmed, sales.order_credit_blocked,
+// sales.order_delivery_blocked; V259). Named items are checked as a delivery's
 // are (taking), the refusals naming the request's items[i].order_item_no
 // and items[i].quantity: each at most what is open, ordered less
 // delivered less what deliveries hold, less a part confirmed for a later
-// day still to come (S2j3) (422 sales.exceeds_open_quantity);
-// without items each item of Open takes what is open of it, and an order
-// with nothing open of them is refused (422 sales.nothing_to_deliver
-// naming sales_order_id). Each quantity is an assignment, which adds it
+// day still to come (S2j3) (422 sales.exceeds_open_quantity), and of
+// an order delivered complete_item all of the item at once (422
+// sales.partial_delivery_not_allowed; V260, whole);
+// without items each item of Open takes what is open of it, of such an
+// order only an item open in full (wholeOpen), and an order with nothing
+// open of them is refused (422 sales.nothing_to_deliver naming
+// sales_order_id). Each quantity is an assignment, which adds it
 // to the item's quantity in delivery and moves the order's version, and
-// the audit record names the delivery.
+// the audit record names the delivery. The order's credit is checked
+// again (deliveryCheck, V063): a customer over its limit blocks the order,
+// whose goods issue then waits for a credit manager's release (Issue), and
+// the block is audited and published as a confirmation's is.
 func (e *Endpoints) Ship(ctx context.Context, in ShipInput) (Shipped, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -93,39 +101,60 @@ func (e *Endpoints) Ship(ctx context.Context, in ShipInput) (Shipped, error) {
 	}
 	items := in.Items
 	if items == nil {
-		items = openItems(o, in.Open, day)
+		items = wholeOpen(o, openItems(o, in.Open, day))
 		if len(items) == 0 {
 			return Shipped{}, problem.Invalid("sales.nothing_to_deliver", "sales_order_id", "Sales order "+o.DocumentNumber+
-				" has nothing open to deliver of the items a delivery takes: what was ordered is delivered, held by other deliveries or confirmed for a later day (schedule_lines).")
+				" has nothing open to deliver of the items a delivery takes: what was ordered is delivered, held by other deliveries or confirmed for a later day (schedule_lines), "+
+				"or, for an order delivered complete_item, open only in part.")
 		}
 	} else if err := takeable(o, items, "An outbound delivery", "order_item_no", day); err != nil {
+		return Shipped{}, err
+	}
+	if err := whole(o, items, "An outbound delivery"); err != nil {
 		return Shipped{}, err
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
 	if err != nil {
 		return Shipped{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
+	credit, err := e.deliveryCheck(ctx, tx, o)
+	if err != nil {
+		return Shipped{}, err
+	}
+	if err := credit.block(ctx, tx, p, o, clock.Now(e.Now)); err != nil {
+		return Shipped{}, err
+	}
 	if err := assign(ctx, tx, p, held{order: o.ID, delivery: in.DeliveryID, number: in.DeliveryNumber, plant: in.PlantID}, items, false); err != nil {
 		return Shipped{}, err
 	}
+	delivery := map[string]any{"outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber}
 	detail := map[string]any{"document_number": o.DocumentNumber, "outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber,
 		"items": shippedDetail(o, items)}
+	if c := credit.detail(); c != nil {
+		detail["credit_check"] = c
+	}
 	if err := audit.Record(ctx, "sales.sales_order.ship", "sales.sales_order", o.ID, detail); err != nil {
 		return Shipped{}, fmt.Errorf("sales: record the shipping of sales order %s: %w", o.ID, err)
 	}
-	return Shipped{Order: o, CustomerNumber: names[o.CustomerID].Number, Items: items}, nil
+	if err := credit.record(ctx, tx, o, names[o.CustomerID].Number, delivery); err != nil {
+		return Shipped{}, err
+	}
+	return Shipped{Order: o, CustomerNumber: names[o.CustomerID].Number, Items: items, CreditBlocked: credit.blocked()}, nil
 }
 
 // Shipped is what Ship took: the order as read under its lock, its
-// customer's number and the quantities taken, by item number.
+// customer's number and the quantities taken, by item number, and
+// whether the delivery's credit check blocked the order (V063).
 type Shipped struct {
 	Order          Order
 	CustomerNumber string
 	Items          []ItemQuantity
+	CreditBlocked  bool
 }
 
 // shippable refuses an order that takes no delivery: one not confirmed,
-// or one blocked for credit until its block is released (ADR-0066).
+// one blocked for credit until its block is released (ADR-0066), or one
+// blocked for delivery until a change removes the block (V259).
 func shippable(o Order) error {
 	switch {
 	case o.Status != Confirmed:
@@ -135,7 +164,7 @@ func shippable(o Order) error {
 		return problem.Conflict("sales.order_credit_blocked",
 			"Sales order "+o.DocumentNumber+" is blocked for credit; it takes a delivery once its credit block is released.")
 	}
-	return nil
+	return notDeliveryBlocked(o, "it takes a delivery")
 }
 
 // open is what is open of an order item to deliver: what was ordered,
@@ -234,7 +263,10 @@ type GoodsIssue struct {
 // Issue records an outbound delivery's goods issue on its sales order
 // (ADR-0083 §5) in the request's transaction, the order read under its
 // row lock (ADR-0008): one blocked for credit since the delivery was made
-// is refused (409 sales.order_credit_blocked). What the delivery held of
+// is refused (409 sales.order_credit_blocked), as is one blocked for
+// delivery (409 sales.order_delivery_blocked; V259), as is one issuing
+// part of what it holds of an order delivered complete_item (409
+// sales.partial_delivery_not_allowed; V260, wholeIssue). What the delivery held of
 // each item goes back to the order, and what it issued is delivered: a
 // delivery of the order (T78c's record) naming the outbound delivery and
 // the material document, each item with its cost, which billing then
@@ -252,6 +284,12 @@ func (e *Endpoints) Issue(ctx context.Context, in GoodsIssue) (Delivery, error) 
 	if o.CreditBlock == Blocked {
 		return Delivery{}, problem.Conflict("sales.order_credit_blocked",
 			"Sales order "+o.DocumentNumber+" is blocked for credit; its goods issue is posted once its credit block is released.")
+	}
+	if err := notDeliveryBlocked(o, "its goods issue is posted"); err != nil {
+		return Delivery{}, err
+	}
+	if err := wholeIssue(o, in); err != nil {
+		return Delivery{}, err
 	}
 	back := make([]ItemQuantity, len(in.Items))
 	for i, it := range in.Items {

@@ -235,6 +235,15 @@ func TestMigrationAddCustomerCompanies(t *testing.T) {
 	if _, err := (partner.Suppliers{}).Statuses(context.Background(), nil); err == nil {
 		t.Error("statuses outside a unit of work: got nil error, want an error")
 	}
+	// Languages (V071): a partner's own, one without none.
+	pgtest.Exec(t, `UPDATE partner.business_partner SET language = 'de', version = version + 1 WHERE id = $1`, id)
+	apitest.EveryFailure(t, e.ten, e.ten.Human, "languages", func(ctx context.Context) error {
+		languages, err := partner.Payees{}.Languages(ctx, []uuid.UUID{id, fresh, uuid.New()})
+		if err == nil && (len(languages) != 1 || languages[id] != "de") {
+			t.Errorf("languages: got %v, want %s de alone", languages, id)
+		}
+		return err
+	})
 	apitest.EveryFailure(t, e.ten, e.ten.Human, "collection accounts", func(ctx context.Context) error {
 		_, err := partner.Suppliers{Settings: configuration.Settings{}}.CollectionAccounts(ctx, []uuid.UUID{id})
 		return err
