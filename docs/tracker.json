@@ -1317,8 +1317,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The tax of a customer's short payment written off follows its reason's kind (PO 2026-12-21): a reason of a kind the company's country credits (the UAE: a cash discount and a price reduction; Canada: a price reduction) posts a customer credit memo crediting the invoice, its tax shared out with its items, applied by the payment as an item of its own; a tolerance or a bad debt, and Canada's cash discount, stay plain write-offs without a tax reduction; the rules in unsigned pack versions, to be confirmed by the tax adviser",
+        "r": "V012 · companies[].receivables.payment_difference_reasons[].kind, tax_settings.payment_differences (internal/config) · packs/ae/2026.16, packs/ca/2026.15, packs/<cc>/TAX-PENDING-V012.md · db/migrations/000652 · credit_memo on IncomingPaymentItem (422 receivables.no_credited_invoice) · ledger.ReceiptApplication.Credited · receivables.CreditedItems · TestDifferenceCreditMemo, TestDifferenceWithoutTax, TestDifferenceCreditRefusals, TestDifferenceCreditTwice, TestUAEDifferenceCreditMemo, TestDifferenceMemoRefused, TestDifferenceCreditOnAccount, TestDifferenceCreditFailures, TestApplyReceiptCredited, TestDifferenceTaxPacks, db TestIncomingPaymentCreditMemoRules · walkthrough step_difference_tax · ADR-0063 As built V012, ADR-0048 As built V012",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items, reason codes from configuration and the output tax of a written-off difference are T75f, T75g, T75h, T75i, T75n, T75o and V012; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75c, Later · docs/design/plan-depth-1.md §recv, Later · docs/design/plan-depth-2.md §recv2, Later · docs/design/plan-depth-3.md §rcpt, Later",
         "src": "po:2026-11-10 · design:03 §3.16 · adr:ADR-0047",
         "c": []

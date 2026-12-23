@@ -30,9 +30,19 @@ func TestTaxSettings(t *testing.T) {
 		DocumentaryRequirement{Above: "10000.00", Requires: []string{RequiresSupplierTaxID}, Source: "UAE Executive Regulation Art. 59", PendingSignOff: true}),
 		DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)",
 			TaxInvoice: &AdvanceTaxInvoice{FinalInvoice: AdvancePaidAmount, Source: "UAE Decree-Law Art. 67(1)"}},
-		AuditFile: &AuditFileSettings{UntaxedPurchases: &UntaxedPurchases{Treatment: UntaxedList, Code: "NT", Source: "FTA FAF pp. 20-25"}}}
+		AuditFile:          &AuditFileSettings{UntaxedPurchases: &UntaxedPurchases{Treatment: UntaxedList, Code: "NT", Source: "FTA FAF pp. 20-25"}},
+		PaymentDifferences: differenceTaxes()}
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("validate: got %v, want no errors", fs)
+	}
+	for kind, want := range map[string]bool{DifferenceCashDiscount: true, DifferencePriceReduction: true, DifferenceTolerance: false,
+		DifferenceBadDebt: false, "": false} {
+		if got := c.Companies[0].TaxSettings.CreditsDifference(kind); got != want {
+			t.Errorf("CreditsDifference(%q): got %v, want %v", kind, got, want)
+		}
+	}
+	if (TaxSettings{}).CreditsDifference(DifferencePriceReduction) {
+		t.Error("CreditsDifference without rules: got true, want false")
 	}
 	for name, u := range map[string]*UntaxedPurchases{
 		"listed as out of scope":         {Treatment: UntaxedList, Code: "OS", Source: "FTA FAF pp. 20-25"},
@@ -49,6 +59,9 @@ func TestTaxSettings(t *testing.T) {
 	}
 	if (TaxSettings{AuditFile: &AuditFileSettings{}}).IsZero() {
 		t.Error("settings with audit file readings alone: got IsZero true, want false")
+	}
+	if (TaxSettings{PaymentDifferences: differenceTaxes()}).IsZero() {
+		t.Error("settings with payment differences' rules alone: got IsZero true, want false")
 	}
 	if got := classify("companies[1000].tax_settings.documentary_requirements[0].at_least"); got != TierPostingRelated {
 		t.Errorf("tier: got %v, want %v", got, TierPostingRelated)
@@ -96,6 +109,11 @@ func TestTaxSettingsRules(t *testing.T) {
 		"an Appendix 3 category":      {untaxed(UntaxedPurchases{Treatment: UntaxedList, Code: "EX", Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
 		"an omitted line with a code": {untaxed(UntaxedPurchases{Treatment: UntaxedOmit, Code: "NT", Source: "s"}), p + ".audit_file.untaxed_purchases.code"},
 		"a treatment without source":  {untaxed(UntaxedPurchases{Treatment: UntaxedOmit, Source: " "}), p + ".audit_file.untaxed_purchases.source"},
+		"a difference of no kind":     {differences(func(d []DifferenceTax) { d[0].Kind = "" }), p + ".payment_differences[0].kind"},
+		"a difference's kind twice": {differences(func(d []DifferenceTax) { d[1].Kind = DifferenceCashDiscount }),
+			p + ".payment_differences[1].kind"},
+		"a difference's tax not listed": {differences(func(d []DifferenceTax) { d[2].Tax = "relief" }), p + ".payment_differences[2].tax"},
+		"a difference without source":   {differences(func(d []DifferenceTax) { d[3].Source = " " }), p + ".payment_differences[3].source"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -109,6 +127,22 @@ func TestTaxSettingsRules(t *testing.T) {
 	if fs := CheckTaxSettings("tax.yaml", TaxSettings{DocumentaryRequirements: canadaTiers()}, 0); len(fs) != 0 {
 		t.Errorf("CheckTaxSettings of whole amounts: got %v, want none", fs)
 	}
+}
+
+// differenceTaxes are the UAE pack 2026.16's rules for payment differences
+// (V012): cash discounts and price reductions credited, the others not.
+func differenceTaxes() []DifferenceTax {
+	return []DifferenceTax{{Kind: DifferenceCashDiscount, Tax: DifferenceTaxCreditMemo, Source: "UAE Decree-Law Art. 61, 62", PendingSignOff: true},
+		{Kind: DifferencePriceReduction, Tax: DifferenceTaxCreditMemo, Source: "UAE Decree-Law Art. 61, 62"},
+		{Kind: DifferenceTolerance, Tax: DifferenceTaxNone, Source: "PO 2026-12-21"},
+		{Kind: DifferenceBadDebt, Tax: DifferenceTaxNone, Source: "UAE Decree-Law Art. 64"}}
+}
+
+// differences are differenceTaxes changed by f (V012).
+func differences(f func(d []DifferenceTax)) TaxSettings {
+	d := differenceTaxes()
+	f(d)
+	return TaxSettings{PaymentDifferences: d}
 }
 
 // advanceInvoice is a down payment rule with a tax invoice for the advance

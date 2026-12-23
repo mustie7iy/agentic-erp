@@ -111,6 +111,9 @@ type Postings interface {
 	Release(ctx context.Context, owner uuid.UUID, items []ledger.ItemRef) error
 	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
 	IsCleared(ctx context.Context, fiscalYear int16, entryID uuid.UUID) (bool, error)
+	// LockAllEntries takes every entry lock first, for an application that
+	// posts its payment differences' credit memos before it clears (V012).
+	LockAllEntries(ctx context.Context) error
 }
 
 // Entries names journal entries by their document numbers and by their

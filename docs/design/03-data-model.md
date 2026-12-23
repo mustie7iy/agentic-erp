@@ -5276,7 +5276,11 @@ erDiagram
     uuid write_off_account_id "ledger: the reason's account"
     text write_off_reason
     text write_off_reason_text
-    bigint cash_discount "the cash discount it took" }
+    bigint cash_discount "the cash discount it took"
+    uuid credit_memo_id FK "V012: the credit memo crediting its difference"
+    bigint credit_memo_amount
+    text credit_memo_reason
+    text credit_memo_reason_text }
   incoming_payment ||--o{ incoming_payment_application : "credit applied"
   incoming_payment_application { int application_no PK
     date posting_date
@@ -5410,6 +5414,17 @@ erDiagram
   their residuals, write-offs and cash discounts, are the payment's
   amount and `difference`. The down migration is refused while an item
   took one.
+  V012 (migration 000652, ADR-0063 As built V012): a difference whose
+  reason's kind the company's country credits by a credit memo names the
+  memo posted with the payment (`credit_memo_id`, a customer invoice of
+  the tenant: `incoming_payment_item_credit_memo_fk`), what it credited
+  (`credit_memo_amount`, in the payment's currency) and the reason's code,
+  all together, more than zero and less than the item, which is a debit,
+  never beside a residual, a write-off or a cash discount
+  (`incoming_payment_item_credit_memo`); a reason of 1 to 40 characters
+  and a free text of 1 to 200, only with a memo. The memo's own item is a
+  later item of the same payment. The down migration is refused while an
+  item names a memo.
 - `receivables.incoming_payment_application` (T75g): an application of a
   payment's credit on account, numbered from 1 per payment, with the
   credit line it consumed (once, `incoming_payment_application_credit_once`,

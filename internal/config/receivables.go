@@ -3,6 +3,7 @@ package config
 import (
 	"math/big"
 	"regexp"
+	"slices"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -30,13 +31,35 @@ const (
 
 // DifferenceReason is a reason an item is paid in part (T75o): its code,
 // which the residual's reason names, a description, its treatment and,
-// for a write-off, the account it is written off to, an expense.
+// for a write-off, the account it is written off to, an expense. Kind
+// says what the difference is for its tax (V012): one of
+// DifferenceKinds, "" for none of them (bank charges, anything else),
+// whose write-off corrects no tax. The company's country decides which
+// kinds' write-offs reduce the output tax (TaxSettings.PaymentDifferences).
 type DifferenceReason struct {
 	Code        string `yaml:"code" json:"code"`
 	Description string `yaml:"description" json:"description"`
 	Treatment   string `yaml:"treatment" json:"treatment"`
 	Account     string `yaml:"account,omitempty" json:"account,omitempty"`
+	Kind        string `yaml:"kind,omitempty" json:"kind,omitempty"`
 }
+
+// The kinds of a payment difference, for its tax (V012; the product
+// owner's decision of 2026-12-21): a cash discount the customer took
+// within its terms, a reduction of the price agreed after the invoice,
+// a small difference let go within the tolerance, or a debt not to be
+// collected. Which of them reduces the output tax, and how, is the
+// country's law (TaxSettings.PaymentDifferences, a country pack's).
+const (
+	DifferenceCashDiscount   = "cash_discount"
+	DifferencePriceReduction = "price_reduction"
+	DifferenceTolerance      = "tolerance"
+	DifferenceBadDebt        = "bad_debt"
+)
+
+// DifferenceKinds are the kinds a reason and a country's tax settings
+// name, in that order.
+var DifferenceKinds = []string{DifferenceCashDiscount, DifferencePriceReduction, DifferenceTolerance, DifferenceBadDebt}
 
 // DefaultDifferenceReasons are a company's reasons when it configures
 // none: T75f's four, each leaving a residual item, so that a company keeps
@@ -65,9 +88,10 @@ var reasonCodeRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 // differenceReasons checks the company's payment-difference reasons: each
 // code well formed and once, a description of 1 to 80 characters, a
-// treatment the list knows, and the account of a write-off, an expense of
+// treatment the list knows, the account of a write-off, an expense of
 // the chart that reconciles nothing, which a residual reason does not
-// have (it stays on the customer's account).
+// have (it stays on the customer's account), and a kind the list knows,
+// if any (V012).
 func (v *validator) differenceReasons(p string, co *Company) {
 	seen := map[string]bool{}
 	for _, r := range co.Receivables.PaymentDifferenceReasons {
@@ -88,6 +112,9 @@ func (v *validator) differenceReasons(p string, co *Company) {
 			}
 		default:
 			v.err(rp+".treatment", "residual or write_off")
+		}
+		if r.Kind != "" && !slices.Contains(DifferenceKinds, r.Kind) {
+			v.err(rp+".kind", "one of %v, or none for a difference without a tax meaning", DifferenceKinds)
 		}
 	}
 }

@@ -621,6 +621,20 @@ settings cannot simply overwrite their document.
   version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_15`).
   The setting changes nothing in 2026.10 to 2026.14 (ADR-0061 As built
   A013).
+- **As built (V012, the tax of a payment difference written off): UAE
+  2026.16 and Canada 2026.15** are 2026.15 and 2026.14 plus
+  `tax_settings.payment_differences`: per reason kind (`cash_discount`,
+  `price_reduction`, `tolerance`, `bad_debt`) whether a credit memo
+  reduces the output tax (`credit_memo`) or nothing does (`none`), with
+  its source, as the product owner decided on 2026-12-21. Both unsigned
+  (`packs/<cc>/TAX-PENDING-V012.md`): every rule but Canada's cash
+  discount (s. 161, which the tax specialist confirmed on 2026-11-21)
+  holds `pending_sign_off` and a source "to be confirmed by the tax
+  adviser"; a signed-off pack holding `pending_sign_off` there is refused.
+  Production refuses both until the adviser confirms; only `pack.yaml`
+  and `tax.yaml` differ (`TestDifferenceTaxPacks`). No earlier version
+  has the rules, so a company on one writes every difference off as
+  before (ADR-0063 As built V012).
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

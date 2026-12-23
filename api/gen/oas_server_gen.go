@@ -272,7 +272,10 @@ type Handler interface {
 	// granted here (422 `receivables.cash_discount_not_granted` naming `items[i].cash_discount`): an item
 	// takes its discount when a receipt pays it (`createIncomingPayment`). What it pays of a relieved
 	// invoice charges the relief's tax again as `createIncomingPayment` says (`bad_debt_recharges`, its
-	// `application_no` the application's). Human-only (`x-agent: false`).
+	// `application_no` the application's). A difference whose reason's kind the company's country credits
+	// is credited by a customer credit memo as `createIncomingPayment` says (V012): the memo's item joins
+	// the application's items, and its source number is the payment's id and the item's number in the
+	// payment. Human-only (`x-agent: false`).
 	//
 	// POST /v1/incoming-payments/{id}/applications
 	ApplyIncomingPaymentOnAccount(ctx context.Context, req *IncomingPaymentApplicationCreate, params ApplyIncomingPaymentOnAccountParams) (ApplyIncomingPaymentOnAccountRes, error)
@@ -2701,24 +2704,41 @@ type Handler interface {
 	// `write_off` writes it off instead, a debit line of the clearing entry on the reason's account at the
 	// receipt's rate, shown as the item's `write_off` (422 `receivables.no_write_off_account` when the
 	// company's chart no longer has that account), and what reasons write off counts with the payment
-	// difference against the payment tolerance. Together the items, net of their residuals, of what their
-	// reasons wrote off and of their cash discounts (below), equal the receipt, but for a payment
-	// difference within the company's payment tolerance (`companies[].receivables.payment_tolerance`, SAP
-	// OBA3: per direction an amount in the company's currency and a percent of the items applied, the
-	// lower binding; none configured, none allowed), what reasons write off included; anything more is
-	// refused, 422 `ledger.clearing_not_balanced`, its message giving the difference. An invoice paid
-	// within the discount period of its payment terms, counted on the receipt's posting date, may take its
-	// cash discount (`items[i].cash_discount`, ADR-0063: cash discount granted) in a company of the United
-	// Arab Emirates (the product owner, 2026-11-21): it is then paid net of the discount, the tier's
-	// percent of its amount, and the discount is a debit of the clearing entry split by the invoice's tax
-	// items in proportion to its gross, as a supplier's cash discount is (T36d): its net on the company's
-	// `cash_discount_granted` account (SAP SKT), else, for a company that names none, its
-	// `payment_difference_expense` account, with each tax code and emirate of the base it reduces, its tax
-	// share on each output tax line's account with its code and the emirate the invoice's item named, all
-	// at the receipt's rate, writing tax items that reduce the output tax the VAT 201 reports in that
-	// emirate (422 `ledger.no_payment_difference_account` without either account). A company of another
-	// country grants none: what a customer takes off is a payment difference without tax (a Canadian cash
-	// discount makes no GST/HST adjustment, ETA s.161), and an item asking for one is refused, 422
+	// difference against the payment tolerance. A write-off reason whose `kind` the company's country
+	// reduces the output tax for (V012, ADR-0063 As built V012:
+	// `companies[].tax_settings.payment_differences`, a country pack's, unsigned: in the UAE a
+	// `cash_discount` or a `price_reduction`, by a tax credit note; in Canada a `price_reduction`, by a
+	// credit note; a tolerance or a bad debt nowhere, and a Canadian cash discount makes no GST/HST
+	// adjustment) writes the residual off by a customer credit memo instead: the memo credits the item's
+	// invoice by the residual, each of the invoice's items in proportion to its gross amount with its tax
+	// code, emirate and share of the tax it bore, its net on the reason's account, and is entered and
+	// posted on the posting date with the payment's item as its source (`source_document_number`: the
+	// payment's id in 32 hexadecimal digits, a slash, the item's number; its own refusals naming
+	// `items[i].residual.reason`, its posting date `posting_date`) and applied as a later item of the
+	// payment, shown in the item's `credit_memo`; it counts against the tolerance as a write-off does.
+	// Such an item is a posted customer invoice of the company in the receipt's currency (422
+	// `receivables.no_credited_invoice` naming `items[i].residual.reason` for a residual item, a memo,
+	// another context's document or another currency) and its residual less than the invoice (422
+	// `receivables.invalid_residual` naming `items[i].residual.amount`), taking no cash discount (422
+	// `ledger.invalid_discount` naming `items[i].cash_discount`, as for any item paid in part). Together
+	// the items, net of their residuals, of what their reasons wrote off and of their cash discounts
+	// (below), equal the receipt, but for a payment difference within the company's payment tolerance
+	// (`companies[].receivables.payment_tolerance`, SAP OBA3: per direction an amount in the company's
+	// currency and a percent of the items applied, the lower binding; none configured, none allowed), what
+	// reasons write off included; anything more is refused, 422 `ledger.clearing_not_balanced`, its
+	// message giving the difference. An invoice paid within the discount period of its payment terms,
+	// counted on the receipt's posting date, may take its cash discount (`items[i].cash_discount`,
+	// ADR-0063: cash discount granted) in a company of the United Arab Emirates (the product owner,
+	// 2026-11-21): it is then paid net of the discount, the tier's percent of its amount, and the discount
+	// is a debit of the clearing entry split by the invoice's tax items in proportion to its gross, as a
+	// supplier's cash discount is (T36d): its net on the company's `cash_discount_granted` account (SAP
+	// SKT), else, for a company that names none, its `payment_difference_expense` account, with each tax
+	// code and emirate of the base it reduces, its tax share on each output tax line's account with its
+	// code and the emirate the invoice's item named, all at the receipt's rate, writing tax items that
+	// reduce the output tax the VAT 201 reports in that emirate (422
+	// `ledger.no_payment_difference_account` without either account). A company of another country grants
+	// none: what a customer takes off is a payment difference without tax (a Canadian cash discount makes
+	// no GST/HST adjustment, ETA s.161), and an item asking for one is refused, 422
 	// `receivables.cash_discount_not_granted`. One clearing entry, document type `DZ`, `source_context`
 	// `receivables`, offsets the receipt and every item at the amounts they were booked at and clears them
 	// all; each residual is a new open item of the customer, a debit line of that entry on the item's

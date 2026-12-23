@@ -77,6 +77,16 @@ type PaymentItem struct {
 	// CashDiscount is the cash discount the item took (discount.go), in
 	// the payment's currency; nil for none.
 	CashDiscount *money.Minor `json:"cash_discount"`
+	// The credit memo the item's reason credited what it was paid short by
+	// instead of writing it off (V012, creditdifference.go): the memo, its
+	// document number, the amount in the payment's currency, the reason
+	// and its text; nil for none. The memo's own item follows the
+	// request's items.
+	CreditMemoID     *uuid.UUID   `json:"credit_memo_id"`
+	CreditMemoNumber *string      `json:"credit_memo_number"`
+	CreditMemoAmount *money.Minor `json:"credit_memo_amount"`
+	CreditMemoReason *string      `json:"credit_memo_reason"`
+	CreditMemoText   *string      `json:"credit_memo_reason_text"`
 	// An item in another currency than the payment's (T75n): its own
 	// currency, with that currency's minor-unit digits, its own amount,
 	// signed as Amount, and the rate it was translated at; nil for an item
@@ -156,7 +166,9 @@ const paymentSelect = `SELECT p.id, p.document_number, p.legal_entity_id, p.cust
 			'item_currency', t.item_currency, 'item_exponent', (SELECT x.exponent FROM ref.currency x WHERE x.code = t.item_currency), 'item_amount', t.item_amount,
 			'exchange_rate', t.exchange_rate::text, 'write_off_amount', t.write_off_amount, 'write_off_line_no', t.write_off_line_no,
 			'write_off_account_id', t.write_off_account_id, 'write_off_reason', t.write_off_reason, 'write_off_reason_text', t.write_off_reason_text,
-			'cash_discount', t.cash_discount) ORDER BY t.item_no)
+			'cash_discount', t.cash_discount, 'credit_memo_id', t.credit_memo_id, 'credit_memo_amount', t.credit_memo_amount,
+			'credit_memo_number', (SELECT m.document_number FROM receivables.customer_invoice m WHERE m.tenant_id = t.tenant_id AND m.id = t.credit_memo_id),
+			'credit_memo_reason', t.credit_memo_reason, 'credit_memo_reason_text', t.credit_memo_reason_text) ORDER BY t.item_no)
 		 FROM receivables.incoming_payment_item t WHERE t.tenant_id = p.tenant_id AND t.incoming_payment_id = p.id), '[]'),
 		p.on_account_amount, p.on_account_line_no, p.on_account_account_id,
 		coalesce((SELECT json_agg(json_build_object('application_no', a.application_no, 'posting_date', a.posting_date, 'credit_entry_year', a.credit_entry_year,
@@ -244,6 +256,9 @@ func (e *Endpoints) ApplyPayment(ctx context.Context, in PaymentInput) (Incoming
 	app.ledger.PostingDate = date
 	relieved, err := holdRelieved(ctx, tx, le.ID, append([]uuid.UUID{in.CustomerID}, in.OtherCustomers...))
 	if err != nil {
+		return IncomingPayment{}, err
+	}
+	if app.credited, err = e.creditDifferences(ctx, tx, &app.ledger, in.Residuals, app.rules, creditSource{payment: id}); err != nil {
 		return IncomingPayment{}, err
 	}
 	applied, err := e.Postings.ApplyReceipt(ctx, app.ledger)
@@ -490,15 +505,29 @@ func insertPayment(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.U
 		applied.Receipt, applied.Difference, applied.OnAccount, line, account, applied.Entry.FiscalYear, applied.Entry.ID, p.ID); err != nil {
 		return fmt.Errorf("receivables: insert incoming payment %s: %w", id, err)
 	}
-	return insertPaymentItems(ctx, tx, p.TenantID, id, 0, 0, applying{items: in.Items, inputs: in.Residuals, residuals: app.ledger.Residuals}, applied)
+	return insertPaymentItems(ctx, tx, p.TenantID, id, 0, 0, app.applying(in.Residuals), applied)
 }
 
 // receiptApplication is the ledger's application of a receipt as the
 // request asks for it, but its posting date: the items with their
 // residuals (residualsOf), the company's tolerance, and with on_account
-// the customer's reconciliation account what is left goes to.
+// the customer's reconciliation account what is left goes to; the rules
+// its residuals were read by, and the payment differences credit memos
+// credited (creditDifferences, V012), by item, nil for none.
 type receiptApplication struct {
-	ledger ledger.ReceiptApplication
+	ledger   ledger.ReceiptApplication
+	rules    differenceRules
+	credited []*creditedDifference
+}
+
+// applying is what the application applies, its items and residuals as
+// the ledger was given them: the request's, then the credit memos'
+// (creditDifferences), which have no residual input.
+func (a receiptApplication) applying(inputs []*ResidualInput) applying {
+	if len(inputs) != 0 {
+		inputs = append(slices.Clone(inputs), make([]*ResidualInput, len(a.ledger.Items)-len(inputs))...)
+	}
+	return applying{items: a.ledger.Items, inputs: inputs, residuals: a.ledger.Residuals, credited: a.credited}
 }
 
 // receiptApplication reads what the request asks for into the ledger's
@@ -528,7 +557,7 @@ func (e *Endpoints) receiptApplication(ctx context.Context, tx pgx.Tx, le tenanc
 		return receiptApplication{}, err
 	}
 	app.DiscountDate = receipt.PostingDate
-	return receiptApplication{ledger: app}, nil
+	return receiptApplication{ledger: app, rules: rules}, nil
 }
 
 // customerAccount is the customer's reconciliation account in the company
@@ -558,26 +587,39 @@ type writeOffs struct {
 	texts    []*string
 }
 
+// creditMemos are the columns of the payment differences the items'
+// reasons credited by credit memos (V012), one per item, nil for none.
+type creditMemos struct {
+	ids     []*uuid.UUID
+	amounts []*money.Minor
+	reasons []*string
+	texts   []*string
+}
+
 // applying is what an application applies: the items, with the residuals
 // as the request gave them and as read (residualsOf), each one per item or
-// none.
+// none, and the payment differences credit memos credited (V012), one per
+// item or none.
 type applying struct {
 	items     []ledger.ItemRef
 	inputs    []*ResidualInput
 	residuals []ledger.Residual
+	credited  []*creditedDifference
 }
 
 // insertPaymentItems writes the items of an application, numbered from after
-// the first, in the request's order, each with the amount the ledger
-// cleared it at, its residual item or what its reason wrote off (T75o),
-// if either, and for an item in another currency its own amount and rate
-// (T75n).
+// the first, in the request's order, then the credit memos its reasons
+// credited (V012), each with the amount the ledger cleared it at, its
+// residual item, what its reason wrote off (T75o) or the memo that
+// credited it (V012), if any, and for an item in another currency its own
+// amount and rate (T75n).
 func insertPaymentItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, first, application int32, a applying, applied ledger.AppliedReceipt) error {
 	n := len(a.items)
 	nos, years, entries, lines := make([]int32, n), make([]int16, n), make([]uuid.UUID, n), make([]int32, n)
 	amounts, residualLines, reasons, texts := make([]*money.Minor, n), make([]*int32, n), make([]*string, n), make([]*string, n)
 	currencies, owns, rates, discounts := make([]*string, n), make([]*money.Minor, n), make([]*string, n), make([]*money.Minor, n)
 	off := writeOffs{amounts: make([]*money.Minor, n), lines: make([]*int32, n), accounts: make([]*uuid.UUID, n), reasons: make([]*string, n), texts: make([]*string, n)}
+	memo := creditMemos{ids: make([]*uuid.UUID, n), amounts: make([]*money.Minor, n), reasons: make([]*string, n), texts: make([]*string, n)}
 	for i, it := range a.items {
 		nos[i], years[i], entries[i], lines[i] = first+int32(i+1), it.FiscalYear, it.EntryID, it.LineNo
 		if line := applied.ResidualLines[i]; line != 0 { // a residual the request gave (residualsOf)
@@ -594,16 +636,22 @@ func insertPaymentItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, fi
 		if len(applied.Discounts) != 0 && applied.Discounts[i] != 0 { // the cash discount it took (discount.go)
 			discounts[i] = &applied.Discounts[i]
 		}
+		if len(a.credited) != 0 && a.credited[i] != nil { // a difference its reason credited (creditDifferences, V012)
+			c := a.credited[i]
+			memo.ids[i], memo.amounts[i], memo.reasons[i], memo.texts[i] = &c.memo.ID, &c.amount, &a.inputs[i].Reason, a.inputs[i].Text
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.incoming_payment_item (tenant_id, incoming_payment_id, item_no, fiscal_year, journal_entry_id, line_no, amount,
 			residual_amount, residual_line_no, residual_reason, residual_reason_text, application_no, customer_id, item_currency, item_amount, exchange_rate,
-			write_off_amount, write_off_line_no, write_off_account_id, write_off_reason, write_off_reason_text, cash_discount)
-		SELECT $1, $2, n, y, je, l, a, ra, rl, rr, rt, $12, c, ic, ia, xr, wa, wl, wc, wr, wt, cd
+			write_off_amount, write_off_line_no, write_off_account_id, write_off_reason, write_off_reason_text, cash_discount, credit_memo_id, credit_memo_amount,
+			credit_memo_reason, credit_memo_reason_text)
+		SELECT $1, $2, n, y, je, l, a, ra, rl, rr, rt, $12, c, ic, ia, xr, wa, wl, wc, wr, wt, cd, mi, ma, mr, mt
 		FROM unnest($3::int[], $4::smallint[], $5::uuid[], $6::int[], $7::bigint[], $8::bigint[], $9::int[], $10::text[], $11::text[], $13::uuid[],
-			$14::text[], $15::bigint[], $16::numeric[], $17::bigint[], $18::int[], $19::uuid[], $20::text[], $21::text[], $22::bigint[])
-			AS x(n, y, je, l, a, ra, rl, rr, rt, c, ic, ia, xr, wa, wl, wc, wr, wt, cd)`,
+			$14::text[], $15::bigint[], $16::numeric[], $17::bigint[], $18::int[], $19::uuid[], $20::text[], $21::text[], $22::bigint[], $23::uuid[],
+			$24::bigint[], $25::text[], $26::text[])
+			AS x(n, y, je, l, a, ra, rl, rr, rt, c, ic, ia, xr, wa, wl, wc, wr, wt, cd, mi, ma, mr, mt)`,
 		tenant, id, nos, years, entries, lines, applied.Items, amounts, residualLines, reasons, texts, application, applied.Customers,
-		currencies, owns, rates, off.amounts, off.lines, off.accounts, off.reasons, off.texts, discounts); err != nil {
+		currencies, owns, rates, off.amounts, off.lines, off.accounts, off.reasons, off.texts, discounts, memo.ids, memo.amounts, memo.reasons, memo.texts); err != nil {
 		return fmt.Errorf("receivables: write items of incoming payment %s: %w", id, err)
 	}
 	return nil
@@ -688,9 +736,9 @@ func (v IncomingPayment) CashDiscount() money.Minor {
 }
 
 // residualCounts counts the residual items the application with the
-// number left (0: the payment's own) and the items its reasons wrote off
-// (T75o).
-func (v IncomingPayment) residualCounts(application int32) (residuals, writeOffs int) {
+// number left (0: the payment's own), the items its reasons wrote off
+// (T75o) and those whose difference a credit memo credited (V012).
+func (v IncomingPayment) residualCounts(application int32) (residuals, writeOffs, credited int) {
 	for _, it := range v.Items {
 		switch {
 		case it.ApplicationNo != application:
@@ -698,9 +746,11 @@ func (v IncomingPayment) residualCounts(application int32) (residuals, writeOffs
 			residuals++
 		case it.WriteOffAmount != nil:
 			writeOffs++
+		case it.CreditMemoID != nil:
+			credited++
 		}
 	}
-	return residuals, writeOffs
+	return residuals, writeOffs, credited
 }
 
 // recordApplied adds the audit record of the application and publishes
@@ -711,7 +761,7 @@ func (v IncomingPayment) residualCounts(application int32) (residuals, writeOffs
 func recordApplied(ctx context.Context, v IncomingPayment, le tenancy.Entity, names map[uuid.UUID]partner.Named, entry ledger.Entry) error {
 	const action = "receivables.incoming_payment.apply"
 	amount := money.EventAmount(v.Amount, v.Currency, v.Exponent)
-	residuals, writeOffs := v.residualCounts(0)
+	residuals, writeOffs, credited := v.residualCounts(0)
 	customers := v.partsPayload(v.Parts(), names)
 	customer := names[v.CustomerID]
 	payload := map[string]any{"incoming_payment_id": v.ID, "document_number": v.DocumentNumber, "legal_entity_id": v.LegalEntityID,
@@ -723,7 +773,8 @@ func recordApplied(ctx context.Context, v IncomingPayment, le tenancy.Entity, na
 		"customers": customers}
 	detail := map[string]any{"document_number": v.DocumentNumber, "customer_id": v.CustomerID, "posting_date": v.PostingDate.Format(time.DateOnly),
 		"amount": amount, "receipt_journal_entry_id": v.ReceiptEntryID, "journal_entry_id": entry.ID, "journal_entry_number": entry.DocumentNumber,
-		"items": len(v.Items), "residuals": residuals, "write_offs": writeOffs, "difference": money.EventAmount(v.Difference, v.Currency, v.Exponent),
+		"items": len(v.Items), "residuals": residuals, "write_offs": writeOffs, "credit_memos": credited,
+		"difference": money.EventAmount(v.Difference, v.Currency, v.Exponent),
 		"on_account": money.EventAmount(v.OnAccount, v.Currency, v.Exponent), "cash_discount": money.EventAmount(v.CashDiscount(), v.Currency, v.Exponent),
 		"customers": customers}
 	if err := audit.Record(ctx, action, "receivables.incoming_payment", v.ID, detail,
