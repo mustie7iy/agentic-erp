@@ -135,6 +135,8 @@ func auditComponents() map[string]templ.Component {
 	ready := AuditFilePage{Registration: "/tax/registrations/1", RegistrationCode: "AE-VAT", Companies: []string{"3000 Acme FZE"}, From: day, To: day,
 		Format: "FAFv1.0.0", Status: Label{Key: i18n.TaxAuditReady}, RequestedBy: "Tariq", Requested: day, Ready: &day, SHA256: "ab12",
 		Size: &size, Purchases: &lines, Supplies: &lines, Ledger: &lines, Download: "/tax/audit-files/1/content", Done: i18n.TaxAuditDoneQueued}
+	uncounted := ready
+	uncounted.Purchases, uncounted.Supplies, uncounted.Ledger = nil, nil, nil
 	failed := AuditFilePage{Registration: "/tax/registrations/1", From: day, To: day, Status: Label{Key: i18n.TaxAuditFailed},
 		Failure: "tax.audit_file_tax_code_unmapped"}
 	return map[string]templ.Component{
@@ -142,10 +144,11 @@ func auditComponents() map[string]templ.Component {
 			More: "/tax/registrations/1/audit-files?page=t", Done: i18n.TaxAuditDoneQueued,
 			Generate:        &AuditGenerateForm{Action: "/tax/registrations/1/audit-files", CSRF: "c", Key: "k", From: "x", FromError: i18n.ActionDateInvalid, ToError: i18n.TaxAuditToBeforeFrom},
 			GenerateRefusal: &r}),
-		"audit files empty":   AuditFiles(signedIn(), AuditFileList{Registration: "/tax/registrations/1"}),
-		"audit files refused": AuditFiles(signedIn(), AuditFileList{Registration: "/tax/registrations/1", Refusal: &r}),
-		"AuditFile":           AuditFile(signedIn(), ready),
-		"audit file failed":   AuditFile(signedIn(), failed),
+		"audit files empty":    AuditFiles(signedIn(), AuditFileList{Registration: "/tax/registrations/1"}),
+		"audit files refused":  AuditFiles(signedIn(), AuditFileList{Registration: "/tax/registrations/1", Refusal: &r}),
+		"AuditFile":            AuditFile(signedIn(), ready),
+		"audit file failed":    AuditFile(signedIn(), failed),
+		"audit file uncounted": AuditFile(signedIn(), uncounted),
 	}
 }
 

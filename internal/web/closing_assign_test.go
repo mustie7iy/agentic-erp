@@ -102,6 +102,8 @@ func TestCloseTaskAssignStubbed(t *testing.T) {
 	refused := r.page(t)
 	holds(t, "refused", refused.mainText(), "The person cannot be given the task")
 	holds(t, "refused, the choice kept", refused.raw, `<option selected value="`+bo.String()+`">Bo Controller`)
+	cs.st.routes["PATCH "+base+"/tasks/"] = answer(409, problemJSON(409, "request.version_mismatch"))
+	status(t, "changed meanwhile", post(url.Values{"task": {"EXPLAINED"}, "assignee_id": {bo.String()}}), http.StatusConflict)
 
 	cs.st.routes["GET /v1/me"] = answer(200, meJSON(permReadCloses, permReadEntries))
 	if got := b.get(path + "?task=EXPLAINED").body; strings.Contains(got, path+"/assign") {

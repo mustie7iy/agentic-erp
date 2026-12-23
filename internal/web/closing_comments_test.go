@@ -98,6 +98,9 @@ func TestVarianceCommentsStubbed(t *testing.T) {
 	status(t, "refused", r, http.StatusUnprocessableEntity)
 	holds(t, "refused", r.page(t).mainText(), "The comment was not saved", "is not a row of the close's variance report", "Furnished in March")
 
+	if got := b.get(report + "?basis=plan&page=t2&explain=" + uuid.NewString()).body; strings.Contains(got, "Explain the row") {
+		t.Error("a row not on the page: got its explanation offered")
+	}
 	cs.st.routes["GET /v1/me"] = answer(200, meJSON(permReadCloses, permReadEntries))
 	if got := b.get(report + "?basis=plan&explain=" + account.String()).body; strings.Contains(got, "explain=") || strings.Contains(got, "Explain the row") {
 		t.Error("a person who may not comment: got the explanation offered")
@@ -141,8 +144,15 @@ func TestCloseCommentsStubbed(t *testing.T) {
 	}
 	cs.st.routes["GET /v1/variance-comments"] = answer(403, problemJSON(403, "identity.permission_missing"))
 	status(t, "refused", b.get(list), http.StatusForbidden)
+	cs.st.routes["GET /v1/variance-comments"] = answer(503, problemJSON(503, "platform.unavailable"))
+	status(t, "unavailable", b.get(list), http.StatusServiceUnavailable)
 	cs.st.routes["GET /v1/variance-comments"] = answerOf(t, &gen.VarianceCommentPage{})
-	holds(t, "none", b.get(list).page(t).mainText(), "No comments")
+	holds(t, "none", b.get(list+"?page=t2").page(t).mainText(), "No comments")
+	if q := cs.st.queries[len(cs.st.queries)-1]; q.Get("page_token") != "t2" {
+		t.Errorf("the next page: asked for %v, want page_token t2", q)
+	}
+	cs.st.routes["GET /v1/period-closes/"] = answer(404, problemJSON(404, "request.not_found"))
+	status(t, "a close unknown", b.get(list), http.StatusNotFound)
 }
 
 // TestVarianceCommentStubbed: an agent's proposal's page shows the row,
