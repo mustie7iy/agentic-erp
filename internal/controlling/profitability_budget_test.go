@@ -105,7 +105,7 @@ func copyDocuments(exec func(string, ...any), ten uuid.UUID, order, doc string) 
 		FROM sales.billing_document b, `+docs+`,
 			LATERAL jsonb_populate_record(NULL::sales.billing_document, to_jsonb(b)
 			|| jsonb_build_object('id', x.xb, 'document_number', 'B' || n, 'customer_id', x.xc, 'sales_order_id', x.xo, 'billing_date', x.xday,
-				'posting_date', x.xday, 'customer_invoice_id', md5($1::uuid::text || 'i' || n)::uuid)) rec
+				'tax_date', x.xday, 'posting_date', x.xday, 'customer_invoice_id', md5($1::uuid::text || 'i' || n)::uuid)) rec
 		WHERE b.tenant_id = $1 AND b.id = $2`, ten, doc)
 	exec(`INSERT INTO sales.billing_document_item SELECT rec.*
 		FROM sales.billing_document_item i, `+docs+`,
