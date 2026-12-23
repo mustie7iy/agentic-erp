@@ -763,6 +763,10 @@ func TestRuntime(t *testing.T) {
 	if got := c.RoleNames(); !slices.Contains(got, "treasurer") {
 		t.Errorf("role names with a bank clearing tier: got %v, want treasurer among them", got)
 	}
+	c.Companies[1].ExpenseApprovalTiers = []ApprovalTier{{Steps: []ApprovalStep{{Role: "travel_manager", Approvals: 1}}}}
+	if got := c.RoleNames(); !slices.Contains(got, "travel_manager") {
+		t.Errorf("role names with an expense approval tier: got %v, want travel_manager among them", got)
+	}
 	c.Companies[1].SopApproval.Steps = []ApprovalStep{{Role: "sop_lead", Approvals: 1}}
 	if got := c.RoleNames(); !slices.Contains(got, "sop_lead") {
 		t.Errorf("role names with S&OP approval steps: got %v, want sop_lead among them", got)

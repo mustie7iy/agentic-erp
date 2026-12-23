@@ -132,6 +132,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // by hand) revert what their ups added (000504's after retval's 000623, a
 // return receipt naming its delivery, whose table refers to its costs,
 // itself after 000624, which replaces its trigger's function),
+// and expenses' of 000649 and 000648 (reports employees submit) and of
+// 000651 and 000650 (their approval) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -265,6 +267,8 @@ func TestDownsRevert(t *testing.T) {
 				AND conname = 'price_batch_origin_check'`},
 		{[]string{"000643_validate_sales_billing_basis", "000642_sales_billing_basis"}, "sales", "sales_order_item", "billing_basis", ""},
 		{[]string{"000643_validate_sales_billing_basis", "000642_sales_billing_basis"}, "sales", "quotation_item", "billing_basis", ""},
+		{[]string{"000649_validate_expense_submission", "000648_expense_submission"}, "payables", "expense_report", "submitted_by_employee", ""},
+		{[]string{"000651_validate_expense_approval", "000650_expense_approval"}, "payables", "expense_report", "workflow_request_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

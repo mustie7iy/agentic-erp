@@ -90,6 +90,10 @@ const (
 	// company's consensus plan, by the company's sop_approval steps
 	// (ADR-0084 As built S2n2).
 	SopPlan = "sop_plan"
+	// ExpenseReport is an expense report its employee submitted, posted
+	// only once approved, by its company's expense_approval_tiers (ADR-0074
+	// As built V111b).
+	ExpenseReport = "expense_report"
 )
 
 // Request statuses.
@@ -153,6 +157,12 @@ const DefaultCreditLimitRole = "controller"
 // planned.
 const DefaultInventoryDifferenceRole = "controller"
 
+// DefaultExpenseApprovalRole approves every report an employee submits in
+// a company without expense_approval_tiers (ADR-0074 As built V111b): the
+// controller, as for a company without bank statement tiers, so a report
+// is never posted unapproved for want of a setting.
+const DefaultExpenseApprovalRole = "controller"
+
 // ObjectPermissions is the approval permission of each object type
 // (x-object-permissions of approveApprovalRequest).
 var ObjectPermissions = map[string]string{
@@ -171,6 +181,7 @@ var ObjectPermissions = map[string]string{
 	CreditLimitChange:   "credit.limit.approve",
 	InventoryDifference: "inventory.difference.approve",
 	SopPlan:             "mrp.sop.approve",
+	ExpenseReport:       "payables.expense.approve",
 }
 
 func init() {
@@ -372,6 +383,7 @@ type NewRequest struct {
 	// Company is the configuration's code of LegalEntityID (its tenancy
 	// code), whose manual_entry_approval_limit a manual entry is measured
 	// against, whose bank_statements.approval_tiers route a bank clearing,
+	// whose expense_approval_tiers route an employee's expense report,
 	// whose release_dual_limit a payment run's release is measured
 	// against, and whose sop_approval steps an S&OP plan version takes; the
 	// owner passes both from the one legal entity it posts in.
@@ -472,6 +484,19 @@ func bankClearingSteps(ctx context.Context, rates Rates, doc *config.Config, in 
 	return tierSteps(ctx, rates, co.BankStatements.ApprovalTiers, in)
 }
 
+// expenseSteps route a submitted expense report by its amount, in its
+// company's currency, through the company's expense_approval_tiers; a
+// tier without steps approves it at once. A company without tiers, or one
+// the configuration lacks, has every report approved by
+// DefaultExpenseApprovalRole (ADR-0074 As built V111b).
+func expenseSteps(ctx context.Context, rates Rates, doc *config.Config, in NewRequest) ([]policyStep, error) {
+	co := doc.Company(in.Company)
+	if co == nil || len(co.ExpenseApprovalTiers) == 0 {
+		return []policyStep{{DefaultExpenseApprovalRole, 1}}, nil
+	}
+	return tierSteps(ctx, rates, co.ExpenseApprovalTiers, in)
+}
+
 // releaseSteps are none when the run's total, converted exactly into its
 // company's currency at the run date's rate (the rate its release posts
 // at), is within the company's release_dual_limit, and one approval by a
@@ -548,6 +573,8 @@ func steps(ctx context.Context, rates Rates, doc *config.Config, in NewRequest) 
 		return orderSteps(ctx, rates, doc, in)
 	case BankClearing:
 		return bankClearingSteps(ctx, rates, doc, in)
+	case ExpenseReport:
+		return expenseSteps(ctx, rates, doc, in)
 	case PaymentRunRelease:
 		return releaseSteps(ctx, rates, doc, in)
 	default:

@@ -124,7 +124,8 @@ func (e *Endpoints) expenseTax(ctx context.Context, r ExpenseReport, lines []Exp
 	return nil
 }
 
-// PostExpense posts an entered report, once (ADR-0074): Dr each
+// PostExpense posts an entered or approved report, once (ADR-0074; a
+// submitted one waits for its approval, As built V111b): Dr each
 // line's expense account with its net amount and the tax its code does
 // not let the company recover, on its cost center; Dr the recovered
 // input tax on its codes' accounts, as a supplier invoice's (taxPostings);
@@ -147,8 +148,9 @@ func (e *Endpoints) PostExpense(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err := ifMatch(r.Version); err != nil {
 		return ExpenseReport{}, err
 	}
-	if r.Status != ExpenseEntered {
-		return ExpenseReport{}, problem.Conflict("payables.invalid_status", "Expense report "+r.DocumentNumber+" is "+r.Status+"; post requires status [\"entered\"].")
+	if r.Status != ExpenseEntered && r.Status != ExpenseApproved {
+		return ExpenseReport{}, problem.Conflict("payables.invalid_status", "Expense report "+r.DocumentNumber+" is "+r.Status+
+			"; post requires status [\"entered\", \"approved\"].")
 	}
 	if postingDate == nil {
 		d, err := e.companyDay(ctx, r.LegalEntityID)
@@ -180,8 +182,7 @@ func (e *Endpoints) PostExpense(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return ExpenseReport{}, err
 	}
-	before := ExpenseEntered
-	return posted, e.recordExpense(ctx, "payables.expense_report.post", posted, le.Code, &before)
+	return posted, e.recordExpense(ctx, "payables.expense_report.post", posted, le.Code, &r.Status)
 }
 
 // expensePosting is the entry a report posts (PostExpenseReport).

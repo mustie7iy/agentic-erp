@@ -2961,6 +2961,39 @@ need `payables.expense.write` and `payables.expense.post`, reading
 `payables.expense.read`; each is audited and publishes
 `ExpenseReportChanged`.
 
+Since V111a (ADR-0074 As built; migrations 000648 and 000649) a report
+is also submitted by its employee: created `submitted`, its
+`submitted_by_employee` true for good (an entered report's false,
+`expense_report_submitted_check`), and posted once as an entered one is
+(`expense_report_posted_once` widened). `expense_employee` names, per
+company, the person (`principal_id`, the identity context's) who submits
+as an employee (`employee_id`, with its `employee_number` as it was): one
+employee per person and one person per employee in force
+(`expense_employee_one_per_person`, `expense_employee_one_per_employee`,
+partial unique indexes on `removed_at IS NULL`); an assignment is
+removed once, kept with `removed_at` and `removed_by`
+(`expense_employee_removed_check`, trigger
+`expense_employee_removed_once`), and never deleted. Submitting and
+reading one's own reports need `payables.expense.submit`, naming and
+removing employees `payables.expense.employee.assign`; the submission
+reads the caller's assignment `FOR SHARE`, so a removal waits for it.
+
+Since V111b (ADR-0074 As built; migrations 000650 and 000651) a report
+its employee submits goes to its approval: it is created `submitted`,
+naming its approval request (`workflow_request_id`, object type
+`expense_report`; `expense_report_request_check` refuses a submitted
+report without one), or `approved` when its company's
+`expense_approval_tiers` ask no step for its amount. A submitted report
+becomes `approved`, `rejected` or `withdrawn` once, as its request
+completes, at its row lock; only an `entered` or an `approved` report is
+posted (`expense_report_posted_once` widened again: it also refuses a
+change of the request named and of `submitted_by_employee`), and every
+status but `entered` and `posted` is the employee's
+(`expense_report_submitted_check`). Deciding needs the approval
+permission `payables.expense.approve`, which agents never hold; the down
+of 000650 refuses rather than changes a report approved, rejected,
+withdrawn or waiting.
+
 The purchase-to-pay event log (T103a, ADR-0080) pages a company's supplier documents on no order by date and id through `supplier_invoice_without_order` (`tenant_id, legal_entity_id, invoice_date, id` where `purchase_order_id` is null; migration 000341).
 
 ## 3.10 Payments (`payments`)

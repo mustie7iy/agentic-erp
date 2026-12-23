@@ -62,6 +62,9 @@ const (
 	permReadShipping  = "shipping.delivery.read"
 	permWriteShipping = "shipping.delivery.write"
 	permReadSop       = "mrp.sop.read"
+	// An expense report's read, which an expense report's approval links
+	// its summary by (ADR-0074 As built V111b).
+	permReadExpenses = "payables.expense.read"
 	// Controlling's, declared once for its lanes (batch 121): a cost or
 	// profit center's, a segment's and a hierarchy's requests (each a
 	// center change, ADR-0050), the internal orders' read (the orders'
@@ -117,7 +120,7 @@ var objectApprovers = map[string]string{
 	"payment_run_release": "payments.run.release", "gr_ir_clearing": "procurement.gr_ir.clear.approve",
 	"tax_return": "tax.return.approve", "material_change": "materials.change.approve",
 	"credit_limit_change": "credit.limit.approve", "inventory_difference": "inventory.difference.approve",
-	"sop_plan": "mrp.sop.approve",
+	"sop_plan": "mrp.sop.approve", "expense_report": "payables.expense.approve",
 }
 
 // Operation is one API operation a route calls: its operationId, the

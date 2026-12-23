@@ -67,6 +67,51 @@ func TestExpenseTypesValid(t *testing.T) {
 	}
 }
 
+// TestExpenseApprovalTiersValid: a company's expense approval tiers are
+// checked as its bank statements' are: in increasing order, the last
+// without up_to, each amount with the company's digits and each step
+// with a role and approvals; with an unknown currency only the
+// currency's finding is made.
+func TestExpenseApprovalTiersValid(t *testing.T) {
+	tiers := func() []ApprovalTier {
+		return []ApprovalTier{{UpTo: "100.00"}, {Steps: []ApprovalStep{{Role: "travel_manager", Approvals: 1}}}}
+	}
+	c := fixture(t)
+	c.Company("1000").ExpenseApprovalTiers = tiers()
+	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("two tiers: got %v, want no errors", fs)
+	}
+	const p = "companies[1000].expense_approval_tiers"
+	for _, tc := range []struct {
+		name   string
+		mutate func([]ApprovalTier) []ApprovalTier
+		path   string
+	}{
+		{"a first tier without up_to", func(ts []ApprovalTier) []ApprovalTier { ts[0].UpTo = ""; return ts }, p + "[0].up_to"},
+		{"a last tier with up_to", func(ts []ApprovalTier) []ApprovalTier { ts[1].UpTo = "500.00"; return ts }, p + "[1].up_to"},
+		{"an amount with more digits than the currency", func(ts []ApprovalTier) []ApprovalTier { ts[0].UpTo = "100.001"; return ts }, p + "[0].up_to"},
+		{"tiers out of order", func(ts []ApprovalTier) []ApprovalTier { return append([]ApprovalTier{{UpTo: "200.00"}}, ts...) }, p + "[1].up_to"},
+		{"a step without approvals", func(ts []ApprovalTier) []ApprovalTier { ts[1].Steps[0].Approvals = 0; return ts }, p + "[1].steps[0].approvals"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fixture(t)
+			c.Company("1000").ExpenseApprovalTiers = tc.mutate(tiers())
+			fs := Validate(c, currency.Seeded())
+			if !slices.ContainsFunc(fs, func(f Finding) bool { return f.Severity == SevError && f.Path == tc.path }) {
+				t.Errorf("findings: got %v, want an error at %s", fs, tc.path)
+			}
+		})
+	}
+	c = fixture(t)
+	c.Company("1000").Currency = "XXX"
+	c.Company("1000").ExpenseApprovalTiers = []ApprovalTier{{UpTo: "lots"}, {}}
+	for _, f := range Validate(c, currency.Seeded()) {
+		if strings.Contains(f.Path, "expense_approval_tiers") {
+			t.Errorf("finding %v with an unknown currency, want none under expense_approval_tiers", f)
+		}
+	}
+}
+
 // TestExpenseTypesTier: an expense type's name is cosmetic; a type added
 // and a type's account are posting-related, since they decide what an
 // expense report's lines post to (ADR-0074 §2). Each change is named by

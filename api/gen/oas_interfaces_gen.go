@@ -481,6 +481,10 @@ type CreateExchangeRateRes interface {
 	createExchangeRateRes()
 }
 
+type CreateExpenseEmployeeRes interface {
+	createExpenseEmployeeRes()
+}
+
 type CreateExpenseReportRes interface {
 	createExpenseReportRes()
 }
@@ -1973,6 +1977,10 @@ type ListExchangeRatesRes interface {
 	listExchangeRatesRes()
 }
 
+type ListExpenseEmployeesRes interface {
+	listExpenseEmployeesRes()
+}
+
 type ListExpenseReportsRes interface {
 	listExpenseReportsRes()
 }
@@ -2147,6 +2155,10 @@ type ListMigrationRunsRes interface {
 
 type ListMrpRunsRes interface {
 	listMrpRunsRes()
+}
+
+type ListMyExpenseReportsRes interface {
+	listMyExpenseReportsRes()
 }
 
 type ListNumberRangesRes interface {
@@ -2761,6 +2773,10 @@ type RemoveCycleCountMaterialRes interface {
 	removeCycleCountMaterialRes()
 }
 
+type RemoveExpenseEmployeeRes interface {
+	removeExpenseEmployeeRes()
+}
+
 type RemoveHierarchyNodeRes interface {
 	removeHierarchyNodeRes()
 }
@@ -3007,6 +3023,10 @@ type StartMrpRunRes interface {
 
 type SubmitChangeRequestRes interface {
 	submitChangeRequestRes()
+}
+
+type SubmitExpenseReportRes interface {
+	submitExpenseReportRes()
 }
 
 type SubmitPaymentRunRes interface {

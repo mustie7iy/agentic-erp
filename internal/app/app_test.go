@@ -197,6 +197,7 @@ func TestApprovalObjectsLocated(t *testing.T) {
 		approvals.CreditLimitChange:   "/v1/credit-limit-changes/",
 		approvals.InventoryDifference: "/v1/physical-inventory-documents/",
 		approvals.SopPlan:             "/v1/sop-plans/",
+		approvals.ExpenseReport:       "/v1/expense-reports/",
 	}
 	for kind := range approvals.ObjectPermissions {
 		t.Run(kind, func(t *testing.T) {

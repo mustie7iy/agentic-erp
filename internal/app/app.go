@@ -541,6 +541,7 @@ func approvalHandlers(cfg Config) map[string]approvals.Handler {
 		approvals.CreditLimitChange:   credit.Approvals{Endpoints: Credit(cfg)},
 		approvals.InventoryDifference: inventory.Approvals{Endpoints: Inventory(cfg)},
 		approvals.SopPlan:             mrp.SopApprovals{},
+		approvals.ExpenseReport:       payables.ExpenseApprovals{Endpoints: Payables(cfg)},
 	}
 }
 
@@ -595,7 +596,7 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 		Orders: procurement.Orders{}, Postings: postings(), Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{},
 		Calendar: calendar(), Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{Orders: controlling.CostObjects{}}, Rates: rates(), Approvals: opener(),
 		Payments: payments.Reservations{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, OrderNumbers: procurement.Orders{},
-		Extractor: cfg.Extractor, Objects: cfg.Objects, Uploads: uploads, ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}, Stock: Inventory(cfg),
+		Extractor: cfg.Extractor, Objects: cfg.Objects, Uploads: uploads, ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}, People: LedgerPeople{}, Stock: Inventory(cfg),
 		TaxNumbers: partner.Payees{Keys: cfg.FieldKeys}, Billings: payablesIntercompany{}, Now: cfg.Now}
 }
 

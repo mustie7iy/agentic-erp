@@ -14425,12 +14425,16 @@ step_expense_report() {
   local base cr request ap employee center day report number tag entry run etag due
   as ada
   say "Maple reimburses its people's travel. Ada proposes two expense types for $CC (ADR-0074): travel on 6000"
-  say "and lodging on 6100. What a type posts to is posting-related (tier 3):"
+  say "and lodging on 6100. What a type posts to is posting-related (tier 3). With them go the approval tiers of the"
+  say "reports employees will submit themselves (step 203): up to CAD 50.00 approved at once, above it by the"
+  say "purchasing manager:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq --arg cc "$CC" --argjson base "$base" '{title: "Expense types", rationale: "Employees'"'"' expense reports (T87a)", base_version: $base,
     proposed: (.items[0].document | .companies |= map(if .code == $cc then .expense_types = [{code: "TRAVEL", name: "Travel", account: "6000"},
-      {code: "LODGING", name: "Lodging", account: "6100"}] else . end))}' "$WORK/last.json" >"$WORK/expense_types.json"
+      {code: "LODGING", name: "Lodging", account: "6100"}]
+      | .expense_approval_tiers = [{up_to: "50.00", steps: []}, {steps: [{role: "Z_PURCH_MGR", approvals: 1}]}] else . end))}' \
+    "$WORK/last.json" >"$WORK/expense_types.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @expense_types.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -27579,6 +27583,84 @@ step_credit_release() {
   passed
 }
 
+# step_expense_submission is V111 (ADR-0074 As built V111a and V111b):
+# Ben, the employee of step 97, submits his own expense reports. Ada
+# gives the staff's role the right to submit their own reports and names
+# Ben's person employee BP of Maple: Ben then submits as that employee
+# alone, reads his reports, step 97's among them, and cannot read the
+# company's others; Ada, who is no employee, is refused. By step 97's
+# approval tiers a taxi of CAD 30.00 is approved at once, and a train
+# ticket of CAD 84.00 waits for Priya, the purchasing manager: Carla
+# cannot post it before. Priya approves it, and Carla posts it as an
+# accountant's.
+step_expense_submission() {
+  heading "Step 203 — Employees submit their own expense reports: a person named a company's employee; Ben submits reports of his own, marked his, and reads them; someone who is no employee refused; a small one approved at once, a larger one approved by his manager before it is posted to his open item"
+  local ben employee role assignment day report number tag request
+  ben=$(awk -F'\t' '$2 == "Ben Buyer" { print $1 }' "$WORK/names")
+  [ -n "$ben" ] || fail "Ben's person is not there"
+  as ada
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Ben Buyer" -p role=supplier
+  employee=$(field '.items[0].id')
+  [ -n "$employee" ] && [ "$employee" != null ] || fail "step 97's employee Ben Buyer is not there"
+  say "Maple's staff enter their own expenses from now on. Ada gives a role of its own the right to submit one's own"
+  say "reports, payables.expense.submit, and gives it to Ben:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "employee", "name": "Employee"}'
+  role=$(field .id)
+  grant "$role" payables.expense.submit
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$ben\", \"role_id\": \"$role\"}"
+  say "She names Ben's person the employee Ben Buyer of $CC: whatever he submits there is that employee's claim, never"
+  say "another's (ADR-0074 As built V111a):"
+  api 201 '"\(.company_code): \(.principal_name) submits as employee \(.employee_number) \(.employee_name), \(.status), may submit: \(.principal_active)"' \
+    createExpenseEmployee -body "{\"legal_entity_id\": \"$LE\", \"principal_id\": \"$ben\", \"employee_id\": \"$employee\"}"
+  assignment=$(field .id)
+  expect "the assignment" "$(field '"\(.status) \(.principal_active) \(.employee_id)"')" "active true $employee"
+  day=$(company_day)
+  say "Ada is no employee of $CC, so she cannot submit a report there:"
+  refused 422 payables.not_an_employee submitExpenseReport \
+    -body "{\"legal_entity_id\": \"$LE\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}}]}"
+  as ben
+  say "Ben took the train to a supplier in Ottawa, CAD 84.00 with GST on V1. He submits the report himself: it names no"
+  say "employee, his is taken; it is created submitted, the GST taken out of the gross as an entered report's:"
+  api 201 '"expense report \(.document_number) of \(.employee_number) \(.employee_name): \(.status), by the employee: \(.submitted_by_employee), gross \(.gross_amount.amount), tax \(.tax_amount.amount), net \(.net_amount.amount) \(.gross_amount.currency)"' \
+    submitExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Supplier visit, Ottawa\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"84.00\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\", \"description\": \"Train to Ottawa\"}]}"
+  report=$(field .id)
+  number=$(field .document_number)
+  expect "the submitted report" "$(field '"\(.status) \(.submitted_by_employee) \(.employee_id) \(.gross_amount.amount) \(.tax_amount.amount) \(.net_amount.amount)"')" \
+    "submitted true $employee 84.00 4.00 80.00"
+  request=$(field .workflow_request_id)
+  [ -n "$request" ] && [ "$request" != null ] || fail "the submitted report names no approval request"
+  say "Above CAD 50.00 it waits for the purchasing manager's approval (companies[].expense_approval_tiers), never his"
+  say "own as its requester. A taxi of CAD 30.00 is within the first tier, approved at once:"
+  api 201 '"expense report \(.document_number): \(.status), gross \(.gross_amount.amount) \(.gross_amount.currency), approval request: \(.workflow_request_id // "none")"' \
+    submitExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Taxi, Ottawa\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}}]}"
+  expect "the taxi" "$(field '"\(.status) \(.workflow_request_id)"')" "approved null"
+  say "He reads his own reports, the one Alex entered for him in step 97 among them, but not the company's others:"
+  api 200 '.items[] | "  \(.document_number): \(.status), \(.gross_amount.amount) \(.gross_amount.currency), by the employee: \(.submitted_by_employee)"' \
+    listMyExpenseReports -p order_by=document_number
+  expect "Ben's reports, all of his employee" "$(field '[.items[].employee_id] | unique | join(" ")')" "$employee"
+  expect "his one waiting among them" "$(field '[.items[] | select(.status == "submitted") | .document_number] | join(" ")')" "$number"
+  refused 403 identity.permission_missing getExpenseReport -p "id=$report"
+  as carla
+  say "Carla cannot post the train ticket before it is approved:"
+  QUIET=1 api 200 '' getExpenseReport -p "id=$report"
+  refused 409 payables.invalid_status postExpenseReport -p "id=$report" -if-match "$ETAG"
+  approve priya "$request" "The Ottawa visit was planned."
+  as carla
+  QUIET=1 api 200 '' getExpenseReport -p "id=$report"
+  expect "the approved report" "$(field '"\(.status) \(.version)"')" "approved 2"
+  tag=$ETAG
+  say "Approved, Carla posts it as she posts an entered report: the expense on 6000, the GST on V1, Ben's open item:"
+  api 200 '"expense report \(.document_number): \(.status) on \(.posting_date), due \(.net_due_date)"' postExpenseReport -p "id=$report" -if-match "$tag"
+  expect "the posted report, still his" "$(field '"\(.status) \(.submitted_by_employee) \(.version)"')" "posted true 3"
+  QUIET=1 api 200 '' listAuditEvents -p object_type=payables.expense_report -p "object_id=$report"
+  expect "the report's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "payables.expense_report.approve payables.expense_report.post payables.expense_report.submit"
+  as ada
+  api 200 '.items[] | "  \(.company_code): \(.principal_name) as \(.employee_number), \(.status)"' listExpenseEmployees -p "principal=$ben"
+  expect "Ben's assignments" "$(field '[.items[].id] | join(" ")')" "$assignment"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -29790,7 +29872,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_close'
 
 main() {
   stop_unseen

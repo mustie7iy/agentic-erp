@@ -1434,6 +1434,20 @@ func encodeCreateExchangeRateRequest(
 	return nil
 }
 
+func encodeCreateExpenseEmployeeRequest(
+	req *ExpenseEmployeeCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateExpenseReportRequest(
 	req *ExpenseReportCreate,
 	r *http.Request,
@@ -4178,6 +4192,20 @@ func encodeStartInternalOrderSettlementRunRequest(
 
 func encodeStartMrpRunRequest(
 	req *MrpRunStart,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSubmitExpenseReportRequest(
+	req *ExpenseReportSubmit,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

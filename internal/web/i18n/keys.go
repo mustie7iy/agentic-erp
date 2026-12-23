@@ -89,6 +89,7 @@ const (
 	ObjectCreditLimit         Key = "object.credit_limit_change"
 	ObjectInventoryDifference Key = "object.inventory_difference"
 	ObjectSopPlan             Key = "object.sop_plan"
+	ObjectExpenseReport       Key = "object.expense_report"
 	StatusPending             Key = "approval.status.pending"
 	StatusApproved            Key = "approval.status.approved"
 	StatusRejected            Key = "approval.status.rejected"

@@ -23,7 +23,7 @@ import (
 // due by the employee's payment term.
 
 var expensePerms = append(slices.Clone(perms), "payables.expense.read", "payables.expense.write", "payables.expense.post",
-	"audit.event.read")
+	"payables.expense.submit", "payables.expense.employee.assign", "payables.expense.approve", "audit.event.read")
 
 // expenseTypes gives company 2000 the expense types TRAVEL on 520000 and
 // MEALS on 530000.
@@ -40,7 +40,14 @@ type expenseEnv struct {
 
 func setupExpenses(t *testing.T) expenseEnv {
 	t.Helper()
-	f := fixture.NewWith(t, nil, expenseTypes, expensePerms...)
+	return setupExpensesWith(t, expenseTypes)
+}
+
+// setupExpensesWith is setupExpenses with the configuration extend gives
+// it, which sets the expense types.
+func setupExpensesWith(t *testing.T, extend func(*config.Config)) expenseEnv {
+	t.Helper()
+	f := fixture.NewWith(t, nil, extend, expensePerms...)
 	e := env{Env: f, expense: f.Account(t, "2000", "520000"), tax: f.Account(t, "2000", "140000"), ap: f.Account(t, "2000", "211000")}
 	return expenseEnv{env: e, meals: f.Account(t, "2000", "530000"), today: time.Now().UTC().Format(time.DateOnly)}
 }
