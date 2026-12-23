@@ -74,7 +74,7 @@ const MaxCustomers = 20
 // person's tax-relevant step), or releasing or rejecting a sales order
 // blocked for credit (ADR-0066 As built T77f: the credit manager's
 // decision), or e-mailing a run's letters to its customers or setting the
-// address they go to (ADR-0065 As built V071: the contract's only message
+// address they go to (ADR-0065 As built V071: the contract's only e-mail
 // to a customer, sent by a person); its tools hold none of these.
 var Never = []string{"createDunningRun", "confirmDunningRun", "cancelDunningRun", "createDisputeCase", "updateDisputeCase", "closeDisputeCase", "resolveDisputeCase",
 	"createDunningBlock", "releaseDunningBlock", "createPromiseToPay", "createCustomerContact", "createBadDebtRelief", "createCollectorAssignment",
