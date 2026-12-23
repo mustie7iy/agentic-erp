@@ -68,8 +68,8 @@ func TestVarianceCommentsStubbed(t *testing.T) {
 		fields.Set("idempotency_key", uuid.NewString())
 		return b.do(http.MethodPost, commentsPath(cs.close), fields)
 	}
-	r := post(url.Values{"basis": {"plan"}, "account_id": {account.String()}, "comment": {" Furnished "}, "rows": {"requiring"}})
-	if want := report + "?basis=plan&done=written&rows=requiring"; r.status != http.StatusSeeOther || r.location() != want {
+	r := post(url.Values{"basis": {"plan"}, "account_id": {account.String()}, "comment": {" Furnished "}, "rows": {ui.RowsRequiring}})
+	if want := report + "?basis=plan&done=written&rows=requires_comment"; r.status != http.StatusSeeOther || r.location() != want {
 		t.Errorf("written: got %d to %q, want 303 to %q", r.status, r.location(), want)
 	}
 	if len(sent) != 1 || !strings.Contains(sent[0], `"text":"Furnished"`) || !strings.Contains(sent[0], `"basis":"plan"`) ||

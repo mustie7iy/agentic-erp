@@ -55,12 +55,13 @@ func TestCloseTaskAssignStubbed(t *testing.T) {
 	cs.st.routes["GET /v1/principals"] = peopleOf(t, map[string]uuid.UUID{"Ada Accountant": ada, "Bo Controller": bo})
 	var sent []string
 	base := "/v1/period-closes/" + cs.close.String()
-	cs.st.routes["PATCH "+base+"/tasks/"] = assignRecorder(t, &sent, `{"close_id":"`+cs.close.String()+`","seq":2,"code":"EXPLAINED","name":"Task EXPLAINED",
-		"kind":"check","status":"open","due_on":"2026-04-02","depends_on":[],"blocked_by":[],"overdue":false,"company_name":"Acme GmbH","fiscal_year":2026,
-		"fiscal_period":3}`)
+	task := gen.CloseTask{CloseID: cs.close, CloseVersion: 8, LegalEntityID: uuid.New(), CompanyCode: "2000", CompanyName: "Acme GmbH", FiscalYear: 2026,
+		FiscalPeriod: 3, Code: "EXPLAINED", Seq: 2, Name: "Task EXPLAINED", Kind: "check", DueOn: time.Date(2026, 4, 2, 0, 0, 0, 0, time.UTC),
+		DependsOn: []string{}, BlockedBy: []string{}, Status: "open"}
+	cs.st.routes["PATCH "+base+"/tasks/"] = assignRecorder(t, &sent, mustJSON(t, &task))
 	path := closePath(cs.close)
 	page := b.get(path + "?task=EXPLAINED").page(t)
-	holds(t, "the task's assignment", page.raw, `action="`+path+`/assign"`, `name="task" value="EXPLAINED"`, "Ada Accountant", "Bo Controller",
+	holds(t, "the task's assignment", page.raw, `action="`+path+`/assign"`, `name="task" type="hidden" value="EXPLAINED"`, "Ada Accountant", "Bo Controller",
 		`<option selected value="">No one</option>`)
 	post := func(fields url.Values) response {
 		fields.Set("csrf_token", token)

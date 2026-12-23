@@ -21,7 +21,7 @@ func stubbedAuditFile(id, registration uuid.UUID, status string) gen.TaxAuditFil
 		Status: status, OperationID: uuid.New(), RequestedBy: uuid.New(), RequestedByName: "Tariq Tax", CreatedAt: day.AddDate(0, 3, 2), Version: 1,
 		Companies: []gen.TaxAuditFileCompany{{LegalEntityID: uuid.New(), CompanyCode: "3000"}}}
 	if status == "ready" {
-		f.SHA256, f.SizeBytes, f.ReadyAt = gen.NewOptString("ab12cd"), gen.NewOptInt64(20480), gen.NewOptDateTime(f.CreatedAt)
+		f.SHA256, f.SizeBytes, f.ReadyAt = gen.NewOptString(strings.Repeat("ab12cd34", 8)), gen.NewOptInt64(20480), gen.NewOptDateTime(f.CreatedAt)
 		f.PurchaseLines, f.SupplyLines, f.LedgerLines = gen.NewOptInt32(12), gen.NewOptInt32(34), gen.NewOptInt32(560)
 	}
 	return f
@@ -39,8 +39,7 @@ func TestTaxAuditFilesStubbed(t *testing.T) {
 	var sent []string
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me": answer(200, meJSON(permReadRegistrations, permReadAuditFiles, permGenerateAuditFiles)),
-		"GET /v1/tax-registrations/" + registration.String() + "/periods": answer(200, `{"registration_code":"AE-VAT","start_date_to":"2026-12-01",
-			"items":[]}`),
+		"GET /v1/tax-registrations/" + registration.String() + "/periods": answer(200, periodsJSON(registration)),
 		"GET /v1/tax-audit-files": answerOf(t, &gen.TaxAuditFilePage{Items: []gen.TaxAuditFile{stubbedAuditFile(ready, registration, "ready"),
 			stubbedAuditFile(queued, registration, "queued")}, NextPageToken: gen.NewOptString("f2")}),
 		"GET /v1/tax-audit-files/": func(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +60,7 @@ func TestTaxAuditFilesStubbed(t *testing.T) {
 	list := auditFilesPath(registration)
 	holds(t, "the registration", b.get(registrationPath(registration)).page(t).raw, `href="`+list+`"`)
 	page := b.get(list).page(t)
-	holds(t, "the files", page.mainText(), "VAT audit files", "AE-VAT", "Ready", "Being written", "Tariq Tax", "20480", "Generate the file")
+	holds(t, "the files", page.mainText(), "VAT audit files", "AE-VAT", "Ready", "Being written", "Tariq Tax", "20,480", "Generate the file")
 	holds(t, "the files", page.raw, `href="`+auditFilePath(ready)+`"`, "page=f2")
 
 	post := func(fields url.Values) response {

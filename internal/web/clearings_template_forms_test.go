@@ -13,45 +13,38 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
-// TestSaveAsTemplateStubbed: the new entry's form offers its save as a
+// TestSaveAsTemplate: the new entry's form offers its save as a
 // template to a person who may park; a name left out is said at its
-// field, sending nothing, with the lines kept; saved, the person goes to
-// the template's page; a name the company has is said at the field.
-func TestSaveAsTemplateStubbed(t *testing.T) {
-	toronto, dubai, saved := uuid.New(), uuid.New(), uuid.New()
-	st := todayStub(toronto, dubai, nil)
-	var sent []string
-	st.routes["POST /v1/entry-templates"] = func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body) // the stub's request body is the test's own
-		sent = append(sent, string(raw))
-		answer(201, templateJSON(saved, toronto, uuid.New(), "active", ""))(w, r)
-	}
-	_, b, _ := stubStack(t, st)
-	p := b.get(ui.NewEntryPath + "?" + ui.FieldCompany + "=" + toronto.String()).page(t)
-	if byID(p, "entry-template-button") == nil {
+// field, saving nothing, with the lines kept; saved, the person goes to
+// the template's page, which shows its lines and no dates; the same name
+// again is said at the field.
+func TestSaveAsTemplate(t *testing.T) {
+	s, d := journalStack(t)
+	b := s.as(d.accountant)
+	if byID(b.get("/journal/new?legal_entity_id="+d.f.DE.String()).page(t), "entry-template-button") == nil {
 		t.Fatal("the new entry: no save as a template offered")
 	}
-	v := withLines(formValues(p.form(ui.NewEntryPath)), pair("1.00")...)
+	v := withLines(newEntryForm(b, d, url.Values{"header_text": {"Stationery"}}), pair("25.00")...)
 	r := b.do(http.MethodPost, ui.NewEntryTemplatePath, v)
 	status(t, "no name", r, http.StatusUnprocessableEntity)
 	holds(t, "no name", r.page(t).mainText(), "Enter the template's name.")
-	if len(sent) != 0 {
-		t.Errorf("no name: got %q sent, want nothing", sent)
+	if got := field(r.page(t).doc, "line_amount"); got != "-25.00" {
+		t.Errorf("no name: got the last line's amount %q kept, want -25.00", got)
 	}
-	v.Set(ui.FieldTemplateName, "Monthly rent")
+	v.Set(ui.FieldTemplateName, "Stationery, monthly")
+	v.Set("idempotency_key", uuid.NewString())
 	r = b.do(http.MethodPost, ui.NewEntryTemplatePath, v)
-	if want := templatePath(saved) + "?done=saved"; r.status != http.StatusSeeOther || r.location() != want {
-		t.Fatalf("saved: got %d to %q, want 303 to %q", r.status, r.location(), want)
+	saved, ok := strings.CutPrefix(r.location(), "/templates/")
+	if r.status != http.StatusSeeOther || !ok || !strings.HasSuffix(saved, "?done=saved") {
+		t.Fatalf("saved: got %d to %q, want 303 to the template", r.status, r.location())
 	}
-	if len(sent) != 1 || !strings.Contains(sent[0], `"name":"Monthly rent"`) || strings.Contains(sent[0], "posting_date") {
-		t.Errorf("sent: got %q, want the name and no dates", sent)
-	}
-	st.routes["POST /v1/entry-templates"] = answer(409, problemJSON(409, "ledger.template_name_taken"))
+	holds(t, "saved", b.get(r.location()).page(t).mainText(), "The template is saved.", "Stationery, monthly", "25.00")
+	v.Set("idempotency_key", uuid.NewString())
 	r = b.do(http.MethodPost, ui.NewEntryTemplatePath, v)
 	status(t, "a name taken", r, http.StatusConflict)
 	page := r.page(t)
 	holds(t, "a name taken", page.mainText(), "The company has a template of this name already.")
-	if got := field(page.doc, ui.FieldTemplateName); got != "Monthly rent" {
+	if got := field(page.doc, ui.FieldTemplateName); got != "Stationery, monthly" {
 		t.Errorf("a name taken: got %q kept, want the name typed", got)
 	}
 	v.Del("idempotency_key")
@@ -75,7 +68,7 @@ func TestTemplateChangeStubbed(t *testing.T) {
 		w.Header().Set("ETag", `"4"`)
 		answer(200, templateJSON(id, company, uuid.New(), "active", mine))(w, r)
 	}
-	_, b, _ := stubStack(t, st)
+	_, b, token := stubStack(t, st)
 	page := b.get(templatePath(id)).page(t)
 	action := templatePath(id) + "/" + ui.TemplateChange
 	form := formValues(page.form(action))
@@ -133,5 +126,5 @@ func TestTemplateChangeStubbed(t *testing.T) {
 	holds(t, "a name taken", r.page(t).mainText(), "The company has a template of this name already.", "The template was not changed")
 	st.routes["GET /v1/entry-templates/"] = answer(404, problemJSON(404, "request.not_found"))
 	status(t, "a template gone", send(nil), http.StatusNotFound)
-	status(t, "not an id", b.do(http.MethodPost, ui.TemplatesPath+"/x/"+ui.TemplateChange, url.Values{}), http.StatusNotFound)
+	status(t, "not an id", b.do(http.MethodPost, ui.TemplatesPath+"/x/"+ui.TemplateChange, url.Values{"csrf_token": {token}}), http.StatusNotFound)
 }

@@ -76,10 +76,11 @@ func templateChangeForm(f TemplateChangeForm) ds.ActionForm {
 }
 
 // entryTemplateSection is the new entry's template: its name, which the
-// form's "Save as a template" button saves the entry under.
-func entryTemplateSection(f EntryForm) ds.Section {
-	return ds.Section{Title: ds.M(i18n.EntryTemplateSection), Fields: []ds.Field{entryField(f, ds.Field{ID: "entry-template-name", Name: FieldTemplateName,
-		Label: ds.M(i18n.ClearingTemplateName), Help: ds.M(i18n.EntryTemplateNameHint), Value: f.TemplateName, Optional: true})}}
+// form's "Save as a template" button saves the entry under. It follows
+// the lines, so the header's last field leads on to the first line.
+func entryTemplateSection(f EntryForm) ds.Card {
+	return ds.Card{Body: ds.Fieldset{Legend: ds.M(i18n.EntryTemplateSection), Fields: []ds.Field{entryField(f, ds.Field{ID: "entry-template-name",
+		Name: FieldTemplateName, Label: ds.M(i18n.ClearingTemplateName), Help: ds.M(i18n.EntryTemplateNameHint), Value: f.TemplateName, Optional: true})}}}
 }
 
 // entryTemplateButton saves the form as a template, posting to its own

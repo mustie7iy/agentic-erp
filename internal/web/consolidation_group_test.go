@@ -81,7 +81,7 @@ func TestConsolAssetSheetStubbed(t *testing.T) {
 	}}
 	_, b, _ := stubStack(t, st)
 	page := b.get(ui.ConsolAssetSheetPath).page(t)
-	holds(t, "the sheet", page.mainText(), "Consolidated asset history sheet", "ACME Acme group", "MACH", "Machines", "-3.21", "99.99", "Acme Inc",
+	holds(t, "the sheet", page.mainText(), "Consolidated asset history sheet", "ACME Acme group", "MACH", "Machines", "(3.21) EUR", "99.99", "Acme Inc",
 		"0.91", "0.93", "Exchange differences")
 	if q := st.queries[len(st.queries)-1]; q.Get("fiscal_year") != "" && q.Get("fiscal_year") != "2026" {
 		t.Errorf("asked for year %q", q.Get("fiscal_year"))

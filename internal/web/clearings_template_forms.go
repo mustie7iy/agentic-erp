@@ -136,12 +136,13 @@ func (c *templateChange) patch(et gen.EntryTemplate) gen.EntryTemplateUpdate {
 	for _, f := range []struct {
 		field, now, was string
 		most            int
+		long            i18n.Key
 		into            *gen.OptNilString
-	}{{ui.FieldReference, c.reference, was.reference, maxReference, &body.Reference}, {ui.FieldHeaderText, c.header, was.header, maxHeaderText,
-		&body.HeaderText}} {
+	}{{ui.FieldReference, c.reference, was.reference, maxReference, i18n.EntryReferenceTooLong, &body.Reference},
+		{ui.FieldHeaderText, c.header, was.header, maxHeaderText, i18n.EntryTextTooLong, &body.HeaderText}} {
 		switch e := textError(f.now, f.most); {
 		case e != "":
-			c.fail(f.field, e)
+			c.fail(f.field, f.long)
 		case f.now == f.was:
 		case f.now == "":
 			f.into.SetToNull()
