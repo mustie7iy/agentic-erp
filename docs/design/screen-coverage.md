@@ -33,7 +33,7 @@ An operation without a screen is in one of four categories:
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
 | leases | 10 | 10 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
-| materials | 12 | 8 | 1 | 0 | 0 | 3 |
+| materials | 15 | 9 | 1 | 0 | 0 | 5 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 14 | 8 | 0 | 0 | 4 | 2 |
 | payables | 26 | 16 | 2 | 0 | 1 | 7 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 791 | 598 | 22 | 5 | 20 | 146 |
+| **All** | 794 | 599 | 22 | 5 | 20 | 148 |
 
 ## agents
 
@@ -716,23 +716,26 @@ An operation without a screen is in one of four categories:
 
 ## materials
 
-### With a screen (8)
+### With a screen (9)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listMaterialChanges` | List material changes | `GET /material-changes`, `GET /materials/{id}` |
 | `getMaterialChange` | Get a material change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `confirmMaterialChangeNotDuplicate` | Confirm a new material is no duplicate | `POST /material-changes/{id}/confirm-not-duplicate` |
+| `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `GET /materials`, and 19 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
 | `listUnitsOfMeasure` | List the units of measure | `GET /materials/new`, `POST /materials/new`, `GET /materials/{id}/edit`, and 5 more |
 
-### Without a screen (4)
+### Without a screen (6)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `listMaterialMassChanges` | List material mass changes | undecided | No screen yet, and no tracker leaf plans one: changing many materials at once (V342); its approval request shows it in the inbox. |
+| `createMaterialMassChange` | Change many materials at once | undecided | No screen yet, and no tracker leaf plans one: changing many materials at once (V342); its approval request shows it in the inbox. |
 | `createUnitOfMeasure` | Add a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
 | `getUnitOfMeasure` | Get a unit of measure of the tenant's own | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `updateUnitOfMeasure` | Change a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |

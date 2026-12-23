@@ -76,6 +76,7 @@ const (
 	uBankFile      = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
 	uGap           = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
 	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
+	uMassChange    = "No screen yet, and no tracker leaf plans one: changing many materials at once (V342); its approval request shows it in the inbox."
 	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
@@ -205,10 +206,12 @@ var unscreened = map[string]noScreen{
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},
 	"getExchangeRate":     {catMachine, rOneByID, ""},
 	// materials
-	"createUnitOfMeasure": {catUndecided, uUnits, ""},
-	"updateUnitOfMeasure": {catUndecided, uUnits, ""},
-	"getUnitOfMeasure":    {catMachine, rOneByID, ""},
-	"removeUnitOfMeasure": {catUndecided, uUnits, ""},
+	"createUnitOfMeasure":      {catUndecided, uUnits, ""},
+	"updateUnitOfMeasure":      {catUndecided, uUnits, ""},
+	"getUnitOfMeasure":         {catMachine, rOneByID, ""},
+	"removeUnitOfMeasure":      {catUndecided, uUnits, ""},
+	"createMaterialMassChange": {catUndecided, uMassChange, ""},
+	"listMaterialMassChanges":  {catUndecided, uMassChange, ""},
 	// partner
 	"requestBankAccountChange": {catLater, rMasterData, "T73k"},
 	"getBankAccount":           {catLater, rMasterData, "T73k"},

@@ -147,14 +147,14 @@ func (e *Endpoints) RequestMass(ctx context.Context, in MassInput) (MassChange, 
 	if err != nil {
 		return MassChange{}, err
 	}
+	if err := recordMass(ctx, mc, "materials.mass_change.request", map[string]any{"number": mc.Number, "material_group": in.Group,
+		"plant_status": in.Plant, "materials_changed": mc.MaterialsChanged, "unchanged": len(unchanged)}); err != nil {
+		return MassChange{}, err
+	}
 	for _, mb := range members {
 		if err := requestMember(ctx, tx, p, mc, mb, in.Reason); err != nil {
 			return MassChange{}, err
 		}
-	}
-	if err := recordMass(ctx, mc, "materials.mass_change.request", map[string]any{"number": mc.Number, "material_group": in.Group,
-		"plant_status": in.Plant, "materials_changed": mc.MaterialsChanged, "unchanged": len(unchanged)}); err != nil {
-		return MassChange{}, err
 	}
 	return e.openMass(ctx, tx, p, mc)
 }

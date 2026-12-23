@@ -2,6 +2,7 @@ package materials_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,6 +14,8 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
+	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
+	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -375,5 +378,51 @@ func TestMassChangeFailures(t *testing.T) {
 			}
 			apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, name, call)
 		})
+	}
+}
+
+// TestMassChangeList: mass changes newest first, paged; one read by an id
+// no mass change has is not found, and a page token not the list's is
+// refused.
+func TestMassChangeList(t *testing.T) {
+	e := setup(t)
+	e.configure(t, massLists)
+	ids := e.activeMaterials(t, 2)
+	var made []string
+	for _, id := range ids {
+		mc, _ := e.Must(201, "POST", massPath, mass(t, []string{id}, map[string]any{"material_group": "SHEETS"}), "")
+		made = append(made, mc["id"].(string))
+	}
+	first, _ := e.Must(200, "GET", massPath+"?page_size=1", "", "")
+	token, _ := first["next_page_token"].(string)
+	second, _ := e.Must(200, "GET", massPath+"?page_size=1&page_token="+token, "", "")
+	got := []any{rows(t, first, "items")[0]["id"], rows(t, second, "items")[0]["id"], second["next_page_token"]}
+	if want := []any{made[1], made[0], nil}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("pages: got %v, want %v", got, want)
+	}
+	e.Problem(404, "request.not_found", "GET", massPath+"/"+uuid.NewString(), "", "")
+	e.Problem(400, "request.invalid_page_token", "GET", massPath+"?page_token=nope", "", "")
+}
+
+// TestMassChangeWithoutAuditBuffer: a mass change requested outside the
+// unit of work's audit buffer is refused before any material change is
+// written (ADR-0011: no step unaudited).
+func TestMassChangeWithoutAuditBuffer(t *testing.T) {
+	e := setup(t)
+	e.configure(t, massLists)
+	id := e.activeMaterials(t, 1)[0]
+	ctx := context.Background()
+	tx, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if err := database.SetActor(ctx, tx, e.Tenant.Human.ID); err != nil {
+		t.Fatal(err)
+	}
+	bare := reqctx.WithPrincipal(reqctx.WithTx(ctx, tx), reqctx.Principal{ID: e.Tenant.Human.ID, Kind: e.Tenant.Human.Kind, TenantID: e.Tenant.ID})
+	group := "SHEETS"
+	if _, err := endpoints(t).RequestMass(bare, materials.MassInput{Materials: []uuid.UUID{uuid.MustParse(id)}, Group: &group}); !errors.Is(err, audit.ErrNoBuffer) {
+		t.Fatalf("without an audit buffer: got %v, want %v", err, audit.ErrNoBuffer)
 	}
 }
