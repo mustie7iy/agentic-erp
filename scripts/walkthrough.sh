@@ -2492,9 +2492,15 @@ golive_migration() {
     "$WORK/data/cutover.json"
   migration_condition_types
   cutover_prices
+  cutover_orders
   cp "$WORK/data/cutover.json" "$WORK/data/extract.json"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
-  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive.out" 2>&1 ||
+  QUIET=1 accounts
+  local revenue
+  revenue="$LE=$(account 4000)"
+  say "SAP names no revenue account on an order (it determines one at billing), so the run names Maple's sales account 4000 for"
+  say "the orders it takes over (-revenue-accounts, V258):"
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -revenue-accounts "$LE=<4000>"
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -revenue-accounts "$revenue" >"$WORK/golive.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/golive.out"; fail "the go-live run did not reconcile"; }
   grep -E '^(Migration run|Loaded)' "$WORK/golive.out" | sed 's/^/     /'
   grep -q ': reconciled$' "$WORK/golive.out" || fail "the go-live run's report does not say reconciled"
@@ -2502,7 +2508,8 @@ golive_migration() {
   for check in 'Trial balance: accounts with differences' 'Total debits posted' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
     'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences' \
-    'Serial numbers' 'Serial numbers: serial numbers with differences' 'Prices' 'Prices: records with differences'; do
+    'Serial numbers' 'Serial numbers: serial numbers with differences' 'Prices' 'Prices: records with differences' \
+    'Open sales orders' 'Open sales orders: orders with differences'; do
     grep "$check" "$WORK/golive.out" | grep -q 'PASS$' || fail "the go-live run's check '$check' did not pass"
   done
   expect "the go-live run's journal, none of SAP's but the take-over it leaves out" \
@@ -2512,11 +2519,12 @@ golive_migration() {
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
     "6 valuations, 6 initial entries, 4 batch stocks, 3 serial numbers"
   migrated_prices
-  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock and no price over again,"
+  migrated_orders
+  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock, no price and no order over again,"
   say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
   say "them (S2g4), and the stock checks still agree with SAP's:"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
-  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive2.out" 2>&1 ||
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -revenue-accounts "$LE=<4000>"
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -revenue-accounts "$revenue" >"$WORK/golive2.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/golive2.out"; fail "the second run of $YEAR did not reconcile"; }
   grep -E '^(Migration run|Loaded)|Stock|Batch stock|Serial numbers' "$WORK/golive2.out" | sed 's/^/     /'
   expect "what the second run of $YEAR loaded" "$(grep '^Loaded' "$WORK/golive2.out" || true)" 'Loaded: {}'
@@ -2594,6 +2602,71 @@ cutover_prices() {
     "$WORK/data/cutover.json"
 }
 
+# cutover_orders adds SAP's open sales orders at the cutover to its
+# extract (V258): Élise Tremblay's order 20001 of 10 shelving units, 4 of them
+# delivered, goods-issued and billed in SAP, and a rejected item; Laurentian's
+# order 20002 of 1,000 hex bolts at 45.00 per 100; and two orders held back,
+# Fundy's 20003 whose delivery SAP has not billed and 20004 of the
+# discontinued gasket, which no run takes over. Their tax code is the
+# pilot's GO5, mapped by code as every SAP tax code is.
+cutover_orders() {
+  local shelf=000000000000200001 bolt=000000000000300001 gasket=000000000000900001 fundy=0000400001 laurentian=0000400002 tremblay=0000400003
+  jq --arg ordered "${PREV}1201" --arg wanted "$((YEAR + 1))0331" --arg shelf "$shelf" --arg bolt "$bolt" --arg gasket "$gasket" \
+    --arg fundy "$fundy" --arg laurentian "$laurentian" --arg tremblay "$tremblay" '
+    def head($n; $c): {VBELN: $n, VBTYP: "C", AUART: "OR", AUDAT: $ordered, VKORG: "3000", VTWEG: "10", KUNNR: $c, WAERK: "CAD", KNUMV: ("K" + $n)};
+    def item($n; $p; $m; $q; $u; $price; $per; $w): {VBELN: $n, POSNR: $p, MATNR: $m, KWMENG: $q, VRKME: $u, NETPR: $price, KPEIN: $per, KMEIN: $u, WERKS: $w};
+    def tax($n; $p): {KNUMV: ("K" + $n), KPOSN: $p, KSCHL: "MWST", KOAID: "D", MWSK1: "GO5"};
+    def delivery($d; $n; $q; $billed): [{VBELN: $d, POSNR: "000010", VGBEL: $n, VGPOS: "000010", LFIMG: $q, VRKME: "EA"},
+      {VBELN: $d, POSNR: "000010", WBSTA: "C", FKSTA: $billed}];
+    (delivery("0080000001"; "0000020001"; "4"; "C")) as $first | (delivery("0080000002"; "0000020003"; "1"; "A")) as $unbilled
+    | .VBAK = [head("0000020001"; $tremblay) + {VDATU: $wanted}, head("0000020002"; $laurentian), head("0000020003"; $fundy), head("0000020004"; $fundy)]
+    | .VBAP = [item("0000020001"; "000010"; $shelf; "10"; "EA"; "135.00"; "1"; "3100"),
+        item("0000020001"; "000020"; $shelf; "5"; "EA"; "135.00"; "1"; "3100") + {ABGRU: "02"},
+        item("0000020002"; "000010"; $bolt; "1000"; "PC"; "45.00"; "100"; "3200"),
+        item("0000020003"; "000010"; $shelf; "3"; "EA"; "140.00"; "1"; "3100"),
+        item("0000020004"; "000010"; $gasket; "20"; "EA"; "3.00"; "1"; "3100")]
+    | .VBUP = [$first[1], $unbilled[1]]
+    | .LIPS = [$first[0], $unbilled[0]]
+    | .VBKD = [{VBELN: "0000020002", POSNR: "000000", ZTERM: "NT45"}]
+    | .KONV = [tax("0000020001"; "000010"), tax("0000020001"; "000020"), tax("0000020002"; "000010"), tax("0000020003"; "000010"),
+        tax("0000020004"; "000010")]' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.orders.json" && mv "$WORK/data/cutover.orders.json" "$WORK/data/cutover.json" ||
+    fail "SAP's open sales orders could not be added to the extract at the cutover"
+  say "It holds sales organization 3000's open sales orders, each item with what its deliveries delivered:"
+  jq -r '.VBAP[] as $i | (.VBAK[] | select(.VBELN == $i.VBELN)) as $h
+    | ([.LIPS[] | select(.VGBEL == $i.VBELN and .VGPOS == $i.POSNR) | .LFIMG | tonumber] | add // 0) as $delivered
+    | "     \($h.VBELN)/\($i.POSNR) customer \($h.KUNNR) material \($i.MATNR | ltrimstr("000000000000")): ordered \($i.KWMENG) \($i.VRKME), delivered \($delivered), \($i.NETPR) \($h.WAERK) per \($i.KPEIN) \($i.KMEIN)\(if $i.ABGRU then ", rejected (ABGRU \($i.ABGRU))" else "" end)"' \
+    "$WORK/data/cutover.json"
+}
+# migrated_orders shows the open orders the go-live run took over (V258;
+# product owner 2026-12-21): only what is open, as confirmed orders keeping
+# their SAP numbers and SAP's prices, and the orders it held back; the
+# credit exposure of their customers read again after them, and the run's
+# reconciliation of each order (V258 part 2).
+migrated_orders() {
+  expect "the open orders loaded" "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '.sales_orders')" 2
+  say "SAP's open orders came over as confirmed orders of Maple, each keeping its SAP number, for what is open of"
+  say "their items at the prices SAP agreed, nothing priced again; the credit check is not run on them:"
+  api 200 '.items[] | "  sales order \(.document_number) (SAP \(.source_document_number)) of \(.customer_name): \(.status), terms \(.payment_term_code), wanted \(.requested_delivery_date // "-"), plant \(.plant_code)", (.items[] | "    \(.item_key) \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) per \(.price_unit) (\(.price_source)), \(.tax_code)")' \
+    listSalesOrders -p "legal_entity_id=$LE" -p taken_over=true
+  expect "the orders taken over" \
+    "$(field '[.items[] | "\(.source_document_number) \(.status) \(.payment_term_code) \([.items[] | "\(.quantity.value) \(.quantity.unit) \(.unit_price.amount)/\(.price_unit) \(.price_source)"] | join(" "))"] | sort | join(", ")')" \
+    "20001 confirmed NT14 6 EA 135.00/1 manual, 20002 confirmed NT45 1000 PC 45.00/100 manual"
+  say "Ada finds an order by the number it had in SAP:"
+  api 200 '.items[] | "  SAP \(.source_document_number): sales order \(.document_number) of \(.customer_name)"' \
+    listSalesOrders -p "legal_entity_id=$LE" -p source_document_number=20002
+  expect "the order of SAP number 20002" "$(field '[.items[].customer_name] | join(", ")')" "Laurentian Paper"
+  say "Held back, each with its reasons, for Maple to finish in SAP before the cutover or enter by hand:"
+  QUIET=1 api 200 '' getMigrationRun -p "id=$(sed -n 's/^Migration run \([0-9a-f-]*\): .*/\1/p' "$WORK/golive.out")"
+  jq -r '.report.quality[] | select(.table == "VBAK") | "     [\(.severity)] \(.table) \(.key): \(.message)"' "$WORK/last.json"
+  expect "the orders held back" "$(field '[.report.quality[] | select(.table == "VBAK") | .key] | sort | join(" ")')" "0000020003 0000020004"
+  say "The run took the orders over in one batch (at most 5,000 a run; none left for the next), and read each customer's credit"
+  say "exposure again after them, as the orders were not credit-checked; and the run reconciled each order with SAP's:"
+  jq -r '.report.customer_exposures[] | "     company \(.company_code) customer \(.customer_number): exposure \(.exposure) \(.currency), limit \(.limit // "none"), within it: \(.within)"' \
+    "$WORK/last.json"
+  expect "the orders left for the next run" "$(field '.report.sales_orders_remaining // 0')" 0
+  expect "the customers whose exposure was read again" "$(field '[.report.customer_exposures[] | .customer_number] | join(", ")')" "400002, 400003"
+}
 # migrated_prices shows the prices the go-live run took over (V277): one
 # price batch of origin sap, whose records listSalesPrices lists by batch,
 # and the records held back as warnings.

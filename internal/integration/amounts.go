@@ -110,8 +110,9 @@ func (q *qualityCheck) amountForm() {
 }
 
 // amountCurrencies are the currencies the extract's amounts are in, sorted:
-// the company codes' (HSL), the documents' (WSL), the orders' (NETPR) and
-// the supplier invoices' (RMWWR, WMWST1, WRBTR).
+// the company codes' (HSL), the documents' (WSL), the orders' (NETPR),
+// the supplier invoices' (RMWWR, WMWST1, WRBTR) and the sales orders'
+// (VBAP-NETPR in VBAK-WAERK, V258).
 func (q *qualityCheck) amountCurrencies() []string {
 	seen := map[string]bool{}
 	for _, c := range q.e.T001 {
@@ -122,6 +123,9 @@ func (q *qualityCheck) amountCurrencies() []string {
 	}
 	for _, h := range q.e.EKKO {
 		seen[h.WAERS] = true
+	}
+	for _, h := range q.e.VBAK {
+		seen[h.WAERK] = true
 	}
 	for _, h := range q.e.RBKP {
 		seen[h.WAERS] = true

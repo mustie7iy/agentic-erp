@@ -27538,7 +27538,7 @@ paths:
       tags:
         - sales
       summary: List sales orders
-      description: "The sales orders of the companies the caller may act in (ADR-0067 §5, T78b), each as `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the quotation it came from, its net value, its credit block and its items with their ordered, delivered, billed and returned quantities. Filtered by company, customer, status, credit block, document number, quotation, plant and material. Sortable by: `order_date`, `document_number`. `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not (false) (V259)."
+      description: "The sales orders of the companies the caller may act in (ADR-0067 §5, T78b), each as `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the quotation it came from, its net value, its credit block and its items with their ordered, delivered, billed and returned quantities. Filtered by company, customer, status, credit block, document number, quotation, plant, material and the number an order had in SAP, or whether a migration run took it over (V258). Sortable by: `order_date`, `document_number`. `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not (false) (V259)."
       x-permission: sales.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -27604,6 +27604,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: source_document_number
+          in: query
+          required: false
+          description: "Only the order a migration run took over with this SAP number (`source_document_number`, VBAK-VBELN without its leading zeros, V258): one per company."
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 35
+        - name: taken_over
+          in: query
+          required: false
+          description: "`true`: only the orders a migration run took over from SAP (those with a `source_document_number`, V258); `false`: only those created here."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -48927,6 +48941,7 @@ paths:
         - integration.legal_entity_not_active
         - integration.not_a_source
         - integration.unknown_mode
+        - request.validation_failed
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -49013,15 +49028,20 @@ paths:
         # run takes over (A008), which TestProblemCodes lists as it places blocks through PlaceBlock and sets limits through
         # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
         # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
-        # credit.invalid_status or credit.invalid_validity.
+        # credit.invalid_status or credit.invalid_validity. credit.amount_too_large is an exposure out of range, which the
+        # run reads again after the open sales orders it takes over (V258).
         # The sales. codes are the checks of a price record SAP's condition records are taken over as (V277), which
         # TestProblemCodes lists as the load records them through checkPrice; the plan holds back a record that would reach
         # them, so a run is not expected to, and sales.price_takeover_invalid reaches the run's report as a load refusal.
+        # The other sales. codes are the checks of an order SAP's open sales orders are taken over as (V258), which
+        # TestProblemCodes lists as the load makes them through MakeOrder's checks; the plan holds back an order that would
+        # reach most of them, and one that does reaches the run's report as a load refusal naming VBAK/<VBELN>.
         - collections.invalid_block_end
         - collections.item_not_open
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - credit.amount_too_large
         - credit.change_pending
         - credit.currency_mismatch
         - credit.customer_not_set_up
@@ -49321,22 +49341,45 @@ paths:
         - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
+        - sales.account_not_postable
         - sales.amount_not_positive
+        - sales.amount_too_large
         - sales.currency_mismatch
         - sales.customer_not_usable
         - sales.customer_or_group
         - sales.customer_sales_data_exists
+        - sales.exceeds_open_quantity
         - sales.header_condition_type
+        - sales.invalid_material_quantity
         - sales.invalid_percent
+        - sales.invalid_quantity
         - sales.invalid_scale
         - sales.invalid_validity
+        - sales.item_key_not_material
+        - sales.items_required
+        - sales.material_blocked_at_plant
+        - sales.material_not_usable
+        - sales.no_exchange_rate
+        - sales.no_price
         - sales.nothing_to_change
+        - sales.order_delivered
+        - sales.order_item_changed_since_rejection
+        - sales.order_item_delivered
+        - sales.order_item_removed
+        - sales.plant_invalid
+        - sales.plant_required
         - sales.price_or_percent
         - sales.price_takeover_invalid
+        - sales.quotation_ordered
+        - sales.reverse_charge_not_supported
+        - sales.tax_jurisdiction_not_levied
+        - sales.tax_jurisdiction_required
         - sales.unknown_condition_type
         - sales.unknown_currency
         - sales.unknown_partial_delivery
+        - sales.unknown_payment_term
         - sales.unknown_price_group
+        - sales.unknown_tax_code
         - sales.unknown_unit
         - tenancy.invalid_parent
         - tenancy.invalid_region
@@ -79277,6 +79320,7 @@ components:
             quotation_number: {type: string, description: "The quotation's document number; absent, as `quotation_id` is, for an order created directly.", readOnly: true}
             order_date: {type: string, format: date, description: "The day the order was created: the company's date in its time zone.", readOnly: true}
             pricing_date: {type: string, format: date, description: "The day the order's items are priced on (V275): its `order_date` until a change with `reprice` prices them again on the company's date then; every later change prices its items on it.", readOnly: true}
+            source_document_number: {type: string, maxLength: 35, description: "The number the order had in SAP (VBAK-VBELN, without its leading zeros) when a migration run took it over as an open order (V258): it was created confirmed, for what SAP had open of its items, at the prices SAP agreed. Absent for an order created here.", readOnly: true}
             currency: {type: string, pattern: "^[A-Z]{3}$", description: "The order's currency (ISO 4217).", readOnly: true}
             payment_term_code: {type: string, description: "The payment term the order is billed with: the one given with it, else the customer's in the company when it was created.", readOnly: true}
             net_amount: {$ref: "#/components/schemas/Money", description: "The sum of the net values of the items that are not removed (`removed_in_change`)."}
@@ -92749,10 +92793,24 @@ components:
           description: Fiscal year to migrate.
           minimum: 1900
           maximum: 2999
+        revenue_accounts:
+          type: array
+          maxItems: 100
+          description: "The revenue account each company's open sales orders taken over from SAP bill to (V258): SAP determines it when it bills, so its order names none, and the person running the cutover names one per company, as order capture's request does. Each names a company of `legal_entity_ids` once; a company with open orders and none named has them held back, each with that reason."
+          items:
+            $ref: "#/components/schemas/MigrationRevenueAccount"
       examples:
         - legal_entity_ids:
             - "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d51"
           fiscal_year: 2026
+    MigrationRevenueAccount:
+      type: object
+      description: "A company's revenue account for its open sales orders taken over from SAP (V258)."
+      required: [legal_entity_id, account_id]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company, one of the scope's."}
+        account_id: {type: string, format: uuid, description: "An account of its chart that it may post to: every item of its orders taken over bills to it."}
+      additionalProperties: false
     MigrationRun:
       description: A data migration run from a source system (for example SAP), with its reconciliation report.
       allOf:
@@ -92863,6 +92921,16 @@ components:
           items:
             $ref: "#/components/schemas/MigrationPriceBatch"
           description: "The price batches the load recorded of SAP's condition records, one per company of the scope that took records over (more for one of over 5,000 records), in company code order (V277); absent when it recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it."
+        sales_orders_remaining:
+          type: integer
+          minimum: 1
+          description: "SAP's open sales orders the load left for the next run (V258): a run takes at most 5,000 over, the lowest SAP numbers first, and a `warning` of the load names the first one left. Another run of the same extract takes them over, as it takes nothing over twice. Absent when none is left."
+        customer_exposures:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/MigrationCustomerExposure"
+          description: "The credit exposure of each customer whose open sales orders the load took over, read again after them (V258; `getCreditExposure` computes the same), by company code and customer number; absent when the load took none over. The orders are confirmed without a credit check, so a customer over its limit after them is also a `warning` of the load, as is one whose exposure cannot be computed (it is then not listed). A rehearsal's, and a load's with an `error` refusal, were read before they were rolled back."
         checks:
           type: array
           items:
@@ -92968,6 +93036,13 @@ components:
         - konp
         - konm
         - konw
+        - vbak
+        - vbap
+        - vbup
+        - lips
+        - vbkd
+        - vbep
+        - konv
       properties:
         t001:
           type: integer
@@ -93221,6 +93296,34 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record back; V277)."
+        vbak:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table VBAK (sales documents' headers of the scope's sales organizations, whose open sales orders a run takes over; V258)."
+        vbap:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table VBAP (those sales documents' items; V258)."
+        vbup:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table VBUP (the statuses of those items and of their deliveries' items; V258)."
+        lips:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table LIPS (the outbound delivery items delivering those items, whose quantities are not open; V258)."
+        vbkd:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table VBKD (those sales documents' business data, the header's payment terms; V258)."
+        vbep:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table VBEP (those sales documents' schedule lines, read for their delivery blocks; V258)."
+        konv:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONV (those sales documents' pricing elements, read for each item's tax code; V258)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -93361,6 +93464,23 @@ components:
           type: integer
           minimum: 1
           description: "Price records taken over from SAP's condition records of sales (A004, A005, A305 with KONP; V277), each kept as an external reference by its condition record number, of the company its sales organization belongs to (TVKO) and the condition type of the same code in the configuration, for the item key of the material's migrated number and for the customer's migrated partner, valid from DATAB until DATBI (open for 9999-12-31): a price per pricing unit of a unit (KONP-KRECH C), a discount as a percentage (A, SAP's rate in tenths of a percent, negative), or a fixed amount taken off (B, negative) or added (B, positive). Recorded in price batches of origin `sap`, which `price_batches` names. A record valid until a day before the run's or flagged for deletion is left out; one the platform cannot hold is held back, a quality warning saying why."
+        sales_orders:
+          type: integer
+          minimum: 1
+          description: "Sales orders taken over from SAP's open sales orders (VBAK, VBAP; V258), each kept as an external reference and as the order's `source_document_number` by its SAP number: a confirmed order of the company its sales organization belongs to (TVKO), for the customer's migrated partner, with an item per open item, its quantity what SAP has not delivered (KWMENG less the deliveries' LFIMG), its unit price SAP's net price per pricing unit (NETPR, KPEIN) as SAP agreed it, no pricing applied again, its tax code the item's tax condition's (KONV-MWSK1), on the scope's revenue account of the company (`revenue_accounts`). Items rejected (ABGRU) or completely processed are not open; an order with none open is left out. One the platform cannot hold is held back, a quality warning saying why."
+    MigrationCustomerExposure:
+      type: object
+      description: "A customer's credit exposure in a company after a migration run took its open sales orders over (V258): what it owes and its confirmed orders not yet billed come to, in the company's currency."
+      required: [company_code, legal_entity_id, customer_id, customer_number, currency, exposure, within]
+      properties:
+        company_code: {type: string, description: "The SAP company code, the company's code."}
+        legal_entity_id: {type: string, format: uuid, description: "The company."}
+        customer_id: {type: string, format: uuid, description: "The customer's business partner."}
+        customer_number: {type: string, description: "The customer's SAP number (KNA1-KUNNR), without leading zeros."}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency, which the amounts are in."}
+        exposure: {type: string, pattern: "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,4})?$", description: "The exposure, a decimal string with the currency's minor-unit digits."}
+        limit: {type: string, pattern: "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,4})?$", description: "The customer's credit limit in effect in the company, a decimal string like `exposure`; absent when none is in effect, which restricts nothing."}
+        within: {type: boolean, description: "Whether the exposure is no more than the limit; true without a limit in effect."}
     MigrationPriceBatch:
       type: object
       description: "A price batch a migration run's load recorded of SAP's condition records (V277): its records are listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in further batches."

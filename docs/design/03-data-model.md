@@ -6196,6 +6196,7 @@ erDiagram
     text cancellation_reason "when cancelled (T78d)"
     jsonb header_conditions "list, as entered or the quotation's (V266)"
     date pricing_date "optional: the day a repricing priced its items on (V275)"
+    text source_document_number "optional, fixed: its number in SAP when taken over (V258), unique per company"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -7029,6 +7030,14 @@ erDiagram
   for the document's own date; never before it
   (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
   changed only with a kept revision or change (`pricing_date_kept`).
+- `source_document_number` on `sales.sales_order` (V258, migration
+  000659; ADR-0067 As built V258): the number an open order had in SAP
+  (VBAK-VBELN without its leading zeros) when a migration run took it
+  over, null for an order created here; not blank and at most 35
+  characters (`sales_order_source_document_number_check`), one order per
+  number and company (`sales_order_one_per_source_document`), written on
+  insert and never updated; the down is refused while one is kept
+  (`sales_order_source_numbers_kept`).
 - `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
   (V274, migration 000613; ADR-0067 As built V274): for an item priced
   from a record in the company's currency converted into the document's,

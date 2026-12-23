@@ -726,6 +726,87 @@ a percent (`amount_format` internal, the default of a file connector); an
 extract in external form has its percentage discounts held back, each a
 warning, until the form SAP displays them in is confirmed.
 
+## Open sales orders
+
+Last in the load, after the stock its availability check reads, a run
+takes over SAP's open sales orders of its company codes (V258; ADR-0067
+As built V258; product owner 2026-12-21): the sales documents of category
+C (VBAK-VBTYP) whose sales organization TVKO assigns to a company code of
+the scope, their items (VBAP) and statuses (VBUP), the delivery items
+that delivered them (LIPS, with their own VBUP rows), the header's
+business data (VBKD, item 000000), the schedule lines (VBEP) and the pricing elements (KONV, in
+S/4HANA PRCD_ELEMENTS). The file extract carries them; the OData source
+has no mapping for them yet.
+
+- **What is open.** An item rejected (ABGRU) or completely processed
+  (VBUP-GBSTA C) is not open; an item's open quantity is KWMENG less the
+  LFIMG of its delivery items, in the sales unit VRKME. An order with no
+  open item is left out, whatever its dates: only an open order's are
+  read (a VDATU of SAP's initial 00000000 is none).
+- **The order.** One confirmed sales order of the company per SAP order,
+  for the customer's migrated partner, dated the run's day and numbered
+  from the company's `sales_order` range, keeping the SAP number (without
+  its leading zeros) as `source_document_number` and as the external
+  reference `VBAK/<VBELN>`, which a later run skips. Its payment term is
+  VBKD-ZTERM, else the customer's; its requested delivery date VDATU (one
+  before the cutover day is not kept, a warning saying so); its plant the
+  items' WERKS. One item per open item, for the material's migrated
+  number, at SAP's agreed price NETPR per KPEIN (blank: 1), `manual`, no
+  pricing procedure or header condition applied again; its tax code the
+  one MWSK1 of its active tax conditions (KOAID D, KINAK blank); its
+  revenue account the one the run's scope names for the company
+  (`scope.revenue_accounts`, `erp migrate -revenue-accounts`): SAP
+  determines it at billing, so the order names none. The confirmation
+  checks availability at the plant as any confirmation does and no
+  credit; each order is audited (`sales.sales_order.take_over`) and
+  published as SalesOrderChanged. `listSalesOrders` finds an order by its
+  SAP number (`source_document_number`) and lists the orders runs took
+  over (`taken_over=true`).
+- **Held back, a warning naming the order and every reason:** SAP's
+  delivery or billing block on the order (VBAK-LIFSK, FAKSK) or billing
+  block on an open item (VBAP-FAKSP) or delivery block on its schedule
+  lines (VBEP-LIFSP), which a confirmed order here would
+  not keep (release or reject it in SAP first); a delivery
+  of an open item not goods-issued (VBUP-WBSTA) or billed (FKSTA) in full,
+  or in another unit (post or bill it in SAP before the cutover: the
+  cutover would lose it); an item billed by order (FKSAA B or C); a bill
+  of material's sub-item (UEPOS); a price per another unit than the sales
+  unit (KMEIN); a net price that is not above zero; a pricing unit that is
+  not a whole number; no tax condition, several tax codes, or a code that
+  is not an output tax code of the company; a material, plant, unit,
+  currency, customer (or one without sales data in the company, or
+  blocked for posting) or payment term the platform lacks; open items
+  delivering from several plants; no revenue account named for the
+  company, or one that is not a revenue account of its chart.
+- **Refused:** a sales document or item listed twice, a sales
+  organization TVKO does not assign, a document or requested delivery
+  date that is no date, each of an order with an open item. An order sales refuses at the load (its customer
+  blocked on the platform since an earlier run) is a refusal of the load
+  naming `VBAK/<VBELN>`; the others are taken over.
+- **Batches of 5,000.** A run takes at most 5,000 open orders over, the
+  lowest SAP numbers first; the report counts the rest
+  (`sales_orders_remaining`) and a load warning names the first of them.
+  Run the same extract again until none is left: each run takes over
+  only what no run took over.
+- **Credit exposure.** After its orders, the load reads the credit
+  exposure of each of their customers in the company again and lists it
+  (`customer_exposures`: exposure, the limit in effect, within). The
+  orders are confirmed without a credit check, so a customer over its
+  limit after them is a load warning: decide on its orders on the
+  platform.
+  One whose exposure cannot be computed (an order in a currency with no
+  average rate to the company's) is a warning naming why.
+- **Reconciled** as "Open sales orders" and "Open sales orders: orders
+  with differences" per company: each order SAP has open (held back and
+  left out ones not) against the one runs took over, by customer,
+  currency, plant and each item's material, open quantity and unit,
+  price per pricing unit and tax code. SAP's open orders no run took over
+  are counted apart ("Open sales orders: waiting for the next run"), not
+  as differences. In a rehearsal the check passes for as many as its load
+  left for the next run in the company, so a rehearsal of more than one
+  batch reconciles what it loaded; a go-live's reconciliation fails on
+  any of them, so reconcile the last run, once no order is left.
+
 ## Customers' open items
 
 A run takes the customers' open invoices, credit memos and payments over
@@ -1216,6 +1297,19 @@ only, to verify in SE11 or `$metadata` before relying on it. An answer
 that changes what is built is a tracker leaf (src po:2026-11-09); the
 others record a confirmation.
 
+- For open sales orders (V258, internal/sap/orders.go): the fields were
+  read from a published mirror of the ABAP dictionary (leanx.eu, VBAK,
+  VBAP, VBUP, LIPS, VBFA, KONV; read 2026-12-21); stated from memory and
+  to confirm: that VBTYP C is a sales order; that VBKD's header row is
+  item 000000; that a tax condition is of class (KOAID) D and its tax code
+  MWSK1; VBUP's WBSTA (goods movement) and FKSAA (order-related billing)
+  and that S/4HANA keeps these statuses in VBAP and the pricing elements
+  in PRCD_ELEMENTS, which the extract writes in VBUP's and KONV's shape;
+  the blocks VBAK-LIFSK, VBAK-FAKSK, VBAP-FAKSP and VBEP-LIFSP;
+  that NETPR is the net price after every condition, header conditions
+  shared out included, so it is the agreed price per KPEIN of KMEIN; and
+  whether orders SAP holds blocked for credit (VBUK or VBAK-CMGST) should
+  be held back rather than taken over unblocked.
 - The material master's tables and fields (S2o, internal/sap/materials.go)
   are stated from memory, without a primary source, and wait for the SAP
   specialist: MARA-MATNR, MTART (the standard types ROH, HALB, FERT, HAWA,

@@ -124965,9 +124965,9 @@ func (s *Server) handleListSalesOrderChangesRequest(args [1]string, argsEscaped 
 // `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
-// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
-// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
-// (false) (V259).
+// number, quotation, plant, material and the number an order had in SAP, or whether a migration run
+// took it over (V258). Sortable by: `order_date`, `document_number`. `delivery_blocked` lists only the
+// orders blocked for delivery (true) or only those that are not (false) (V259).
 //
 // GET /v1/sales-orders
 func (s *Server) handleListSalesOrdersRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -125144,6 +125144,14 @@ func (s *Server) handleListSalesOrdersRequest(args [0]string, argsEscaped bool, 
 					Name: "material_id",
 					In:   "query",
 				}: params.MaterialID,
+				{
+					Name: "source_document_number",
+					In:   "query",
+				}: params.SourceDocumentNumber,
+				{
+					Name: "taken_over",
+					In:   "query",
+				}: params.TakenOver,
 				{
 					Name: "page_size",
 					In:   "query",

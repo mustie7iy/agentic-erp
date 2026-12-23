@@ -138325,6 +138325,12 @@ type ListSalesOrdersParams struct {
 	// (`removed_in_change`): the material's sales demand, which the demand forecasting agent reads (S2m).
 	// Each order is answered whole, all its items with it.
 	MaterialID OptUUID `json:",omitempty,omitzero"`
+	// Only the order a migration run took over with this SAP number (`source_document_number`, VBAK-VBELN
+	// without its leading zeros, V258): one per company.
+	SourceDocumentNumber OptString `json:",omitempty,omitzero"`
+	// `true`: only the orders a migration run took over from SAP (those with a `source_document_number`,
+	// V258); `false`: only those created here.
+	TakenOver OptBool `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -138415,6 +138421,24 @@ func unpackListSalesOrdersParams(packed middleware.Parameters) (params ListSales
 		}
 		if v, ok := packed[key]; ok {
 			params.MaterialID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "source_document_number",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.SourceDocumentNumber = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "taken_over",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.TakenOver = v.(OptBool)
 		}
 	}
 	{
@@ -138841,6 +138865,115 @@ func decodeListSalesOrdersParams(args [0]string, argsEscaped bool, r *http.Reque
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "material_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: source_document_number.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "source_document_number",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotSourceDocumentNumberVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotSourceDocumentNumberVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.SourceDocumentNumber.SetTo(paramsDotSourceDocumentNumberVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.SourceDocumentNumber.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     1,
+							MinLengthSet:  true,
+							MaxLength:     35,
+							MaxLengthSet:  true,
+							Email:         false,
+							Hostname:      false,
+							Regex:         nil,
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "source_document_number",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: taken_over.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "taken_over",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotTakenOverVal bool
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToBool(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotTakenOverVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.TakenOver.SetTo(paramsDotTakenOverVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "taken_over",
 			In:   "query",
 			Err:  err,
 		}

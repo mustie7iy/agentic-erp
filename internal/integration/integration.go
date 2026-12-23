@@ -112,6 +112,20 @@ type CustomerSales interface {
 type CreditLimits interface {
 	TakeOver(ctx context.Context, legalEntity, customer uuid.UUID, amount, currency string, nextReview *time.Time) (uuid.UUID, error)
 	Limits(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]MigratedLimit, error)
+	// Exposure is the customer's credit exposure in the company as it is
+	// now, read again after a run took its open sales orders over (V258).
+	Exposure(ctx context.Context, legalEntity, customer uuid.UUID) (MigratedExposure, error)
+}
+
+// MigratedExposure is a customer's credit exposure in a company as a run
+// reads it after its load (credit's ExposureOf): what it owes and its
+// confirmed orders not yet billed come to, in minor units of the
+// company's currency, its limit in effect, nil for none, and whether the
+// exposure is within it (always without one).
+type MigratedExposure struct {
+	Total  money.Minor
+	Limit  *money.Minor
+	Within bool
 }
 
 // MigratedLimit is a customer's credit limit in a company as a run reads
@@ -265,7 +279,8 @@ type Endpoints struct {
 	Materials     Materials
 	OrgUnits      OrgUnits
 	Stock         Stock
-	Prices        Prices // SAP's condition records as price records (V277)
+	Prices        Prices      // SAP's condition records as price records (V277)
+	SalesOrders   SalesOrders // SAP's open sales orders as confirmed orders (V258)
 	Actuals       CenterActuals
 	Secrets       Secrets
 	Requesters    Requesters       // the workflow's Execute refuses a requester no longer active

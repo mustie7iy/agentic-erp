@@ -3693,3 +3693,148 @@ Tests: `TestOrderParties`, `TestOrderPartyRefusals`, the order calls of
 `TestDatabaseFailures`, `TestSalesOrderPartyRules`,
 `TestSalesOrderPartiesDownRefused` and `TestDownsRevert`.
 Walkthrough: `step_order_parties` (step 209).
+
+### V258 Open sales orders taken over from SAP at cutover, part 1 (migration 000659)
+The product owner's approved list of 2026-12-02 (V258, take open sales
+orders over from SAP at cutover), decided on 2026-12-21 (PO 2026-12-21,
+"approved, raise the ceiling and proceed with all seven
+recommendations"): only the open quantities of open sales orders are
+taken over; the SAP order number is kept as reference; agreed prices are
+taken as they are, no repricing; the customer's credit exposure is
+recalculated after the load; loads run in batches of at most 5,000
+orders; records that cannot be mapped are held back with a reason, never
+guessed. Built without the pilot's volume fact. Part 1 takes the orders
+over; part 2 (the batches, the exposure and the reconciliation) follows.
+In the extract-and-convert pattern of the prices (V277) and the
+customers (V235): the same run records, quality gate, load, external
+references (docs/migration.md, Open sales orders).
+- `internal/sap/orders.go` (VBAK, VBAP, VBUP, LIPS, VBKD, VBEP, KONV,
+  `filterOrders`); `internal/integration/salesorders.go` (`ordersOf`: the
+  plan and its issues), `salesordersload.go` (`l.salesOrders`, last in
+  the load order, after the stock the availability check reads); the
+  integration port `SalesOrders` with integration's own types, adapted in
+  `internal/app/salesorders.go` to `sales.OrderMigration`
+  (`internal/sales/order_migration.go`), as the prices are.
+- **The order (PO 2026-12-21).** A confirmed order of the company for the
+  customer's migrated partner, made through `MakeOrder`'s own checks
+  (`takenOver`, the insert shared as `insertOrder`) and confirmed as
+  `ConfirmOrder` confirms, with two differences the decision makes: its
+  items keep SAP's agreed net price per pricing unit (NETPR, KPEIN) as an
+  entered price (`manual`), the pricing procedure and header conditions
+  not applied (no repricing; `document.procedure` emptied); and no credit
+  check, the exposure being read after the load (part 2). Availability at
+  the plant is checked as for any confirmation (S2j), so the order can be
+  delivered. Dated the run's day, numbered from the company's
+  `sales_order` range; the SAP number, without leading zeros, is kept in
+  `sales_order.source_document_number` (migration 000659: not blank, at
+  most 35 characters, unique per company, not granted for update; the
+  down refused while one is kept) and as the external reference
+  `VBAK/<VBELN>`. Audited as `sales.sales_order.take_over` (its detail
+  names the SAP number and the plant), published as SalesOrderChanged.
+- **Only what is open.** An item rejected (ABGRU) or completely processed
+  (VBUP-GBSTA C) is not taken over; an item's quantity is KWMENG less its
+  delivery items' LFIMG. An order with nothing open is left out.
+- **Decided by default (listed for the product owner):**
+  - The revenue account. SAP determines it at billing (account
+    determination), so an order names none, and the product has no
+    revenue account determination on this base (V291 is lane billing's):
+    the run's scope names one per company (`scope.revenue_accounts`,
+    `erp migrate -revenue-accounts`), as order capture's request names one
+    for every item (As built T90a). A company with open orders and none
+    named, or a named account that is not a revenue account of its
+    chart, has its orders held back with that reason.
+  - The tax code is the one MWSK1 of the item's active tax conditions
+    (KONV, class D), mapped by the same code as the down payments' MWSKZ
+    are; none, several, or a code that is not an output code of the
+    company holds the order back. No tax rule is added: the tax is
+    calculated when the item is billed, as for every order.
+  - A requested delivery date before the cutover day is not kept (an
+    order is asked for no earlier than its own date, T78d), a warning
+    saying so; the order is taken over.
+  - The whole order is held back when one of its open items cannot be
+    held: a partial order would misstate what the customer ordered.
+  - What the cutover would lose holds an order back: an open item's
+    delivery not goods-issued or not billed in full, an item billed by
+    order (FKSAA B or C). They are done in SAP before the cutover.
+  - Payment terms: VBKD's header ZTERM when SAP has one, refused when not
+    configured, else the customer's.
+  - Not taken over (held back): a bill of material's sub-items (UEPOS), a
+    price per another unit than the sales unit, items of one order
+    delivering from several plants (a platform order delivers from one).
+  - An order SAP blocks for delivery or billing (VBAK-LIFSK, FAKSK; an
+    open item's VBAP-FAKSP, or its schedule lines' VBEP-LIFSP) is held back: the platform has no such block
+    on an order, and a confirmed order would be delivered (review round 1).
+  - Only an order with an open item is read further: a closed order's
+    dates raise nothing, and SAP's initial date 00000000 is no date.
+  - `listSalesOrders` filters by `source_document_number` and `taken_over`
+    (as V277's batches are listed by `batch_id`), so a consumer finds an
+    SAP order's platform order without paging every order. A taken-over
+    order also gets its revenue contract as any confirmed order does
+    (ADR-0068, product owner 2026-11-12).
+- **For the SAP specialist (from memory):** VBTYP C, VBKD's header item
+  000000, KOAID D for tax, the blocks VBAK-LIFSK/FAKSK, VBAP-FAKSP and
+  VBEP-LIFSP, VBUP-WBSTA and FKSAA, S/4HANA's statuses in
+  VBAP and pricing in PRCD_ELEMENTS, NETPR as the price after every
+  condition, and orders SAP holds blocked for credit, taken over unblocked
+  (docs/migration.md, What to check on a real SAP system).
+- Contract: `SalesOrder.source_document_number`,
+  `MigrationScope.revenue_accounts` (`MigrationRevenueAccount`),
+  `MigrationLoadedCounts.sales_orders` (and MigrationRunCompletedV1's
+  summary), `MigrationExtractCounts` vbak, vbap, vbup, lips, vbkd, vbep, konv,
+  `listSalesOrders` `source_document_number` and `taken_over`.
+  No new operation and no new problem code: a refusal names the field of
+  `createSalesOrder`'s request, reported per order in the run's load.
+
+### V258 Open sales orders taken over from SAP at cutover, part 2 (batches, exposure, reconciliation)
+The rest of the product owner's decision of 2026-12-21 (PO 2026-12-21,
+part 1 above): loads in batches of at most 5,000 orders, the customer's
+credit exposure recalculated after the load, and the reconciliation of
+the orders taken over. No migration, no new operation, no new problem
+code.
+- **Batches.** A run takes at most 5,000 open orders over
+  (`orderBatch`, `internal/integration/salesordersload.go`), the lowest
+  SAP numbers first, as each order loads in a savepoint of the run's one
+  transaction; the rest wait for the next run of the extract, which
+  takes over only what no run took over (`VBAK/<VBELN>`). The run's
+  report counts them (`sales_orders_remaining`) and a load `warning`
+  names the first one left. Decided by default: the batch is a run, not
+  a commit inside one run: a run is one transaction, all or nothing, and
+  a run of 5,000 orders is what the decision bounds.
+- **Exposure.** After its orders, the load reads each of their
+  customers' credit exposure in the order's company again through the
+  `CreditLimits` port's `Exposure` (credit's `ExposureOf` with no amount,
+  adapted in `internal/app/salesorders.go`): the report lists it
+  (`customer_exposures`: exposure, the limit in effect, within), by
+  company code and customer number. Credit stores no exposure, it
+  computes one on every read, so "recalculated" is this read and the
+  report. Decided by default: a customer over its limit after the orders
+  is a load `warning` for a person to decide on, the orders kept
+  confirmed and not blocked for credit afterwards: the product owner's
+  decision takes the orders over as SAP agreed them, and a block added at
+  the cutover would stop deliveries SAP had released. An exposure credit
+  cannot compute (an order in a currency with no average rate to the
+  company's on its date, an amount out of range) is a load `warning`
+  naming why, read in a savepoint, the orders kept (review round 1). A
+  rehearsal reads and reports them before its rollback.
+- **Reconciliation.** "Open sales orders" and "Open sales orders: orders
+  with differences" per company (`salesordersreconcile.go`, as the
+  prices' `priceControls`): SAP's open orders taken over (held-back and
+  left-out ones not) against the orders runs took over (`SalesOrders`
+  port's `Orders`, read back by `sales.OrderMigration.Orders`), each by
+  customer number, currency, plant and its standing items' material,
+  open quantity and unit, price per pricing unit and tax code. Decided by
+  default (review rounds 1 and 2): SAP's open orders no run took over are
+  counted apart, "Open sales orders: waiting for the next run", and are
+  not differences. The check passes only in a rehearsal's reconciliation,
+  and only for as many as its load left for the next run in the company:
+  a rehearsal of more than 5,000 orders reconciles what its batch loaded,
+  which it could not otherwise (a rehearsal keeps no batch), and
+  `sales_orders_remaining` and the load's warning say the rest wait. A
+  go-live's reconciliation (`ReconcileRun`) fails on any waiting order,
+  so it passes, and the run completes, only once runs took every open
+  order over: an order left for the next run, opened in SAP since the
+  last run, or never taken over is not a false pass. The payment term
+  and requested delivery date are not compared: SAP's blank ZTERM is the
+  customer's term, which the platform resolves at the take-over.
+- Contract: `MigrationRunReport.sales_orders_remaining` and
+  `customer_exposures` (`MigrationCustomerExposure`).

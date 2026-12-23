@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
 	"github.com/mustie7iy/agentic-erp/internal/llm"
 	"io"
@@ -323,6 +324,16 @@ func TestMigrateErrors(t *testing.T) {
 	out = os.Stdout
 	pgtest.CheckErr(t, err, "device full")
 	fails(t, "flag provided", "migrate", "-x")
+	fails(t, "invalid -revenue-accounts", "migrate", "-revenue-accounts", "le=a1,le2")
+	// The revenue accounts of the open sales orders go into the scope (V258).
+	fakeAPI(t, migration(routes{"GET " + runPath: {ok(`{}`), ok(`{"id": "r1", "status": "reconciled"}`)}}))
+	if code, got := cli(t, "migrate", "-connector", "c", "-legal-entities", "le", "-revenue-accounts", "le=a1"); code != 0 {
+		t.Fatalf("with revenue accounts: %d %s", code, got)
+	}
+	accounts, err := revenueAccounts("le=a1,le2=a2")
+	if got := fmt.Sprint(accounts); err != nil || got != "[map[account_id:a1 legal_entity_id:le] map[account_id:a2 legal_entity_id:le2]]" {
+		t.Errorf("revenue accounts: got %s (%v), want le's a1 and le2's a2", got, err)
+	}
 	fakeAPI(t, routes{}, "ERP_TOKEN", "")
 	fails(t, "ERP_TOKEN", "migrate")
 }

@@ -155,6 +155,12 @@ type loader struct {
 	lines lineCenterIndex
 	// priceBatches are the price batches the load recorded (V277).
 	priceBatches []PriceBatchRef
+	// ordersRemaining are the open sales orders left for the next run,
+	// waiting them by company code, and exposures the credit exposures read
+	// after the orders (V258).
+	ordersRemaining int
+	waiting         map[string]int
+	exposures       []CustomerExposure
 }
 
 type loadedEntry struct {
@@ -232,8 +238,10 @@ func (l *loader) plain(minor money.Minor, currency string) string {
 // posting blocks, which would refuse the postings before them, and last
 // the customers' credit limits and dunning blocks (A008), whose credit
 // key a customer's order check takes too, held so for the least time,
-// and the sales prices of SAP's condition records (V277), which name the
-// customers and materials and take no lock.
+// the sales prices of SAP's condition records (V277), which name the
+// customers and materials and take no lock, and last the open sales
+// orders (V258), whose availability check reads the stock taken over and
+// takes the materials' availability locks.
 //
 // The load is one transaction that posts every document and then clears
 // them one clearing at a time, so it would take the ledger's entry locks
@@ -282,7 +290,7 @@ func (l *loader) load(ctx context.Context) error {
 	l.grir, l.viaGRIR = grirPositions(l.ext, l.t), map[string]bool{}
 	l.lines = lineCentersOf(l.ext)
 	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.customers, l.customerFunctions, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
-		l.blocked, l.blockCustomers, l.customerCredit, l.prices} {
+		l.blocked, l.blockCustomers, l.customerCredit, l.prices, l.salesOrders} {
 		if err := fn(ctx); err != nil {
 			return err
 		}

@@ -6027,8 +6027,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V258: at cutover a migration run takes SAP's open sales orders over (VBAK, VBAP with VBUP, LIPS, VBKD, VBEP, KONV): only what is open of each item (ordered less delivered), as a confirmed order of the company keeping its SAP number, at SAP's agreed prices with no repricing, on the revenue account the run's scope names per company; orders the platform cannot hold (an SAP delivery or billing block, a delivery not goods-issued or billed, an item billed by order, a sub-item, a price per another unit, a tax code, material, plant, customer or payment term it lacks, several plants) held back with their reasons, never guessed; at most 5,000 orders a run, the rest counted for the next run; each customer's credit exposure read again after the load and reported, a warning when over its limit; the orders reconciled against SAP's by customer, currency, plant and open items",
+        "r": "V258 · ADR-0067 As built V258 · docs/migration.md Open sales orders · db/migrations/000659 (sales_order.source_document_number) · internal/sap/orders.go · internal/integration/salesorders.go, salesordersload.go, salesordersreconcile.go · internal/sales/order_migration.go · internal/app/salesorders.go · SalesOrder.source_document_number, MigrationScope.revenue_accounts, MigrationLoadedCounts.sales_orders, MigrationExtractCounts vbak vbap vbup lips vbkd vbep konv · MigrationRunReport.sales_orders_remaining, customer_exposures (MigrationCustomerExposure) · listSalesOrders source_document_number, taken_over · erp migrate -revenue-accounts · TestMigratedSalesOrders, TestSalesOrdersWithoutRevenueAccount, TestSalesOrderScope, TestSalesOrderQualityGate, TestSalesOrderTakeOverRefused, TestSalesOrderBatches, TestSalesOrderOverCreditLimit, TestSalesOrderDatabaseFailures, TestOrdersTakenOver (sales), TestSalesOrderSourceNumberRules, TestSalesOrderSourceNumberDown · walkthrough step_migrate",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

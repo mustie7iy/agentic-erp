@@ -54,12 +54,14 @@ type Reconciliation struct {
 // not from what was loaded, so a load bug shows up as a difference instead
 // of being reproduced on both sides. Journal totals are the legal entity's
 // for the fiscal year; counts cover the records this or earlier runs
-// loaded for the scope's SAP keys.
-func (e *Endpoints) reconcile(ctx context.Context, ext *sap.Extract, t target, r refs) (Reconciliation, error) {
+// loaded for the scope's SAP keys. waiting are the open sales orders a
+// rehearsal's load left for the next run, by company code, nil for a
+// go-live's reconciliation (orderControls).
+func (e *Endpoints) reconcile(ctx context.Context, ext *sap.Extract, t target, r refs, waiting map[string]int) (Reconciliation, error) {
 	if issue, ok := ledgerIssue(ext); ok { // extracted again without the gate: refused, never summed twice
 		return Reconciliation{Issues: []Issue{issue}}, nil
 	}
-	rc := &reconciler{e: e, ext: ext, t: t, r: r, vendorOf: map[uuid.UUID]string{}, recon: map[string]bool{}, pnl: map[string]bool{},
+	rc := &reconciler{e: e, ext: ext, t: t, r: r, waiting: waiting, vendorOf: map[uuid.UUID]string{}, recon: map[string]bool{}, pnl: map[string]bool{},
 		partnerOf: map[string]string{}, customerOf: map[uuid.UUID]string{}, customerAccounts: map[string]bool{}}
 	for _, v := range ext.LFA1 {
 		rc.partnerOf[v.LIFNR] = sap.CompanyID(v.VBUND)
@@ -92,6 +94,9 @@ func (e *Endpoints) reconcile(ctx context.Context, ext *sap.Extract, t target, r
 		return rc.rec, err
 	}
 	if err := rc.readPrices(ctx); err != nil {
+		return rc.rec, err
+	}
+	if err := rc.readOrders(ctx); err != nil {
 		return rc.rec, err
 	}
 	for _, cc := range codes {
@@ -130,9 +135,14 @@ type reconciler struct {
 	// stock is the stock's two sides, read once (readStock).
 	stock *stockStates
 	// customers are the customer master's two sides, read once
-	// (readCustomers), and prices the sales prices' (readPrices, V277).
+	// (readCustomers), prices the sales prices' (readPrices, V277) and
+	// orders the open sales orders' (readOrders, V258).
 	customers *customerStates
 	prices    *priceStates
+	orders    *orderStates
+	// waiting are the open sales orders the rehearsal's load left for
+	// the next run, by company code (reconcile's).
+	waiting map[string]int
 	// partnerOf is each vendor's trading partner, the company ID its master
 	// names (LFA1-VBUND, sap.CompanyID), "" for none.
 	partnerOf map[string]string
@@ -242,6 +252,7 @@ func (rc *reconciler) companyMasters(ctx context.Context, s companyScope) error 
 		return err
 	}
 	rc.priceControls(s)
+	rc.orderControls(s)
 	if err := rc.bankAccounts(ctx, s); err != nil {
 		return err
 	}

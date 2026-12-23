@@ -9435,9 +9435,9 @@ type Handler interface {
 	// `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the
 	// quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 	// billed and returned quantities. Filtered by company, customer, status, credit block, document
-	// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
-	// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
-	// (false) (V259).
+	// number, quotation, plant, material and the number an order had in SAP, or whether a migration run
+	// took it over (V258). Sortable by: `order_date`, `document_number`. `delivery_blocked` lists only the
+	// orders blocked for delivery (true) or only those that are not (false) (V259).
 	//
 	// GET /v1/sales-orders
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)

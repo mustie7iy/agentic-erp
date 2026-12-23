@@ -133,7 +133,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000651 and 000650 (their approval), and taxdate's of 000654 and
 // 000653 (a billing document's and a customer invoice's tax date), and
 // partners' of 000656 (customers' contact persons), 000657 (customers'
-// partner functions) and 000658 (sales orders' parties) revert
+// partner functions) and 000658 (sales orders' parties), and sapord's of
+// 000659 (an order's SAP number) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -277,6 +278,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000656_partner_contact_person"}, "partner", "contact_person", "name", ""},
 		{[]string{"000657_sales_customer_partner_function"}, "sales", "customer_partner_function", "partner_id", ""},
 		{[]string{"000658_sales_order_parties"}, "sales", "sales_order", "ship_to_id", ""},
+		{[]string{"000659_sales_order_source_number"}, "sales", "sales_order", "source_document_number", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)
