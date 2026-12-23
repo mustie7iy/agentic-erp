@@ -53,6 +53,7 @@ func TestCloseCalendar(t *testing.T) {
 	if got := st.queries[len(st.queries)-1]; got.Get("fiscal_year") != "2026" || got.Get("legal_entity_id") != company.String() {
 		t.Errorf("the calendar asked for %v, want the company's year today", got)
 	}
+	st.routes["GET /v1/period-closes"] = answer(200, `{"items":[]}`)
 	holds(t, "the closes' list", b.get("/closing").body, `href="/closing/calendar"`)
 
 	for name, tc := range map[string]struct {
