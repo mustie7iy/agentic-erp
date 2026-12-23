@@ -119,6 +119,7 @@ func disputeFacts(c DisputeCaseView) ds.Facts {
 	return ds.Facts{Rows: true, Items: []ds.Fact{
 		{Label: ds.M(i18n.CollectionDocument), Value: code(c.Document)},
 		{Label: ds.M(i18n.CollectionReference), Value: reference},
+		{Label: ds.M(i18n.ShortDisputePayment), Value: optionalCodeLink(c.Payment, c.PaymentPath)},
 		{Label: ds.M(i18n.CollectionReason), Value: ds.Data(c.Reason)},
 		{Label: ds.M(i18n.CollectionAssignee), Value: party(c.Assignee)},
 		{Label: ds.M(i18n.CollectionNote), Value: note},

@@ -93,6 +93,10 @@ func leasePageOf(c gen.LeaseContract, m me) ui.LeasePage {
 	}
 	if c.Status == "active" {
 		lp.Split = ui.LeaseSplitFor(url.Values{ui.FieldCompany: {c.LegalEntityID.String()}})
+		lp.Modifications = ui.LeasePart(id, ui.LeaseModifications)
+		if m.may(permLeaseModify) {
+			lp.Modify = ui.LeasePart(id, ui.LeaseModify)
+		}
 	}
 	return lp
 }

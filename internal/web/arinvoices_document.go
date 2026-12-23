@@ -73,7 +73,9 @@ func (s *Server) showArInvoice(w http.ResponseWriter, r *http.Request, p *person
 	inv := got.Response
 	ip := arInvoicePage(inv, m)
 	ip.Done, ip.Refusal = arInvoiceDone[r.URL.Query().Get("done")], refused
-	arInvoiceForms(&ip, inv, p, m, got.ETag.Or(etag.Format(inv.Version)), t)
+	tag := got.ETag.Or(etag.Format(inv.Version))
+	arInvoiceForms(&ip, inv, p, m, tag, t)
+	ip.Refund = memoRefundOffer(inv, p, m, tag)
 	if ip.EInvoice, ok = s.arEInvoicePanel(w, r, p, m, inv, t); !ok {
 		return
 	}

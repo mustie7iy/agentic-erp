@@ -302,6 +302,8 @@ type DisputeCaseView struct {
 	CustomerPath  string
 	Document      string
 	Reference     string
+	Payment       string // the short payment the case was opened from (V078), "" for none
+	PaymentPath   string
 	Disputed      Money
 	LocalDisputed Money
 	Reason        string

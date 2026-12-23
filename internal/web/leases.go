@@ -45,6 +45,7 @@ func (s *Server) leaseRoutes(route func(string, http.HandlerFunc)) {
 	route("POST "+ui.NewLeaseRunPath, s.signedIn(s.csrf(s.leaseRunCreate)))
 	route("GET "+ui.LeaseRunsPath+"/{id}", s.signedIn(s.leaseRunDoc))
 	route("GET "+ui.LeaseSplitPath, s.signedIn(s.leaseSplit))
+	s.leaseModRoutes(route)
 }
 
 // The x-permissions of the lane: reading contracts, runs and the split;
@@ -97,7 +98,7 @@ var (
 	leaseStatuses    = map[string]i18n.Key{"draft": i18n.LeaseStatusDraft, "active": i18n.LeaseStatusActive}
 	leaseFrequencies = map[string]i18n.Key{"monthly": i18n.LeaseMonthly, "quarterly": i18n.LeaseQuarterly, "yearly": i18n.LeaseYearly}
 	leaseTimings     = map[string]i18n.Key{"advance": i18n.LeaseAdvance, "arrears": i18n.LeaseArrears}
-	leaseDone        = map[string]i18n.Key{"created": i18n.LeaseDoneCreated, "corrected": i18n.LeaseDoneCorrected,
+	leaseDone        = map[string]i18n.Key{"created": i18n.LeaseDoneCreated, "corrected": i18n.LeaseDoneCorrected, "modified": i18n.LeaseModDone,
 		"activated": i18n.LeaseDoneActivated, "posted": i18n.LeaseDonePosted}
 )
 
