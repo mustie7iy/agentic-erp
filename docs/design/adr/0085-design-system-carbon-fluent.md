@@ -1910,7 +1910,8 @@ enhancments").
   with its OFL licence) exists, inside an unrelated Go module's cache;
   Plex Sans Arabic and Plex Mono are not here. Nothing was downloaded
   (the lane's brief: a download needs the product owner's yes), so the
-  font stacks stay as they were and the tracker's leaf stays open.
+  font stacks stay as they were and the tracker's leaf stays open
+  (served since: As built (fonts, 2026-12-22) below).
 - **Where each chart stands** (decided by default, listed for the
   product owner; a chart only where the screen already has its data, no
   API change):
