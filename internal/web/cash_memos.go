@@ -217,9 +217,15 @@ func (s *Server) decideMemo(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	res, err := s.sendMemoDecision(r, id, t, ifMatch, key)
-	switch res.(type) {
-	case *gen.UpdateMemoRecordOKHeaders, *gen.MemoRecordHeaders:
+	switch got := res.(type) {
+	case *gen.UpdateMemoRecordOKHeaders:
 		http.Redirect(w, r, memoPath(id)+"?done="+memoVerbs[verb], http.StatusSeeOther)
+		return
+	case *gen.MemoRecordHeaders:
+		// A series' occurrence cancelled or realised is a new record for
+		// that occurrence; the series stays active, so the notice belongs
+		// on the new record's page (api/openapi.yaml, cancelMemoRecord).
+		http.Redirect(w, r, memoPath(got.Response.ID)+"?done="+memoVerbs[verb], http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
 		return
 	}
 	if prob, show := s.refusal(w, r, p, memoOps[verb], res, err); show {

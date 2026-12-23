@@ -186,8 +186,13 @@ func TestMemoWritesStubbed(t *testing.T) {
 			sends(t, ls, tc.verb, b.do("POST", path+"/"+tc.verb, form(token, tc.kv...)), http.StatusSeeOther, path+"?done="+tc.done, rMemoDo, tc.want)
 		})
 	}
-	ls.set(rMemoDo, liqTagged(t, 201, ptr(ls.memoOf("cancelled", false)), `"4"`))
-	sends(t, ls, "cancel created", b.do("POST", path+"/cancel", form(token)), http.StatusSeeOther, path+"?done=cancelled", rMemoDo)
+	// An occurrence of a series cancelled or realised is a new record:
+	// the notice is on that record's page, not the series'.
+	override := ls.memoOf("cancelled", false)
+	override.ID = uuid.New()
+	ls.set(rMemoDo, liqTagged(t, 201, &override, `"4"`))
+	sends(t, ls, "cancel created", b.do("POST", path+"/cancel", form(token)), http.StatusSeeOther,
+		"/cash/memo-records/"+override.ID.String()+"?done=cancelled", rMemoDo)
 	for _, kv := range [][]string{{"occurrence_date", "x"}, {"statement_id", "x", "line_no", "0"}} {
 		status(t, "realise wrong", b.do("POST", path+"/realise", form(token, kv...)), http.StatusUnprocessableEntity)
 	}
