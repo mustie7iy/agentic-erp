@@ -181,6 +181,10 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The screens of what batches 140 and 141 built (lane scr141).
+	for name, c := range scr141Components() {
+		out[name] = c
+	}
 	return out
 }
 
@@ -1057,7 +1061,7 @@ func TestNavFor(t *testing.T) {
 		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
-		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
+		" /segment-margin /margin-levels /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
 		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
 		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy" +
 		" /risks /controls /control-matrix /retention /legal-holds /archiving-runs /operations /audit-exports /health"

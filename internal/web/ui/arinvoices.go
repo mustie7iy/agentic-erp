@@ -31,6 +31,7 @@ func ArInvoicePath(id string) string { return ArInvoicesPath + "/" + id }
 const (
 	ArInvoicePost            = "post"
 	ArInvoiceReverse         = "reverse"
+	ArInvoiceCancel          = "cancel"
 	ArInvoiceEInvoice        = "e-invoice"
 	ArInvoiceEInvoiceSend    = "e-invoice/send"
 	ArInvoiceEInvoiceContent = "e-invoice/content"
@@ -116,6 +117,7 @@ type ArInvoicePage struct {
 	Reversal, ReversalPath   string
 	ReversalDate             *time.Time
 	ReversalReason           string
+	CancellationReason       string
 	Items                    []ArInvoiceItem
 	Memos, NewMemo           string // the credit memos naming the invoice; the form of one
 	Audit                    string
@@ -123,6 +125,7 @@ type ArInvoicePage struct {
 	Refusal                  *Refusal
 	Post                     *ArInvoicePostForm
 	Reverse                  *ArInvoiceReverseForm
+	Cancel                   *ArInvoiceCancelForm
 	Refund                   *RefundOffer     // a posted credit memo's refund (V015)
 	EInvoice                 *ArEInvoicePanel // nil: not shown
 }
@@ -147,6 +150,12 @@ type ArInvoicePostForm struct {
 type ArInvoiceReverseForm struct {
 	Action, CSRF, ETag, Key, Reason, Date string
 	ReasonError, DateError                i18n.Key
+}
+
+// ArInvoiceCancelForm cancels a draft a person entered, with a reason.
+type ArInvoiceCancelForm struct {
+	Action, CSRF, ETag, Key, Reason string
+	ReasonError                     i18n.Key
 }
 
 // ArEInvoicePanel is the document's e-invoice: the one rendered (nil:

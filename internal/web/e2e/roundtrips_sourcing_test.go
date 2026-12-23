@@ -43,7 +43,9 @@ func contractHeld(t *testing.T, s contracts, id string) string {
 // TestRoundTripsOfContracts: a new contract (a create refused first for
 // a target that is no amount), released and terminated (refused first
 // for a reason of spaces), and the scheduling agreement's first line
-// called off as an order.
+// called off as an order; then its second line moved and made smaller
+// (refused first for a quantity that is no number) and deleted (a
+// button).
 func TestRoundTripsOfContracts(t *testing.T) {
 	endToEnd(t)
 	s := newContracts(t, "audit.event.read")
@@ -119,6 +121,28 @@ func TestRoundTripsOfContracts(t *testing.T) {
 	}
 	shows(t, v.get(agreement), order)
 	shows(t, v.get(ordersPath+"?status=draft"), order)
+
+	due := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, l := range apiItems(t, s.stack, s.ten.Human, "/v1/contracts/"+s.agreement.String()+"/schedule-lines") {
+			q, _ := l["quantity"].(map[string]any) // a line has its quantity
+			value := fmt.Sprint(q["value"])
+			if strings.Contains(value, ".") {
+				value = strings.TrimSuffix(strings.TrimRight(value, "0"), ".")
+			}
+			out = append(out, fmt.Sprintf("%v %v %v on %v", l["line_no"], l["status"], value, l["delivery_date"]))
+		}
+		return strings.Join(out, ",")
+	}
+	line := agreement + "/lines/2"
+	roundTrip(t, v, trip{route: "POST /purchasing/contracts/{id}/lines/{line}", page: line, form: "schedule-line",
+		wrong: map[string]string{"delivery_date": "2027-02-01", "quantity": "a dozen"}, field: "quantity", right: map[string]string{"quantity": "12"},
+		read: due, want: "1 called_off 40 on 2027-01-15,2 scheduled 12 on 2027-02-01", done: "The schedule line is changed.",
+		shown: []string{"2027-02-01", "12"}, list: agreement, listed: []string{"Scheduled"}})
+	roundTrip(t, v, trip{route: "POST /purchasing/contracts/{id}/lines/{line}/delete", page: line, form: "schedule-line-delete",
+		read: due, want: "1 called_off 40 on 2027-01-15,2 deleted 12 on 2027-02-01", done: "The schedule line is deleted.",
+		shown: []string{"Deleted"}, list: agreement, listed: []string{"Deleted"}})
 }
 
 // rfqHeld is the request as the API holds it: its number, status and

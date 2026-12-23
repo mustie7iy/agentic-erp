@@ -164,7 +164,11 @@ func contractSchedule(cp ContractPage) templ.Component {
 		Empty:      ds.Note{Body: ds.M(i18n.ContractScheduleNone), Muted: true},
 		Pagination: ds.Pagination{Next: cp.ScheduleMore}}
 	for _, r := range cp.Schedule {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(r.No), number(r.Item), ds.Code(r.Key), ds.Data(r.Description), ds.Date(r.Date),
+		var no templ.Component = number(r.No)
+		if r.Edit != "" {
+			no = codeLink(strconv.FormatInt(int64(r.No), 10), r.Edit)
+		}
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{no, number(r.Item), ds.Code(r.Key), ds.Data(r.Description), ds.Date(r.Date),
 			ds.Number(r.Quantity), ds.Code(r.Unit), money(r.Amount), scheduleStatus(r.Status), scheduleOrder(r)}})
 	}
 	return t

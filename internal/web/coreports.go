@@ -105,6 +105,7 @@ type coSpec struct {
 	versions  int
 	accounts  bool
 	customers bool
+	itemKeys  bool
 	today     bool
 }
 
@@ -120,6 +121,7 @@ type coQuery struct {
 	center, node     gen.OptUUID
 	account          gen.OptUUID
 	customer         gen.OptUUID
+	itemKey          gen.OptString
 	chart            chart
 }
 
@@ -132,7 +134,8 @@ type coQuery struct {
 func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, recent string, sp coSpec, f *ui.CoReportFilters) (coQuery, bool) {
 	*f = ui.CoReportFilters{Action: sp.path, Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), Year: q.Get(ui.FieldYear),
 		From: q.Get(ui.FieldPeriodFrom), To: q.Get(ui.FieldPeriodTo), Kind: sp.kind, Accounts: sp.accounts,
-		Account: strings.TrimSpace(q.Get(ui.FieldCoReportAccount)), Customers: sp.customers, Customer: strings.TrimSpace(q.Get(ui.FieldCoReportCustomer))}
+		Account: strings.TrimSpace(q.Get(ui.FieldCoReportAccount)), Customers: sp.customers, Customer: strings.TrimSpace(q.Get(ui.FieldCoReportCustomer)),
+		ItemKeys: sp.itemKeys, ItemKey: strings.TrimSpace(q.Get(ui.FieldCoReportItemKey))}
 	var cq coQuery
 	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
@@ -147,6 +150,9 @@ func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, recent s
 	valid := s.coReportVersions(ctx, m, q, sp.versions, f, &cq)
 	valid = s.coReportCenters(ctx, m, q, sp, f, &cq) && valid
 	s.coReportTyped(ctx, m, sp, f, &cq)
+	if sp.itemKeys && f.ItemKey != "" {
+		cq.itemKey = gen.NewOptString(f.ItemKey)
+	}
 	f.Keep = url.Values{ui.FieldCompany: {asked}, ui.FieldYear: {f.Year}, ui.FieldPeriodFrom: {f.From}, ui.FieldPeriodTo: {f.To},
 		ui.FieldPlanVersion: {coReportIDText(cq.version)}, ui.FieldCoReportCompare: {coReportIDText(cq.compare)}}
 	return cq, valid

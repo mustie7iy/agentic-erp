@@ -133,6 +133,7 @@ type ScheduleRow struct {
 	Order       string
 	OrderNumber string
 	CallOff     *ContractAction
+	Edit        string // the line's page, where it is changed or deleted; "" when not offered
 }
 
 // ContractPage is one contract (getContract): its header, its figures as
