@@ -46868,6 +46868,7 @@ paths:
         - request.version_mismatch
         - sales.customer_not_usable
         - sales.customer_sales_data_exists
+        - sales.nothing_to_change
         - sales.unknown_price_group
         - tenancy.invalid_parent
         - tenancy.invalid_region
