@@ -328,6 +328,11 @@ func TestDisputeOpenStubbed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := collForm(b, token, ui.CollDisputes, fields(c.amount))
 			status(t, name, r, c.want)
+			// A case opened here is not one on a short payment, whose
+			// notice (scr142's "opened") says it is.
+			if c.want == http.StatusSeeOther && !strings.HasSuffix(r.location(), "?done=case-opened") {
+				t.Errorf("%s: got %q, want the case's page saying it is open", name, r.location())
+			}
 			if c.says != "" {
 				holds(t, name, r.page(t).mainText(), c.says)
 			}

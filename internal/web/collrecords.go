@@ -55,7 +55,7 @@ var collKinds = map[string]collKind{
 		end: "releaseDunningBlock", tabs: []string{"", "active", "released"},
 		statuses: map[string]i18n.Key{"active": i18n.CollRecActive, "released": i18n.CollRecReleased}, created: "placed", ended: "released"},
 	// A dispute case's form only: its list and pages are collections_disputes.go's.
-	ui.CollDisputes: {read: permReadDisputes, write: permWriteDisputes, create: "createDisputeCase", created: "opened"},
+	ui.CollDisputes: {read: permReadDisputes, write: permWriteDisputes, create: "createDisputeCase", created: "case-opened"},
 	// The receivables documents' forms: their lists and pages are ardocs.go's.
 	ui.CollDownPayments:  {read: permReadReceivables, write: permRequestDownPayments, create: "createCustomerDownPayment", created: "requested"},
 	ui.CollRefunds:       {read: permReadReceivables, write: permRequestRefunds, create: "createCustomerRefund", created: "requested"},
@@ -64,7 +64,7 @@ var collKinds = map[string]collKind{
 
 // collDone are the notices of what was just done to a record.
 var collDone = map[string]i18n.Key{"assigned": i18n.CollRecDoneAssigned, "recorded": i18n.CollRecDoneRecorded, "placed": i18n.CollRecDonePlaced,
-	"removed": i18n.CollRecDoneRemoved, "released": i18n.CollRecDoneReleased, "opened": i18n.CollRecDoneOpened, "updated": i18n.CollRecDoneUpdated}
+	"removed": i18n.CollRecDoneRemoved, "released": i18n.CollRecDoneReleased, "case-opened": i18n.CollRecDoneOpened, "updated": i18n.CollRecDoneUpdated}
 
 // collOrder is the kinds in the order they are routed.
 var collOrder = []string{ui.CollCollectors, ui.CollContacts, ui.CollPromises, ui.CollBlocks}
