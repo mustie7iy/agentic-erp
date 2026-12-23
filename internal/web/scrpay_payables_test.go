@@ -441,6 +441,10 @@ func TestNewInvoiceStubbed(t *testing.T) {
 	}
 	holds(t, "a reference too long", b.do(http.MethodPost, ui.NewInvoicePath, form(url.Values{ui.FieldNewInvReference: {strings.Repeat("r", 41)},
 		ui.FieldNewInvSupplier: {"Nobody"}})).page(t).mainText(), "This is too long.")
+	c.st.routes["GET /v1/business-partners"] = answer(200, `{"items":[]}`)
+	status(t, "a supplier none is", b.do(http.MethodPost, ui.NewInvoicePath, form(url.Values{ui.FieldNewInvSupplier: {"Nobody"}})),
+		http.StatusUnprocessableEntity)
+	c.st.routes["GET /v1/business-partners"] = answer(200, c.partners)
 	c.st.routes["GET /v1/accounts"] = answer(200, `{"items":[]}`)
 	c.st.routes["GET /v1/cost-centers"] = answer(200, `{"items":[]}`)
 	holds(t, "codes none has", b.do(http.MethodPost, ui.NewInvoicePath, form(nil)).page(t).mainText(), "No cost center of the company has this code.")
