@@ -90,7 +90,10 @@ import (
 // and is reached from that page's area links (ds.Shell.area), from the
 // screens' search and from the list of every screen. Thirty-three rows
 // moved so (ADR-0085 As built, shellnav); each is shown to no person its
-// area's row is not (TestNavPruning).
+// area's row is not (TestNavPruning). Screens batch 144 adds three such
+// rows: the down payment requests under the supplier invoices, the
+// outgoing e-invoices and their transmission deadlines under the
+// e-invoices.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -102,9 +105,14 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navLedger, Path: CompaniesPath, Label: i18n.MasterNavCompanies, Icon: "building", Any: []string{"tenancy.org.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: SuppliersPath, Label: i18n.SupplierNav, Icon: "contact-card", Any: []string{"partner.supplier.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: InvoicesPath, Label: i18n.InvoicesTitle, Icon: "receipt", Any: []string{"payables.invoice.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: DPRequestsPath, Under: InvoicesPath, Label: i18n.DPReqLink, Icon: "money-hand", Any: []string{"payables.invoice.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: ExpensesPath, Label: i18n.ExpLink, Icon: "receipt-money", Any: []string{"payables.expense.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: EInvoicesPath, Label: i18n.EInvNav, Icon: "mail-inbox",
 		Any: []string{"einvoicing.einvoice.read", "einvoicing.outgoing.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: OutgoingEInvoicesPath, Under: EInvoicesPath, Label: i18n.EInvOutgoingLink, Icon: "send",
+		Any: []string{"einvoicing.outgoing.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: EInvoiceDeadlinesPath, Under: EInvoicesPath, Label: i18n.EInvDeadlinesTitle, Icon: "clock-alarm",
+		Any: []string{"einvoicing.outgoing.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: PaymentsPath, Label: i18n.JobPayments, Icon: "payment", Any: []string{"payments.run.read"}},
 	{Module: i18n.ModuleFinance, Group: navCash, Path: BankPath, Label: i18n.NavBank, Icon: "building-bank", Any: []string{"payments.statement.read"}},
 	{Module: i18n.ModuleFinance, Group: navCash, Path: CashPath, Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}},

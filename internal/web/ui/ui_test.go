@@ -985,7 +985,7 @@ func TestNavFor(t *testing.T) {
 	}{
 		"none":          {"", "/ /health"},
 		"approvals":     {"workflow.request.read", "/ /approvals /health"},
-		"invoices":      {"payables.invoice.read", "/ /invoices /health"},
+		"invoices":      {"payables.invoice.read", "/ /invoices /down-payment-requests /health"},
 		"bank":          {"payments.statement.read", "/ /bank /reports /health"},
 		"payments":      {"payments.run.read", "/ /payments /health"},
 		"close":         {"ledger.period.read", "/ /close /health"},
@@ -1060,9 +1060,9 @@ func TestNavFor(t *testing.T) {
 		"closing with entries":   {[]string{"closing.close.read", "ledger.entry.read"}, "/ /journal /templates /clearings /closing /accruals /year-end /reports /health"},
 		"centers with entries":   {[]string{"ledger.cost_center.read", "ledger.entry.read"}, "/ /journal /templates /clearings /reports /cost-centers /profit-centers /segments /hierarchies /center-changes /center-balances /health"},
 		"profitability, billing": {[]string{"controlling.profitability.read", "sales.billing.read"}, "/ /billing /profitability /health"},
-		"spend with its reads": {append([]string{"analytics.query.run"}, spendReads...), "/ /accounts /companies /suppliers /invoices /purchasing/orders /purchasing/contracts" +
+		"spend with its reads": {append([]string{"analytics.query.run"}, spendReads...), "/ /accounts /companies /suppliers /invoices /down-payment-requests /purchasing/orders /purchasing/contracts" +
 			" /purchasing/spend /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /org-units /health"},
-		"spend, one read short": {append([]string{"analytics.query.run"}, spendReads[1:]...), "/ /accounts /suppliers /invoices /purchasing/orders /purchasing/contracts" +
+		"spend, one read short": {append([]string{"analytics.query.run"}, spendReads[1:]...), "/ /accounts /suppliers /invoices /down-payment-requests /purchasing/orders /purchasing/contracts" +
 			" /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1071,7 +1071,7 @@ func TestNavFor(t *testing.T) {
 			}
 		})
 	}
-	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /expense-reports /e-invoices /payments /bank /cash" +
+	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
 		" /close /closing /accruals /year-end" +
 		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +
