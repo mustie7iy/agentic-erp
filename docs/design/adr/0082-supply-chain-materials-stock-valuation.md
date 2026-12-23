@@ -5939,12 +5939,12 @@ check includes, purchase orders among them, and its cumulative ATP,
   `TestPlannedReceiptsHeld` (a goods receipt's lock waits for the check;
   an item held by one is not counted), `TestRaiseCountsPlannedReceipts`
   (a raised quantity's check, a purchase order in boxes counted in the
-  base unit), `TestPlannedReceiptsDatabaseFailures`
-  (shipping);
+  base unit), `TestPlannedReceiptsDatabaseFailures` (shipping);
   `TestPlannedReceiptsCompletedByHand` (shipping, batch 144's cross
   check: an item set delivery completed by hand, V381, is no planned
-  receipt, as for the planning run); `TestPublishedReadsOutsideARequest` (mrp); the setting's
-  default and tier in `TestInventoryAccounts` (config). Walkthrough
+  receipt, as for the planning run); `TestPublishedReadsOutsideARequest`
+  (mrp); the setting's default and tier in `TestInventoryAccounts`
+  (config). Walkthrough
   `step_atp_receipts` (step 200): Maple counts planned receipts; an order
   of 60 brackets asked for in two weeks is confirmed 50 on a purchase
   order due in ten days, one asked for in five days none.
