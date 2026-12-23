@@ -1467,49 +1467,50 @@ type Handler interface {
 	// is confirmed all the same, with `credit_block` `blocked`: it takes no delivery, and so no billing,
 	// until a person holding `sales.order.credit_release` releases it (`releaseSalesOrderCreditBlock`).
 	// Two orders of one customer confirmed at once are checked one after the other, so they cannot both
-	// take the room only one fits. The order is not checked again after its confirmation. The value must
-	// be calculable: a tax code that is no longer an output tax code on the order's date (422
-	// `sales.unknown_tax_code`), an order in another currency without a rate into the company's on its
-	// date (422 `ledger.no_exchange_rate`) or a value with its tax too large for an amount (422
-	// `sales.amount_too_large`) refuses the confirmation, whether the customer has a limit or not, since a
-	// confirmed order counts in its exposure. An exposure that adds up, with the order, to more than an
-	// amount holds is refused too (422 `credit.amount_too_large`). An order with a plant (`plant_id`) has
-	// the availability of its items of a material kept in stock checked there (S2j, available-to-promise):
-	// each item is confirmed as far as the plant has the material available, its unrestricted stock at the
-	// plant's storage locations (stock in quality inspection or blocked is not available, S1c3), in the
-	// base unit, less what the other confirmed orders of the plant confirmed and have not yet delivered,
-	// item after item in the order's item order. Where its company counts planned receipts (V445, its
-	// configuration's `companies[].availability.planned_receipts`, off by default; SAP's checking rule
-	// with purchase orders), the plant also has available what its purchase orders not closed or cancelled
-	// have still to receive of the material (draft, pending and released alike, intercompany ones
-	// included, as the planning run counts them) and due, by their items' delivery dates or else their
-	// orders' dates, on or before the requested delivery date, or the company's date today for an order
-	// asked for no date; a receipt due later is not counted. A delivery still takes stock whenever it is
-	// made and is not checked against other orders' promises, so an order confirmed on a later receipt and
-	// delivered before it arrives can leave an order asked for sooner short until it does; a purchase
-	// order item that a goods receipt or a change is writing at that moment is not counted. An item may be
-	// confirmed in full, in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to
-	// six decimals); a shortage refuses nothing. The check is of stock on hand, so what it confirms is
-	// available on the requested delivery date as it is today, unless the material has a replenishment
-	// lead time at the plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check
-	// with the replenishment lead time): an item of such a material whose order asks for delivery on or
-	// after the company's date today plus the lead time is confirmed in full, what the stock does not
-	// cover resting on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An
-	// order without a requested delivery date, or one asked for sooner, is checked against the stock
-	// alone, unless its company confirms on a later date than asked for (S2j3, its configuration's
-	// `companies[].availability.later_confirmation`, off by default): then an item of such a material
-	// asked for sooner is confirmed in full all the same, in two schedule lines (`schedule_lines`): what
-	// the stock covers on the requested delivery date and the rest on the day the lead time ends, later
-	// than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound deliveries take at most what
-	// is confirmed (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed
-	// at once for the same material and plant are checked one after the other, so the last quantity is
-	// confirmed once. Audited, with the amount checked, the limit and the exposure when the customer has a
-	// limit and each item's confirmed quantity, and published as SalesOrderChanged, and as
-	// SalesOrderCreditBlocked when the order is blocked. A retry with the same `Idempotency-Key` answers
-	// the confirmed order. An order without a plant that has an item of a material kept in stock is not
-	// confirmed (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability
-	// could not be checked; such a draft is cancelled and created again with its `plant_id`. An order of
-	// services and non-stock items needs none. Human-only (`x-agent: false`).
+	// take the room only one fits. The order is checked again when an outbound delivery of it is created
+	// and when a change moves its value (V063), and a blocked order when a payment of its customer is
+	// applied (V064). The value must be calculable: a tax code that is no longer an output tax code on the
+	// order's date (422 `sales.unknown_tax_code`), an order in another currency without a rate into the
+	// company's on its date (422 `ledger.no_exchange_rate`) or a value with its tax too large for an
+	// amount (422 `sales.amount_too_large`) refuses the confirmation, whether the customer has a limit or
+	// not, since a confirmed order counts in its exposure. An exposure that adds up, with the order, to
+	// more than an amount holds is refused too (422 `credit.amount_too_large`). An order with a plant
+	// (`plant_id`) has the availability of its items of a material kept in stock checked there (S2j,
+	// available-to-promise): each item is confirmed as far as the plant has the material available, its
+	// unrestricted stock at the plant's storage locations (stock in quality inspection or blocked is not
+	// available, S1c3), in the base unit, less what the other confirmed orders of the plant confirmed and
+	// have not yet delivered, item after item in the order's item order. Where its company counts planned
+	// receipts (V445, its configuration's `companies[].availability.planned_receipts`, off by default;
+	// SAP's checking rule with purchase orders), the plant also has available what its purchase orders not
+	// closed or cancelled have still to receive of the material (draft, pending and released alike,
+	// intercompany ones included, as the planning run counts them) and due, by their items' delivery dates
+	// or else their orders' dates, on or before the requested delivery date, or the company's date today
+	// for an order asked for no date; a receipt due later is not counted. A delivery still takes stock
+	// whenever it is made and is not checked against other orders' promises, so an order confirmed on a
+	// later receipt and delivered before it arrives can leave an order asked for sooner short until it
+	// does; a purchase order item that a goods receipt or a change is writing at that moment is not
+	// counted. An item may be confirmed in full, in part or not at all (`confirmed_quantity`, in the
+	// item's unit, rounded down to six decimals); a shortage refuses nothing. The check is of stock on
+	// hand, so what it confirms is available on the requested delivery date as it is today, unless the
+	// material has a replenishment lead time at the plant (S2j2, `replenishment_lead_time_days` of
+	// `createMaterialPlan`; SAP's check with the replenishment lead time): an item of such a material
+	// whose order asks for delivery on or after the company's date today plus the lead time is confirmed
+	// in full, what the stock does not cover resting on the lead time, which the item names
+	// (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery date, or one asked
+	// for sooner, is checked against the stock alone, unless its company confirms on a later date than
+	// asked for (S2j3, its configuration's `companies[].availability.later_confirmation`, off by default):
+	// then an item of such a material asked for sooner is confirmed in full all the same, in two schedule
+	// lines (`schedule_lines`): what the stock covers on the requested delivery date and the rest on the
+	// day the lead time ends, later than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound
+	// deliveries take at most what is confirmed (`createOutboundDelivery`), and of a later line only from
+	// its day. Two orders confirmed at once for the same material and plant are checked one after the
+	// other, so the last quantity is confirmed once. Audited, with the amount checked, the limit and the
+	// exposure when the customer has a limit and each item's confirmed quantity, and published as
+	// SalesOrderChanged, and as SalesOrderCreditBlocked when the order is blocked. A retry with the same
+	// `Idempotency-Key` answers the confirmed order. An order without a plant that has an item of a
+	// material kept in stock is not confirmed (422 `sales.plant_required` naming `plant_id`; product owner
+	// 2026-11-21): its availability could not be checked; such a draft is cancelled and created again with
+	// its `plant_id`. An order of services and non-stock items needs none. Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:confirm
 	ConfirmSalesOrder(ctx context.Context, params ConfirmSalesOrderParams) (ConfirmSalesOrderRes, error)
@@ -2763,7 +2764,10 @@ type Handler interface {
 	// later; an overpayment is then left on account rather than kept within the tolerance, and something
 	// must be left (422 `receivables.nothing_left_on_account`); without it the items are required (422
 	// `ledger.no_items`). The application is a document with a number from the company's
-	// `incoming_payment` number range; an audit record and IncomingPaymentApplied are written with it. A
+	// `incoming_payment` number range; an audit record and IncomingPaymentApplied are written with it.
+	// Shortly after, the sales orders blocked for credit of each customer the payment paid are checked
+	// again, the longest blocked first, and each that now fits within the customer's credit limit is
+	// released, until one does not (V064; ADR-0066, As built V064; `credit_block` of `getSalesOrder`). A
 	// receipt that is not waiting on an incoming payments clearing account of the company is refused, 422
 	// `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409
 	// `receivables.receipt_already_applied` when an incoming payment applied it. An item that is not an
@@ -5586,11 +5590,12 @@ type Handler interface {
 	// company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone
 	// (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound
 	// delivery's creation that blocked the order until its release or rejection, or until a change brings
-	// the order within the limit (V063); a change that keeps it blocked keeps its `blocked_at`; an order
-	// released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged
-	// by cursor in the worklist's order; a page token is bound to the company, the customer filter and the
-	// order. A legal entity the caller cannot act in is 404; without an active configuration to read the
-	// company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+	// the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it
+	// blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from
+	// the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound
+	// to the company, the customer filter and the order. A legal entity the caller cannot act in is 404;
+	// without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`.
+	// Sortable by: `blocked_at`.
 	//
 	// GET /v1/credit-block-worklist
 	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
