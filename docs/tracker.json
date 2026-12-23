@@ -7266,8 +7266,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V445 Planned receipts in the availability check: where its company counts them (companies[].availability.planned_receipts, tier 2, off by default), an order is confirmed on the plant's stock and what its purchase orders not closed or cancelled still have to receive of the material, due on or before the requested delivery date (today for none), less what other orders promised; a receipt due later is not counted; the items counted are held against a goods receipt for the check's transaction",
+      "r": "V445 · docs/design/plan-supply-chain.md §S2j, Later · ADR-0082 As built V445 · config companies[].availability.planned_receipts · procurement.Orders.ReceiptsDueBy · sales.PlannedReceipts · confirmSalesOrder (description) · TestConfirmationOnPlannedReceipts, TestPlannedReceiptsOff, TestPlannedReceiptsHeld, TestRaiseCountsPlannedReceipts, TestPlannedReceiptsDatabaseFailures (shipping), TestPublishedReadsOutsideARequest (mrp) · walkthrough step_atp_receipts (step 200)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when stock arrives sooner, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars, a third schedule line (more than one part on the lead time per item: a raised item's added quantity confirmed later on another day than its later line, or later beside a part in time; a migration and a contract change beyond an additive one) (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4, a quantity change keeping the promise as S2j5)",
+      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, requisitions and stock transport orders within the company as receipts in the check, deliveries checked against other orders' promises (a confirmation on a later receipt or on the lead time held back from delivery until its date; review:V445), a later schedule line on a receipt's day, a recheck when stock or a receipt arrives sooner or later, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars, a third schedule line (more than one part on the lead time per item: a raised item's added quantity confirmed later on another day than its later line, or later beside a part in time; a migration and a contract change beyond an additive one) (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4, a quantity change keeping the promise as S2j5, purchase orders as planned receipts in the check as V445)",
       "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later; §S2j3, Later; §S2j4, Later; §S2j5, Later",
       "src": "baseline",
       "c": []
@@ -7364,8 +7371,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V466 Purchase orders created when a replenishment proposal is accepted: where the tenant orders accepted proposals (purchasing.order_accepted_proposals, tier 2, off by default), a person accepting the replenishment agent's order on a planning run's proposal creates, in the decision, a draft purchase order of its items from the recommended supplier at its source's price, each by its lot's day at the run's plant, naming no requisition, which the recommendation names (acted); the proposal is cancelled; what the order's path refuses is audited and the acceptance stands",
+      "r": "V466 · docs/design/plan-supply-chain.md §S2l, Later · ADR-0072 As built V466 · db/migrations/000645, 000646 · config purchasing.order_accepted_proposals · agents.Acting · procurement.Endpoints.OrderProposal · mrp.Plans.Proposed · replenishmentagent.OrderOf · decideRecommendation (description, problem codes), Recommendation.acted · TestAcceptedOrderFromTheCatalog, TestAcceptedOrderFromAContractAndAnOrder, TestAcceptedOrderOfLots, TestAcceptedOrderRefused, TestAcceptedNothingMade, TestAcceptedOrderDatabaseFailures, TestAcceptedOrderOutsideARequest, TestProposalOrderNotAsRead (mrp), TestOrderOf (replenishmentagent), TestRecommendationActedRules (db), TestDiffTiers (config) · walkthrough step_replenish_accepted (step 201)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0072",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: orders created on acceptance, a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17)",
+      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []

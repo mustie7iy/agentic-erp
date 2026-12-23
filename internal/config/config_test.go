@@ -625,6 +625,7 @@ func TestDiffTiers(t *testing.T) {
 		{"order routing", func(c *Config) { c.Purchasing.OrderReleaseApproval[0].UpTo = "7500.00" }, "purchasing.order_release_approval[0].up_to", TierOperational},
 		{"expiry notice", func(c *Config) { c.Purchasing.ContractExpiryNoticeDays = 45 }, "purchasing.contract_expiry_notice_days", TierOperational},
 		{"catalog requisitions ordered", func(c *Config) { c.Purchasing.OrderCatalogRequisitions = true }, "purchasing.order_catalog_requisitions", TierOperational},
+		{"accepted proposals ordered", func(c *Config) { c.Purchasing.OrderAcceptedProposals = true }, "purchasing.order_accepted_proposals", TierOperational},
 		{"hold days", func(c *Config) { c.Payments.BankChangeHoldDays = 10 }, "payments.bank_change_hold_days", TierOperational},
 		{"output", func(c *Config) { c.Output.PurchaseOrderChannel = "edi" }, "output.purchase_order_channel", TierOperational},
 		{"account determination", func(c *Config) { c.Companies[0].AccountDetermination.InputTax = "100000" }, "companies[1000].account_determination.input_tax", TierPostingRelated},
@@ -1066,6 +1067,16 @@ func TestInventoryAccounts(t *testing.T) {
 	}
 	if got := classify("companies[1000].availability.later_confirmation"); got != TierOperational {
 		t.Errorf("later confirmation's tier: got %v, want %v", got, TierOperational)
+	}
+	if none.CountsReceipts() || cfg.Companies[0].CountsReceipts() {
+		t.Error("a company the configuration lacks, and one naming no availability: got planned receipts counted, want none (the default)")
+	}
+	cfg.Companies[0].Availability.PlannedReceipts = true
+	if !cfg.Companies[0].CountsReceipts() {
+		t.Error("a company counting planned receipts: got none counted, want them")
+	}
+	if got := classify("companies[1000].availability.planned_receipts"); got != TierOperational {
+		t.Errorf("planned receipts' tier: got %v, want %v", got, TierOperational)
 	}
 	if none.ChecksBatchExpiry() || cfg.Companies[0].ChecksBatchExpiry() {
 		t.Error("a company the configuration lacks, and one naming no batches: got the expiry check, want none (the default)")

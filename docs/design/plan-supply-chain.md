@@ -2236,7 +2236,8 @@ says which part rests on it.
   an order asked for beyond the lead time is confirmed in full with the
   part beyond the stock named; one asked for sooner gets only the stock;
   a material without a lead time behaves as before.
-- **Later:** planned receipts (open purchase orders) in the check, a
+- **Later:** planned receipts (open purchase orders) in the check (built
+  as V445, ADR-0082 As built V445), a
   confirmation on a later date than asked for (schedule lines at the
   lead time's end), a recheck when only the requested date changes, the
   lead time from the planned delivery and goods receipt processing times
@@ -2269,7 +2270,7 @@ planning run counts each line due on its day.
 - **Walkthrough:** extends `step_available_to_promise`
   (`lead_time_check`). **Acceptance:** an order confirmed in two lines,
   its delivery taking the first; with the setting off, S2j2's answers.
-- **Later:** planned receipts in the check, a recheck when only the
+- **Later:** planned receipts in the check (built as V445), a recheck when only the
   requested date changes or stock arrives sooner, an order without a
   requested date confirmed later, a delivery due list by schedule line,
   the lines on the order's output and events.
@@ -2300,7 +2301,7 @@ reaches it.
   later line and its first line in delivery is confirmed in one line on
   the new date.
 - **Later:** a recheck when stock arrives sooner (back-order
-  processing), planned receipts in the check, a promise taken back when
+  processing), planned receipts in the check (built as V445), a promise taken back when
   the date moves sooner where the company does not confirm later,
   expired batches left out of the stock the check counts.
 - **As built** (2026-11-29): ADR-0082 As built S2j4, walkthrough step
@@ -2336,7 +2337,7 @@ first (product owner 2026-11-30).
   line of its own; cut: the later line takes the cut.
 - **Later:** a third schedule line (more than one part on the lead time
   per item), a later line brought forward as stock arrives (back-order
-  processing), planned receipts in the check.
+  processing), planned receipts in the check (built as V445).
 - **As built** (2026-11-30): ADR-0082 As built S2j5, walkthrough step
   150.
 
@@ -2602,7 +2603,8 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
     of hinges from Tyrell (on time) and from a second supplier (late),
     received; the read shows both, and the agent suggests Tyrell naming
     its measures.
-  - **Later** (the leaf's remainder): orders created on acceptance; a
+  - **Later** (the leaf's remainder): orders created on acceptance (built
+    as V466, ADR-0072 As built V466); a
     planned delivery time kept as master data (SAP's info record or
     material master, from memory) and the order dated back from the need
     by it (S2l2 below); a weighted supplier score with price, quantity
