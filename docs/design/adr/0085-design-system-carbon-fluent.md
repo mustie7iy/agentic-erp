@@ -76,9 +76,9 @@ What the design already settles:
 - The brand colour is the design system's blue (`#0f62fe`) until there is
   a brand; there is no logo, the product's name stands in the header.
 - No pie, donut or dual-axis chart.
-- Fonts are not self-hosted yet: the stack names IBM Plex Sans (and Plex
-  Sans Arabic, Plex Mono) and falls back to the system's font. Serving
-  the font files from this origin is a tracker item.
+- The fonts are IBM Plex Sans, Plex Sans Arabic and Plex Mono, served
+  from this origin since 2026-12-22 (As built, fonts); the system's font
+  follows them in each stack.
 - The theme is the person's choice, light by default, kept in the
   browser's local storage (`erp-theme`), as is the navigation rail
   (`erp-nav`); the operating system's preference is not followed.
@@ -1910,7 +1910,8 @@ enhancments").
   with its OFL licence) exists, inside an unrelated Go module's cache;
   Plex Sans Arabic and Plex Mono are not here. Nothing was downloaded
   (the lane's brief: a download needs the product owner's yes), so the
-  font stacks stay as they were and the tracker's leaf stays open.
+  font stacks stay as they were and the tracker's leaf stays open
+  (served since: As built (fonts, 2026-12-22) below).
 - **Where each chart stands** (decided by default, listed for the
   product owner; a chart only where the screen already has its data, no
   API change):
@@ -1938,3 +1939,178 @@ enhancments").
   suppliers of its table and says so. `TestChartBudgets` holds the six
   pages to a page's 100 KB and 30 ms at their largest; the Sankey of every
   item and the bullet of every supplier went over (133 KB each).
+
+## As built (fonts, 2026-12-22)
+
+The product owner's "yes, download the IBM Plex fonts" (PO 2026-12-22,
+asked 11–12 Dec): the workspace serves IBM Plex itself. Decided by
+default, for the product owner to overrule:
+
+- **The files.** IBM's own WOFF2 files of github.com/IBM/plex, as the
+  coordinator downloaded them (Plex Sans 1.3.6, Plex Mono 2.5.0, Plex Sans
+  Arabic 1.1.0), byte for byte, in `internal/web/static/fonts`, with
+  their licence, the SIL Open Font License 1.1 with IBM's copyright and
+  reserved font name, beside them (`IBM-Plex.LICENSE`, the three
+  families' licence files being one text; line ends made Unix). Like
+  htmx's, the licence is in the repository beside the files it covers
+  and is not served; the font files keep IBM's own name and licence
+  fields. The repository has no third-party notices file to name it in.
+- **Only what is drawn.** Weights 400 and 600, the only two the
+  stylesheets set (a `b` or `strong`, 700, is drawn with 600, the
+  nearest); no italic, which no stylesheet or component asks for (a
+  browser slants the regular face if one ever does). Mono has 600 too: a
+  code (`ds.Code`) stands in table heads, totals and titles, which are
+  600. Sans and Mono are IBM's split subsets Latin1 (English, French and
+  the western European languages, the euro), Latin2 (central European
+  letters, more currency signs) and Pi (spaces such as French's narrow
+  no-break space, arrows, maths), each with IBM's `unicode-range`, so a
+  page fetches only the files its text needs, usually the two Latin1
+  files. Cyrillic, Greek and Vietnamese (Latin3) are left out: their
+  characters fall to the system font. Arabic is one file a weight
+  (IBM ships no split), its range the Arabic blocks alone (U+0600–06FF,
+  0750–077F, 0870–08FF, FB50–FDFF, FE70–FEFF), so a page without Arabic
+  text never fetches it. Fourteen files, 331,676 bytes in all; a Latin
+  page fetches about 44 KB (Sans 400 and 600, Latin1).
+- **Served as the other static files.** `fonts/fonts.css` holds the
+  fourteen `@font-face` rules (`font-display: swap`: the text shows in
+  the system's font at once and changes when the font arrives; no
+  `local()`, so every machine draws the same files). It is not a file of
+  its own on a page: `loadAssets` serves it at the head of the tokens'
+  stylesheet, each `url()` rewritten to the font's content-hashed path,
+  so no template changed and a page makes no extra request before the
+  fonts. A `url()` naming anything but a WOFF2 file beside it fails
+  start-up, as does a `.woff2` file that is not WOFF2. The fonts are
+  `font/woff2`, `public, max-age=31536000, immutable`, with every
+  response's security headers. The Content Security Policy is
+  unchanged: `default-src 'self'` covers fonts. The stacks in
+  `tokens.css` are unchanged.
+- **Tests.** `TestFontsServed` walks the served tokens' stylesheet: every
+  face's family, weight, style, `swap` and range, every url served as
+  the embedded file with its headers, every embedded font named.
+  `TestFontFacesRefused`, `TestLoadAssetsRefuses` (a missing face file,
+  a missing font, a file that is not WOFF2), `TestNoFontHost` (no font
+  service named by the served files or any template or component),
+  `TestNoExternalRequests` (the faces' file too) and `TestFontLicence`;
+  in the browser, `TestFontsInTheBrowser`: the body's stack starts with
+  IBM Plex Sans, `document.fonts.check` holds, its 400 face loaded and
+  no Arabic face on a Latin page.
+- **What a person notices.** Every design-system page is drawn in IBM
+  Plex on every machine, as the design system shows it, rather than the
+  machine's own font (DejaVu Sans on Linux, the system font on macOS and
+  Windows); screens not yet moved keep `workspace.css`'s system fonts.
+- **Not done here:** the tracker's leaf also asked to check the Fluent
+  icons' licence copyright line (above, batch dsfound: from memory)
+  against the upstream repository; that needs the upstream file, which
+  is not on this machine, and is a leaf of its own.
+
+## As built (shellnav, the side bar, 2026-12-21)
+
+The product owner approved the side bar's rework on 21 Dec 2026 ("proceed
+as recommended as part of the UI fixes and enhancements"). Screens-only
+part:
+
+- **Modules as an accordion.** Each module of the side bar is a
+  `<details>` sharing the name `erp-nav-module`, so the browser keeps one
+  open at a time without script; the page's module is drawn open (the
+  module of its row, or of the area's row of a pruned screen), the others
+  closed. The groups inside a module stay plain headings: no second
+  level. The summary is the module's name with a chevron that turns when
+  open; it is a button for the keyboard and exposes its expanded state
+  itself. In the rail the chevron alone stays. Rows of no module (home,
+  approvals) stay above the modules.
+- **Pruning.** A row whose screen belongs to a document or is a run, a
+  report or a setting of one area names that area's row in
+  `NavRow.Under` and has no line in the side bar. It stays in
+  `ui.Navigation` (so `NavFor` filters it, the search finds it and its
+  pages still mark where they are): on its page the area's row is marked
+  (`aria-current="true"`, the icon filled) and its module open, and over
+  the content of the area's page and of every screen reached from it the
+  shell draws the area's links (`.erp-subnav`: the area's page first, the
+  page's own marked `aria-current="page"`). `TestNavPruning` holds each
+  moved row to an area row of its own module that is itself in the side
+  bar, whose `Any` holds every permission of the moved row's `Any` and
+  whose `All` the moved row's `All` holds, so whoever could reach the
+  screen before reaches its area's page and its link. Thirty-three of
+  110 rows moved:
+  Finance: recurring entries (under journal entries); accruals, year-end
+  close (under the period-end close); acquisitions, the asset clearing
+  account's items, retirements, transfers, depreciation runs, the asset
+  history sheet (under fixed assets); lease runs (under leases);
+  recognition runs (under revenue contracts). Purchasing: delivery
+  performance (under purchase orders). Sales: orders blocked for credit
+  (under sales orders); aging and account statement (under customer
+  invoices). Stock: counts due (under count documents); planning runs
+  (under material plans). Controlling: segments (under profit centers);
+  hierarchies, center changes, center balances (under cost centers);
+  plan lines, plan comparison (under plan categories); settlement runs
+  (under internal orders); allocation runs (under allocation cycles);
+  report runs (under saved reports). Administration: segregation-of-
+  duties rules (under roles); regression suites (under change requests);
+  integration messages (under connectors); recommendations, agent runs
+  (under agent sessions); the control matrix (under controls); legal
+  holds (under retention).
+  Rows not moved because their permissions differ from the would-be
+  area's (exchange rates, valuation, dunning, disputes, metric alerts,
+  archiving runs, country packs, audit evidence) stay in the side bar.
+- **Search.** The header has a search field for a signed-in person: a
+  plain GET form to `/screens?q=…`. The words are matched, case and
+  accents aside, against each screen's name, its module's and its
+  group's names in the person's language; words that find one screen, or
+  are exactly one screen's name, go on to it (303), others list the
+  screens found (`ds.ListPage`), and no words list every screen the
+  person may open, which the shell's foot links as "All screens" (so the
+  crawl reaches it). The search's field takes "/" or Ctrl/Cmd+K, and the
+  module last opened is opened again on the home page, by the script
+  (`erpds.js`, its own step: a guarded path). The rows searched are `NavFor`'s, the side bar's
+  own, so the search shows no one a screen the side bar would not; it
+  calls getCurrentPrincipal alone.
+- Defaults decided for the product owner's demonstrations: no module is
+  open on a page of no module; the area's links are text without icons;
+  the search jumps on one match or one exact name.
+
+Stored part (a slice of its own: contract, migration 000655, identity,
+walkthrough step 206):
+
+- **A person's preferences** are the API's: `getMyPreferences` (the
+  pinned screens in the person's order, at most twelve; the five opened
+  last, newest first; the side bar's colour, indigo by default; a
+  version, 0 until the first change), `updateMyPreferences` (merge patch
+  at If-Match, audited `identity.workspace_preference.update` with the
+  fields changed, not their values; a colour other than the three is
+  refused 422 `request.invalid_value`) and `recordScreenVisit` (`POST
+  /v1/me/recent-screens`: the screen goes to the front, once; no
+  version, no audit, as a session's last use). Each acts on the caller
+  alone (the principal of the request, never an id from it), under
+  `identity.self.read`, which every principal holds; the two writes are
+  `x-agent: false`. Paths are opaque to the API (a screen path's shape,
+  200 characters at most, never `//`).
+- **Stored** in `identity.workspace_preference` (one row a person, from
+  the first change: pinned, sidebar, version) and `identity.recent_screen`
+  (one row a person: at most five paths), both led by `tenant_id`, under
+  row-level security, referencing the principal; neither is deleted by the
+  application, and whose row it is never changes.
+- **Never wider than the side bar.** A signed-in person's page holds
+  placeholders and a form it sends once loaded (htmx, `POST
+  /preferences/quick?at=<the page's screen>` with the CSRF token) for the
+  fragment of their preferences, so a page's own calls and markup stay its own
+  (ADR-0052 §10's six reads unchanged). The fragment records the visit
+  when `at` is a screen of the person's navigation (`NavFor`) other than
+  the home page, else reads the preferences, and draws a pinned or
+  recent path only as a row of that navigation: neither block offers a
+  screen the side bar would not, and a path no longer offered is left
+  out. A failed call leaves the placeholders empty. Without script there
+  are no pinned or recent screens (the accordion and the search still
+  work).
+- **The pin** is a switch in the header on a page of a screen of the
+  navigation (not the home page): a POST with the CSRF token, read at
+  the current version and sent at it, that comes back to the screen.
+  Pins the person may no longer open take no place among the twelve and
+  are dropped by the next change; a thirteenth pin changes nothing and sends no change; a
+  change refused as stale is dropped. **The side bar's colour** is
+  chosen in the account menu (Indigo, Stone, Graphite); the script sets
+  the shell's `data-erp-sidebar` from the fragment and keeps it on the
+  browser for the next page.
+- A visit is a write (one idempotency record) the browser makes on each
+  page of a screen; it only moves the person's own recent screens among
+  those they may open. Listed for the product owner to overrule. The three routes are
+  round-tripped in the browser suite's form ledger (TestRoundTripsOfPreferences).

@@ -24,9 +24,9 @@ import (
 // (x-agent: false), each under its own permission; the tax a line holds
 // and the report's totals are the API's.
 
-// The reports' permissions (the operations' x-permission).
+// The reports' permissions (the operations' x-permission); the read is
+// operations.go's permReadExpenses, which an approval links by too.
 const (
-	permReadExpenses  = "payables.expense.read"
 	permWriteExpenses = "payables.expense.write"
 	permPostExpenses  = "payables.expense.post"
 )

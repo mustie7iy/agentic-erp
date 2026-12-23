@@ -621,6 +621,35 @@ settings cannot simply overwrite their document.
   version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_15`).
   The setting changes nothing in 2026.10 to 2026.14 (ADR-0061 As built
   A013).
+- **As built (V012, the tax of a payment difference written off): UAE
+  2026.16 and Canada 2026.15** are 2026.15 and 2026.14 plus
+  `tax_settings.payment_differences`: per reason kind (`cash_discount`,
+  `price_reduction`, `tolerance`, `bad_debt`) whether a credit memo
+  reduces the output tax (`credit_memo`) or nothing does (`none`), with
+  its source, as the product owner decided on 2026-12-21. Both unsigned
+  (`packs/<cc>/TAX-PENDING-V012.md`): every rule but Canada's cash
+  discount (s. 161, which the tax specialist confirmed on 2026-11-21)
+  holds `pending_sign_off` and a source "to be confirmed by the tax
+  adviser"; a signed-off pack holding `pending_sign_off` there is refused.
+  Production refuses both until the adviser confirms; only `pack.yaml`
+  and `tax.yaml` differ (`TestDifferenceTaxPacks`). No earlier version
+  has the rules, so a company on one writes every difference off as
+  before (ADR-0063 As built V012).
+- **As built (V294, the tax date of a billing document): UAE 2026.17 and
+  Canada 2026.16** are 2026.16 and 2026.15 (V012, above) plus
+  `tax_settings.tax_date` (the UAE's `earliest_supply` with an invoice
+  late after 14 days, Canada's `invoice_date` with one late after the end
+  of the following month; product owner 2026-12-21), unsigned
+  (`packs/*/TAX-PENDING-V294.md`; the legal references to be confirmed by
+  the tax adviser): production refuses them until the adviser signs, and
+  2026.10 and 2026.13 stay the latest signed versions; only `pack.yaml`
+  and `tax.yaml` differ (`TestTaxDatePacks`). Without the setting the
+  billing date stays the tax date (ADR-0067 As built V294). V012 and V294
+  were built in parallel, each as UAE 2026.16 and Canada 2026.15; batch
+  144's integration kept V012's under those numbers and released V294's
+  as the next version of each country, built on V012's content, so that
+  a version is one release and a released version never changes (a pack
+  directory's hash in `released.sha256`).
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

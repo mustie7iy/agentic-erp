@@ -1825,12 +1825,16 @@ components:
     ExpenseReportChanged:
       name: ExpenseReportChanged
       title: Expense report changed
-      summary: An employee's expense report was entered or posted.
+      summary: An employee's expense report was entered, submitted, approved, rejected, withdrawn or posted.
       description: |
         Emitted at each change of an expense report's status (ADR-0074):
-        when it is entered (`entered`, status_before null) and when it is
-        posted (`posted`), which names its journal entry, posting date and
-        the open item's net due date. It carries the report's totals, not
+        when it is created, entered by an accountant (`entered`), submitted
+        by its employee (`submitted`) or approved at once (`approved`),
+        status_before null; when its approval request completes
+        (`approved`, `rejected` or `withdrawn`, status_before `submitted`,
+        As built V111b); and when it is posted (`posted`, status_before
+        `entered` or `approved`), which names its journal entry, posting
+        date and the open item's net due date. It carries the report's totals, not
         its lines, and names the employee by id and business partner
         number, never by name. It is not offered as a webhook event
         (product owner 2026-11-12: none until a consumer asks).
@@ -2588,7 +2592,7 @@ components:
       x-webhook: true
       title: Requisition cancelled
       summary: "A requisition was cancelled before it was ordered."
-      description: "Emitted when a requisition moves to `cancelled` (from `draft`, `pending_approval` or `approved`); a pending approval request is cancelled with it. Subject is the requisition id."
+      description: "Emitted when a requisition moves to `cancelled` (from `draft`, `pending_approval` or `approved`); a pending approval request is cancelled with it. A planning run's proposal is also cancelled when the plant's next run replaces it, and when a person accepts the replenishment agent's order on it where the tenant orders accepted proposals (`purchasing.order_accepted_proposals`, V466), which orders it as a purchase order naming no requisition. Subject is the requisition id."
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -4871,8 +4875,11 @@ components:
         the items, which equal it, net of the residual items it left and the
         payment difference it wrote off (T75f). It carries the amount and the
         number of items, not the items, and names the customer by id and
-        number, never by name. `GET /v1/incoming-payments/{id}` returns the
-        document, which never changes. Subject is the incoming payment id.
+        number, never by name. The sales context reads it (the durable
+        consumer `sales-credit-releases`, V064) and checks the customers'
+        sales orders blocked for credit again.
+        `GET /v1/incoming-payments/{id}` returns the document, which never
+        changes. Subject is the incoming payment id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -4984,7 +4991,9 @@ components:
         `none` or `blocked` for an order just confirmed (T77b); a blocked
         one is also published as SalesOrderCreditBlocked. A blocked order a
         credit manager rejects is published `cancelled` with `credit_block`
-        `rejected` (T77f).
+        `rejected` (T77f). A blocked order whose block a change (V063) or a
+        payment of its customer (V064, by the system's principal) lifts is
+        published with `credit_block` `none`, its status kept.
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -7004,7 +7013,7 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
-        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). Always sent from V063; optional, as events published before it lack it."}
+        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). The check after a payment of the customer (`payment`, V064) only lifts a block and is never sent here. Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
         checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
         limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
@@ -8946,8 +8955,8 @@ components:
         journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: 'The journal entry posted; null until posted.'}
         journal_entry_year: {type: [integer, 'null'], description: 'The fiscal year of `journal_entry_id`; null until posted.'}
         net_due_date: {$ref: '#/components/schemas/NullableDate', description: "When the employee's open item is due; null until posted."}
-        status: {type: string, description: "The report's status after the change. Open enum: entered, posted."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered.'}
+        status: {type: string, description: "The report's status after the change. Open enum: entered, submitted, approved, rejected, withdrawn, posted."}
+        status_before: {type: [string, 'null'], description: 'Its status before; null when the report was created (entered, submitted or approved at once).'}
         version: {type: integer, description: "The report's version after the change."}
     DownPaymentRequestedV1:
       type: object

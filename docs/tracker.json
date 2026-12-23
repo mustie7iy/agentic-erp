@@ -1317,8 +1317,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The tax of a customer's short payment written off follows its reason's kind (PO 2026-12-21): a reason of a kind the company's country credits (the UAE: a cash discount and a price reduction; Canada: a price reduction) posts a customer credit memo crediting the invoice, its tax shared out with its items, applied by the payment as an item of its own; a tolerance or a bad debt, and Canada's cash discount, stay plain write-offs without a tax reduction; the rules in unsigned pack versions, to be confirmed by the tax adviser",
+        "r": "V012 · companies[].receivables.payment_difference_reasons[].kind, tax_settings.payment_differences (internal/config) · packs/ae/2026.16, packs/ca/2026.15, packs/<cc>/TAX-PENDING-V012.md · db/migrations/000652 · credit_memo on IncomingPaymentItem (422 receivables.no_credited_invoice) · ledger.ReceiptApplication.Credited · receivables.CreditedItems · TestDifferenceCreditMemo, TestDifferenceWithoutTax, TestDifferenceCreditRefusals, TestDifferenceCreditTwice, TestUAEDifferenceCreditMemo, TestDifferenceMemoRefused, TestDifferenceCreditOnAccount, TestDifferenceCreditFailures, TestApplyReceiptCredited, TestDifferenceTaxPacks, db TestIncomingPaymentCreditMemoRules · walkthrough step_difference_tax · ADR-0063 As built V012, ADR-0048 As built V012",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items, reason codes from configuration and the output tax of a written-off difference are T75f, T75g, T75h, T75i, T75n, T75o and V012; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75c, Later · docs/design/plan-depth-1.md §recv, Later · docs/design/plan-depth-2.md §recv2, Later · docs/design/plan-depth-3.md §rcpt, Later",
         "src": "po:2026-11-10 · design:03 §3.16 · adr:ADR-0047",
         "c": []
@@ -3521,8 +3528,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A credit block is released by itself when an incoming payment brings the customer back within its limit: the customer's orders blocked for credit are checked again after the payment, the longest blocked first, each that fits within the limit lifted and the run stopped at the first that does not; each lift audited by the system naming the payment and published, the event read once",
+        "r": "V064 · docs/design/adr/0066-credit-limits.md As built V064 · migration 000647 · internal/sales/credit_release.go CreditReleases, releaseWithin · consumer sales-credit-releases of IncomingPaymentApplied (cmd/erp-server startRelay) · sales.sales_order.check_credit occasion payment · TestCreditReleasedByPayment, TestCreditReleaseSkipsAndRefuses, TestCreditReleaseDatabaseFailures, TestSalesOrderCreditReleaseRules, TestSalesOrderCreditReleaseRecord, TestSalesOrderCreditReleaseDown · walkthrough step_credit_release",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0066",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order credit block variants: automatic release when a payment brings the customer within the limit, approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: order credit block variants: approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T77b, Later · ADR-0066 As built T77e, T77f",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -3898,8 +3912,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V111 employees submit their own expense reports: an administrator names, per company, the person who is an employee (POST /v1/expense-employees, :remove; one employee per person and one person per employee in force); the person submits a report of that employee alone, created submitted and marked submitted_by_employee (POST /v1/me/expense-reports; 422 payables.not_an_employee otherwise), and reads the reports of their employee (GET /v1/me/expense-reports); an accountant posts it as an entered one",
+        "r": "V111a · db/migrations/000648, 000649 · payables.expense_employee · expense_report.submitted_by_employee · createExpenseEmployee · listExpenseEmployees · removeExpenseEmployee · submitExpenseReport · listMyExpenseReports · payables.expense.submit, payables.expense.employee.assign · TestExpenseSubmittedByTheEmployee · TestExpenseEmployees · TestExpenseEmployeeRules · walkthrough step_expense_submission · ADR-0074 As built V111a",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0074",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V111 a manager approves what employees submit: a report its employee submits opens an approval request (object type expense_report) routed by its gross amount through the company's expense_approval_tiers (none: the controller approves every one; a tier without steps approves it at once); it waits submitted and becomes approved, rejected or withdrawn as the request completes, the employee never deciding it; only an entered or approved report is posted (409 payables.invalid_status for a submitted one)",
+        "r": "V111b · db/migrations/000650, 000651 · expense_report.workflow_request_id · expense_report_request_check · companies[].expense_approval_tiers · approvals.ExpenseReport · payables.expense.approve · payables.ExpenseApprovals · TestExpenseApprovalRouting · TestExpenseReportRules · TestExpenseApprovalDownRefused · TestCompanyTierSteps · TestExpenseApprovalTiersValid · walkthrough step_expense_report (step 97), step_expense_submission (step 203) · ADR-0074 As built V111b",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0074",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: expense posting variants: submission by the employee and approval by a manager, receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, expenses in another currency, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: expense posting variants: receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, expenses in another currency, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T87a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -6258,8 +6286,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V294: the billing clerk's billing document carries a tax date, the date of supply its company's tax date rule gives (UAE: the earlier of the first goods issue or delivery billed and the billing date; Canada: the billing date), which the customer invoice takes for its rates and return period, and a warning when the invoice is late after the supply (UAE 14 days; Canada after the end of the following month); unsigned pack content (POST /v1/billing-documents)",
+        "r": "V294 · migrations 000653, 000654 · config TaxSettings.TaxDate · packs ae/2026.17, ca/2026.16 (no sign_off; packs/*/TAX-PENDING-V294.md) · internal/sales/taxdate.go, billing.go, billing_post.go · receivables Input.TaxDate, customer_invoice.tax_date · BillingDocument tax_date, supply_date, tax_date_warnings; CustomerInvoice tax_date · ADR-0067 As built V294 · scripts/walkthrough.sh step_billing_tax_date",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: billing posting variants: revenue account determination by customer and item group, credit and debit memos from billing, posting to a profit center or segment derived from the sales organization, cost of goods sold, rebate accruals, a tax date other than the billing date (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: billing posting variants: revenue account determination by customer and item group, credit and debit memos from billing, posting to a profit center or segment derived from the sales organization, cost of goods sold, rebate accruals (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T79b, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -7266,8 +7301,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V445 Planned receipts in the availability check: where its company counts them (companies[].availability.planned_receipts, tier 2, off by default), an order is confirmed on the plant's stock and what its purchase orders not closed or cancelled still have to receive of the material, due on or before the requested delivery date (today for none), less what other orders promised; a receipt due later, or an item set delivery completed by hand (V381; batch 144 cross check TestPlannedReceiptsCompletedByHand), is not counted; the items counted are held against a goods receipt for the check's transaction",
+      "r": "V445 · docs/design/plan-supply-chain.md §S2j, Later · ADR-0082 As built V445 · config companies[].availability.planned_receipts · procurement.Orders.ReceiptsDueBy · sales.PlannedReceipts · confirmSalesOrder (description) · TestConfirmationOnPlannedReceipts, TestPlannedReceiptsOff, TestPlannedReceiptsHeld, TestRaiseCountsPlannedReceipts, TestPlannedReceiptsDatabaseFailures, TestPlannedReceiptsCompletedByHand (shipping), TestPublishedReadsOutsideARequest (mrp) · walkthrough step_atp_receipts (step 200)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when stock arrives sooner, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars, a third schedule line (more than one part on the lead time per item: a raised item's added quantity confirmed later on another day than its later line, or later beside a part in time; a migration and a contract change beyond an additive one) (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4, a quantity change keeping the promise as S2j5)",
+      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, requisitions and stock transport orders within the company as receipts in the check, deliveries checked against other orders' promises (a confirmation on a later receipt or on the lead time held back from delivery until its date; review:V445), a later schedule line on a receipt's day, a recheck when stock or a receipt arrives sooner or later, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars, a third schedule line (more than one part on the lead time per item: a raised item's added quantity confirmed later on another day than its later line, or later beside a part in time; a migration and a contract change beyond an additive one) (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4, a quantity change keeping the promise as S2j5, purchase orders as planned receipts in the check as V445)",
       "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later; §S2j3, Later; §S2j4, Later; §S2j5, Later",
       "src": "baseline",
       "c": []
@@ -7364,8 +7406,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V466 Purchase orders created when a replenishment proposal is accepted: where the tenant orders accepted proposals (purchasing.order_accepted_proposals, tier 2, off by default), a person accepting the replenishment agent's order on a planning run's proposal creates, in the decision, a draft purchase order of its items from the recommended supplier at its source's price, each by its lot's day at the run's plant, naming no requisition, which the recommendation names (acted); the proposal is cancelled; what the order's path refuses is audited and the acceptance stands",
+      "r": "V466 · docs/design/plan-supply-chain.md §S2l, Later · ADR-0072 As built V466 · db/migrations/000645, 000646 · config purchasing.order_accepted_proposals · agents.Acting · procurement.Endpoints.OrderProposal · mrp.Plans.Proposed · replenishmentagent.OrderOf · decideRecommendation (description, problem codes), Recommendation.acted · TestAcceptedOrderFromTheCatalog, TestAcceptedOrderFromAContractAndAnOrder, TestAcceptedOrderOfLots, TestAcceptedOrderRefused, TestAcceptedNothingMade, TestAcceptedOrderDatabaseFailures, TestAcceptedOrderOutsideARequest, TestProposalOrderNotAsRead (mrp), TestOrderOf (replenishmentagent), TestRecommendationActedRules (db), TestDiffTiers (config) · walkthrough step_replenish_accepted (step 201)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0072",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: orders created on acceptance, a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17)",
+      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []
@@ -10638,10 +10687,31 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence: IBM's WOFF2 files, weights 400 and 600, Sans and Mono as Latin subsets by unicode-range, Arabic fetched only for Arabic text, served at the head of the tokens' stylesheet with content-hashed urls and a year's caching, the policy unchanged",
+      "r": "ADR-0085 As built (fonts) · internal/web/static/fonts · internal/web/assets.go · internal/web/fonts_test.go · internal/web/e2e/fonts_test.go",
+      "src": "po:2026-12-09 · po:2026-12-22",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The side bar as the product owner approved it (lane shellnav, screens part): modules as an accordion, one open at a time and the page's open, groups plain headings inside; 33 screens that belong to a document or are a run, report or setting of one area reached from that area's page (its links over the content) and not from a line of their own; a search of the screens in the header (by name, module or group in the person's language, case and accents aside, the side bar's own rows only) that goes to the one screen its words name or lists those found, every screen listed from the foot",
+      "r": "ADR-0085 As built (shellnav) · internal/web/ui/ds/shell.go (sideBar, area) · internal/web/ui/nav.go (Under) · internal/web/ui/screens.go · internal/web/screens_search.go · internal/web/e2e/shellnav_test.go (TestShellNavInTheBrowser)",
+      "src": "po:2026-12-21",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A person's pinned and recent screens and side bar colour (lane shellnav, stored part): getMyPreferences, updateMyPreferences (merge patch at If-Match, audited) and recordScreenVisit, the caller's own alone, in identity.workspace_preference and identity.recent_screen (migration 000655); the side bar's Pinned and Opened last blocks drawn from the person's own navigation only, the header's pin of the page's screen and the account menu's Indigo, Stone and Graphite",
+      "r": "ADR-0085 As built (shellnav, stored part) · api/openapi.yaml (getMyPreferences, updateMyPreferences, recordScreenVisit) · internal/identity/preferences.go · db/migrations/000655_workspace_preference.up.sql · internal/web/preferences.go · scripts/walkthrough.sh (step 206, step_workspace_preferences)",
+      "src": "po:2026-12-21 · adr:ADR-0085",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence, and check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085)",
-      "r": "ADR-0085 Defaults · internal/web/static/css/tokens.css · internal/web/ui/ds/fluent-icons.LICENSE",
-      "src": "po:2026-12-09",
+      "t": "Check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085), split from the fonts' leaf: the upstream file is not on the machine",
+      "r": "ADR-0085 As built (dsfound), As built (fonts) · internal/web/ui/ds/fluent-icons.LICENSE",
+      "src": "po:2026-12-09 · adr:ADR-0085",
       "c": []
      },
      {

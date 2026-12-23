@@ -36,7 +36,9 @@ templ (s Shell) Page(content templ.Component) {
 					<a class="erp-shell-product" href="/">
 						@T(i18n.AppName)
 					</a>
+					@s.searchField()
 					<span class="erp-grow"></span>
+					@s.pinSlot()
 					@slot(s.Company)
 					<button class="erp-shell-action" type="button" data-erp-theme hidden { label(ctx, i18n.DSDarkTheme)... }>
 						@Icon("dark-theme")
@@ -50,18 +52,17 @@ templ (s Shell) Page(content templ.Component) {
 							@T(i18n.DSNavClose)
 						</span>
 					</a>
-					for i, row := range s.Nav {
-						@s.heading(i)
-						@s.group(i)
-						@s.entry(row)
-					}
+					@s.quickSlot()
+					@s.sideBarRows()
 				</nav>
 				<main class="erp-shell-main" id="main" tabindex="-1">
+					@s.areaLinks()
 					@s.content(content)
 					<footer class="erp-shell-foot">
 						<p>
 							@T(i18n.FooterHelp)
 						</p>
+						@s.allScreens()
 					</footer>
 				</main>
 			</div>
@@ -83,9 +84,68 @@ templ sheet(content templ.Component) {
 	</div>
 }
 
-templ navHead(module i18n.Key) {
-	<p class="erp-sidenav-head">
-		@T(module)
+// sideBarRows are the side bar's rows: those of no module, then each
+// module as a disclosure (one open at a time, the page's open), its
+// summary the module's name and its groups' headings plain paragraphs
+// (no second level of disclosure). Without script it opens and closes by
+// the browser alone; by keyboard the summary is a button.
+templ (s Shell) sideBarRows() {
+	{{ top, modules := s.sideBar() }}
+	for _, row := range top {
+		@s.entry(row)
+	}
+	for _, m := range modules {
+		if m.soon() {
+			@navSoon(m.Rows[0])
+		} else {
+			<details { m.moduleAttrs()... }>
+				<summary class="erp-sidenav-head">
+					<span>
+						@T(m.Module)
+					</span>
+					@navGlyph{name: "chevron-down"}
+				</summary>
+				for i, row := range m.Rows {
+					@m.group(i)
+					@s.entry(row)
+				}
+			</details>
+		}
+	}
+}
+
+// areaNav are an area's links: the area's page and the screens reached
+// from it, named by the area's page.
+templ areaNav(rows []NavRow, current string) {
+	<nav class="erp-subnav" { label(ctx, rows[0].Label)... }>
+		for _, r := range rows {
+			<a { areaAttrs(r, current)... }>
+				@T(r.Label)
+			</a>
+		}
+	</nav>
+}
+
+// searchForm is the header's search of the screens: a plain GET form, so
+// it works without script; the search answers with the one screen its
+// words name, or the list of those they match.
+templ searchForm(action string) {
+	// A spread, not templ.URL (whose inline error branch no test reaches):
+	// action is the server's own route, never a person's input.
+	<form { templ.Attributes{"class": "erp-shell-search", "role": "search", "method": "get", "action": action}... }>
+		@Icon("search")
+		<input { searchAttrs(ctx)... }/>
+	</form>
+}
+
+// allScreensLink is the foot's way to every screen the person may open:
+// the search's list without words.
+templ allScreensLink(path string) {
+	<p>
+		// path is the server's own route (a spread, as the search's form).
+		<a { templ.Attributes{"href": path}... }>
+			@T(i18n.NavAllScreens)
+		</a>
 	</p>
 }
 
@@ -99,11 +159,11 @@ templ navGroup(group i18n.Key) {
 }
 
 // A row is a link without a class and its name a plain span, which the
-// rail hides by `.erp-sidenav > a > span`, the close link apart (no class
+// rail hides by `.erp-sidenav a > span`, the close link apart (no class
 // of their own: the bytes are spent on every row of every page, navGlyph).
-templ navLink(r NavRow, current bool) {
+templ navLink(r NavRow, current string) {
 	<a { navAttrs(r, current)... }>
-		@navGlyph{name: r.Icon, filled: current}
+		@navGlyph{name: r.Icon, filled: current != ""}
 		<span>
 			@T(r.Label)
 		</span>
@@ -125,14 +185,15 @@ templ navSoon(r NavRow) {
 // accountMenu is the header's account menu: sign-out is a form, so it is a
 // POST that carries the CSRF token, never a link a page elsewhere could
 // follow.
-templ accountMenu(csrf string) {
+templ accountMenu(s Shell) {
 	<details class="erp-menu erp-menu--end">
 		<summary class="erp-shell-action" { label(ctx, i18n.DSAccountMenu)... }>
 			@Icon("person-circle")
 		</summary>
 		<div class="erp-pop">
+			@s.colourSlot()
 			<form class="erp-shell-signout" method="post" action="/logout">
-				<input { Hidden{Name: CSRFField, Value: csrf}.attrs()... }/>
+				<input { Hidden{Name: CSRFField, Value: s.CSRF}.attrs()... }/>
 				<button class="erp-menu-item" type="submit">
 					@Icon("sign-out")
 					@T(i18n.NavSignOut)
@@ -140,4 +201,83 @@ templ accountMenu(csrf string) {
 			</form>
 		</div>
 	</details>
+}
+
+// quickPlaceholder is a form the page sends once loaded (htmx), with the
+// CSRF token, whose answer takes its place: a form, so what it sends is
+// what any form of the page sends.
+templ quickPlaceholder(s Shell) {
+	<form { s.quickAttrs()... }>
+		<input { Hidden{Name: CSRFField, Value: s.CSRF}.attrs()... }/>
+	</form>
+}
+
+templ slotFor(id string) {
+	<div { templ.Attributes{"id": id}... }></div>
+}
+
+// preferencesFragment answers the page's placeholders: the side bar's
+// block in place of its own, the pin and the colours out of band, and
+// the colour for the script.
+templ preferencesFragment(s Shell) {
+	<div { templ.Attributes{"id": QuickID, "data-erp-sidebar-value": s.sidebarValue()}... }>
+		@quickRows(s.Pinned, s.Recent)
+	</div>
+	<div { templ.Attributes{"id": PinID, "hx-swap-oob": "true"}... }>
+		@s.pin()
+	</div>
+	<div { templ.Attributes{"id": ColoursID, "hx-swap-oob": "true"}... }>
+		@s.colours()
+	</div>
+}
+
+// quickRows are the person's pinned screens and those opened last, above
+// the modules, each block under a heading of its own: plain links (the
+// page's own row is marked in its module, not here).
+templ quickRows(pinned, recent []NavRow) {
+	if len(pinned) > 0 {
+		<p>
+			@T(i18n.NavPinned)
+		</p>
+		for _, r := range pinned {
+			@navLink(r, "")
+		}
+	}
+	if len(recent) > 0 {
+		<p>
+			@T(i18n.NavRecent)
+		</p>
+		for _, r := range recent {
+			@navLink(r, "")
+		}
+	}
+}
+
+// pinForm is the header's switch that pins the page's screen to the side
+// bar, or unpins it: a POST with the CSRF token that comes back here.
+templ pinForm(s Shell) {
+	<form { templ.Attributes{"class": "erp-shell-pin", "method": "post", "action": s.Prefs.PinAction}... }>
+		<input { Hidden{Name: CSRFField, Value: s.CSRF}.attrs()... }/>
+		<input { Hidden{Name: ReturnField, Value: s.Prefs.Path}.attrs()... }/>
+		<button { pinAttrs(ctx, s.Prefs.Pinned)... }>
+			@Glyph{Name: "pin", Filled: s.Prefs.Pinned}
+		</button>
+	</form>
+}
+
+// colourForm is the account menu's choice of the side bar's colour: one
+// button a colour, the side bar's own pressed.
+templ colourForm(s Shell) {
+	<form { templ.Attributes{"class": "erp-shell-colours", "method": "post", "action": s.Prefs.SidebarAction}... }>
+		<input { Hidden{Name: CSRFField, Value: s.CSRF}.attrs()... }/>
+		<input { Hidden{Name: ReturnField, Value: s.Prefs.Path}.attrs()... }/>
+		<p>
+			@T(i18n.NavSidebar)
+		</p>
+		for _, c := range Sidebars {
+			<button { colourAttrs(c, s.sidebarValue())... }>
+				@T(colourName(c))
+			</button>
+		}
+	</form>
 }

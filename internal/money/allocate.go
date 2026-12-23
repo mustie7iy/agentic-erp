@@ -87,3 +87,10 @@ func ShareOut(amount Minor, weights []Minor) []Minor {
 	shares, _ := Allocate(exact) // each share is at most the amount's magnitude: in range
 	return shares
 }
+
+// Fraction is a × b ÷ c exactly, for Allocate's shares of an amount in
+// proportion to a part of a whole (a credit memo's items, T86d and V012;
+// a dispute's local amount); c is not zero.
+func Fraction(a, b, c Minor) *big.Rat {
+	return new(big.Rat).SetFrac(new(big.Int).Mul(big.NewInt(int64(a)), big.NewInt(int64(b))), big.NewInt(int64(c)))
+}

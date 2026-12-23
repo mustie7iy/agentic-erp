@@ -918,6 +918,130 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags:
+        - identity
+      summary: The caller's own workspace preferences
+      description: "The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned at the top of its side bar, in the caller's order, the screens opened last (newest first, at most five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation reads or changes another principal's. Paths are the workspace's screens' paths, which the API does not interpret: a client shows a path only where the caller's own navigation offers its screen, so a preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is held by everyone)."
+      x-permission: identity.self.read
+      x-problem-codes: []
+      responses:
+        "200":
+          description: The caller's preferences.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateMyPreferences
+      tags:
+        - identity
+      summary: Change the caller's own workspace preferences
+      description: "Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged; `pinned` is replaced as a whole, in the order given. If-Match names the version read (`\"0\"` for a caller who never changed them); the recent screens are not changed here and move no version. Recorded in the audit trail (the fields changed, not their values). Agents are refused (`x-agent: false`); people, and services, change their own alone. Every principal may change its own (`identity.self.read` is held by everyone)."
+      x-agent: false
+      x-permission: identity.self.read
+      x-problem-codes:
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the preferences.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/WorkspacePreferencesUpdate"
+      responses:
+        "200":
+          description: "Changed; the preferences after the change."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /v1/me/recent-screens:
+    post:
+      operationId: recordScreenVisit
+      tags:
+        - identity
+      summary: Record that the caller opened a screen
+      description: "Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen opened before moves to the front rather than appearing twice. The web workspace calls it when a person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is activity, as a session's last use is: it moves no version and is not recorded in the audit trail. The answer is the caller's preferences with the visit among the recent screens. Every person may record their own (`identity.self.read` is held by everyone)."
+      x-agent: false
+      x-permission: identity.self.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The screen opened.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScreenVisit"
+      responses:
+        "200":
+          description: "Recorded; the caller's preferences."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspacePreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/principal-names:
     get:
       operationId: listPrincipalNames
@@ -17582,6 +17706,10 @@ paths:
             description: "Expense report status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum:
               - entered
+              - submitted
+              - approved
+              - rejected
+              - withdrawn
               - posted
         - $ref: "#/components/parameters/DocumentNumber"
         - $ref: "#/components/parameters/PageSize"
@@ -17731,7 +17859,7 @@ paths:
       tags:
         - payables
       summary: Post an expense report
-      description: "Posts an `entered` expense report to the ledger, once (ADR-0074), at the version the caller read (`If-Match`): the report is read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each line debits its expense account with its net amount, and with the tax its code does not let the company recover, on its cost center; the input tax goes to its codes' accounts, one line per code, component and expense date, as a supplier invoice's does; the employee's reconciliation account is credited with the report's gross amount, naming the employee. The entry has the document type `KR`, the report's number as its reference, the report date as its document and tax date and `source_context` `payables`; each line's tax items carry the line's date as their tax date, the period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's payment term in the company counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). An employee no longer usable in the company is refused (422 `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the report then entered again. The entry is not reversed through the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report. Human-only (`x-agent: false`)."
+      description: "Posts an `entered` expense report, or one its employee submitted and its approver approved (`approved`, `submitExpenseReport`; a `submitted` one waits for its approval, ADR-0074 As built V111b), to the ledger, once (ADR-0074), at the version the caller read (`If-Match`): the report is read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each line debits its expense account with its net amount, and with the tax its code does not let the company recover, on its cost center; the input tax goes to its codes' accounts, one line per code, component and expense date, as a supplier invoice's does; the employee's reconciliation account is credited with the report's gross amount, naming the employee. The entry has the document type `KR`, the report's number as its reference, the report date as its document and tax date and `source_context` `payables`; each line's tax items carry the line's date as their tax date, the period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's payment term in the company counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). An employee no longer usable in the company is refused (422 `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the report then entered again. The entry is not reversed through the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report. Human-only (`x-agent: false`)."
       x-permission: payables.expense.post
       x-agent: false
       x-problem-codes:
@@ -17835,6 +17963,301 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/me/expense-reports:
+    get:
+      operationId: listMyExpenseReports
+      tags:
+        - payables
+      summary: List my expense reports
+      description: "The expense reports of the employees the caller is in force as (`createExpenseEmployee`), in the companies the caller may act in (ADR-0074 As built V111a): those the caller submitted and those an accountant entered for the same employee, each as `getExpenseReport` gives it. A person who is no company's employee reads an empty page. Filtered by company, status and document number. Sortable by: `report_date`, `document_number`."
+      x-permission: payables.expense.submit
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: status
+          in: query
+          required: false
+          description: Only expense reports in this status.
+          schema:
+            type: string
+            description: "Expense report status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - entered
+              - submitted
+              - approved
+              - rejected
+              - withdrawn
+              - posted
+        - $ref: "#/components/parameters/DocumentNumber"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the caller's expense reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseReportPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: submitExpenseReport
+      tags:
+        - payables
+      summary: Submit my own expense report
+      description: "An employee submits their own expense report (ADR-0074 As built V111a). The caller must be in force as an employee of the company (`createExpenseEmployee`; 422 `payables.not_an_employee` naming `legal_entity_id` otherwise, also for a company the caller may not act in, so companies cannot be probed): the report's employee is always that one, never another. The employee must be usable in the company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport` checks them: the date not after the company's date today, an expense type of the company whose account is postable there, a gross amount above zero in the company's currency, an optional input tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost center. The report is marked `submitted_by_employee`, dated the company's date today in its time zone and numbered from the company's `expense_report` range, as an entered one, and goes to its approval (ADR-0074 As built V111b): it is routed by its gross amount in the company's currency through the company's `expense_approval_tiers` (none: the `controller` role approves every report). Where the tier names steps, the report is created `submitted` with an approval request (object type `expense_report`, `workflow_request_id`; approval permission `payables.expense.approve`, never the employee's own: the requester cannot decide it), whose approval makes it `approved`, whose rejection makes it `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it `withdrawn`; where the tier names none, it is created `approved`. An approved report is then posted once (`postExpenseReport`). A policy naming a role that is not an active role is 422 `workflow.unknown_role`. Whoever approves a report must be able to act in its company: to another approver the decision answers 404, as every read of the report does. Nothing is posted here. Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report submitted. Human-only (`x-agent: false`)."
+      x-permission: payables.expense.submit
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.internal_order_invalid
+        - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.segment_mismatch
+        - payables.account_not_postable
+        - payables.amount_too_large
+        - payables.currency_mismatch
+        - payables.expense_date_in_future
+        - payables.invalid_amount
+        - payables.invalid_tax_code
+        - payables.no_tax_rate
+        - payables.not_an_employee
+        - payables.supplier_not_usable
+        - payables.unknown_currency
+        - payables.unknown_expense_type
+        - payables.unknown_tax_code
+        - request.invalid_amount
+        - request.validation_failed
+        # The approval it opens (approvals.Approvals.Open): a policy naming a role that is not active
+        # (workflow.unknown_role), a pending request already there, and the shared routing's codes,
+        # which an expense report's tiers do not make but the trace of approvals' steps reaches.
+        - workflow.no_policy
+        - workflow.request_pending
+        - workflow.unknown_role
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The expense report to submit.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseReportSubmit"
+            examples:
+              trip:
+                summary: A train ticket of a customer visit
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  description: Customer visit, Ottawa
+                  lines:
+                    - expense_date: "2026-12-18"
+                      expense_type: TRAVEL
+                      amount: {amount: "84.00", currency: CAD}
+                      tax_code: V1
+                      description: Train to Ottawa
+      responses:
+        "201":
+          description: "Created; the expense report, submitted. The employee reads it again through `listMyExpenseReports` (`document_number`)."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/expense-employees:
+    get:
+      operationId: listExpenseEmployees
+      tags:
+        - payables
+      summary: List expense employees
+      description: "Who is in force, or was, as an employee for expense reports in the companies the caller may act in (ADR-0074 As built V111a), each with its company's code and name, the person's id and name and whether the person may still submit, the employee's number and name, and its status. Filtered by company, person (`me` for the caller), employee and status. Sortable by: `created_at` (default, the latest first)."
+      x-permission: payables.expense.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: principal
+          in: query
+          required: false
+          description: "`me` for the caller's assignments, or a person's id for that person's."
+          schema:
+            type: string
+            pattern: "^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          example: me
+        - name: employee_id
+          in: query
+          required: false
+          description: Only the assignments of this employee (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Only assignments in this status.
+          schema:
+            type: string
+            description: "Expense employee status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - active
+              - removed
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of expense employees.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseEmployeePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createExpenseEmployee
+      tags:
+        - payables
+      summary: Name the person who is an employee
+      description: "Names, in a company, the person who is an employee for expense reports (ADR-0074 As built V111a): the person then submits their own reports (`submitExpenseReport`), always of that employee. The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`); the employee a business partner with the supplier role, set up in the company and usable there (422 `payables.supplier_not_usable` naming `employee_id`), whose open item a posted report is; the person an active person of the tenant who may act in the company and may use `payables.expense.submit` (422 `payables.expense_employee_invalid` naming `principal_id`, its message saying which: not an agent, a service, a blocked or an unknown principal, nor a person without the company's access or the permission). In a company a person is one employee, and an employee one person, at a time: while an assignment of either is `active` another is refused (409 `payables.person_assigned`, `payables.employee_assigned`, whether it comes after the first or races it), and the one in force is removed first (`removeExpenseEmployee`). The assignment is created `active`; the employee's number is kept as it was. It posts nothing and publishes no event; the person is kept by id alone. Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only (`x-agent: false`)."
+      x-permission: payables.expense.employee.assign
+      x-agent: false
+      x-problem-codes:
+        - payables.employee_assigned
+        - payables.expense_employee_invalid
+        - payables.person_assigned
+        - payables.supplier_not_usable
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The assignment to make.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseEmployeeCreate"
+            examples:
+              assign:
+                summary: Ben is employee BP100061 in company 3000
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  principal_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+                  employee_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61"
+      responses:
+        "201":
+          description: "Created; the new assignment."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseEmployee"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/expense-employees/{id}:remove":
+    post:
+      operationId: removeExpenseEmployee
+      tags:
+        - payables
+      summary: Remove an expense employee
+      description: "Removes an `active` assignment of a person as an employee once (ADR-0074 As built V111a), at the version the caller read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and becomes `removed`, kept with who removed it when; the person submits no further report as that employee until named again. Reports already submitted stay as they are. A removed assignment is refused (409 `payables.expense_employee_removed`). An assignment of a company the caller may not act in is not found (404). Audited. A retry with the same `Idempotency-Key` answers the removed assignment. Human-only (`x-agent: false`)."
+      x-permission: payables.expense.employee.assign
+      x-agent: false
+      x-problem-codes:
+        - payables.employee_assigned
+        - payables.expense_employee_removed
+        - payables.person_assigned
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The assignment, removed."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpenseEmployee"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
         "429":
@@ -24935,7 +25358,7 @@ paths:
       tags:
         - receivables
       summary: Apply an incoming payment to a customer's open items
-      description: "Applies an incoming payment to a customer's open items (ADR-0063 §6, T75c, T75f), and with `other_customer_ids` to other customers' items as well (T75h: one receipt for several customers, each customer's items cleared by the one entry and its part shown in `customers`, a part out of range refused with 422 `receivables.amount_too_large`; a residual item stays its item's customer's, what is left on account the payer's). The payment is a receipt: the journal entry a bank statement line matched as incoming posted, whose credit line waits as an open item on the house bank's incoming payments clearing account (ADR-0047); `listUnappliedReceipts` lists them. The items are open items of the customer on customer reconciliation accounts of the company (`GET /v1/open-items`), invoices and credits alike, in the receipt's currency or another (T75n): an item in another currency is translated into the receipt's at the average exchange rate valid on the posting date between the two (`GET /v1/exchange-rates`, either direction, the reciprocal when only the reverse pair is recorded; no rate through a third currency), rounded once half away from zero, and is cleared at its own rate: the clearing entry, in the receipt's currency, offsets it at that amount and at the local and group amounts it was booked at, so what the translation leaves is part of the realized exchange difference below. An item without such a rate that day is refused (422 `ledger.no_exchange_rate`), as is one that translates to nothing in the receipt's currency (422 `ledger.item_rounds_to_zero`), each naming `items[i]`; residuals, the tolerance and what is left on account are in the receipt's currency for every item. An item paid in part names its `residual`: what stays open of it, more than zero and less than the item, which is an amount the customer owes (422 `ledger.invalid_residual` naming `items[i].residual.amount`), more than zero (422 `receivables.amount_not_positive`) in the receipt's currency (422 `receivables.currency_mismatch`), with a reason, one of the company's payment-difference reasons (`companies[].receivables.payment_difference_reasons`, SAP OBBE; a company that configures none has `short_payment`, `disputed`, `deduction` and `other`; another is refused, 422 `receivables.unknown_residual_reason`), and, if wanted, a free text that is not white space alone (422 `request.validation_failed`). The reason decides what becomes of the residual (T75o): a reason whose treatment is `residual` leaves it open as a residual item, as below; one whose treatment is `write_off` writes it off instead, a debit line of the clearing entry on the reason's account at the receipt's rate, shown as the item's `write_off` (422 `receivables.no_write_off_account` when the company's chart no longer has that account), and what reasons write off counts with the payment difference against the payment tolerance. Together the items, net of their residuals, of what their reasons wrote off and of their cash discounts (below), equal the receipt, but for a payment difference within the company's payment tolerance (`companies[].receivables.payment_tolerance`, SAP OBA3: per direction an amount in the company's currency and a percent of the items applied, the lower binding; none configured, none allowed), what reasons write off included; anything more is refused, 422 `ledger.clearing_not_balanced`, its message giving the difference. An invoice paid within the discount period of its payment terms, counted on the receipt's posting date, may take its cash discount (`items[i].cash_discount`, ADR-0063: cash discount granted) in a company of the United Arab Emirates (the product owner, 2026-11-21): it is then paid net of the discount, the tier's percent of its amount, and the discount is a debit of the clearing entry split by the invoice's tax items in proportion to its gross, as a supplier's cash discount is (T36d): its net on the company's `cash_discount_granted` account (SAP SKT), else, for a company that names none, its `payment_difference_expense` account, with each tax code and emirate of the base it reduces, its tax share on each output tax line's account with its code and the emirate the invoice's item named, all at the receipt's rate, writing tax items that reduce the output tax the VAT 201 reports in that emirate (422 `ledger.no_payment_difference_account` without either account). A company of another country grants none: what a customer takes off is a payment difference without tax (a Canadian cash discount makes no GST/HST adjustment, ETA s.161), and an item asking for one is refused, 422 `receivables.cash_discount_not_granted`. One clearing entry, document type `DZ`, `source_context` `receivables`, offsets the receipt and every item at the amounts they were booked at and clears them all; each residual is a new open item of the customer, a debit line of that entry on the item's account at the item's rate, with the item's payment terms but no cash discount tier, so it falls due when the item did; a difference is a line on the company's `payment_difference_expense` account (an underpayment) or `payment_difference_revenue` account (an overpayment), at the receipt's rate (422 `ledger.no_payment_difference_account` without it); what that leaves in local or group currency, receipt and items having been booked at different rates, is a realized exchange difference on the company's `fx_gain` or `fx_loss` account (422 `ledger.no_fx_account` without one). The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`) and on or after the latest posting date of the receipt and the items, since nothing is cleared before it was posted (422 `ledger.clearing_before_item` naming `posting_date`, its message giving that date). With `on_account`, what the receipt leaves after the items, the whole receipt when there are none, is posted to the customer's reconciliation account (its company data, 422 `receivables.customer_not_usable` without it) as a credit of the customer's at the receipt's rate, a line of the clearing entry, which `applyIncomingPaymentOnAccount` applies later; an overpayment is then left on account rather than kept within the tolerance, and something must be left (422 `receivables.nothing_left_on_account`); without it the items are required (422 `ledger.no_items`). The application is a document with a number from the company's `incoming_payment` number range; an audit record and IncomingPaymentApplied are written with it. A receipt that is not waiting on an incoming payments clearing account of the company is refused, 422 `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409 `receivables.receipt_already_applied` when an incoming payment applied it. An item that is not an open item on a reconciliation account of the company is refused (422 `ledger.not_an_open_item`), as are an item of another customer or on a supplier account (422 `ledger.not_the_customers_item`), a cleared one (409 `ledger.item_already_cleared`), one of a reversed entry (409 `ledger.entry_reversed`), a special G/L item (409 `ledger.special_gl_item`) and one a payment run holds (409 `ledger.item_reserved`), each naming its place in the request as the field `items[i]`. Nothing is posted when the application is refused. A retry with the same `Idempotency-Key` answers the payment applied; another request for the same receipt is refused while the payment is applied. `resetIncomingPayment` undoes it (T75i). What the payment pays of the customers' invoices a bad debt relief relieved (`createBadDebtRelief`), beyond what their write-offs left owed, is a recovery of the bad debt: the share of the reliefs' tax in what is now paid of what they wrote off, less what was charged before, is charged again in the same transaction (ADR-0049 As built batch 91), under the reliefs' adjustment codes and emirates, against `payment_difference_expense` (422 `receivables.no_write_off_account` without it), dated the payment's posting date, and shown in `bad_debt_recharges`; what is paid counts the invoice's items and the residual items they left, net of residuals, write-offs and cash discounts, and the write-off credits the payment applied with them, so paying the invoice's item with its write-off's credit recovers nothing. A relieved invoice's items or write-off credits are applied in the invoice's currency (422 `receivables.relieved_invoice_other_currency`). Human-only (`x-agent: false`)."
+      description: "Applies an incoming payment to a customer's open items (ADR-0063 §6, T75c, T75f), and with `other_customer_ids` to other customers' items as well (T75h: one receipt for several customers, each customer's items cleared by the one entry and its part shown in `customers`, a part out of range refused with 422 `receivables.amount_too_large`; a residual item stays its item's customer's, what is left on account the payer's). The payment is a receipt: the journal entry a bank statement line matched as incoming posted, whose credit line waits as an open item on the house bank's incoming payments clearing account (ADR-0047); `listUnappliedReceipts` lists them. The items are open items of the customer on customer reconciliation accounts of the company (`GET /v1/open-items`), invoices and credits alike, in the receipt's currency or another (T75n): an item in another currency is translated into the receipt's at the average exchange rate valid on the posting date between the two (`GET /v1/exchange-rates`, either direction, the reciprocal when only the reverse pair is recorded; no rate through a third currency), rounded once half away from zero, and is cleared at its own rate: the clearing entry, in the receipt's currency, offsets it at that amount and at the local and group amounts it was booked at, so what the translation leaves is part of the realized exchange difference below. An item without such a rate that day is refused (422 `ledger.no_exchange_rate`), as is one that translates to nothing in the receipt's currency (422 `ledger.item_rounds_to_zero`), each naming `items[i]`; residuals, the tolerance and what is left on account are in the receipt's currency for every item. An item paid in part names its `residual`: what stays open of it, more than zero and less than the item, which is an amount the customer owes (422 `ledger.invalid_residual` naming `items[i].residual.amount`), more than zero (422 `receivables.amount_not_positive`) in the receipt's currency (422 `receivables.currency_mismatch`), with a reason, one of the company's payment-difference reasons (`companies[].receivables.payment_difference_reasons`, SAP OBBE; a company that configures none has `short_payment`, `disputed`, `deduction` and `other`; another is refused, 422 `receivables.unknown_residual_reason`), and, if wanted, a free text that is not white space alone (422 `request.validation_failed`). The reason decides what becomes of the residual (T75o): a reason whose treatment is `residual` leaves it open as a residual item, as below; one whose treatment is `write_off` writes it off instead, a debit line of the clearing entry on the reason's account at the receipt's rate, shown as the item's `write_off` (422 `receivables.no_write_off_account` when the company's chart no longer has that account), and what reasons write off counts with the payment difference against the payment tolerance. A write-off reason whose `kind` the company's country reduces the output tax for (V012, ADR-0063 As built V012: `companies[].tax_settings.payment_differences`, a country pack's, unsigned: in the UAE a `cash_discount` or a `price_reduction`, by a tax credit note; in Canada a `price_reduction`, by a credit note; a tolerance or a bad debt nowhere, and a Canadian cash discount makes no GST/HST adjustment) writes the residual off by a customer credit memo instead: the memo credits the item's invoice by the residual, each of the invoice's items in proportion to its gross amount with its tax code, emirate and share of the tax it bore, its net on the reason's account, and is entered and posted on the posting date with the payment's item as its source (`source_document_number`: the payment's id in 32 hexadecimal digits, a slash, the item's number; its own refusals naming `items[i].residual.reason`, its posting date `posting_date`) and applied as a later item of the payment, shown in the item's `credit_memo`; it counts against the tolerance as a write-off does. Such an item is a posted customer invoice of the company in the receipt's currency (422 `receivables.no_credited_invoice` naming `items[i].residual.reason` for a residual item, a memo, another context's document or another currency) and its residual less than the invoice (422 `receivables.invalid_residual` naming `items[i].residual.amount`), taking no cash discount (422 `ledger.invalid_discount` naming `items[i].cash_discount`, as for any item paid in part). Together the items, net of their residuals, of what their reasons wrote off and of their cash discounts (below), equal the receipt, but for a payment difference within the company's payment tolerance (`companies[].receivables.payment_tolerance`, SAP OBA3: per direction an amount in the company's currency and a percent of the items applied, the lower binding; none configured, none allowed), what reasons write off included; anything more is refused, 422 `ledger.clearing_not_balanced`, its message giving the difference. An invoice paid within the discount period of its payment terms, counted on the receipt's posting date, may take its cash discount (`items[i].cash_discount`, ADR-0063: cash discount granted) in a company of the United Arab Emirates (the product owner, 2026-11-21): it is then paid net of the discount, the tier's percent of its amount, and the discount is a debit of the clearing entry split by the invoice's tax items in proportion to its gross, as a supplier's cash discount is (T36d): its net on the company's `cash_discount_granted` account (SAP SKT), else, for a company that names none, its `payment_difference_expense` account, with each tax code and emirate of the base it reduces, its tax share on each output tax line's account with its code and the emirate the invoice's item named, all at the receipt's rate, writing tax items that reduce the output tax the VAT 201 reports in that emirate (422 `ledger.no_payment_difference_account` without either account). A company of another country grants none: what a customer takes off is a payment difference without tax (a Canadian cash discount makes no GST/HST adjustment, ETA s.161), and an item asking for one is refused, 422 `receivables.cash_discount_not_granted`. One clearing entry, document type `DZ`, `source_context` `receivables`, offsets the receipt and every item at the amounts they were booked at and clears them all; each residual is a new open item of the customer, a debit line of that entry on the item's account at the item's rate, with the item's payment terms but no cash discount tier, so it falls due when the item did; a difference is a line on the company's `payment_difference_expense` account (an underpayment) or `payment_difference_revenue` account (an overpayment), at the receipt's rate (422 `ledger.no_payment_difference_account` without it); what that leaves in local or group currency, receipt and items having been booked at different rates, is a realized exchange difference on the company's `fx_gain` or `fx_loss` account (422 `ledger.no_fx_account` without one). The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`) and on or after the latest posting date of the receipt and the items, since nothing is cleared before it was posted (422 `ledger.clearing_before_item` naming `posting_date`, its message giving that date). With `on_account`, what the receipt leaves after the items, the whole receipt when there are none, is posted to the customer's reconciliation account (its company data, 422 `receivables.customer_not_usable` without it) as a credit of the customer's at the receipt's rate, a line of the clearing entry, which `applyIncomingPaymentOnAccount` applies later; an overpayment is then left on account rather than kept within the tolerance, and something must be left (422 `receivables.nothing_left_on_account`); without it the items are required (422 `ledger.no_items`). The application is a document with a number from the company's `incoming_payment` number range; an audit record and IncomingPaymentApplied are written with it. Shortly after, the sales orders blocked for credit of each customer the payment paid are checked again, the longest blocked first, and each that now fits within the customer's credit limit is released, until one does not (V064; ADR-0066, As built V064; `credit_block` of `getSalesOrder`). A receipt that is not waiting on an incoming payments clearing account of the company is refused, 422 `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409 `receivables.receipt_already_applied` when an incoming payment applied it. An item that is not an open item on a reconciliation account of the company is refused (422 `ledger.not_an_open_item`), as are an item of another customer or on a supplier account (422 `ledger.not_the_customers_item`), a cleared one (409 `ledger.item_already_cleared`), one of a reversed entry (409 `ledger.entry_reversed`), a special G/L item (409 `ledger.special_gl_item`) and one a payment run holds (409 `ledger.item_reserved`), each naming its place in the request as the field `items[i]`. Nothing is posted when the application is refused. A retry with the same `Idempotency-Key` answers the payment applied; another request for the same receipt is refused while the payment is applied. `resetIncomingPayment` undoes it (T75i). What the payment pays of the customers' invoices a bad debt relief relieved (`createBadDebtRelief`), beyond what their write-offs left owed, is a recovery of the bad debt: the share of the reliefs' tax in what is now paid of what they wrote off, less what was charged before, is charged again in the same transaction (ADR-0049 As built batch 91), under the reliefs' adjustment codes and emirates, against `payment_difference_expense` (422 `receivables.no_write_off_account` without it), dated the payment's posting date, and shown in `bad_debt_recharges`; what is paid counts the invoice's items and the residual items they left, net of residuals, write-offs and cash discounts, and the write-off credits the payment applied with them, so paying the invoice's item with its write-off's credit recovers nothing. A relieved invoice's items or write-off credits are applied in the invoice's currency (422 `receivables.relieved_invoice_other_currency`). Human-only (`x-agent: false`)."
       x-permission: receivables.payment.apply
       x-agent: false
       x-problem-codes:
@@ -25010,19 +25433,46 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        # The receivables codes of entering and posting a customer credit memo are listed because TestProblemCodes reads
+        # CreateInvoice and PostInvoice, which a difference its reason credits goes through (V012, creditdifference.go); a memo
+        # entered so names a posted invoice of the payment's customer and currency, its kind and items its own, so
+        # .invalid_reference_invoice, .invalid_status, .items_required, .not_reverse_charge, .reference_not_allowed,
+        # .unknown_currency, .unknown_kind and .unknown_payment_term are not expected here; the others (more than earlier memos
+        # left of the invoice to credit, an account no longer postable, a customer blocked for posting, a tax code or
+        # jurisdiction the configuration changed) are, led by the item and named on its residual's reason.
+        - receivables.account_not_postable
         - receivables.amount_not_positive
         - receivables.amount_too_large
         - receivables.cash_discount_not_granted
+        - receivables.credit_exceeds_invoice
         - receivables.currency_mismatch
         - receivables.customer_not_usable
         - receivables.customer_without_items
         - receivables.duplicate_customer
+        - receivables.invalid_reference_invoice
+        - receivables.invalid_residual
+        - receivables.invalid_status
+        - receivables.items_required
+        - receivables.no_credited_invoice
+        - receivables.no_tax_account
         - receivables.no_write_off_account
+        - receivables.not_reverse_charge
         - receivables.nothing_left_on_account
         - receivables.receipt_already_applied
         - receivables.receipt_not_open
+        - receivables.reference_not_allowed
         - receivables.relieved_invoice_other_currency
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
+        - receivables.tax_changed
+        - receivables.tax_jurisdiction_not_levied
+        - receivables.tax_jurisdiction_required
+        - receivables.unknown_currency
+        - receivables.unknown_kind
+        - receivables.unknown_payment_term
         - receivables.unknown_residual_reason
+        - receivables.unknown_tax_code
         - request.invalid_amount
         - request.validation_failed
       parameters:
@@ -25145,7 +25595,7 @@ paths:
       tags:
         - receivables
       summary: Apply an incoming payment's credit on account to open items
-      description: "Applies what an incoming payment left on the customer's account (T75g, `createIncomingPayment` with `on_account`) to the customer's open items, as SAP clears an account with a payment on account. The credit applied is the one still open: the payment's own before any application, else what the last application left; one that is no longer open, all applied or cleared otherwise, is refused (409 `receivables.no_credit_on_account`, or 409 `ledger.item_already_cleared` when another request cleared it meanwhile, as two applications racing for it end). The items are the customer's open items in the company, invoices and credits, in the payment's currency or another, translated into the payment's on the posting date and refused as `createIncomingPayment` translates and refuses them (T75n), each naming its place in the request as the field `items[i]`, and each may name a `residual` as there. Together, net of their residuals and of what their reasons wrote off, they may be less than the credit: what is left stays on account as a new credit of the customer's, a line of the application's clearing entry, at the credit's rate. More than the credit is refused (422 `ledger.clearing_not_balanced`) but for an underpayment within the company's payment tolerance, written off to its `payment_difference_expense` account. One clearing entry, document type `DZ`, `source_context` `receivables`, its source document the payment, offsets the credit and the items at the amounts they were booked at and clears them all; an exchange difference is realized as `createIncomingPayment` realizes one. The posting date is the request's, else today, the company's date in its time zone, in an open period and on or after the latest posting date of the credit and the items. The application is numbered in the payment from 1; its items join the payment's items with its number. The payment's `version` moves with each application (`ETag`), and the answer is the payment with the application, which its `applications` list last. Audited, and published as IncomingPaymentOnAccountApplied. One of a company the caller may not act in is not found. A retry with the same `Idempotency-Key` answers the payment as the first answered it. A cash discount is not granted here (422 `receivables.cash_discount_not_granted` naming `items[i].cash_discount`): an item takes its discount when a receipt pays it (`createIncomingPayment`). What it pays of a relieved invoice charges the relief's tax again as `createIncomingPayment` says (`bad_debt_recharges`, its `application_no` the application's). Human-only (`x-agent: false`)."
+      description: "Applies what an incoming payment left on the customer's account (T75g, `createIncomingPayment` with `on_account`) to the customer's open items, as SAP clears an account with a payment on account. The credit applied is the one still open: the payment's own before any application, else what the last application left; one that is no longer open, all applied or cleared otherwise, is refused (409 `receivables.no_credit_on_account`, or 409 `ledger.item_already_cleared` when another request cleared it meanwhile, as two applications racing for it end). The items are the customer's open items in the company, invoices and credits, in the payment's currency or another, translated into the payment's on the posting date and refused as `createIncomingPayment` translates and refuses them (T75n), each naming its place in the request as the field `items[i]`, and each may name a `residual` as there. Together, net of their residuals and of what their reasons wrote off, they may be less than the credit: what is left stays on account as a new credit of the customer's, a line of the application's clearing entry, at the credit's rate. More than the credit is refused (422 `ledger.clearing_not_balanced`) but for an underpayment within the company's payment tolerance, written off to its `payment_difference_expense` account. One clearing entry, document type `DZ`, `source_context` `receivables`, its source document the payment, offsets the credit and the items at the amounts they were booked at and clears them all; an exchange difference is realized as `createIncomingPayment` realizes one. The posting date is the request's, else today, the company's date in its time zone, in an open period and on or after the latest posting date of the credit and the items. The application is numbered in the payment from 1; its items join the payment's items with its number. The payment's `version` moves with each application (`ETag`), and the answer is the payment with the application, which its `applications` list last. Audited, and published as IncomingPaymentOnAccountApplied. One of a company the caller may not act in is not found. A retry with the same `Idempotency-Key` answers the payment as the first answered it. A cash discount is not granted here (422 `receivables.cash_discount_not_granted` naming `items[i].cash_discount`): an item takes its discount when a receipt pays it (`createIncomingPayment`). What it pays of a relieved invoice charges the relief's tax again as `createIncomingPayment` says (`bad_debt_recharges`, its `application_no` the application's). A difference whose reason's kind the company's country credits is credited by a customer credit memo as `createIncomingPayment` says (V012): the memo's item joins the application's items, and its source number is the payment's id and the item's number in the payment. Human-only (`x-agent: false`)."
       x-permission: receivables.payment.apply
       x-agent: false
       x-problem-codes:
@@ -25220,13 +25670,42 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        # The receivables codes of entering and posting a customer credit memo are listed because TestProblemCodes reads
+        # CreateInvoice and PostInvoice, which a difference its reason credits goes through (V012, creditdifference.go); a memo
+        # entered so names a posted invoice of the payment's customer and currency, its kind and items its own, so
+        # .invalid_reference_invoice, .invalid_status, .items_required, .not_reverse_charge, .reference_not_allowed,
+        # .unknown_currency, .unknown_kind and .unknown_payment_term are not expected here; the others (more than earlier memos
+        # left of the invoice to credit, an account no longer postable, a customer blocked for posting, a tax code or
+        # jurisdiction the configuration changed) are, led by the item and named on its residual's reason.
+        - receivables.account_not_postable
         - receivables.amount_not_positive
+        - receivables.amount_too_large
         - receivables.cash_discount_not_granted
+        - receivables.credit_exceeds_invoice
         - receivables.currency_mismatch
+        - receivables.customer_not_usable
+        - receivables.invalid_reference_invoice
+        - receivables.invalid_residual
+        - receivables.invalid_status
+        - receivables.items_required
         - receivables.no_credit_on_account
+        - receivables.no_credited_invoice
+        - receivables.no_tax_account
         - receivables.no_write_off_account
+        - receivables.not_reverse_charge
+        - receivables.reference_not_allowed
         - receivables.relieved_invoice_other_currency
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
+        - receivables.tax_changed
+        - receivables.tax_jurisdiction_not_levied
+        - receivables.tax_jurisdiction_required
+        - receivables.unknown_currency
+        - receivables.unknown_kind
+        - receivables.unknown_payment_term
         - receivables.unknown_residual_reason
+        - receivables.unknown_tax_code
         - request.invalid_amount
         - request.validation_failed
       parameters:
@@ -27271,7 +27750,7 @@ paths:
       tags:
         - sales
       summary: Confirm a sales order
-      description: "Confirms a `draft` sales order (ADR-0067 §5, T78b), at the version the caller read (`If-Match`): the order is read under a row lock and moves to `confirmed` once. One that is not a draft is refused (409 `sales.invalid_status`). Confirming is by permission, without an approval; a confirmed order is changed (`changeSalesOrder`) and cancelled (`cancelSalesOrder`) as a draft is. Nothing is posted. The confirmation checks the customer's credit (ADR-0066, T77b), once: the order's gross value, its net value plus the output tax its items' tax codes give on the order's date, in the company's currency (an order in another currency at the average rate valid on its date), is compared with the customer's credit limit in the company less its exposure, its open items and its other confirmed orders not yet billed, as `getCreditExposure` gives them. An order that is within the limit, and every order of a customer without a limit, is confirmed with `credit_block` `none`. One that is not is confirmed all the same, with `credit_block` `blocked`: it takes no delivery, and so no billing, until a person holding `sales.order.credit_release` releases it (`releaseSalesOrderCreditBlock`). Two orders of one customer confirmed at once are checked one after the other, so they cannot both take the room only one fits. The order is not checked again after its confirmation. The value must be calculable: a tax code that is no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), an order in another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or a value with its tax too large for an amount (422 `sales.amount_too_large`) refuses the confirmation, whether the customer has a limit or not, since a confirmed order counts in its exposure. An exposure that adds up, with the order, to more than an amount holds is refused too (422 `credit.amount_too_large`). An order with a plant (`plant_id`) has the availability of its items of a material kept in stock checked there (S2j, available-to-promise): each item is confirmed as far as the plant has the material available, its unrestricted stock at the plant's storage locations (stock in quality inspection or blocked is not available, S1c3), in the base unit, less what the other confirmed orders of the plant confirmed and have not yet delivered, item after item in the order's item order. An item may be confirmed in full, in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a shortage refuses nothing. The check is of stock on hand, so what it confirms is available on the requested delivery date as it is today, unless the material has a replenishment lead time at the plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the replenishment lead time): an item of such a material whose order asks for delivery on or after the company's date today plus the lead time is confirmed in full, what the stock does not cover resting on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery date, or one asked for sooner, is checked against the stock alone, unless its company confirms on a later date than asked for (S2j3, its configuration's `companies[].availability.later_confirmation`, off by default): then an item of such a material asked for sooner is confirmed in full all the same, in two schedule lines (`schedule_lines`): what the stock covers on the requested delivery date and the rest on the day the lead time ends, later than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound deliveries take at most what is confirmed (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed at once for the same material and plant are checked one after the other, so the last quantity is confirmed once. Audited, with the amount checked, the limit and the exposure when the customer has a limit and each item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order without a plant that has an item of a material kept in stock is not confirmed (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked; such a draft is cancelled and created again with its `plant_id`. An order of services and non-stock items needs none. Human-only (`x-agent: false`)."
+      description: "Confirms a `draft` sales order (ADR-0067 §5, T78b), at the version the caller read (`If-Match`): the order is read under a row lock and moves to `confirmed` once. One that is not a draft is refused (409 `sales.invalid_status`). Confirming is by permission, without an approval; a confirmed order is changed (`changeSalesOrder`) and cancelled (`cancelSalesOrder`) as a draft is. Nothing is posted. The confirmation checks the customer's credit (ADR-0066, T77b), once: the order's gross value, its net value plus the output tax its items' tax codes give on the order's date, in the company's currency (an order in another currency at the average rate valid on its date), is compared with the customer's credit limit in the company less its exposure, its open items and its other confirmed orders not yet billed, as `getCreditExposure` gives them. An order that is within the limit, and every order of a customer without a limit, is confirmed with `credit_block` `none`. One that is not is confirmed all the same, with `credit_block` `blocked`: it takes no delivery, and so no billing, until a person holding `sales.order.credit_release` releases it (`releaseSalesOrderCreditBlock`). Two orders of one customer confirmed at once are checked one after the other, so they cannot both take the room only one fits. The order is checked again when an outbound delivery of it is created and when a change moves its value (V063), and a blocked order when a payment of its customer is applied (V064). The value must be calculable: a tax code that is no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), an order in another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or a value with its tax too large for an amount (422 `sales.amount_too_large`) refuses the confirmation, whether the customer has a limit or not, since a confirmed order counts in its exposure. An exposure that adds up, with the order, to more than an amount holds is refused too (422 `credit.amount_too_large`). An order with a plant (`plant_id`) has the availability of its items of a material kept in stock checked there (S2j, available-to-promise): each item is confirmed as far as the plant has the material available, its unrestricted stock at the plant's storage locations (stock in quality inspection or blocked is not available, S1c3), in the base unit, less what the other confirmed orders of the plant confirmed and have not yet delivered, item after item in the order's item order. Where its company counts planned receipts (V445, its configuration's `companies[].availability.planned_receipts`, off by default; SAP's checking rule with purchase orders), the plant also has available what its purchase orders not closed or cancelled have still to receive of the material (draft, pending and released alike, intercompany ones included, as the planning run counts them; an item set delivery completed by hand, V381, counts nothing) and due, by their items' delivery dates or else their orders' dates, on or before the requested delivery date, or the company's date today for an order asked for no date; a receipt due later is not counted. A delivery still takes stock whenever it is made and is not checked against other orders' promises, so an order confirmed on a later receipt and delivered before it arrives can leave an order asked for sooner short until it does; a purchase order item that a goods receipt or a change is writing at that moment is not counted. An item may be confirmed in full, in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a shortage refuses nothing. The check is of stock on hand, so what it confirms is available on the requested delivery date as it is today, unless the material has a replenishment lead time at the plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the replenishment lead time): an item of such a material whose order asks for delivery on or after the company's date today plus the lead time is confirmed in full, what the stock does not cover resting on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery date, or one asked for sooner, is checked against the stock alone, unless its company confirms on a later date than asked for (S2j3, its configuration's `companies[].availability.later_confirmation`, off by default): then an item of such a material asked for sooner is confirmed in full all the same, in two schedule lines (`schedule_lines`): what the stock covers on the requested delivery date and the rest on the day the lead time ends, later than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound deliveries take at most what is confirmed (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed at once for the same material and plant are checked one after the other, so the last quantity is confirmed once. Audited, with the amount checked, the limit and the exposure when the customer has a limit and each item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order without a plant that has an item of a material kept in stock is not confirmed (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked; such a draft is cancelled and created again with its `plant_id`. An order of services and non-stock items needs none. Human-only (`x-agent: false`)."
       x-permission: sales.order.confirm
       x-agent: false
       x-problem-codes:
@@ -27438,7 +27917,7 @@ paths:
       tags:
         - sales
       summary: Get a company's credit block worklist
-      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the change or the outbound delivery's creation that blocked it valued it, or the latest change that kept it blocked (V063); absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound delivery's creation that blocked the order until its release or rejection, or until a change brings the order within the limit (V063); a change that keeps it blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
+      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the change or the outbound delivery's creation that blocked it valued it, or the latest change that kept it blocked (V063); absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound delivery's creation that blocked the order until its release or rejection, or until a change brings the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
       x-permission: sales.order.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -28626,7 +29105,7 @@ paths:
       tags:
         - sales
       summary: Create a billing document for a sales order
-      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier documents billed, with no delivery. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item billed as ordered, with nothing else to bill, is refused as its delivery would be (409 `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
+      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier documents billed, with no delivery. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item billed as ordered, with nothing else to bill, is refused as its delivery would be (409 `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message); so too on the document's tax date, when it is earlier. The tax date (V294) is the company's tax date rule's (its `tax_settings.tax_date`, from its country pack): under the basis `earliest_supply` the earlier of the billing date and the first goods issue or delivery of the quantities billed (`supply_date`), else the billing date; a billing date after the rule's last day for the supply's invoice is warned of in `tax_date_warnings` (`invoice_late`), never refused. The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
       x-permission: sales.billing.write
       x-agent: false
       x-problem-codes:
@@ -35558,7 +36037,7 @@ paths:
       tags:
         - sales
       summary: Post a billing document as a customer invoice
-      description: "Posts a `created` billing document, once (ADR-0067 §9, T79b), at the version the caller read (`If-Match`): a customer invoice is entered in accounts receivable and posted, in the same transaction as the document's change, so either all of it happens or none. The invoice has the document's company, customer and currency, the billing date as its invoice date, which is its tax date, the sales order's payment term, and the document's items one for one, each with its description, account, amount and tax code; it names the billing document as its source (`source_document_id`, `source_document_number`). Accounts receivable calculates the output tax at the billing date's rates and posts the entry (document type `DR`, `source_context` `receivables`): it debits the customer's reconciliation account in the company with the invoice's gross amount, which is the customer's open item (`GET /v1/open-items`) with the order's payment term, and credits each item's account with its amount and output tax per tax code. The invoice's net amount is the document's to the minor unit, and its gross is net and tax exactly. Revenue is recognized as billed. The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The document becomes `posted` and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the invoice's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; an audit record and BillingDocumentPosted are written with it, beside the invoice's own (CustomerInvoiceChanged, CustomerInvoicePosted). The document's row is read under a lock: of two requests to post one document, one posts it and the other meets another version (412). One that is not `created` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted document. What accounts receivable or the ledger refuses leaves the document `created` and nothing posted, and is answered with their code, the document's number leading the detail and the document's own fields named: a customer that is not active, no longer a customer or blocked for posting in the company (422 `receivables.customer_not_usable`, `customer_id`) or whose data in the company is no longer there (the same code, without a field); an item's account that can no longer be posted (422 `receivables.account_not_postable`, `items[i].account_id`) or asks for a cost center the item does not carry (422 `ledger.cost_center_required`, `items[i].account_id`); a tax code that is no longer an output tax code of the company with a rate on the billing date (422 `receivables.unknown_tax_code`, `items[i].tax_code`); a company without the `customer_invoice` or `journal_dr` number range (422 `config.no_number_range`). A document refused for an item's account or tax code is posted once the configuration allows it again, or cancelled (`cancelBillingDocument`). A posted billing document is cancelled by `cancelBillingDocument`, which posts a credit memo; the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`). Human-only (`x-agent: false`)."
+      description: "Posts a `created` billing document, once (ADR-0067 §9, T79b), at the version the caller read (`If-Match`): a customer invoice is entered in accounts receivable and posted, in the same transaction as the document's change, so either all of it happens or none. The invoice has the document's company, customer and currency, the billing date as its invoice date, the document's `tax_date` as its tax date (the billing date unless the company's tax date rule gave an earlier date of supply, V294), the sales order's payment term, and the document's items one for one, each with its description, account, amount and tax code; it names the billing document as its source (`source_document_id`, `source_document_number`). Accounts receivable calculates the output tax at the tax date's rates, reported in the tax return period of the tax date, and posts the entry (document type `DR`, `source_context` `receivables`): it debits the customer's reconciliation account in the company with the invoice's gross amount, which is the customer's open item (`GET /v1/open-items`) with the order's payment term, and credits each item's account with its amount and output tax per tax code. The invoice's net amount is the document's to the minor unit, and its gross is net and tax exactly. Revenue is recognized as billed. The posting date is the request's, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The document becomes `posted` and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the invoice's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; an audit record and BillingDocumentPosted are written with it, beside the invoice's own (CustomerInvoiceChanged, CustomerInvoicePosted). The document's row is read under a lock: of two requests to post one document, one posts it and the other meets another version (412). One that is not `created` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted document. What accounts receivable or the ledger refuses leaves the document `created` and nothing posted, and is answered with their code, the document's number leading the detail and the document's own fields named: a customer that is not active, no longer a customer or blocked for posting in the company (422 `receivables.customer_not_usable`, `customer_id`) or whose data in the company is no longer there (the same code, without a field); an item's account that can no longer be posted (422 `receivables.account_not_postable`, `items[i].account_id`) or asks for a cost center the item does not carry (422 `ledger.cost_center_required`, `items[i].account_id`); a tax code that is no longer an output tax code of the company with a rate on the document's tax date (422 `receivables.unknown_tax_code`, `items[i].tax_code`); a company without the `customer_invoice` or `journal_dr` number range (422 `config.no_number_range`). A document refused for an item's account or tax code is posted once the configuration allows it again, or cancelled (`cancelBillingDocument`). A posted billing document is cancelled by `cancelBillingDocument`, which posts a credit memo; the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`). Human-only (`x-agent: false`)."
       x-permission: sales.billing.post
       x-agent: false
       x-problem-codes:
@@ -44921,6 +45400,7 @@ paths:
         inventory_difference: inventory.difference.approve
         tax_return: tax.return.approve
         sop_plan: mrp.sop.approve
+        expense_report: payables.expense.approve
   "/v1/approval-requests/{id}:reject":
     post:
       operationId: rejectApprovalRequest
@@ -45133,6 +45613,7 @@ paths:
         inventory_difference: inventory.difference.approve
         tax_return: tax.return.approve
         sop_plan: mrp.sop.approve
+        expense_report: payables.expense.approve
   "/v1/approval-requests/{id}:cancel":
     post:
       operationId: cancelApprovalRequest
@@ -49320,12 +49801,51 @@ paths:
       tags:
         - agents
       summary: Decide a recommendation
-      description: "Records what a person did with an open recommendation: accepted, overridden or ignored. Human-only."
+      description: "Records what a person did with an open recommendation: accepted, overridden or ignored. Human-only. Where the tenant's purchasing configuration orders accepted proposals (`purchasing.order_accepted_proposals`, V466, ADR-0072 As built V466), accepting the replenishment agent's `order` on a planning run's proposal (a `requisition`), recommended by an agent of that type, also orders it, in the same transaction, as `POST /v1/purchase-orders` would for the caller holding `procurement.order.create`: a draft purchase order of the proposal's items from the supplier the recommendation names, in its source's currency at its price (the contract item's; the catalog item's on the company's date today, an active item of the company in its currency; or the item of an earlier order of the company not cancelled), dated the company's date today, each item delivered by its lot's day (else the proposal's) at the plant the run planned, into the first storage location the material is kept at there. The order names no requisition, so its release goes through the release strategy as any order a buyer creates; the proposal is cancelled (RequisitionCancelled) and the plant's next run counts the order instead. The recommendation names the order (`acted`). What the order's path refuses (that permission among it), a proposal no longer a draft or no longer of the recommended quantity, or a source no longer of the material from the supplier (`procurement.recommendation_stale`), leaves the proposal as it was for a buyer, audited as the automatic order's refusal, and is not the decision's refusal: the purchase order codes listed here are not returned for it; the acceptance stands and names nothing."
       x-permission: agents.recommendation.decide
       x-agent: false
       x-problem-codes:
         - agents.already_decided
         - agents.invalid_outcome
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.no_fiscal_period
+        - procurement.account_not_postable
+        - procurement.amount_too_large
+        - procurement.currency_mismatch
+        - procurement.intercompany_item_not_stock
+        - procurement.intercompany_item_value
+        - procurement.intercompany_over_delivery
+        - procurement.intercompany_supplier
+        - procurement.invalid_account_assignment
+        - procurement.invalid_amount
+        - procurement.invalid_catalog_item
+        - procurement.invalid_change
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_item_no
+        - procurement.invalid_org_unit
+        - procurement.invalid_quantity
+        - procurement.invalid_status
+        - procurement.invalid_stock_item
+        - procurement.invalid_tolerance
+        - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
+        - procurement.recommendation_stale
+        - procurement.requisition_mismatch
+        - procurement.requisition_ordered
+        - procurement.supplier_not_usable
+        - procurement.supplying_plant_invalid
+        - procurement.supplying_plant_own_company
+        - procurement.unknown_currency
+        - procurement.unknown_payment_term
+        - procurement.unknown_tax_code
+        - procurement.unknown_unit
+        - request.invalid_amount
+        - request.invalid_extension
+        - request.rule_refused
+        - request.rule_unevaluable
         - request.version_mismatch
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -50759,6 +51279,23 @@ components:
           format: date-time
           description: Time of the last change.
           readOnly: true
+        acted:
+          type: object
+          description: "What accepting it made (V466), absent for nothing: the draft purchase order (`purchase_order`) an accepted replenishment `order` became where the tenant orders accepted proposals (`decideRecommendation`)."
+          readOnly: true
+          required:
+            - object_type
+            - object_id
+          properties:
+            object_type:
+              type: string
+              description: "Kind of object made, for example `purchase_order`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum:
+                - purchase_order
+            object_id:
+              type: string
+              format: uuid
+              description: The object made.
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5c04"
           version: 1
@@ -52174,6 +52711,92 @@ components:
             - workflow.request.read
           barred_permissions: []
           autonomy_level: null
+    ScreenPath:
+      type: string
+      description: "A screen's path in the web workspace: `/`, or segments of lower-case letters, digits, `-` and `_`, each after one `/`."
+      pattern: "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$"
+      maxLength: 200
+      example: /fixed-assets
+    WorkspacePreferences:
+      type: object
+      description: "The caller's own workspace preferences (getMyPreferences)."
+      required:
+        - pinned
+        - recent
+        - sidebar
+        - version
+      properties:
+        pinned:
+          type: array
+          description: "The screens pinned at the top of the side bar, in the caller's order, at most twelve."
+          maxItems: 12
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ScreenPath"
+        recent:
+          type: array
+          description: "The screens opened last, newest first, at most five (recordScreenVisit)."
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ScreenPath"
+        sidebar:
+          type: string
+          description: "The side bar's colour, one of the design system's three: indigo (the default), stone or graphite. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - indigo
+            - stone
+            - graphite
+        version:
+          type: integer
+          format: int32
+          minimum: 0
+          description: "Optimistic-lock version of the pinned screens and the colour; equals the ETag. 0: never changed."
+      examples:
+        - pinned:
+            - /invoices
+            - /fixed-assets
+          recent:
+            - /asset-transfers
+            - /journal
+          sidebar: graphite
+          version: 3
+    WorkspacePreferencesUpdate:
+      type: object
+      description: "A merge patch for the caller's preferences (updateMyPreferences): absent fields are unchanged."
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        pinned:
+          type: array
+          description: "The pinned screens, replacing those pinned, in this order; empty unpins every one."
+          maxItems: 12
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ScreenPath"
+        sidebar:
+          type: string
+          description: "The side bar's colour; another value is refused with 422 `request.invalid_value`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - indigo
+            - stone
+            - graphite
+      examples:
+        - pinned:
+            - /invoices
+            - /fixed-assets
+          sidebar: graphite
+    ScreenVisit:
+      type: object
+      description: "A screen the caller opened (recordScreenVisit)."
+      required:
+        - path
+      additionalProperties: false
+      properties:
+        path:
+          $ref: "#/components/schemas/ScreenPath"
+      examples:
+        - path: /asset-transfers
     PrincipalNames:
       type: object
       description: "Names of principals (listPrincipalNames): the ones found, in the order asked."
@@ -70388,6 +71011,80 @@ components:
           maxItems: 999
           items: {$ref: "#/components/schemas/ExpenseReportLineCreate"}
           description: "The expenses, numbered in this order from 1."
+    ExpenseReportSubmit:
+      type: object
+      description: "An employee's own expense report to submit: its employee is the caller's in the company (`createExpenseEmployee`). It is created `submitted`, dated the company's date today."
+      required: [legal_entity_id, lines]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company the expenses are claimed from: one the caller is an employee of."}
+        description: {type: string, minLength: 1, maxLength: 200, description: "What the expenses were for; optional. It is the entry's header text."}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/ExpenseReportLineCreate"}
+          description: "The expenses, numbered in this order from 1."
+    ExpenseEmployeeCreate:
+      type: object
+      description: "The person who is, in a company, an employee for expense reports."
+      required: [legal_entity_id, principal_id, employee_id]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company: one the caller may act in."}
+        principal_id: {type: string, format: uuid, description: "The person: an active person of the tenant who may act in the company and may use `payables.expense.submit` (`GET /v1/principals/{id}`)."}
+        employee_id: {type: string, format: uuid, description: "The employee: a business partner with the supplier role, set up in the company and usable there (`GET /v1/business-partners/{id}`)."}
+    ExpenseEmployee:
+      description: "A person who is, in a company, an employee for expense reports (payables, ADR-0074 As built V111a): the person submits reports of that employee alone."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, company_code, company_name, principal_id, principal_name, principal_active, employee_id, employee_number, employee_name, status]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            principal_id: {type: string, format: uuid, description: "The person (`GET /v1/principals/{id}`).", readOnly: true}
+            principal_name: {type: string, description: "The person's name, as it is now.", readOnly: true}
+            principal_active: {type: boolean, description: "Whether the person may still submit now: an active person who may act in the company and may use `payables.expense.submit`. False once the person is deactivated or loses the company's access or the permission; the assignment stays, and is removed (`removeExpenseEmployee`).", readOnly: true}
+            employee_id: {type: string, format: uuid, description: "The employee (`GET /v1/business-partners/{id}`).", readOnly: true}
+            employee_number: {type: string, description: "The employee's business partner number when the person was named.", readOnly: true}
+            employee_name: {type: string, description: "The employee's name, as it is now.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [active, removed]
+              description: "`active`: the person submits as the employee; `removed`: removed (`removeExpenseEmployee`) and kept as a record. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            removed_at: {type: string, format: date-time, description: "When the assignment was removed; absent while it is active.", readOnly: true}
+            removed_by: {type: string, format: uuid, description: "Who removed it; absent while it is active.", readOnly: true}
+            removed_by_name: {type: string, description: "The name of who removed it, as it is now; absent while it is active.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d96"
+          version: 1
+          created_at: "2026-12-21T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          updated_at: "2026-12-21T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          principal_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          principal_name: Ben Buyer
+          principal_active: true
+          employee_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61"
+          employee_number: BP100061
+          employee_name: Ben Buyer
+          status: active
+    ExpenseEmployeePage:
+      type: object
+      description: One page of expense employees.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ExpenseEmployee"}
+          description: The assignments on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     ExpenseReportLineCreate:
       type: object
       description: "One expense: its date, type, gross amount, tax code and cost center."
@@ -70421,12 +71118,12 @@ components:
         cost_center_name: {type: string, description: "The cost center's name, as it is now; absent without one.", readOnly: true}
         description: {type: string, description: "The line's text; absent when none was given.", readOnly: true}
     ExpenseReport:
-      description: "An employee's expense report (payables, ADR-0074): expenses in the company's currency the employee is owed, entered by an accountant and posted once, its credit the employee's open item, which a payment run pays. Its `version` moves when it is posted."
+      description: "An employee's expense report (payables, ADR-0074): expenses in the company's currency the employee is owed, entered by an accountant or submitted by the employee (`submitted_by_employee`) and approved, and posted once, its credit the employee's open item, which a payment run pays. Its `version` moves when its approval request approves, rejects or withdraws it and when it is posted."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, employee_id, employee_number, employee_name, report_date,
-            gross_amount, tax_amount, net_amount, status, lines]
+            gross_amount, tax_amount, net_amount, status, submitted_by_employee, lines]
           properties:
             document_number: {type: string, description: "The document number, from the company's `expense_report` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company the expenses are claimed from.", readOnly: true}
@@ -70442,9 +71139,11 @@ components:
             net_amount: {$ref: "#/components/schemas/Money", description: "`gross_amount` less `tax_amount`."}
             status:
               type: string
-              x-extensible-enum: [entered, posted]
-              description: "`entered`: entered, nothing posted; `posted`: posted, once (`:post`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [entered, submitted, approved, rejected, withdrawn, posted]
+              description: "`entered`: entered by an accountant, nothing posted; `submitted`: submitted by the employee (`submitExpenseReport`), waiting for its approval request (`workflow_request_id`), nothing posted; `approved`: approved (ADR-0074 As built V111b), nothing posted yet; `rejected`: its approval was rejected, never posted; `withdrawn`: its employee withdrew the request (`cancelApprovalRequest`), never posted; `posted`: posted, once (`:post`), from `entered` or `approved`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            submitted_by_employee: {type: boolean, description: "Whether the employee submitted the report themselves (`submitExpenseReport`, its `created_by` the employee's person) rather than an accountant entering it; kept once it is posted.", readOnly: true}
+            workflow_request_id: {type: string, format: uuid, description: "The approval request (object type `expense_report`, `GET /v1/approval-requests/{id}`) the submitted report was created with, kept once it is decided; absent for an entered report and for one its company's `expense_approval_tiers` approved at once.", readOnly: true}
             posting_date: {type: string, format: date, description: "The date the report posted on; absent until it is posted.", readOnly: true}
             journal_entry_id: {type: string, format: uuid, description: "The journal entry the report posted (`GET /v1/journal-entries/{id}`); absent until it is posted.", readOnly: true}
             journal_entry_year: {type: integer, format: int32, description: "The fiscal year of `journal_entry_id`; absent until it is posted.", readOnly: true}
@@ -70475,6 +71174,7 @@ components:
           tax_amount: {amount: "32.50", currency: CAD}
           net_amount: {amount: "250.00", currency: CAD}
           status: entered
+          submitted_by_employee: false
           lines:
             - line_no: 1
               expense_date: "2026-11-24"
@@ -75828,7 +76528,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, kind, invoice_date,
-            currency, net_amount, tax_amount, gross_amount, status, items]
+            tax_date, currency, net_amount, tax_amount, gross_amount, status, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `customer_invoice` number range, which numbers credit and debit memos too.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that issued the invoice.", readOnly: true}
@@ -75844,7 +76544,8 @@ components:
               readOnly: true
             reference_invoice_id: {type: string, format: uuid, description: "The posted invoice a credit memo credits (`GET /v1/customer-invoices/{id}`). Absent on an invoice and on a credit memo naming none.", readOnly: true}
             reference_invoice_number: {type: string, description: "That invoice's document number; absent with `reference_invoice_id`.", readOnly: true}
-            invoice_date: {type: string, format: date, description: "The invoice date, its tax date.", readOnly: true}
+            invoice_date: {type: string, format: date, description: "The invoice date.", readOnly: true}
+            tax_date: {type: string, format: date, description: "The tax date, which decides the tax rates and the tax return period the invoice's tax is reported in: its invoice date, unless it was entered from a billing document whose company's tax date rule gave an earlier date of supply (the billing document's `tax_date`, V294).", readOnly: true}
             posting_date: {type: string, format: date, description: "The posting date entered; once posted, the date the invoice posted on. Absent on a draft entered without one.", readOnly: true}
             currency: {type: string, pattern: "^[A-Z]{3}$", description: "The invoice's currency (ISO 4217).", readOnly: true}
             net_amount: {$ref: "#/components/schemas/Money", description: "The sum of the items' net amounts."}
@@ -75889,6 +76590,7 @@ components:
           customer_name: Northwind Traders
           kind: invoice
           invoice_date: "2026-11-11"
+          tax_date: "2026-11-11"
           currency: CAD
           net_amount: {amount: "1000.00", currency: CAD}
           tax_amount: {amount: "50.00", currency: CAD}
@@ -77160,6 +77862,16 @@ components:
         journal_entry_id: {type: string, format: uuid, description: "The clearing entry the write-off is a line of (`GET /v1/journal-entries/{id}`).", readOnly: true}
         journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
         line_no: {type: integer, format: int32, minimum: 1, description: "The write-off's line in the entry.", readOnly: true}
+    IncomingPaymentCreditMemo:
+      type: object
+      description: "The credit memo that credited what of an item an incoming payment paid in part its reason wrote off (V012, ADR-0063 As built V012): a reason whose treatment is `write_off` and whose `kind` the company's country reduces the output tax for (`companies[].tax_settings.payment_differences`, its country pack's: in the UAE pack 2026.16 `cash_discount` and `price_reduction`, by a tax credit note; in the Canadian pack 2026.15 `price_reduction`, by a credit note; both unsigned, pending the tax adviser). The memo credits the item's invoice by that amount, each of the invoice's items in proportion to its gross amount with its tax code and its share of the tax it bore, its net on the reason's account; it is posted on the payment's posting date and applied with the invoice as a later item of the payment, so the invoice is cleared and nothing of it stays open."
+      required: [customer_invoice_id, document_number, amount, reason]
+      properties:
+        customer_invoice_id: {type: string, format: uuid, description: "The credit memo (`GET /v1/customer-invoices/{id}`), kind `credit_memo`, naming the item's invoice; its source is the payment's item: `source_document_number` is the payment's id in 32 hexadecimal digits, a slash and the item's number.", readOnly: true}
+        document_number: {type: string, description: "The memo's document number.", readOnly: true}
+        amount: {$ref: "#/components/schemas/Money", description: "What the memo credited, its gross amount, in the payment's currency, which is the invoice's."}
+        reason: {type: string, description: "The code of the company's payment-difference reason (`companies[].receivables.payment_difference_reasons`).", readOnly: true}
+        reason_text: {type: string, description: "The free text on the reason; absent when none was given.", readOnly: true}
     IncomingPaymentItem:
       type: object
       description: "An open item an incoming payment was applied to, identified by (fiscal_year, journal_entry_id, line_no)."
@@ -77181,6 +77893,7 @@ components:
         residual: {$ref: "#/components/schemas/IncomingPaymentResidual", description: "The residual item the payment left of the item, paid in part; absent when the payment cleared it in full or its reason wrote the rest off."}
         write_off: {$ref: "#/components/schemas/IncomingPaymentWriteOff", description: "What of the item, paid in part, its reason wrote off instead of leaving a residual item (T75o); absent otherwise."}
         cash_discount: {$ref: "#/components/schemas/Money", description: "The cash discount the item took (`IncomingPaymentItemRef.cash_discount`), in the payment's currency: debited with its share of the item's output tax in the clearing entry; absent when it took none."}
+        credit_memo: {$ref: "#/components/schemas/IncomingPaymentCreditMemo", description: "The credit memo that credited what of the item, paid in part, its reason wrote off, reducing the invoice's tax (V012); absent otherwise. The memo's own item is a later item of the payment."}
     IncomingPayment:
       description: "An incoming payment applied to a customer's open items (accounts receivable, ADR-0063 §6): a receipt from a house bank's incoming payments clearing account, cleared with the items by one journal entry. Its `version` is 1 when it is applied and moves with each application of its credit on account (T75g) and each undoing (T75i)."
       allOf:
@@ -78369,7 +79082,7 @@ components:
             credit_block:
               type: string
               x-extensible-enum: [none, blocked, released, rejected]
-              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, or found over it when an outbound delivery of it was created or a change checked it again (V063), taking no delivery or goods issue until it is released; a change checking a blocked order again within the limit lifts the block (`none`); `released`: the block was released (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, or found over it when an outbound delivery of it was created or a change checked it again (V063), taking no delivery or goods issue until it is released; a change checking a blocked order again within the limit lifts the block (`none`), and so does a payment of the customer that brings the order within it (V064: the customer's blocked orders checked the longest blocked first, until one is over the limit); `released`: the block was released (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             credit_released_by: {type: string, format: uuid, description: "The principal who released the credit block (`GET /v1/principals/{id}`), as `created_by` names one; absent unless `credit_block` is `released`.", readOnly: true}
             credit_released_by_name: {type: string, description: "The name of who released the credit block, as it was when they released it; absent unless `credit_block` is `released`.", readOnly: true}
@@ -78907,7 +79620,7 @@ components:
       additionalProperties: false
       properties:
         sales_order_id: {type: string, format: uuid, description: "The sales order to bill: one of a company the caller may act in."}
-        billing_date: {type: string, format: date, description: "The billing date, which the customer invoice it posts as takes as its invoice and tax date; absent: the company's date today in its time zone."}
+        billing_date: {type: string, format: date, description: "The billing date, which the customer invoice it posts as takes as its invoice date, and as its tax date unless the company's tax date rule gives an earlier date of supply (the document's `tax_date`, V294); absent: the company's date today in its time zone."}
     BillingDocumentPost:
       type: object
       description: Options for posting a billing document.
@@ -78958,7 +79671,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, sales_order_id,
-            sales_order_number, payment_term_code, billing_date, currency, net_amount, status, items]
+            sales_order_number, payment_term_code, billing_date, tax_date, tax_date_warnings, currency, net_amount, status, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `billing_document` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that bills.", readOnly: true}
@@ -78971,6 +79684,14 @@ components:
             sales_order_number: {type: string, description: "The sales order's document number.", readOnly: true}
             payment_term_code: {type: string, description: "The sales order's payment term, which the document is billed with.", readOnly: true}
             billing_date: {type: string, format: date, description: "The billing date: the one given, else the company's date in its time zone when the document was created.", readOnly: true}
+            tax_date: {type: string, format: date, description: "The tax date (the date of supply), set when the document was created by the company's tax date rule (its `tax_settings.tax_date`, from its country pack; V294) and taken by the customer invoice it posts as: it decides the tax rates and the tax return period. Under the basis `earliest_supply` (the UAE's pack) the earlier of the billing date and `supply_date`; under `invoice_date` (Canada's pack), or without a rule, the billing date. Never after the billing date. A document created before the rule existed shows its billing date.", readOnly: true}
+            supply_date: {type: string, format: date, description: "The first goods issue or confirmed delivery of the quantities the document bills, taken first in, first billed: of each order item, the earliest delivery not reversed whose quantity earlier documents have not billed. Absent when the document bills nothing delivered (an item billed as ordered, V287, beyond what is delivered), and on a document created before V294.", readOnly: true}
+            tax_date_warnings:
+              type: array
+              maxItems: 10
+              items: {$ref: "#/components/schemas/TaxDateWarning"}
+              description: "What the company's tax date rule warned of when the document was created: warnings, never refusals. Empty when it warned of nothing, without a rule, and on a document created before V294."
+              readOnly: true
             currency: {type: string, pattern: "^[A-Z]{3}$", description: "The document's currency (ISO 4217), the sales order's.", readOnly: true}
             net_amount: {$ref: "#/components/schemas/Money", description: "The sum of the items' amounts."}
             status:
@@ -79008,6 +79729,9 @@ components:
           sales_order_number: SO100001
           payment_term_code: NT30
           billing_date: "2026-11-20"
+          tax_date: "2026-11-20"
+          supply_date: "2026-11-18"
+          tax_date_warnings: []
           currency: CAD
           net_amount: {amount: "1500.00", currency: CAD}
           status: created
@@ -79025,6 +79749,21 @@ components:
               tax_code: GO5
               order_item_no: 1
               credited_amount: {amount: "0.00", currency: CAD}
+    TaxDateWarning:
+      type: object
+      description: "A warning of the company's tax date rule on a billing document (V294): its invoice is issued after the last day the rule gives for its supply."
+      required: [code, supply_date, due_by, source, pending_sign_off, message]
+      properties:
+        code:
+          type: string
+          x-extensible-enum: [invoice_late]
+          description: "What the rule warns of. `invoice_late`: the billing date is after `due_by`, the last day the invoice of the supply on `supply_date` is issued on time (the UAE's pack: 14 days after the date of supply; Canada's: the end of the month after the month of the delivery). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        supply_date: {type: string, format: date, description: "The supply the warning is about: the document's `supply_date`.", readOnly: true}
+        due_by: {type: string, format: date, description: "The last day the rule gives for the invoice.", readOnly: true}
+        source: {type: string, description: "The law the company's rule cites, as its country pack states it.", readOnly: true}
+        pending_sign_off: {type: boolean, description: "Whether the rule is one the tax specialist has not confirmed yet (an unsigned pack's).", readOnly: true}
+        message: {type: string, description: "The warning in words, for a person.", readOnly: true}
     IntercompanyBillingCreate:
       type: object
       description: "Bill an intercompany stock transport order's posted goods issue to the business partner that is the receiving company (S2i2): every item of the order once, with the supplying company's revenue account and output tax."

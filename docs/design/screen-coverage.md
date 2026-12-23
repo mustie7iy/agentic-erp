@@ -28,7 +28,7 @@ An operation without a screen is in one of four categories:
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 15 | 0 | 0 | 0 | 0 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
-| identity | 31 | 31 | 0 | 0 | 0 | 0 |
+| identity | 34 | 34 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
 | leases | 12 | 12 | 0 | 0 | 0 | 0 |
@@ -36,7 +36,7 @@ An operation without a screen is in one of four categories:
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 14 | 8 | 0 | 0 | 4 | 2 |
-| payables | 26 | 25 | 1 | 0 | 0 | 0 |
+| payables | 31 | 25 | 1 | 0 | 0 | 5 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 818 | 668 | 20 | 5 | 17 | 108 |
+| **All** | 826 | 671 | 20 | 5 | 17 | 113 |
 
 ## agents
 
@@ -483,7 +483,7 @@ An operation without a screen is in one of four categories:
 
 ## identity
 
-### With a screen (31)
+### With a screen (34)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -492,7 +492,10 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 755 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 759 more |
+| `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
+| `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
+| `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 150 more |
 | `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
@@ -803,7 +806,7 @@ An operation without a screen is in one of four categories:
 | `cancelDownPaymentRequest` | Cancel a down payment request | `POST /down-payment-requests/{id}/cancel` |
 | `listExpenseReports` | List expense reports | `GET /expense-reports` |
 | `createExpenseReport` | Enter an employee's expense report | `POST /expense-reports/new` |
-| `getExpenseReport` | Get an expense report | `GET /expense-reports/{id}`, `POST /expense-reports/{id}/post` |
+| `getExpenseReport` | Get an expense report | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `postExpenseReport` | Post an expense report | `POST /expense-reports/{id}/post` |
 | `enterIntercompanySupplierInvoice` | Enter the receiving company's supplier invoice from an intercompany billing | `POST /intercompany-billings/{id}/enter` |
 | `listSupplierInvoices` | List supplier invoices | `POST /e-invoices/{id}/link`, `GET /invoices`, `GET /purchasing/orders/{id}/match` |
@@ -823,11 +826,16 @@ An operation without a screen is in one of four categories:
 | `createUpload` | Start a direct upload | `POST /invoices/capture` |
 | `getUpload` | Get an upload | `POST /invoices/capture` |
 
-### Without a screen (1)
+### Without a screen (6)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `listExpenseEmployees` | List expense employees | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `createExpenseEmployee` | Name the person who is an employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `removeExpenseEmployee` | Remove an expense employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 | `getMatchResult` | Get a match result | machine | Its list's screen shows it; reading one by its id serves API consumers. |
+| `listMyExpenseReports` | List my expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
+| `submitExpenseReport` | Submit my own expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 
 ## payments
 

@@ -1434,6 +1434,20 @@ func encodeCreateExchangeRateRequest(
 	return nil
 }
 
+func encodeCreateExpenseEmployeeRequest(
+	req *ExpenseEmployeeCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateExpenseReportRequest(
 	req *ExpenseReportCreate,
 	r *http.Request,
@@ -3378,6 +3392,20 @@ func encodeRecordAgentToolCallRequest(
 	return nil
 }
 
+func encodeRecordScreenVisitRequest(
+	req *ScreenVisit,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeRecountPhysicalInventoryItemsRequest(
 	req *PhysicalInventoryRecount,
 	r *http.Request,
@@ -4190,6 +4218,20 @@ func encodeStartMrpRunRequest(
 	return nil
 }
 
+func encodeSubmitExpenseReportRequest(
+	req *ExpenseReportSubmit,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeTakeCashSnapshotRequest(
 	req *CashSnapshotCreate,
 	r *http.Request,
@@ -4598,6 +4640,20 @@ func encodeUpdateMaterialValuationRequest(
 
 func encodeUpdateMemoRecordRequest(
 	req *MemoRecordUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateMyPreferencesRequest(
+	req *WorkspacePreferencesUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"

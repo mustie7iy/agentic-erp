@@ -189,6 +189,10 @@ func components() map[string]templ.Component {
 	for name, c := range scrpayComponents() {
 		out[name] = c
 	}
+	// The screens' search (lane shellnav, screens_test.go).
+	for name, c := range screensComponents() {
+		out[name] = c
+	}
 	return out
 }
 
@@ -727,6 +731,19 @@ func find(n *html.Node, tag string) *html.Node {
 	return nil
 }
 
+// findWith is the first element with tag below n whose attribute key is val.
+func findWith(n *html.Node, tag, key, val string) *html.Node {
+	if got, _ := attr(n, key); n.Type == html.ElementNode && n.Data == tag && got == val {
+		return n
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if f := findWith(c, tag, key, val); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
 func parse(t *testing.T, ctx context.Context, c templ.Component) *html.Node {
 	t.Helper()
 	var out bytes.Buffer
@@ -763,7 +780,7 @@ func continuing() Shell {
 func TestSignedInLayout(t *testing.T) {
 	ctx := locale(t)
 	doc := parse(t, ctx, Home(signedIn(), HomePage{}))
-	form := find(doc, "form")
+	form := findWith(doc, "form", "class", "erp-shell-signout")
 	if got, _ := attr(form, "action"); got != "/logout" {
 		t.Errorf("sign-out form: action %q", got)
 	}
@@ -1105,7 +1122,18 @@ func TestNavPlanned(t *testing.T) {
 		if row.Path == "" {
 			continue
 		}
-		if got := strings.Contains(out.String(), `href="`+row.Path+`"`); got == row.Planned {
+		page := out.String()
+		if row.Under != "" {
+			// A pruned screen is linked from its area's page instead.
+			area := s
+			area.Current = row.Under
+			var b bytes.Buffer
+			if err := Screen(area, Value("c")).Render(locale(t), &b); err != nil {
+				t.Fatal(err)
+			}
+			page = b.String()
+		}
+		if got := strings.Contains(page, `href="`+row.Path+`"`); got == row.Planned {
 			t.Errorf("%s: planned %v, linked %v, want a link exactly to a screen that is built", row.Path, row.Planned, got)
 		}
 	}

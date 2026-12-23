@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/mustie7iy/agentic-erp/internal/money"
 )
 
 // ExpenseType is a kind of expense an employee claims on an expense
@@ -59,4 +61,17 @@ func (v *validator) expenseTypes(p string, co *Company) {
 		}
 		v.account(tp+".account", co, t.Account, Expense, false)
 	}
+}
+
+// expenseApproval checks the company's expense approval tiers as its bank
+// statements' are checked: in increasing order, the last without up_to,
+// read with the company's digits; with an unknown currency the
+// currency's finding already blocks activation.
+func (v *validator) expenseApproval(p string, co *Company, exp int, known bool) {
+	v.orderedTiers(p+".expense_approval_tiers", co.ExpenseApprovalTiers, func(path, s string) (money.Minor, bool) {
+		if !known {
+			return 0, false
+		}
+		return v.amount(path, s, exp)
+	})
 }

@@ -301,9 +301,10 @@ func (e *Endpoints) writtenOff(ctx context.Context, v Invoice, entry uuid.UUID, 
 }
 
 // check holds the claim to the rule's conditions: a relief dated after
-// the months have passed since the later of the invoice's date (its tax
-// date, the supply's) and its due date (422
-// receivables.bad_debt_relief_too_early naming posting_date),
+// the months have passed since the later of the invoice's date and its
+// due date (422 receivables.bad_debt_relief_too_early naming
+// posting_date). The invoice's date, not its tax date (V294), which is
+// never later: counting from the later date never claims too early.
 // and the customer's notice where the rule asks for one (422
 // receivables.customer_not_notified naming customer_notified_on). A notice
 // given is dated from the invoice's date to the relief's (422

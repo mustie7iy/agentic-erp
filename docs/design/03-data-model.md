@@ -338,6 +338,17 @@ principal had on any past date can therefore be reconstructed for audit.
 Partner bank accounts and addresses follow the same pattern, ended no
 earlier than the database's yesterday (partner's day, ADR-0051; migration 000347).
 
+A person's **workspace preferences** (lane shellnav, migration 000655,
+ADR-0085 As built shellnav) are their own: `workspace_preference` holds
+the screens pinned to the web workspace's side bar (at most twelve
+distinct screen paths, in the person's order), the side bar's colour
+(`indigo`, `stone` or `graphite`) and a version, one row a person from
+their first change (none: the defaults at version 0); `recent_screen`
+holds the five screens opened last, newest first, one row a person, its
+paths and time alone changed. Both are keyed by `(tenant_id,
+principal_id)` with row-level security, never deleted by the application,
+and read and written only for the caller.
+
 ## 3.5 Configuration (`config`)
 
 ```mermaid
@@ -2961,6 +2972,39 @@ need `payables.expense.write` and `payables.expense.post`, reading
 `payables.expense.read`; each is audited and publishes
 `ExpenseReportChanged`.
 
+Since V111a (ADR-0074 As built; migrations 000648 and 000649) a report
+is also submitted by its employee: created `submitted`, its
+`submitted_by_employee` true for good (an entered report's false,
+`expense_report_submitted_check`), and posted once as an entered one is
+(`expense_report_posted_once` widened). `expense_employee` names, per
+company, the person (`principal_id`, the identity context's) who submits
+as an employee (`employee_id`, with its `employee_number` as it was): one
+employee per person and one person per employee in force
+(`expense_employee_one_per_person`, `expense_employee_one_per_employee`,
+partial unique indexes on `removed_at IS NULL`); an assignment is
+removed once, kept with `removed_at` and `removed_by`
+(`expense_employee_removed_check`, trigger
+`expense_employee_removed_once`), and never deleted. Submitting and
+reading one's own reports need `payables.expense.submit`, naming and
+removing employees `payables.expense.employee.assign`; the submission
+reads the caller's assignment `FOR SHARE`, so a removal waits for it.
+
+Since V111b (ADR-0074 As built; migrations 000650 and 000651) a report
+its employee submits goes to its approval: it is created `submitted`,
+naming its approval request (`workflow_request_id`, object type
+`expense_report`; `expense_report_request_check` refuses a submitted
+report without one), or `approved` when its company's
+`expense_approval_tiers` ask no step for its amount. A submitted report
+becomes `approved`, `rejected` or `withdrawn` once, as its request
+completes, at its row lock; only an `entered` or an `approved` report is
+posted (`expense_report_posted_once` widened again: it also refuses a
+change of the request named and of `submitted_by_employee`), and every
+status but `entered` and `posted` is the employee's
+(`expense_report_submitted_check`). Deciding needs the approval
+permission `payables.expense.approve`, which agents never hold; the down
+of 000650 refuses rather than changes a report approved, rejected,
+withdrawn or waiting.
+
 The purchase-to-pay event log (T103a, ADR-0080) pages a company's supplier documents on no order by date and id through `supplier_invoice_without_order` (`tenant_id, legal_entity_id, invoice_date, id` where `purchase_order_id` is null; migration 000341).
 
 ## 3.10 Payments (`payments`)
@@ -5243,7 +5287,11 @@ erDiagram
     uuid write_off_account_id "ledger: the reason's account"
     text write_off_reason
     text write_off_reason_text
-    bigint cash_discount "the cash discount it took" }
+    bigint cash_discount "the cash discount it took"
+    uuid credit_memo_id FK "V012: the credit memo crediting its difference"
+    bigint credit_memo_amount
+    text credit_memo_reason
+    text credit_memo_reason_text }
   incoming_payment ||--o{ incoming_payment_application : "credit applied"
   incoming_payment_application { int application_no PK
     date posting_date
@@ -5258,7 +5306,11 @@ erDiagram
 
 - `receivables.customer_invoice`: amounts are minor units of `currency`,
   never negative (`customer_invoice_amounts_not_negative`); the kind gives
-  their direction. `gross_amount = net_amount + tax_amount`
+  their direction. Its `tax_date` (V294, migrations 000653 and 000654) is
+  the date of supply a source document gave, never after its invoice
+  date and only on an invoice entered from a source document
+  (`customer_invoice_tax_date`); null: the invoice date is its tax
+  date. The application does not update it. `gross_amount = net_amount + tax_amount`
   (`customer_invoice_totals`). The number is unique per company
   (`customer_invoice_number_once`). The kind is `invoice` alone
   (`customer_invoice_kind_check`), which T75d widens (`credit_memo`) and
@@ -5377,6 +5429,17 @@ erDiagram
   their residuals, write-offs and cash discounts, are the payment's
   amount and `difference`. The down migration is refused while an item
   took one.
+  V012 (migration 000652, ADR-0063 As built V012): a difference whose
+  reason's kind the company's country credits by a credit memo names the
+  memo posted with the payment (`credit_memo_id`, a customer invoice of
+  the tenant: `incoming_payment_item_credit_memo_fk`), what it credited
+  (`credit_memo_amount`, in the payment's currency) and the reason's code,
+  all together, more than zero and less than the item, which is a debit,
+  never beside a residual, a write-off or a cash discount
+  (`incoming_payment_item_credit_memo`); a reason of 1 to 40 characters
+  and a free text of 1 to 200, only with a memo. The memo's own item is a
+  later item of the same payment. The down migration is refused while an
+  item names a memo.
 - `receivables.incoming_payment_application` (T75g): an application of a
   payment's credit on account, numbered from 1 per payment, with the
   credit line it consumed (once, `incoming_payment_application_credit_once`,
@@ -6161,6 +6224,9 @@ erDiagram
     uuid customer_id "the order's"
     uuid sales_order_id "a confirmed order"
     date billing_date
+    date tax_date "the date of supply, not after billing_date (V294, 000653)"
+    date supply_date "first delivery billed, optional (V294)"
+    jsonb tax_date_warnings "the rule's warnings, a list (V294)"
     char currency "the order's"
     bigint net_amount "sum of the items'"
     text status "created, posted, cancelled"
@@ -6414,7 +6480,12 @@ erDiagram
   order checked again within the limit); the record's trigger clears the
   record when a block is lifted, as a release does, and lets a kept change
   that keeps an order blocked give its record a new value, never a new
-  time.
+  time. V064 (migration 000647; ADR-0066 As built V064) adds one more:
+  a confirmed order's block lifted from `blocked` to `none` without a
+  change (the check after an incoming payment of its customer, by the
+  consumer `sales-credit-releases`, which records the events it read in
+  `sales.inbox`); the record's trigger clears the record, as for any
+  lift. A released, rejected or cancelled order is not moved by it.
   V259 (migration 000637; ADR-0067 As
   built V259) adds the delivery block: `delivery_block_code`, a code of
   the configuration's `sales.delivery_blocks`, and `delivery_block`, its
@@ -6631,7 +6702,14 @@ erDiagram
   document's (`billing_document_invoice_once`). Posting is the only
   change: the application may update the columns posting sets, and the
   trigger `billing_document_posted_once` refuses a change of anything
-  but a created document being posted. Nothing deletes one. The list reads a company's
+  but a created document being posted. Nothing deletes one. V294
+  (migrations 000653 and 000654) adds its `tax_date`, the date of supply
+  the company's tax date rule gave, never after its billing date
+  (`billing_document_tax_date`; null on a row written before, read as
+  the billing date), its `supply_date`, the first goods issue or delivery
+  of what it bills, and its `tax_date_warnings`, a JSON list
+  (`billing_document_tax_date_warnings`); none is updated by the
+  application. The list reads a company's
   documents by date, a customer's and an order's
   (`billing_document_by_date`, `billing_document_by_customer`,
   `billing_document_by_order`).

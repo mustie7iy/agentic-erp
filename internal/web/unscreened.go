@@ -66,6 +66,7 @@ const (
 	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
+	uExpenses       = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany   = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
 	uCatalogManage  = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
 	uContract       = "No screen yet, and no tracker leaf plans one: cancelling a contract."
@@ -180,7 +181,12 @@ var unscreened = map[string]noScreen{
 	"unblockPersonalData":      {catUndecided, uPrivacy, ""},
 	"createPartnerChange":      {catLater, rMasterData, "T73k"},
 	// payables
-	"getMatchResult": {catMachine, rOneByID, ""},
+	"submitExpenseReport":   {catUndecided, uExpenses, ""},
+	"listMyExpenseReports":  {catUndecided, uExpenses, ""},
+	"createExpenseEmployee": {catUndecided, uExpenses, ""},
+	"listExpenseEmployees":  {catUndecided, uExpenses, ""},
+	"removeExpenseEmployee": {catUndecided, uExpenses, ""},
+	"getMatchResult":        {catMachine, rOneByID, ""},
 	// payments
 	"getBankFile":              {catMachine, rOneByID, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},

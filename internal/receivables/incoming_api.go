@@ -172,8 +172,9 @@ func (v IncomingPayment) rechargesToAPI() []gen.IncomingPaymentBadDebtRecharge {
 }
 
 // paymentItemToAPI is an item of the payment as the API gives it, with
-// what it names by id: its translation, residual item, write-off and cash
-// discount where it has them.
+// what it names by id: its translation, residual item, write-off, cash
+// discount and the credit memo that credited its difference (V012) where
+// it has them.
 func paymentItemToAPI(v IncomingPayment, it PaymentItem, refs paymentReferences) gen.IncomingPaymentItem {
 	named := refs.partners[it.CustomerID]
 	out := gen.IncomingPaymentItem{ItemNo: it.ItemNo, ApplicationNo: it.ApplicationNo, CustomerID: it.CustomerID, CustomerNumber: named.Number,
@@ -195,6 +196,10 @@ func paymentItemToAPI(v IncomingPayment, it PaymentItem, refs paymentReferences)
 	}
 	if it.CashDiscount != nil {
 		out.CashDiscount.SetTo(apitypes.Money(*it.CashDiscount, v.Currency, v.Exponent))
+	}
+	if it.CreditMemoID != nil { // stored with its amount and reason (incoming_payment_item_credit_memo), its number read with it
+		out.CreditMemo.SetTo(gen.IncomingPaymentCreditMemo{CustomerInvoiceID: *it.CreditMemoID, DocumentNumber: *it.CreditMemoNumber,
+			Amount: apitypes.Money(*it.CreditMemoAmount, v.Currency, v.Exponent), Reason: *it.CreditMemoReason, ReasonText: apitypes.OptString(it.CreditMemoText)})
 	}
 	return out
 }

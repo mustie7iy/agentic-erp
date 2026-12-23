@@ -18,7 +18,7 @@ import (
 func arInvoiceJSON(id, company uuid.UUID, kind, status, extra string) string {
 	return fmt.Sprintf(`{"id":%q,"version":2,"created_at":"2026-10-22T10:00:00Z","created_by":%q,"updated_at":"2026-10-22T10:00:00Z",
 		"document_number":"CI100001","legal_entity_id":%q,"company_code":"5000","company_name":"Gulf Trading","customer_id":%q,"customer_number":"BP1",
-		"customer_name":"Desert Rose","kind":%q,"invoice_date":"2026-10-22","currency":"EUR","net_amount":%s,"tax_amount":%s,"gross_amount":%s,
+		"customer_name":"Desert Rose","kind":%q,"invoice_date":"2026-10-22","tax_date":"2026-10-22","currency":"EUR","net_amount":%s,"tax_amount":%s,"gross_amount":%s,
 		"status":%q,"items":[{"item_no":1,"description":"Consulting","account_id":%q,"account_number":"400000","account_name":"Revenue",
 		"net_amount":%s,"tax_code":"S5","tax_jurisdiction":"AE-DU","tax_amount":%s,"gross_amount":%s,"cost_center_code":"CC1"}]%s}`,
 		id, uuid.New(), company, uuid.New(), kind, moneyJSON("1000.00"), moneyJSON("50.00"), moneyJSON("1050.00"), status, uuid.New(),

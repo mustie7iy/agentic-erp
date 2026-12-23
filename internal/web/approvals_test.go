@@ -79,6 +79,13 @@ func (r response) page(t *testing.T) page {
 func (p page) all(tag, class string) []*html.Node {
 	var out []*html.Node
 	walk(p.doc, func(n *html.Node) {
+		// The header's search of the screens and the form that loads the
+		// person's preferences are the shell's on every signed-in page, no
+		// form of the page's own: only a test that asks for one by its class
+		// gets it.
+		if class == "" && (slices.Contains(strings.Fields(attrOf(n, "class")), "erp-shell-search") || attrOf(n, "id") == "erp-quick") {
+			return
+		}
 		if n.Data == tag && (class == "" || slices.Contains(strings.Fields(attrOf(n, "class")), class)) {
 			out = append(out, n)
 		}
@@ -86,17 +93,17 @@ func (p page) all(tag, class string) []*html.Node {
 	return out
 }
 
-// navLinks are the side navigation's rows that are links: the links
-// directly in the shell's nav (a row has no class of its own), the close
-// link apart.
+// navLinks are the side navigation's rows that are links: the links in
+// the shell's nav, its modules' included (a row has no class of its own),
+// the close link apart.
 func (p page) navLinks() []*html.Node {
 	var out []*html.Node
 	for _, nav := range p.all("nav", "erp-sidenav") {
-		for c := nav.FirstChild; c != nil; c = c.NextSibling {
+		walk(nav, func(c *html.Node) {
 			if c.Type == html.ElementNode && c.Data == "a" && !slices.Contains(strings.Fields(attrOf(c, "class")), "erp-sidenav-close") {
 				out = append(out, c)
 			}
-		}
+		})
 	}
 	return out
 }

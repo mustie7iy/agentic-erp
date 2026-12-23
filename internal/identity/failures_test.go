@@ -74,6 +74,19 @@ func endpointCalls(f *fixture) map[string]func(ctx context.Context) error {
 			_, err := e.GetCurrentPrincipal(ctx)
 			return err
 		},
+		"get my preferences": func(ctx context.Context) error {
+			_, err := e.GetMyPreferences(ctx)
+			return err
+		},
+		"update my preferences": func(ctx context.Context) error {
+			_, err := e.UpdateMyPreferences(ctx, &gen.WorkspacePreferencesUpdate{Pinned: []gen.ScreenPath{"/journal"}},
+				gen.UpdateMyPreferencesParams{IfMatch: "*"})
+			return err
+		},
+		"record screen visit": func(ctx context.Context) error {
+			_, err := e.RecordScreenVisit(ctx, &gen.ScreenVisit{Path: "/journal"}, gen.RecordScreenVisitParams{})
+			return err
+		},
 		"list principal names": func(ctx context.Context) error {
 			_, err := e.ListPrincipalNames(ctx, gen.ListPrincipalNamesParams{Ids: []uuid.UUID{f.agent}})
 			return err

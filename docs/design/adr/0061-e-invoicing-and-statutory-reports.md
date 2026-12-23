@@ -3034,3 +3034,15 @@ listed or left out, so none is cited as its rule.
 - Tests: `TestTaxSettingsRules`, `TestUAEPack2026_15`,
   `TestAuditFileUntaxedPurchases` (NT, OS, omit; the listing against the
   file's own ledger), `TestAuditFileUntaxedRefused`; walkthrough step 179.
+
+### V294: a sale's lines rated on its tax date (po:2026-12-21)
+
+- A billing document's customer invoice carries the tax date the company's
+  rule gave (ADR-0067 As built V294). Its PINT AE lines take their tax
+  code's category and rate on that tax date, not the invoice date, as its
+  entry and tax items do; an invoice a person enters has its invoice date
+  as its tax date, so nothing changes for it. The document's IBT-007 (the
+  date of supply when it differs from the issue date) is not filled yet: a
+  question for the tax adviser (packs/ae/TAX-PENDING-V294.md). The VAT in
+  AED stays the entry's, converted at the posting date's rate (review:
+  taxdate, a question for the adviser).

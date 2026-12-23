@@ -123,6 +123,14 @@ func TestDifferenceReasonsValid(t *testing.T) {
 	if fs := Validate(withReasons(t), currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("reasons: got %v, want no errors", fs)
 	}
+	for _, kind := range DifferenceKinds { // V012: each kind on a write-off and on a residual
+		doc := withReasons(t)
+		doc.Companies[0].Receivables.PaymentDifferenceReasons[1].Kind = kind
+		doc.Companies[0].Receivables.PaymentDifferenceReasons[2].Kind = kind
+		if fs := Validate(doc, currency.Seeded()); HasErrors(fs) {
+			t.Errorf("reasons of kind %s: got %v, want no errors", kind, fs)
+		}
+	}
 	if !slices.Contains(withReasons(t).Companies[0].AutomaticAccounts(), AutomaticAccount{Path: "receivables.payment_difference_reasons[bank_charges].account",
 		Account: "690000"}) {
 		t.Errorf("automatic accounts: got %v, want the write-off account among them", withReasons(t).Companies[0].AutomaticAccounts())
@@ -146,6 +154,7 @@ func TestDifferenceReasonsValid(t *testing.T) {
 		{"a write-off to a revenue", reason(2, func(r *DifferenceReason) { r.Account = "480000" }), p + "[bank_charges].account"},
 		{"a write-off to an account not in the chart", reason(2, func(r *DifferenceReason) { r.Account = "699999" }), p + "[bank_charges].account"},
 		{"a residual reason with an account", reason(1, func(r *DifferenceReason) { r.Account = "690000" }), p + "[disputed].account"},
+		{"a kind not listed (V012)", reason(2, func(r *DifferenceReason) { r.Kind = "goodwill" }), p + "[bank_charges].kind"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			doc := withReasons(t)

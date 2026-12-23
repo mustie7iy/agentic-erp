@@ -349,6 +349,11 @@ type Company struct {
 	// on expense reports, each posting to its expense account (ADR-0074
 	// §2). None: the company takes no expense reports.
 	ExpenseTypes []ExpenseType `yaml:"expense_types,omitempty" json:"expense_types,omitempty"`
+	// ExpenseApprovalTiers route a report an employee submitted by its
+	// amount in the company's currency (ADR-0074 As built V111b); a tier
+	// without steps approves it at once. None: the controller approves
+	// every one (approvals.DefaultExpenseApprovalRole).
+	ExpenseApprovalTiers []ApprovalTier `yaml:"expense_approval_tiers,omitempty" json:"expense_approval_tiers,omitempty"`
 	// Receivables is how the company applies its customers' incoming
 	// payments (ADR-0063 §6): the payment differences it writes off
 	// (T75f). None: a receipt is applied exactly.
@@ -405,6 +410,20 @@ type CompanyAvailability struct {
 	// the lead time ends, later than asked for. Off, the default: the
 	// stock alone, as before it existed.
 	LaterConfirmation bool `yaml:"later_confirmation,omitempty" json:"later_confirmation,omitempty"`
+	// PlannedReceipts counts, beside the stock, the open quantities of
+	// the plant's purchase orders due on or before the date the check is
+	// for (V445; ADR-0082 As built V445; SAP's checking rule with
+	// purchase orders, from memory). Off, the default: the stock alone,
+	// as before it existed.
+	PlannedReceipts bool `yaml:"planned_receipts,omitempty" json:"planned_receipts,omitempty"`
+}
+
+// CountsReceipts is whether the company's availability check counts the
+// plant's purchase orders due by the date it checks for
+// (CompanyAvailability.PlannedReceipts); false for a company the document
+// does not name (nil).
+func (co *Company) CountsReceipts() bool {
+	return co != nil && co.Availability.PlannedReceipts
 }
 
 // ConfirmsLater is whether the company confirms on a later date than
@@ -945,6 +964,12 @@ type Purchasing struct {
 	// routine purchases. Off: every approved requisition waits for a
 	// buyer, as before.
 	OrderCatalogRequisitions bool `yaml:"order_catalog_requisitions,omitempty" json:"order_catalog_requisitions,omitempty"`
+	// OrderAcceptedProposals orders a planning run's proposal at once, as
+	// a draft purchase order from the supplier and source the replenishment
+	// agent recommended, when a person accepts that recommendation (V466,
+	// ADR-0072 As built V466): the buyer no longer types the accepted order
+	// in. Off: an acceptance records the decision alone, as before.
+	OrderAcceptedProposals bool `yaml:"order_accepted_proposals,omitempty" json:"order_accepted_proposals,omitempty"`
 }
 
 type ApprovalTier struct {
