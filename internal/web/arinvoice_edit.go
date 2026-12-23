@@ -109,6 +109,7 @@ func (s *Server) updateArInvoice(w http.ResponseWriter, r *http.Request, p *pers
 		s.showArDraftForm(w, r, p, m, inv, ifMatch, http.StatusUnprocessableEntity, t, nil)
 		return
 	}
+	arKeepItemFields(body, sent, inv.Items)
 	res, err := s.API.UpdateCustomerInvoice(r.Context(), arUpdateOf(body), gen.UpdateCustomerInvoiceParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
 	if _, ok := res.(*gen.UpdateCustomerInvoiceOKHeaders); ok {
 		http.Redirect(w, r, arInvoicePath(id)+"?done=changed", http.StatusSeeOther)
@@ -117,6 +118,22 @@ func (s *Server) updateArInvoice(w http.ResponseWriter, r *http.Request, p *pers
 	if prob, show := s.refusal(w, r, p, "updateCustomerInvoice", res, err); show {
 		arRefusedLines(&t, sent, prob)
 		s.showArDraftForm(w, r, p, m, inv, ifMatch, int(prob.Status), t, explainIn(i18n.ArInvoiceProblems, i18n.ArDocEditRefused, prob, m))
+	}
+}
+
+// arKeepItemFields carries into each item sent what the form does not
+// hold of the draft's item at the same line: its cost and profit centres,
+// GTIN and goods type. The items replace the draft's as a whole, so an
+// item sent without them would clear them. The form's lines are the
+// draft's in their order, lines added after them; sent are the indexes
+// of the lines sent, in the order of body's items.
+func arKeepItemFields(body *gen.CustomerInvoiceCreate, sent []int, draft []gen.CustomerInvoiceItem) {
+	for k, i := range sent {
+		if i >= len(draft) {
+			continue
+		}
+		it, d := &body.Items[k], draft[i]
+		it.CostCenterID, it.ProfitCenterID, it.Gtin, it.GoodsType = d.CostCenterID, d.ProfitCenterID, d.Gtin, d.GoodsType
 	}
 }
 

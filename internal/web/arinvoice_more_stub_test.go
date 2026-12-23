@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -209,5 +210,44 @@ func TestArReceiptUndoStubbed(t *testing.T) {
 	routes["GET /v1/incoming-payments/"] = answer(200, withApplications(incomingJSON(payment, company, statement, "applied", true), true))
 	if strings.Contains(b.get(arReceiptPath(payment)).body, "/applications/") {
 		t.Error("every application undone: got one offered")
+	}
+}
+
+// TestArInvoiceEditKeepsItemFields: a draft's item's cost and profit
+// centres, GTIN and goods type, which the form does not hold, are sent
+// back with the item at its line, so the change does not clear them; a
+// line added after the draft's carries none.
+func TestArInvoiceEditKeepsItemFields(t *testing.T) {
+	id, company, cc, pc := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	draft := strings.Replace(arInvoiceJSON(id, company, "invoice", "draft", ""), `"cost_center_code":"CC1"`,
+		fmt.Sprintf(`"cost_center_code":"CC1","cost_center_id":%q,"profit_center_id":%q,"gtin":"04012345678901","goods_type":"DL8.48.3.1"`, cc, pc), 1)
+	st := arFormStub(arEverything, company)
+	st.routes["GET /v1/customer-invoices/"] = answer(200, draft)
+	sent := &bodies{}
+	st.routes["PATCH /v1/customer-invoices/"] = sent.answering(answer(200, draft))
+	_, b, token := stubStack(t, st)
+	fields := arForm(company)
+	fields.Set("op", "send")
+	for name, second := range map[string]string{"line_text": "Extra", "line_account": "400000", "line_amount": "5.00", "line_tax_code": "s5",
+		"line_tax_jurisdiction": "ae-du"} {
+		fields[name] = []string{fields.Get(name), second}
+	}
+	status(t, "changed", arPost(b, token, ui.ArInvoicePath(id.String())+"/edit", fields), http.StatusSeeOther)
+	var got gen.CustomerInvoiceUpdate
+	if err := json.Unmarshal([]byte(sent.last()), &got); err != nil {
+		t.Fatalf("the change sent: %v", err)
+	}
+	if len(got.Items) != 2 {
+		t.Fatalf("items sent: got %d, want 2", len(got.Items))
+	}
+	first, added := got.Items[0], got.Items[1]
+	if first.CostCenterID.Or(uuid.Nil) != cc || first.ProfitCenterID.Or(uuid.Nil) != pc {
+		t.Errorf("the draft's item: got centres %v %v, want %v %v", first.CostCenterID, first.ProfitCenterID, cc, pc)
+	}
+	if first.Gtin.Or("") != "04012345678901" || first.GoodsType.Or("") != "DL8.48.3.1" {
+		t.Errorf("the draft's item: got GTIN %q goods type %q, want the draft's", first.Gtin.Or(""), first.GoodsType.Or(""))
+	}
+	if added.CostCenterID.Set || added.Gtin.Set {
+		t.Errorf("the line added: got %v %v, want none", added.CostCenterID, added.Gtin)
 	}
 }
