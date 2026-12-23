@@ -61,6 +61,7 @@ type arDocs struct {
 	payment, paymentNumber                    string // a payment whose credit on account was applied once
 	creditRequest                             string // a credit memo request posted, its number
 	creditRequestID                           string
+	creditMemoNumber                          string // the request's credit memo, the reference its refund takes
 	invoiceEntry, memoEntry                   string
 }
 
@@ -174,7 +175,8 @@ func (s *arDocs) downPayments(t *testing.T, first, second string) {
 }
 
 // applied applies the receipt left on account by a payment to an invoice
-// of EUR 40.00 posted as a journal entry.
+// of EUR 40.00 posted as a journal entry, dated today (the payment
+// posts today, and a clearing is never dated before its items).
 func (s *arDocs) applied(t *testing.T, receipt string) {
 	t.Helper()
 	made, tag := s.f.Must(201, "POST", "/v1/incoming-payments", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "receipt_journal_entry_id": %q,
@@ -184,12 +186,11 @@ func (s *arDocs) applied(t *testing.T, receipt string) {
 		"currency": "EUR", "reference": "AR-2026-120", "lines": [{"account_id": %q, "partner_id": %q, "amount": {"amount": "40.00", "currency": "EUR"}},
 		{"account_id": %q, "amount": {"amount": "-40.00", "currency": "EUR"}}]}`, s.f.DE, s.f.Account(t, "2000", "120000"), s.customer,
 		s.f.Account(t, "2000", "400000")), "")
-	s.f.Must(201, "POST", "/v1/incoming-payments/"+s.payment+"/applications", fmt.Sprintf(`{"posting_date": "2026-04-18",
-		"items": [{"fiscal_year": 2026, "journal_entry_id": %q, "line_no": 1}]}`, apitest.String(t, e, "id")), tag)
+	s.f.Must(201, "POST", "/v1/incoming-payments/"+s.payment+"/applications", fmt.Sprintf(`{"items": [{"fiscal_year": 2026, "journal_entry_id": %q, "line_no": 1}]}`, apitest.String(t, e, "id")), tag)
 }
 
 // creditRequested bills a delivered sales order of the customer and posts
-// a credit memo request of EUR 5.00 of it.
+// a credit memo request of EUR 5.00 of it, which posts its credit memo.
 func (s *arDocs) creditRequested(t *testing.T) {
 	t.Helper()
 	order := s.f.SalesOrder(t, s.f.DE, s.customer, "EUR", "2026-03-10", "confirmed", fixture.SalesItem{Net: 2000, Quantity: "1"})
@@ -200,7 +201,7 @@ func (s *arDocs) creditRequested(t *testing.T) {
 	id := r["id"].(string)
 	s.f.Must(200, "POST", "/v1/credit-memo-requests/"+id+":release", "", `"1"`)
 	posted, _ := s.f.Must(200, "POST", "/v1/credit-memo-requests/"+id+":post", `{"posting_date": "2026-03-25"}`, `"2"`)
-	s.creditRequest, s.creditRequestID = posted["document_number"].(string), id
+	s.creditRequest, s.creditRequestID, s.creditMemoNumber = posted["document_number"].(string), id, fmt.Sprint(posted["customer_invoice_number"])
 }
 
 // checkArDocPages checks the documents' lists and pages, the request
@@ -303,7 +304,9 @@ func TestRoundTripsOfArDocs(t *testing.T) {
 	endToEnd(t)
 	s := newArDocs(t)
 	v := visiting(t, s.stack)
-	de, day, due := s.f.DE.String(), daysFromNow(0), daysFromNow(21)
+	// The due date's fiscal year must be open: the fixture's periods are
+	// of 2026, so a date fixed in it, not one counted from today.
+	de, day, due := s.f.DE.String(), daysFromNow(0), "2026-04-22"
 	dp := func(id string) string { return "/customer-down-payments/" + id }
 	roundTrip(t, v, trip{route: "POST /customer-down-payments/new", page: dp("new") + "?legal_entity_id=" + de, form: "coll-form",
 		wrong: map[string]string{"customer": "C4711", "amount": "lots", "currency": "EUR", "due_date": due}, field: "amount",
@@ -364,7 +367,7 @@ func TestRoundTripsOfArDocs(t *testing.T) {
 		list: "/customer-refunds?status=requested", listed: []string{"10.00"}})
 	roundTrip(t, v, trip{route: "POST /credit-memo-refunds/new", page: "/credit-memo-refunds/new?legal_entity_id=" + de, form: "coll-form",
 		wrong: map[string]string{"request": "CMR-NONE"}, field: "request", right: map[string]string{"request": s.creditRequest},
-		read: refunds("amount", "5.00"), want: "requested 5.00 <nil>", done: "It is requested.", shown: []string{"5.00"},
+		read: refunds("amount", "5.00"), want: "requested 5.00 " + s.creditMemoNumber, done: "It is requested.", shown: []string{"5.00"},
 		list: "/customer-refunds?status=requested", listed: []string{"5.00"}})
 
 	roundTrip(t, v, trip{route: "POST /customer-invoices/{id}/edit", page: "/customer-invoices/" + s.draft + "/edit", form: "arinvoice-form",
@@ -406,16 +409,23 @@ type arRelief struct {
 }
 
 // withMaple is company 3000 as company 2000 with its customer account,
-// its payment differences account, GO5 and GA, and its GST34
+// its payment differences and exchange differences accounts, its
+// customer documents' number ranges, GO5 and GA, and its GST34
 // registration on the Canadian pack.
 func withMaple(doc *config.Config) {
 	c := *doc.Company("2000")
 	c.Code, c.Name, c.Currency, c.Country = fixture.MapleCompany.Code, fixture.MapleCompany.Name, "CAD", "CA"
-	c.ChartOfAccounts = append(slices.Clone(c.ChartOfAccounts), config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset,
-		CustomerReconciliation: true}, config.Account{Number: "230000", Name: "Output tax", Type: config.Liability},
-		config.Account{Number: "140000", Name: "Input tax", Type: config.Asset},
-		config.Account{Number: "680000", Name: "Payment differences", Type: config.Expense})
+	c.ChartOfAccounts = slices.Clone(c.ChartOfAccounts)
+	for _, a := range []config.Account{{Number: "120000", Name: "Trade receivables", Type: config.Asset, CustomerReconciliation: true},
+		{Number: "230000", Name: "Output tax", Type: config.Liability}, {Number: "140000", Name: "Input tax", Type: config.Asset},
+		{Number: "680000", Name: "Payment differences", Type: config.Expense}, {Number: "420000", Name: "Exchange gains", Type: config.Revenue},
+		{Number: "630000", Name: "Exchange losses", Type: config.Expense}} {
+		if !slices.ContainsFunc(c.ChartOfAccounts, func(have config.Account) bool { return have.Number == a.Number }) {
+			c.ChartOfAccounts = append(c.ChartOfAccounts, a)
+		}
+	}
 	c.AccountDetermination.PaymentDifferenceExpense = "680000"
+	c.AccountDetermination.FXGain, c.AccountDetermination.FXLoss = "420000", "630000"
 	gst := func(code, direction, kind, account, rate string) config.TaxCode {
 		key := config.KeyOutput
 		if direction == config.TaxInput {
@@ -428,6 +438,11 @@ func withMaple(doc *config.Config) {
 	c.TaxRegistrations = []config.TaxRegistration{{Code: "GSTHST", Authority: "CRA", Number: "123456782 RT 0001", ReturnType: "GST34",
 		Frequency: config.TaxQuarterly, FirstPeriodStart: "2026-01-01"}}
 	doc.Packs = append(doc.Packs, config.PackAdoption{Company: c.Code, Country: "CA", Version: "2026.12", AppliedOn: "2026-01-01"})
+	for _, y := range fixture.Years() {
+		for _, kind := range []string{"journal_dr", "journal_dz", "journal_dg"} {
+			doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: c.Code, DocumentType: kind, FiscalYear: y, First: 100000, Last: 999999})
+		}
+	}
 	doc.Companies = append(doc.Companies, c)
 }
 
@@ -438,6 +453,9 @@ func newArRelief(t *testing.T) arRelief {
 		"collections.dispute.resolve", "tax.registration.read")
 	var le uuid.UUID
 	pgtest.Scan(t, `SELECT id FROM tenancy.legal_entity WHERE tenant_id = $1 AND code = '3000'`, []any{f.Tenant.ID}, &le)
+	// The group currency is EUR: a CAD posting is translated at this rate.
+	pgtest.Exec(t, `INSERT INTO ledger.exchange_rate (tenant_id, id, rate_type, from_currency, to_currency, valid_from, rate, source, created_by)
+		VALUES ($1, gen_random_uuid(), 'average', 'CAD', 'EUR', '2026-01-01', 0.25, 'test', $2)`, f.Tenant.ID, f.Tenant.Human.ID)
 	customer := f.Customer(t, "C4711", "Northwind Traders")
 	pgtest.Exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, 'NT30', $5, $5)`, f.Tenant.ID, customer, le, f.Account(t, "3000", "120000"), f.Tenant.Human.ID)
@@ -492,5 +510,5 @@ func TestRoundTripsOfABadDebtRelief(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /customer-invoices/{id}/bad-debt-relief", page: "/customer-invoices/" + s.invoice, form: "ar-bad-debt-relief",
 		wrong: map[string]string{"write_off": writeOff, "tax_code": ""}, field: "tax_code", right: map[string]string{"tax_code": "GA"},
 		read: reliefs, want: "GA 60.00 2.86", done: "The relief is posted.", shown: []string{"GA", "60.00", "2.86"},
-		list: "/bad-debt-reliefs?customer_invoice_id=" + s.invoice})
+		list: "/bad-debt-reliefs?customer_invoice_id=" + s.invoice, listed: []string{"60.00", "2.86"}})
 }
