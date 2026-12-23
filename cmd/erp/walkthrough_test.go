@@ -84,7 +84,9 @@ func TestWalkthrough(t *testing.T) {
 		"Step 167 — The FTA VAT Audit File", "GOI-1003,2000.00,100.00,RC,XXX", "Office chairs within the designated zone,1500.00,0.00,OS", "Step 169 — Open orders and backlog", "Step 171 — A person bound to the tenant's identity provider", "principal Bea Newhire: subject 00u-bea at http://", "refused: 403 identity.bind_approver", "Step 170 — Work in progress for the screens", "order change: draft, 1250.00 -> 1562.50 CAD", "  TRAINING-KIT  62.50 CAD  -", "the nut's dating: planned delivery 8 days, order by ",
 		"ordered, the promise kept, lines ", "(701): line 1 reason FOUND Found in another bin",
 		"refused: 409 tenancy.legal_hold: The tenant has 1 active legal hold; it is not offboarded while any legal hold stands.",
-		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed."} {
+		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed.",
+		"Step 194 — Delivery blocks on sales orders", "change 1: Prepayment received, delivery block PREPAY > none",
+		"Step 195 — Partial delivery rules per customer", "partial delivery complete_item, complete true"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}
@@ -262,7 +264,7 @@ func firstBusinessDay(t *testing.T, doc *config.Config, day string, lags []int) 
 var walkthroughBinaries = []string{"./cmd/erp", "./cmd/erp-server", "./internal/einvoicing/einvoicetest/providerstub",
 	"./internal/integration/wmstest/wmsstub", "./internal/llm/llmtest/modelstub", "./internal/platform/authn/authntest/signinstub", "./internal/platform/natsbus/natstest/natsstub",
 	"./internal/platform/secrets/vaulttest/vaultstub", "./internal/platform/sftpclient/sftptest/sftpstub",
-	"./internal/platform/webhook/webhooktest/webhookstub"}
+	"./internal/platform/smtpclient/smtptest/smtpstub", "./internal/platform/webhook/webhooktest/webhookstub"}
 
 // TestWalkthroughBinaries: TestWalkthrough builds every binary the
 // script would build, so a new stand-in cannot fall back to the script's
@@ -336,7 +338,7 @@ func slowest(t *testing.T, path string, n int) string {
 // WALKTHROUGH_*_ADDR variables the script names.
 var walkthroughListeners = []string{"WALKTHROUGH_API_ADDR", "WALKTHROUGH_ADMIN_ADDR", "WALKTHROUGH_MODEL_ADDR",
 	"WALKTHROUGH_SFTP_ADDR", "WALKTHROUGH_NATS_ADDR", "WALKTHROUGH_HOOK_ADDR", "WALKTHROUGH_PROVIDER_ADDR", "WALKTHROUGH_WMS_ADDR", "WALKTHROUGH_VAULT_ADDR",
-	"WALKTHROUGH_SIGNIN_ADDR"}
+	"WALKTHROUGH_SIGNIN_ADDR", "WALKTHROUGH_SMTP_ADDR"}
 
 // TestWalkthroughListeners: TestWalkthrough gives a free port to every
 // listener the walkthrough configures through a WALKTHROUGH_*_ADDR

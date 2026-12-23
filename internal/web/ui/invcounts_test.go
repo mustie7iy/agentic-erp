@@ -127,7 +127,7 @@ func TestInvCountForms(t *testing.T) {
 		action string
 		fields string
 	}{
-		"new":     {invCountForm(invCountFormOf(false)), NewCountPath, "csrf_token idempotency_key storage_location_id materials"},
+		"new":     {invCountForm(invCountFormOf(false)), NewCountPath, "csrf_token idempotency_key storage_location_id stock_type materials"},
 		"enter":   {invCountEntryForm(*doc.Enter), "/counts/2/count", "csrf_token if_match idempotency_key quantity_2 reason_2"},
 		"recount": {invCountRecountForm(*doc.Recount), "/counts/2/recount", "csrf_token if_match idempotency_key item"},
 		"post":    {invCountPostForm(*doc.Post), "/counts/2/post", "csrf_token if_match idempotency_key"},

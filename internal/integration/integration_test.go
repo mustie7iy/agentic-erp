@@ -446,12 +446,12 @@ func TestConnectorsAndRunRules(t *testing.T) {
 			}
 		})
 	}
-	e.Problem(409, "integration.duplicate_name", "POST", "/v1/connectors", `{"kind": "email", "name": "S4", "settings": {}}`, "")
+	e.Problem(409, "integration.duplicate_name", "POST", "/v1/connectors", `{"kind": "email", "name": "S4", "settings": {"host": "smtp.example.com", "security": "starttls", "username": "dunning@example.com", "from_address": "dunning@example.com"}}`, "")
 	// A tenant names only secrets under its own vault namespace (product owner 2026-11-16): the server resolves them.
 	for name, ref := range map[string]string{"env": "env:DATABASE_URL", "file": "file:/etc/passwd", "server's vault": "vault:secret/erp/field-key#value",
 		"another tenant's": vaulttest.TenantRef(uuid.New(), "sap")} {
 		t.Run("secret_ref "+name, func(t *testing.T) {
-			e.Client.In(t).Problem(422, "integration.invalid_secret_ref", "POST", "/v1/connectors", `{"kind": "email", "name": "x", "settings": {}, "secret_ref": "`+ref+`"}`, "")
+			e.Client.In(t).Problem(422, "integration.invalid_secret_ref", "POST", "/v1/connectors", `{"kind": "email", "name": "x", "settings": {"host": "smtp.example.com", "security": "starttls", "username": "dunning@example.com", "from_address": "dunning@example.com"}, "secret_ref": "`+ref+`"}`, "")
 			e.Client.In(t).Problem(422, "integration.invalid_secret_ref", "PATCH", path, `{"secret_ref": "`+ref+`"}`, tag)
 		})
 	}
@@ -493,7 +493,7 @@ func TestConnectorsAndRunRules(t *testing.T) {
 	if len(page["items"].([]any)) != 1 {
 		t.Fatalf("list: %v", page)
 	}
-	e.Must(201, "POST", "/v1/connectors", `{"kind": "email", "name": "Mail", "settings": {}}`, "")
+	e.Must(201, "POST", "/v1/connectors", `{"kind": "email", "name": "Mail", "settings": {"host": "smtp.example.com", "security": "starttls", "username": "dunning@example.com", "from_address": "dunning@example.com"}}`, "")
 	page, _ = e.Must(200, "GET", "/v1/connectors?page_size=1", "", "")
 	if page["next_page_token"] == nil {
 		t.Fatalf("list page: %v", page)

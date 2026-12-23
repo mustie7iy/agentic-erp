@@ -188,7 +188,8 @@ type SalesPriceRow struct {
 	Kind             Label
 	Condition, Unit  string
 	Percent          string
-	Price            *Money
+	Price            *Money // a price's, or a fixed amount's (Fixed)
+	Fixed            bool
 	PriceUnit        int32
 	From, To         string // To "" for no last day
 	Scaled           bool
@@ -203,7 +204,10 @@ type SalesPriceList struct {
 	ItemKey, ValidOn string
 	Rows             []SalesPriceRow
 	More, New        string
+	Change, Upload   string // the ways to a mass change and an upload
+	Batched          string // PriceBatchChanged or PriceBatchUploaded: a batch was just recorded
 	Created, Invalid bool
+	Batch            bool // the list is of one batch's records
 	Refusal          *Refusal
 }
 

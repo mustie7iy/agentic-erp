@@ -21,10 +21,10 @@ An operation without a screen is in one of four categories:
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 3 | 2 | 0 | 0 | 26 |
 | closing | 29 | 27 | 2 | 0 | 0 | 0 |
-| collections | 27 | 11 | 0 | 0 | 1 | 15 |
+| collections | 33 | 11 | 0 | 0 | 1 | 21 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 13 | 1 | 0 | 0 | 0 |
-| controlling | 54 | 50 | 0 | 0 | 0 | 4 |
+| controlling | 54 | 52 | 0 | 0 | 0 | 2 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
@@ -40,16 +40,16 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 66 | 43 | 0 | 0 | 11 | 12 |
-| receivables | 32 | 13 | 0 | 0 | 3 | 16 |
+| procurement | 66 | 45 | 0 | 0 | 9 | 12 |
+| receivables | 32 | 14 | 0 | 0 | 3 | 15 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
-| revenue | 10 | 9 | 0 | 0 | 0 | 1 |
-| sales | 56 | 27 | 2 | 0 | 0 | 27 |
+| revenue | 10 | 10 | 0 | 0 | 0 | 0 |
+| sales | 56 | 31 | 2 | 0 | 0 | 23 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 812 | 614 | 22 | 5 | 21 | 150 |
+| **All** | 818 | 624 | 22 | 5 | 19 | 148 |
 
 ## agents
 
@@ -269,26 +269,32 @@ An operation without a screen is in one of four categories:
 | `cancelDunningRun` | Cancel a confirmed dunning run | `POST /dunning/{id}/cancel` |
 | `confirmDunningRun` | Confirm a dunning run | `POST /dunning/{id}/confirm` |
 
-### Without a screen (16)
+### Without a screen (22)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `createDisputeCase` | Open a dispute case on a customer's open items | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listDunningRecipients` | List dunning e-mail addresses | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createDunningRecipient` | Add a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateDunningRecipient` | Change a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listDunningEmails` | List a dunning run's e-mails | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getDunningLetter` | Read a dunning notice written out as its letter | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `sendDunningRun` | E-mail a confirmed dunning run's notices | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## configuration
 
@@ -348,7 +354,7 @@ An operation without a screen is in one of four categories:
 
 ## controlling
 
-### With a screen (50)
+### With a screen (52)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -384,6 +390,7 @@ An operation without a screen is in one of four categories:
 | `closeInternalOrder` | Close an internal order | `POST /internal-orders/{id}/close` |
 | `releaseInternalOrder` | Release an internal order | `POST /internal-orders/{id}/release` |
 | `settleInternalOrder` | Settle an internal order | `POST /internal-orders/{id}/settle` |
+| `getMarginLevelReport` | Read a company's margin levels | `GET /margin-levels` |
 | `getMarginReport` | Read a company's margin report | `GET /margin-report` |
 | `applyPlanBatch` | Upload a batch of plan lines | `POST /plan-lines/new` |
 | `listPlanCategories` | List plan categories | `GET /plan-actual`, `GET /plan-actual/profit-centers`, `GET /plan-categories`, and 10 more |
@@ -397,20 +404,19 @@ An operation without a screen is in one of four categories:
 | `listProfitCenterPlanActual` | List plan against actual by profit center | `GET /plan-actual/profit-centers` |
 | `listProfitCenterPlanComparison` | Compare two planning versions by profit center | `GET /plan-comparison/profit-centers` |
 | `getProfitabilityReport` | Read a company's net revenue by profitability segment | `GET /profitability` |
+| `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | `GET /segment-margin` |
 | `listStatisticalKeyFigures` | List statistical key figures | `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, `GET /key-figures` |
 | `createStatisticalKeyFigure` | Create a statistical key figure | `POST /key-figures/new` |
 | `getStatisticalKeyFigure` | Get a statistical key figure | `GET /key-figures/{id}`, `GET /key-figures/{id}/post`, `POST /key-figures/{id}/post` |
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
 
-### Without a screen (4)
+### Without a screen (2)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `getHierarchyMarginLevelReport` | Read a company's margin levels by profit center hierarchy node | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
-| `getMarginLevelReport` | Read a company's margin levels | undecided | No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163). |
 | `getSegmentMarginLevelReport` | Read a company's margin levels by profitability segment | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
-| `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | undecided | No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157). |
 
 ## credit
 
@@ -437,7 +443,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, `GET /customer-invoices/{id}/e-invoice/content`, and 3 more |
+| `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, `POST /customer-invoices/{id}/e-invoice`, and 4 more |
 | `createOutgoingEInvoice` | Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
 | `getOutgoingEInvoiceContent` | Download an outgoing e-invoice's XML | `GET /customer-invoices/{id}/e-invoice/content` |
 | `sendOutgoingEInvoice` | Send a valid e-invoice to the company's accredited provider | `POST /customer-invoices/{id}/e-invoice/send` |
@@ -496,8 +502,8 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 692 more |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 161 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 704 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 162 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 20 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -529,7 +535,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listConnectors` | List connectors | `GET /connectors`, `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, and 4 more |
+| `listConnectors` | List connectors | `GET /connectors`, `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, and 5 more |
 | `createConnector` | Create a connector | `POST /connectors/new` |
 | `getConnector` | Get a connector | `GET /connectors/{id}`, `POST /connectors/{id}/disable`, `GET /connectors/{id}/edit`, and 2 more |
 | `updateConnector` | Update a connector | `POST /connectors/{id}/edit` |
@@ -780,7 +786,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 42 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 45 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -901,15 +907,17 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (43)
+### With a screen (45)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listContracts` | List contracts | `GET /purchasing/contracts`, `POST /purchasing/orders/new`, `POST /purchasing/orders/{id}/edit` |
 | `createContract` | Create a contract | `POST /purchasing/contracts/new` |
-| `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/release`, and 1 more |
-| `listScheduleLines` | List a scheduling agreement's schedule lines | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/release`, and 1 more |
+| `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `GET /purchasing/contracts/{id}/lines/{line}`, and 4 more |
+| `listScheduleLines` | List a scheduling agreement's schedule lines | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `GET /purchasing/contracts/{id}/lines/{line}`, and 4 more |
+| `updateScheduleLine` | Change a schedule line's date or quantity | `POST /purchasing/contracts/{id}/lines/{line}` |
 | `callOffScheduleLine` | Call off a schedule line as a purchase order | `POST /purchasing/contracts/{id}/call-off` |
+| `deleteScheduleLine` | Delete a schedule line | `POST /purchasing/contracts/{id}/lines/{line}/delete` |
 | `releaseContract` | Release a contract | `POST /purchasing/contracts/{id}/release` |
 | `terminateContract` | Terminate a contract | `POST /purchasing/contracts/{id}/terminate` |
 | `listGoodsReceipts` | List goods receipts | `GET /invoices/{id}/order`, `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, and 4 more |
@@ -949,7 +957,7 @@ An operation without a screen is in one of four categories:
 | `publishRfq` | Publish a request for quotation | `POST /purchasing/rfqs/{id}/publish` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (23)
+### Without a screen (21)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -961,8 +969,6 @@ An operation without a screen is in one of four categories:
 | `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
 | `updateContract` | Update a draft contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `createScheduleLine` | Enter a schedule line of a scheduling agreement | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `updateScheduleLine` | Change a schedule line's date or quantity | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `deleteScheduleLine` | Delete a schedule line | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `cancelContract` | Cancel a contract | undecided | No screen yet, and no tracker leaf plans one: cancelling a contract. |
 | `renewContract` | Renew a contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `listGrIrClearings` | List the GR/IR clearings of a purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
@@ -979,14 +985,15 @@ An operation without a screen is in one of four categories:
 
 ## receivables
 
-### With a screen (13)
+### With a screen (14)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `getCustomerAccountStatement` | Read a customer's account statement over a period | `GET /receivables/statement` |
 | `listCustomerInvoices` | List customer invoices | `GET /customer-invoices`, `POST /customer-invoices/new` |
 | `createCustomerInvoice` | Enter a customer invoice | `POST /customer-invoices/new` |
-| `getCustomerInvoice` | Get a customer invoice | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/e-invoice`, `POST /customer-invoices/{id}/e-invoice/send`, and 2 more |
+| `getCustomerInvoice` | Get a customer invoice | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, `POST /customer-invoices/{id}/e-invoice`, and 3 more |
+| `cancelCustomerInvoice` | Cancel a draft customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/cancel` |
 | `postCustomerInvoice` | Post a customer invoice | `POST /customer-invoices/{id}/post` |
 | `reverseCustomerInvoice` | Reverse a customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
 | `listIncomingPayments` | List incoming payments applied | `GET /receipts` |
@@ -997,7 +1004,7 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
 
-### Without a screen (19)
+### Without a screen (18)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1012,8 +1019,7 @@ An operation without a screen is in one of four categories:
 | `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `cancelCustomerInvoice` | Cancel a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateCustomerInvoice` | Change a draft customer invoice, credit memo or debit memo | undecided | No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `listCustomerRefunds` | List customer refunds | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `createCustomerRefund` | Request a refund of a customer's credit balance | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
@@ -1050,7 +1056,7 @@ An operation without a screen is in one of four categories:
 
 ## revenue
 
-### With a screen (9)
+### With a screen (10)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -1062,17 +1068,12 @@ An operation without a screen is in one of four categories:
 | `activateRevenueContract` | Activate a revenue contract | `POST /revenue-contracts/{id}/activate` |
 | `listRevenueRecognitionRuns` | List revenue recognition runs | `GET /revenue-runs` |
 | `createRevenueRecognitionRun` | Run revenue recognition for a company and a fiscal period | `POST /revenue-runs/new` |
-| `getRevenueRecognitionRun` | Get a revenue recognition run | `GET /revenue-runs/{id}` |
-
-### Without a screen (1)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `reverseRevenueRecognitionRun` | Reverse a revenue recognition run | undecided | No screen yet, and no tracker leaf plans one: reversing a revenue recognition run (V047; the revenue screens run and read runs). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getRevenueRecognitionRun` | Get a revenue recognition run | `GET /revenue-runs/{id}`, `POST /revenue-runs/{id}/reverse` |
+| `reverseRevenueRecognitionRun` | Reverse a revenue recognition run | `POST /revenue-runs/{id}/reverse` |
 
 ## sales
 
-### With a screen (27)
+### With a screen (31)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -1101,10 +1102,14 @@ An operation without a screen is in one of four categories:
 | `confirmSalesOrder` | Confirm a sales order | `POST /sales-orders/{id}/confirm` |
 | `rejectSalesOrderCreditBlock` | Reject a blocked sales order | `POST /sales-orders/{id}/reject-credit` |
 | `releaseSalesOrderCreditBlock` | Release a sales order's credit block | `POST /sales-orders/{id}/release-credit` |
+| `changeSalesPrices` | Change many sales prices at once | `POST /sales-prices/change` |
+| `previewSalesPriceChange` | Preview a mass change of sales prices | `GET /sales-prices/change`, `POST /sales-prices/change` |
+| `uploadSalesPrices` | Load sales prices from a file | `POST /sales-prices/upload` |
+| `previewSalesPriceUpload` | Preview a file of sales prices | `POST /sales-prices/upload/preview` |
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (29)
+### Without a screen (25)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1132,10 +1137,6 @@ An operation without a screen is in one of four categories:
 | `getSalesOrderUpload` | Get an upload of a customer's purchase order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
 | `withdrawSalesOrderItemRejection` | Withdraw the rejection of a sales order item's rest | undecided | No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection. |
 | `captureSalesOrder` | Capture a customer's purchase order into a draft sales order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
-| `changeSalesPrices` | Change many sales prices at once | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
-| `previewSalesPriceChange` | Preview a mass change of sales prices | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
-| `uploadSalesPrices` | Load sales prices from a file | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
-| `previewSalesPriceUpload` | Preview a file of sales prices | undecided | No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276). |
 | `getSalesPrice` | Get a sales price | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 
 ## shipping
@@ -1183,11 +1184,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 261 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 269 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 87 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 90 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

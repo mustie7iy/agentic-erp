@@ -99,9 +99,12 @@ type OpenItems interface {
 	Closed(ctx context.Context, refs []ledger.ItemRef) (map[ledger.ItemRef]bool, error)
 }
 
-// Partners names business partners by number and name (partner context).
+// Partners names business partners by number and name, and tells the
+// languages they are written to in, which a dunning letter is chosen by
+// (partner context, V071).
 type Partners interface {
 	Names(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.Named, error)
+	Languages(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // Settings reads the active configuration: a company's dunning levels
@@ -132,6 +135,9 @@ type Endpoints struct {
 	Accounts Accounts
 	// Payments reads the incoming payment a case is opened from (V078).
 	Payments Payments
+	// Mail is the tenant's mail server a run's notices are e-mailed over
+	// (V071, integration.Mail).
+	Mail MailServers
 	// Now is the clock a dunning block's end date is judged by, against
 	// the company's today; nil: the wall clock.
 	Now func() time.Time

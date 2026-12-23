@@ -3383,7 +3383,7 @@
        {
         "s": "D",
         "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
-        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · no reverse action on the screens (unscreened.go: reverseRevenueRecognitionRun undecided) · ADR-0068 As built V047",
+        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · the reversal's form on the run's page since lane scr141 (revrec_runs.go revRecRunReverse, TestRevRecRunReverseStubbed, e2e TestRoundTripsOfRevenueContracts) · ADR-0068 As built V047",
         "src": "po:2026-12-09 · adr:ADR-0068",
         "c": []
        },
@@ -3514,8 +3514,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales order's credit is checked again when an outbound delivery of it is created, the order blocked when its customer's exposure is over the limit so that its goods issue waits for a credit manager's release, and when a change moves the value of an order blocked for credit, the block lifted when the order now fits within the limit and kept with the value checked when it does not",
+        "r": "V063 · docs/design/adr/0066-credit-limits.md As built V063 · migration 000636 · internal/sales/credit.go deliveryCheck, blockedCheck · SalesOrderCreditBlocked occasion · sales.sales_order.check_credit · TestCreditCheckedAtDelivery, TestOrderChangeCreditCheck, TestSalesOrderCreditRecheckRules, TestSalesOrderCreditRecheckRecord, TestSalesOrderCreditRecheckDown · walkthrough step_credit_recheck",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0066",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order credit block variants: checking again at delivery and when an order changes, automatic release when a payment brings the customer within the limit, approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: order credit block variants: automatic release when a payment brings the customer within the limit, approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T77b, Later · ADR-0066 As built T77e, T77f",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -3654,8 +3661,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V071 (1/2): a credit controller reads a dunning notice written out as the letter its customer is sent: the company's text for the notice's level in the customer's language, else the level's first, else the shipped English text, with the notice's values in place of the placeholders; the letters are the tenant's configuration per level and language, tier 2",
+        "r": "V071 · ADR-0065 As built V071 · 03-data-model §3.5 (dunning.letters) · companies[].dunning.letters (config.DunningLetter, LetterPlaceholders, ParseLetter) · GET /v1/dunning-runs/{id}/notices/{notice_id}/letter (getDunningLetter, DunningLetter) · partner.Payees.Languages · TestDunningLettersValid, TestParseLetter, TestDunningLetterChosen, TestDunningLettersTier, TestDunningLetterWritten, TestDunningLetterShipped, TestDunningLetterNotFound, TestDunningLetterOfABlockedCustomer, TestDunningLetterWrittenAroundValidation, TestLetterValuesKeptToTheirLine · platform/plaintext (TestLine) · walkthrough step_dunning_letters (step 198)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0065",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V071 (2/2): a credit controller e-mails a confirmed dunning run's letters to its customers over the tenant's own SMTP submission server (an email connector, its password a tenant secret, never in the clear), to each customer's dunning address in the company; sent after the commit from the run's outbox rows, a failed send tried again and then kept failed, sent again with the run; every send audited without the address",
+        "r": "V071 · ADR-0065 As built V071 (slice 2) · 03-data-model §3.27 (dunning_recipient, dunning_email) · migration 000644 · connector kind email (integration.Mail, mailSettings, mailServerFree, checkOneActive; 409 integration.mail_server_exists) · platform/smtpclient (Send, StartTLS/TLS, Error, ErrInsecure), smtptest, smtptest/smtpstub · POST /v1/dunning-runs/{id}:send, GET /v1/dunning-runs/{id}/emails, GET/POST /v1/dunning-recipients, PATCH /v1/dunning-recipients/{id} (sendDunningRun, listDunningEmails, listDunningRecipients, createDunningRecipient, updateDunningRecipient: DunningEmail, DunningEmailPage, DunningRunSent, DunningRecipient, DunningRecipientCreate, DunningRecipientUpdate, DunningRecipientPage) · collections.SendRun, Mailer, MailServers, AddRecipient, ChangeRecipient · app.DunningMailer, Config.SMTPControl/SMTPRoots · ERP_WALKTHROUGH_SMTP(_CA) · records.Inventory (dunning_recipient.email, dunning_email.recipient/subject/body) · TestSendDunningRun, TestSendDunningRunRefused, TestDunningMailOutcomes, TestDunningMailSettled, TestDunningRecipients, TestDunningMailDatabaseFailures, TestMailConnectorSettings, TestOneMailServer, TestMailServer, TestDunningRecipientRules, TestDunningEmailRules, TestDunningEmailsDownRefused, TestSend, TestSendRefused, TestSendUnreached, TestLongSubjectFolded (smtpclient) · walkthrough step_dunning_emails (step 199)",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0065",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: dunning variants: letters and e-mails, procedures per customer, charges and minimum amounts per currency, blocks in the collection worklist, scheduled and large runs as a workflow, a cancellation's reversal on a date of its own, tax on dunning charges (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: dunning variants: procedures per customer, charges and minimum amounts per currency, blocks in the collection worklist, scheduled and large runs as a workflow, a cancellation's reversal on a date of its own, tax on dunning charges (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T76b, Later · docs/design/plan-depth-1.md §T76e, Later · docs/design/plan-depth-3.md §dun, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -5854,7 +5875,7 @@
        {
         "s": "D",
         "t": "A sales representative revises an open quotation that is still valid, at the version read: items' quantities, items added and removed and its validity in one revision, the changed items priced again on the quotation's own date; each revision is kept, numbered from 2, with who, when, its reason and its values before and after, the quotation shows its revision number, and an accepted, rejected or expired quotation is not revised; an order from the accepted quotation copies its items as they stand",
-        "r": "T78a2 · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
+        "r": "T78a2 · V242 of the approved list (po:2026-12-02), changing a quotation and keeping its versions, is this leaf: built here, nothing more to build · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
         "src": "split:T78a · po:2026-11-10",
         "c": []
        },
@@ -5944,13 +5965,6 @@
        },
        {
         "s": "T",
-        "t": "later: a sales order's credit checked again when its value changes downward (an item's rest rejected, a quantity cut, an item removed), so that a blocked order whose value drops within its customer's limit is released by the check; today a lower value leaves the block as it is and a person releases it, and only a raise runs the credit check of the increase (T77e, T77f, T78g)",
-        "r": "ADR-0066 As built T77e, T77f · ADR-0067 As built T78f, T78g · internal/sales/order_change.go valued, increaseCheck · TestRejectedRestOfABlockedOrder, TestWithdrawalOfABlockedOrReleasedOrder",
-        "src": "po:2026-12-02",
-        "c": []
-       },
-       {
-        "s": "T",
         "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
@@ -5971,8 +5985,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V259: a sales representative sets a configured delivery block on a sales order when it is created or by a change, and removes it by a change: while it stands the order takes no delivery (no confirmation, no outbound delivery, no goods issue), each change kept with the block before and after, and the list finds the blocked orders",
+        "r": "V259 · migration 000637 · internal/sales/delivery_block.go, orders.go, order_change.go, deliveries.go, shipments.go · internal/config Sales.DeliveryBlocks (sales.delivery_blocks) · delivery_block_code on createSalesOrder and changeSalesOrder · SalesOrder.delivery_block_code, delivery_block · SalesOrderChange.delivery_block_changed · listSalesOrders delivery_blocked · SalesOrderChanged.delivery_block_code · 409 sales.order_delivery_blocked, 422 sales.unknown_delivery_block · TestOrderDeliveryBlocked, TestOrderDeliveryBlockKept, TestDeliveryBlockFailures, TestDeliveryBlocked, TestSalesOrderDeliveryBlockRules, TestSalesOrderDeliveryBlockRevert, TestDeliveryBlockRead · ADR-0067 As built V259 · scripts/walkthrough.sh step_order_delivery_block",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V260: a sales representative sets a customer's partial delivery rule in its sales data for a company, allowed or complete_item, and each order of the customer there takes the rule it had when created and keeps it: under complete_item an item is delivered in full in one delivery, by a confirmation, an outbound delivery or a goods issue, and keeps its quantity once something of it is delivered or held",
+        "r": "V260 · migration 000638 · internal/sales/partial_delivery.go, sales_data.go, orders.go, deliveries.go, shipments.go, order_change.go · partial_delivery on createCustomerSalesData, updateCustomerSalesData, CustomerSalesData, SalesOrder · CustomerSalesDataChanged.partial_delivery, partial_delivery_before · 422 sales.unknown_partial_delivery, 422/409 sales.partial_delivery_not_allowed · TestPartialDeliveryRule, TestPartialDeliveryRuleRefused, TestPartialDeliveryRules, TestSalesPartialDeliveryRules, TestSalesPartialDeliveryRevert · ADR-0067 As built V260 (complete delivery of the whole order and the delivery tolerances not built: tolerances wait for the product owner) · scripts/walkthrough.sh step_order_partial_delivery",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order-to-delivery variants: the outbound delivery document, picking, packing and goods issue with their stock movement and cost of goods sold (Supply chain, outside the required scope), availability check, delivery blocks, partial delivery rules and tolerances, reversing a confirmation, proof of delivery, delivery notes (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: order-to-delivery variants: the outbound delivery document, picking, packing and goods issue with their stock movement and cost of goods sold (Supply chain, outside the required scope), availability check, complete delivery of the whole order, delivery tolerances, reversing a confirmation, proof of delivery, delivery notes (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78c, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -6111,8 +6139,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V277: at cutover a migration run takes SAP's sales condition records over as the company's price records (A004, A005, A305 with KONP): rehearsed first, recorded in a price batch of origin sap per company with their audit records, each kept by its condition record number and reconciled; condition types, calculation types, scales, units, currencies, materials and customers the platform cannot map held back per record with their reasons, never guessed",
+        "r": "V277 · ADR-0067 As built V277 · docs/migration.md Sales prices · db/migrations/000635 (origin sap) · internal/sap/prices.go · internal/integration/prices.go, pricesload.go, pricesreconcile.go · internal/sales/price_migration.go · internal/app/prices.go · MigrationRunReport.price_batches, MigrationLoadedCounts.prices, MigrationExtractCounts a004 a005 a305 konp konm konw · sales.price_takeover_invalid · TestMigratedPrices, TestPriceQualityGate, TestPriceTakeOverRefused, TestPriceDatabaseFailures, TestMigratedPricesInTwoCompanies, TestPercentagesOfAnExternalExtract, TestPricesTakenOver, TestPriceTakeOverDatabaseFailures (sales), TestFilterScopeKeepsTheScopesPrices, TestSalesPriceBatchSAPDown · walkthrough step_migrate",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, repricing a document, prices taken over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, repricing a document (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -6195,8 +6230,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V287: a sales representative enters a service or a charge billed as ordered (billing_basis order); once the order is confirmed the billing clerk bills it with no delivery, beside the items billed as delivered (POST /v1/billing-documents)",
+        "r": "V287 · migrations 000642, 000643 · internal/sales/items.go, billing.go, order_change.go, rejection.go · SalesItemCreate and SalesItem billing_basis · sales.billed_by_delivery · ADR-0067 As built V287 · scripts/walkthrough.sh step_billing_without_delivery",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: billing document variants: collective billing and invoice splits, billing plans, milestones and down payment requests, pro forma invoices, billing without delivery, intercompany billing, the billing due list as a scheduled run, the invoice as a document sent to the customer and as an e-invoice (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: billing document variants: collective billing and invoice splits, billing plans, milestones and down payment requests, pro forma invoices, intercompany billing, the billing due list as a scheduled run, the invoice as a document sent to the customer and as an e-invoice (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T79a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -6881,8 +6923,22 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V400 Batches named at picking: a pick of a delivery's item of a batch-managed material names the batches what is picked and not issued leaves from, one line per batch, adding up to it and checked against each batch's unrestricted stock at the storage location (a read, nothing reserved); the goods issue issues them unless its body names the item, checking each batch again under inventory's locks; a pick naming none, or a partial goods issue of the item, drops them",
+      "r": "V400 · ADR-0083 As built V400 · db/migrations/000639 · shipping.outbound_delivery_pick_line, outbound_delivery_item.pick_no · lines on POST /v1/outbound-deliveries/{id}:pick's items, picked_lines on a delivery's items and on OutboundDeliveryChanged · inventory.Endpoints.HeldBatches · shipping.batch_repeated, .unknown_batch, .pick_quantity_mismatch, .insufficient_batch_stock · TestPickBatches, TestPickBatchesReplaced, TestPickBatchesRefused, TestPickBatchesInexact, TestPickBatchesPartlyIssued, TestPickBatchesGoneAtIssue, TestDeliveryPickLines · walkthrough step_picking_tracked (step 196)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "V415 Serial numbers named at picking: a pick line of a delivery's item of a serial-managed material names its units' serial numbers (with its batch for a batch-managed one, on one or more lines without a batch otherwise), one per unit of the base unit, each in stock at the storage location (a read, nothing reserved) and named once in the delivery's picks; the goods issue issues them unless its body names the item, inventory taking each under its lock",
+      "r": "V415 · ADR-0083 As built V415 · db/migrations/000640, 000641 · outbound_delivery_pick_line.serial_numbers, batch nullable · serial_numbers on POST /v1/outbound-deliveries/{id}:pick's lines, on picked_lines and on OutboundDeliveryChanged · inventory.Endpoints.HeldSerials · shipping.batch_required, .batch_not_allowed, .serial_count_mismatch, .serial_not_allowed, .serial_not_in_stock, .serial_repeated · TestPickSerials, TestPickSerialsRefused, TestHeldSerials, TestDeliveryPickSerials · walkthrough step_picking_tracked (step 196)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0083",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5, batches named at picking as V400)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []
@@ -6924,7 +6980,7 @@
      },
      {
       "s": "T",
-      "t": "later: serial number variants: a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3, the SAP stock take-over as S2g4, counts as S2c6)",
+      "t": "later: serial number variants: a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3, the SAP stock take-over as S2g4, counts as S2c6; serial numbers named at picking as V415)",
       "r": "docs/design/plan-supply-chain.md §S2g, Later",
       "src": "baseline",
       "c": []

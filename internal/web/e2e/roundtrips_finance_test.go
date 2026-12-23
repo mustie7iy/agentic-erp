@@ -340,7 +340,8 @@ func obligationsOf(t *testing.T, s stack, who pgtest.Actor, contract string) str
 // created (a button: the order is the page's), its first obligation set
 // over 2026 (refused first for a price that is no amount) and the
 // contract activated (a button); then recognition run for June (refused
-// first for a period that is no number).
+// first for a period that is no number) and that run reversed with its
+// reason (refused without one).
 func TestRoundTripsOfRevenueContracts(t *testing.T) {
 	endToEnd(t)
 	s := newRecognizing(t)
@@ -391,6 +392,26 @@ func TestRoundTripsOfRevenueContracts(t *testing.T) {
 		wrong: map[string]string{"fiscal_year": "2026", "period": "June"}, field: "period", right: map[string]string{"period": "6"},
 		read: runs, want: "2026/5,2026/6", done: "The run is posted.", shown: []string{"2026"},
 		list: "/revenue-runs", listed: []string{"2026"}})
+
+	inForce := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s.stack, who, "/v1/revenue-recognition-runs") {
+			out = append(out, fmt.Sprintf("%v/%v reversed=%v", r["fiscal_year"], r["fiscal_period"], r["reversal_reason"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	var june string
+	for _, r := range apiItems(t, s.stack, who, "/v1/revenue-recognition-runs") {
+		if fmt.Sprint(r["fiscal_period"]) == "6" {
+			june = fmt.Sprint(r["id"])
+		}
+	}
+	roundTrip(t, v, trip{route: "POST /revenue-runs/{id}/reverse", page: "/revenue-runs/" + june, form: "revrec-run-reverse",
+		wrong: map[string]string{"reason": ""}, field: "reason", right: map[string]string{"reason": "Run before the June invoices"},
+		read: inForce, want: "2026/5 reversed=<nil>,2026/6 reversed=Run before the June invoices", done: "The run was reversed",
+		shown: []string{"Run before the June invoices"}, list: "/revenue-runs", listed: []string{"Reversed"}})
 }
 
 // TestRoundTripsOfARevaluation: March's revaluation previewed and posted

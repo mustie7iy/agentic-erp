@@ -760,13 +760,14 @@ type Invoker interface {
 	// Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built
 	// T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row
 	// lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already
-	// cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered (409
-	// `sales.order_delivered`): since only what is delivered is billed, nothing of a cancelled order is
-	// billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built
-	// T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's
-	// open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted.
-	// Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the
-	// cancelled order. Human-only (`x-agent: false`).
+	// cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered or billed
+	// (409 `sales.order_delivered`): only what is delivered is billed, but for an item billed as ordered
+	// (V287), whose billing holds the order as a delivery does, so nothing of a cancelled order is billed.
+	// A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A
+	// cancelled order takes no change, delivery or billing document, and leaves the customer's open orders
+	// (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and
+	// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:cancel
 	CancelSalesOrder(ctx context.Context, request *ReasonInput, params CancelSalesOrderParams) (CancelSalesOrderRes, error)
@@ -939,11 +940,15 @@ type Invoker interface {
 	// that stand again. A change that raises a confirmed order's net value checks the customer's credit
 	// for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
 	// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
-	// whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a
-	// plant takes no item of a material kept in stock that the change adds or whose quantity it changes
-	// (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not
-	// be checked. A confirmed order with a plant has the items the change adds, and those whose quantity
-	// it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+	// whatever an earlier release; a lower value leaves the block as it is. A change that moves the value
+	// of an order blocked for credit, up or down, checks the order again whole, as its confirmation did
+	// (V063): within the limit the block is lifted (`credit_block` `none`, the change kept with
+	// `credit_block_before` `blocked`), over it the order stays blocked, its block keeping the day it
+	// began and taking the value checked (`getCreditBlockWorklist`). A confirmed order without a plant
+	// takes no item of a material kept in stock that the change adds or whose quantity it changes (422
+	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
+	// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
+	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
 	// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
 	// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
 	// later line (its part on the lead time) first; only the rest, the quantity added with what its last
@@ -966,7 +971,14 @@ type Invoker interface {
 	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
 	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
+	// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
+	// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
+	// `sales.order_item_not_rejectable`) until its billing documents are cancelled. `delivery_block_code`
+	// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+	// null, removes the order's block (V259); the change keeps the block before and after. Of an order
+	// delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
+	// (422 `sales.partial_delivery_not_allowed`).
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)
@@ -1451,7 +1463,10 @@ type Invoker interface {
 	// `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 	// shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 	// with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-	// `listSalesDeliveries`. Human-only (`x-agent: false`).
+	// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+	// `sales.order_delivery_blocked`, V259) until a change removes its block. Of an order delivered
+	// `complete_item` (V260) a delivery takes all of an item at once, none of it delivered or held before
+	// (422 `sales.partial_delivery_not_allowed` naming the item's quantity).
 	//
 	// POST /v1/sales-orders/{id}/deliveries
 	ConfirmSalesDelivery(ctx context.Context, request *SalesDeliveryCreate, params ConfirmSalesDeliveryParams) (ConfirmSalesDeliveryRes, error)
@@ -1881,27 +1896,31 @@ type Invoker interface {
 	//
 	// Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the
 	// quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of
-	// the order billed, at the order's price. The order is one of a company the caller may act in (422
+	// the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a
+	// service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier
+	// documents billed, with no delivery. The order is one of a company the caller may act in (422
 	// `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests
 	// for one order wait for one another and no quantity is billed twice. An item's amount is the order
 	// item's net value × the quantity billed so far, this document included, ÷ the quantity ordered,
 	// rounded half away from zero to the currency's minor unit, less what earlier documents billed of it:
 	// the documents of an item billed in full add up to its net value to the minor unit, the last taking
 	// the remainder. A quantity whose amount would round to zero is left for a later document. An order
-	// with nothing to bill, because nothing is delivered that is not billed, is refused (422
-	// `sales.nothing_to_bill`). The document is dated `billing_date`, else the company's date today in its
-	// time zone, and numbered from the company's `billing_document` number range of that date's fiscal
-	// year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company
-	// without the range). An order's items are not changed in the first version, so an order one of whose
-	// billed items names an account that can no longer be posted in the company, or a tax code that is no
-	// output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does
-	// not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate,
-	// or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable`
-	// naming `sales_order_id`, with the item in the message). The document is created `created`; each
-	// order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are
-	// net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published
-	// as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created.
-	// Human-only (`x-agent: false`).
+	// with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that
+	// is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item
+	// billed as ordered, with nothing else to bill, is refused as its delivery would be (409
+	// `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today
+	// in its time zone, and numbered from the company's `billing_document` number range of that date's
+	// fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a
+	// company without the range). An order's items are not changed in the first version, so an order one
+	// of whose billed items names an account that can no longer be posted in the company, or a tax code
+	// that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its
+	// code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5
+	// each emirate, or one the code does not levy), cannot be billed on that date (422
+	// `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document
+	// is created `created`; each order item's `billed_quantity` rises by what was billed and the order's
+	// `version` moves. Amounts are net; nothing is posted until the document is posted
+	// (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same
+	// `Idempotency-Key` answers the document created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/billing-documents
 	CreateBillingDocument(ctx context.Context, request *BillingDocumentCreate, params CreateBillingDocumentParams) (CreateBillingDocumentRes, error)
@@ -2338,22 +2357,24 @@ type Invoker interface {
 	//
 	// Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a
 	// customer, from memory): what selling to the customer there needs beyond its company data, now its
-	// customer price group. A quotation or sales order item of the customer in the company that is priced
-	// from the price records takes the customer's own record first, then the one for its price group, then
-	// the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business
-	// partner with the customer role that is not blocked for posting in the company (422
-	// `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable`
-	// otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422
-	// `sales.unknown_price_group` naming `price_group`); without one the customer takes the general
-	// records. A customer has one sales data per company: a second is refused (409
-	// `sales.customer_sales_data_exists`), and the first is found with
+	// customer price group and its partial delivery rule. A quotation or sales order item of the customer
+	// in the company that is priced from the price records takes the customer's own record first, then the
+	// one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The
+	// customer is an active business partner with the customer role that is not blocked for posting in the
+	// company (422 `request.reference_not_found` naming `customer_id` for an unknown one,
+	// `sales.customer_not_usable` otherwise). A price group is one of the active configuration's
+	// (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the
+	// customer takes the general records. A customer has one sales data per company: a second is refused
+	// (409 `sales.customer_sales_data_exists`), and the first is found with
 	// `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 	// `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
 	// data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so
 	// maintaining prices and assigning customers to price groups can be held by different roles
 	// (segregation of duties, product owner 2026-11-18). Audited, and published as
 	// CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created.
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). `partial_delivery` (V260) is the customer's partial delivery rule in
+	// the company, `allowed` or `complete_item` (422 `sales.unknown_partial_delivery` otherwise),
+	// `allowed` when absent; each order of the customer there takes it when it is created and keeps it.
 	//
 	// POST /v1/customer-sales-data
 	CreateCustomerSalesData(ctx context.Context, request *CustomerSalesDataCreate, params CreateCustomerSalesDataParams) (CreateCustomerSalesDataRes, error)
@@ -2480,6 +2501,20 @@ type Invoker interface {
 	//
 	// POST /v1/dunning-blocks
 	CreateDunningBlock(ctx context.Context, request *DunningBlockCreate, params CreateDunningBlockParams) (CreateDunningBlockRes, error)
+	// CreateDunningRecipient invokes createDunningRecipient operation.
+	//
+	// Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071):
+	// `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the
+	// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+	// business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address
+	// an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer
+	// has one address per company (409 `collections.recipient_exists`); it is changed with
+	// `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit
+	// record names the customer, not the address, and no event is published. A retry with the same
+	// `Idempotency-Key` answers the address added. Human-only (`x-agent: false`).
+	//
+	// POST /v1/dunning-recipients
+	CreateDunningRecipient(ctx context.Context, request *DunningRecipientCreate, params CreateDunningRecipientParams) (CreateDunningRecipientRes, error)
 	// CreateDunningRun invokes createDunningRun operation.
 	//
 	// Starts a dunning run for a company at a key date and answers its proposal (ADR-0065 §3-§5, T76a):
@@ -3293,12 +3328,25 @@ type Invoker interface {
 	// delivery is created `created`, `not_picked`, dated and numbered from its company's
 	// `outbound_delivery` range of the fiscal year of the company's date today (422
 	// `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as
-	// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery created.
-	// Human-only (`x-agent: false`). An item of a batch-managed or serial-managed material is delivered as
-	// any (S2f2, S2g2): its goods issue names its batches and serial numbers
-	// (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
-	// with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-	// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+	// OutboundDeliveryChanged. The order's credit is checked again (V063; ADR-0066, As built V063) unless
+	// a credit manager released its block: when the customer's exposure, which holds what is open of the
+	// order, is more than its credit limit in effect, the delivery is created all the same and the order
+	// is blocked for credit (`credit_block` `blocked`, its audit record `sales.sales_order.check_credit`,
+	// SalesOrderChanged and SalesOrderCreditBlocked with `occasion` `delivery`; the answer's
+	// `sales_order_credit_blocked` true), so its goods issue is refused (409 `sales.order_credit_blocked`)
+	// until a credit manager releases the block (`releaseSalesOrderCreditBlock`) or rejects the order once
+	// the delivery is cancelled. An order of the customer whose value cannot be calculated for the
+	// exposure is refused as a confirmation is (422 `sales.unknown_tax_code`, `ledger.no_exchange_rate`).
+	// A retry with the same `Idempotency-Key` answers the delivery created. Human-only (`x-agent: false`).
+	// An item of a batch-managed or serial-managed material is delivered as any (S2f2, S2g2): its goods
+	// issue names its batches and serial numbers (`postOutboundDeliveryGoodsIssue`). A delivery at a plant
+	// an active `gts` connector names is created with its `trade_compliance` `pending` (S2s): a trade
+	// compliance service screens it (`listGTSMessages`), and its goods issue waits for the service's
+	// release, or a person's. An order blocked for delivery is refused (409
+	// `sales.order_delivery_blocked`, V259). Of an order delivered `complete_item` (V260) a delivery takes
+	// all of an item at once, none of it delivered or held before (422
+	// `sales.partial_delivery_not_allowed`); without items it takes the items open in full and leaves the
+	// others.
 	//
 	// POST /v1/outbound-deliveries
 	CreateOutboundDelivery(ctx context.Context, request *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (CreateOutboundDeliveryRes, error)
@@ -3914,7 +3962,10 @@ type Invoker interface {
 	// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
 	// to its items priced from the price records, each item keeping its part as a condition marked
 	// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
-	// answers the order created. Human-only (`x-agent: false`).
+	// answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the
+	// configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that
+	// field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is,
+	// but takes no delivery until a change removes the block.
 	//
 	// POST /v1/sales-orders
 	CreateSalesOrder(ctx context.Context, request *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error)
@@ -5479,16 +5530,18 @@ type Invoker interface {
 	// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
 	// latest first). Each shows its number, version and date, its customer's id, number and name, its
 	// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
-	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
-	// change that blocked it checked it; absent for an order blocked before the block's value was
-	// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
-	// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
-	// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
-	// change that blocked the order until its release or rejection; an order released and blocked again by
-	// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
-	// order; a page token is bound to the company, the customer filter and the order. A legal entity the
-	// caller cannot act in is 404; without an active configuration to read the company's time zone from,
-	// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the
+	// change or the outbound delivery's creation that blocked it valued it, or the latest change that kept
+	// it blocked (V063); absent for an order blocked before the block's value was recorded), when it was
+	// blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the
+	// company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone
+	// (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound
+	// delivery's creation that blocked the order until its release or rejection, or until a change brings
+	// the order within the limit (V063); a change that keeps it blocked keeps its `blocked_at`; an order
+	// released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged
+	// by cursor in the worklist's order; a page token is bound to the company, the customer filter and the
+	// order. A legal entity the caller cannot act in is 404; without an active configuration to read the
+	// company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 	//
 	// GET /v1/credit-block-worklist
 	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
@@ -5742,6 +5795,25 @@ type Invoker interface {
 	//
 	// GET /v1/dunning-blocks/{id}
 	GetDunningBlock(ctx context.Context, params GetDunningBlockParams) (GetDunningBlockRes, error)
+	// GetDunningLetter invokes getDunningLetter operation.
+	//
+	// A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071,
+	// ADR-0065 As built V071): a subject and a body in the company's text for the notice's level
+	// (`companies[].dunning.letters` of the configuration) in the customer's language (the business
+	// partner's `language`); where the company has none in that language, its first letter of the level as
+	// configured; where it has none for the level, the product's shipped English text (`source` says
+	// which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and
+	// `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`),
+	// `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as
+	// the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by
+	// item number: its document number, reference (`-` for none), net due date, days overdue and amount in
+	// its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's
+	// status. The name of a customer whose personal data is blocked is masked to a caller who may not read
+	// it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that
+	// does not exist, and so is a notice of another run.
+	//
+	// GET /v1/dunning-runs/{id}/notices/{notice_id}/letter
+	GetDunningLetter(ctx context.Context, params GetDunningLetterParams) (GetDunningLetterRes, error)
 	// GetDunningRun invokes getDunningRun operation.
 	//
 	// One dunning run (ADR-0065 §3, T76a) with its company's code and name, its key date, its status and
@@ -8152,6 +8224,20 @@ type Invoker interface {
 	//
 	// GET /v1/dunning-blocks
 	ListDunningBlocks(ctx context.Context, params ListDunningBlocksParams) (ListDunningBlocksRes, error)
+	// ListDunningEmails invokes listDunningEmails operation.
+	//
+	// The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its
+	// status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused
+	// or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went),
+	// its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice
+	// never queued, its customer without a dunning address in the company. A run never sent lists every
+	// notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the
+	// mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then
+	// notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a
+	// company the caller may not act in is not found (404).
+	//
+	// GET /v1/dunning-runs/{id}/emails
+	ListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (ListDunningEmailsRes, error)
 	// ListDunningNotices invokes listDunningNotices operation.
 	//
 	// The notices a dunning run proposed (ADR-0065 §3-§4, T76a), one per customer: the customer's number
@@ -8164,6 +8250,14 @@ type Invoker interface {
 	//
 	// GET /v1/dunning-runs/{id}/notices
 	ListDunningNotices(ctx context.Context, params ListDunningNoticesParams) (ListDunningNoticesRes, error)
+	// ListDunningRecipients invokes listDunningRecipients operation.
+	//
+	// The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071,
+	// ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one
+	// customer (`customer_id`).
+	//
+	// GET /v1/dunning-recipients
+	ListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (ListDunningRecipientsRes, error)
 	// ListDunningRuns invokes listDunningRuns operation.
 	//
 	// The dunning runs of the companies the caller may act in (ADR-0065 §3, T76a), each as
@@ -9201,6 +9295,8 @@ type Invoker interface {
 	// quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 	// billed and returned quantities. Filtered by company, customer, status, credit block, document
 	// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+	// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+	// (false) (V259).
 	//
 	// GET /v1/sales-orders
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)
@@ -9746,8 +9842,24 @@ type Invoker interface {
 	// when every item is picked in full, `partly_picked` between. Audited, and published as
 	// OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
 	// issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
-	// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
-	// Human-only (`x-agent: false`).
+	// held against the stock. Batches and serial numbers named at picking (V400, V415; ADR-0083 As built
+	// V400, V415): an item of a batch-managed or serial-managed material may name, in `lines`, what is
+	// picked and not issued, one line per batch it leaves from (422 `shipping.batch_repeated`; the batch
+	// required for a batch-managed material, 422 `shipping.batch_required`, refused for another,
+	// `shipping.batch_not_allowed`), each with the serial numbers of its units for a serial-managed
+	// material, one per unit of the base unit (422 `shipping.serial_count_mismatch`; refused for another,
+	// `shipping.serial_not_allowed`), each in stock at the storage location (422
+	// `shipping.serial_not_in_stock`) and named once in the delivery's picks (422
+	// `shipping.serial_repeated`), each a quantity more than zero in the item's unit (422
+	// `shipping.invalid_quantity`, `shipping.unit_mismatch`, `shipping.inexact_quantity`) of a batch of
+	// the material by number (422 `shipping.unknown_batch`), together the quantity picked less what its
+	// partial goods issues took (422 `shipping.pick_quantity_mismatch`), and, with the delivery's other
+	// lines naming the batch, at most what the storage location holds of it now, unrestricted, in the base
+	// unit (422 `shipping.insufficient_batch_stock`); an item of another material names none (422
+	// `shipping.item_not_tracked`). Nothing is reserved: the goods issue checks each batch again under
+	// inventory's locks. The item's `picked_lines` show them, and its goods issue issues them unless its
+	// body names the item; a pick of the item without `lines` drops them. A retry with the same
+	// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`).
 	//
 	// POST /v1/outbound-deliveries/{id}:pick
 	PickOutboundDelivery(ctx context.Context, request *OutboundDeliveryPick, params PickOutboundDeliveryParams) (PickOutboundDeliveryRes, error)
@@ -10159,7 +10271,11 @@ type Invoker interface {
 	// date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued.
 	// No batch is chosen for the person (batch determination is Later). The delivery's items name what
 	// each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-	// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
+	// serial number yet, so such an item is refused there too (its report re-picks the item naming no
+	// batches, which drops any a person's pick named, V400). An item whose latest pick named its batches
+	// or serial numbers (V400, V415, `picked_lines`) and that the body does not name issues them, each
+	// checked as an entry naming it is (a refusal of one names no field of the request); naming it in the
+	// body issues what the body names instead. After partial goods issues (S2b5;
 	// `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
 	// item and they did not take, which is what an item's entries add up to, and gives back to the order
 	// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
@@ -10168,7 +10284,10 @@ type Invoker interface {
 	// material whose status at a plant the movement moves it at is in force on the posting date and
 	// refuses goods movements is refused, naming the material, the plant and the status (422
 	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-	// are posted whatever the status.
+	// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+	// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block. Of an order
+	// delivered `complete_item` (V260) the goods issue issues all the delivery holds of each item: one
+	// picked short is refused (409 `sales.partial_delivery_not_allowed`).
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
@@ -10204,7 +10323,9 @@ type Invoker interface {
 	// the goods issue's permission. A material whose status at a plant the movement moves it at is in
 	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
 	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-	// count's differences are posted whatever the status.
+	// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+	// after it was created is refused (409 `sales.order_delivery_blocked`, V259). An order delivered
+	// `complete_item` takes no partial goods issue (409 `sales.partial_delivery_not_allowed`, V260).
 	//
 	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
@@ -10879,12 +11000,13 @@ type Invoker interface {
 	// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
 	// blocked again by a change after something of it was delivered, or while an outbound delivery holds
 	// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
-	// stays, and only what is delivered is billed. A blocked order counts in no exposure
-	// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
-	// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
-	// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
-	// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
-	// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+	// stays, and what is billed, which is delivered but for an item billed as ordered (V287). A blocked
+	// order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's
+	// exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068,
+	// As built T81e), as a cancelled order's does. Rejecting is by the release's permission,
+	// `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with
+	// the order's final state. A retry with the same `Idempotency-Key` answers the rejected order.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:rejectCreditBlock
 	RejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error)
@@ -12104,6 +12226,33 @@ type Invoker interface {
 	//
 	// POST /v1/reports/{id}:schedule
 	ScheduleReport(ctx context.Context, request *ReportScheduleSet, params ScheduleReportParams) (ScheduleReportRes, error)
+	// SendDunningRun invokes sendDunningRun operation.
+	//
+	// E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP
+	// submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active
+	// integration connector of the kind `email` (`createConnector`), its password a secret under the
+	// tenant's own vault namespace. Each notice whose customer has a dunning address in the company
+	// (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no
+	// attachment, and queued in this request's transaction; it is sent after the commit, from the
+	// connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the
+	// send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or
+	// sent already is left as it is, so sending the run again queues only what was not: a notice whose
+	// customer has an address since, and a `failed` one, queued again to the customer's address and in the
+	// letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is
+	// queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the
+	// server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it
+	// `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's
+	// version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run,
+	// so the same tag sends it again). A run that is not `confirmed` is refused (409
+	// `collections.invalid_status`), as is a tenant without an active `email` connector (409
+	// `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation
+	// wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the
+	// run, the notice and the customer's number, never the address or the text; no event is published. A
+	// retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the
+	// caller may not act in is not found (404). Human-only (`x-agent: false`).
+	//
+	// POST /v1/dunning-runs/{id}:send
+	SendDunningRun(ctx context.Context, params SendDunningRunParams) (SendDunningRunRes, error)
 	// SendOutgoingEInvoice invokes sendOutgoingEInvoice operation.
 	//
 	// Sends a valid outgoing e-invoice through an `einvoice_provider` connector to the company's
@@ -12822,7 +12971,9 @@ type Invoker interface {
 	// is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit
 	// record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of
 	// the one field that changes. Sales data of a company the caller may not act in is not found (404).
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). It changes the price group, the partial delivery rule
+	// (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it
+	// is. A new rule holds for the orders created from then on; those created before keep theirs.
 	//
 	// PATCH /v1/customer-sales-data/{id}
 	UpdateCustomerSalesData(ctx context.Context, request *CustomerSalesDataUpdate, params UpdateCustomerSalesDataParams) (UpdateCustomerSalesDataRes, error)
@@ -12859,6 +13010,18 @@ type Invoker interface {
 	//
 	// PATCH /v1/dispute-cases/{id}
 	UpdateDisputeCase(ctx context.Context, request *DisputeCaseUpdate, params UpdateDisputeCaseParams) (UpdateDisputeCaseRes, error)
+	// UpdateDunningRecipient invokes updateDunningRecipient operation.
+	//
+	// Changes the address, at the version the caller read (`If-Match`; 412 when another change came first;
+	// the version is the address's in `listDunningRecipients`). The address is an e-mail address alone
+	// (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the
+	// address they were queued with; a failed one goes to the new address when its run is sent again
+	// (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC
+	// 7396). An address of a company the caller may not act in is not found (404). Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/dunning-recipients/{id}
+	UpdateDunningRecipient(ctx context.Context, request *DunningRecipientUpdate, params UpdateDunningRecipientParams) (UpdateDunningRecipientRes, error)
 	// UpdateEntryTemplate invokes updateEntryTemplate operation.
 	//
 	// Changes an active entry template (409 `ledger.template_retired` otherwise; `EntryTemplateChanged`).
@@ -21430,13 +21593,14 @@ func (c *Client) sendCancelRfq(ctx context.Context, request *RfqClosing, params 
 // Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built
 // T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row
 // lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already
-// cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered (409
-// `sales.order_delivered`): since only what is delivered is billed, nothing of a cancelled order is
-// billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built
-// T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's
-// open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted.
-// Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the
-// cancelled order. Human-only (`x-agent: false`).
+// cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered or billed
+// (409 `sales.order_delivered`): only what is delivered is billed, but for an item billed as ordered
+// (V287), whose billing holds the order as a delivery does, so nothing of a cancelled order is billed.
+// A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A
+// cancelled order takes no change, delivery or billing document, and leaves the customer's open orders
+// (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and
+// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders/{id}:cancel
 func (c *Client) CancelSalesOrder(ctx context.Context, request *ReasonInput, params CancelSalesOrderParams) (CancelSalesOrderRes, error) {
@@ -22624,11 +22788,15 @@ func (c *Client) sendChangeQuotation(ctx context.Context, request *QuotationChan
 // that stand again. A change that raises a confirmed order's net value checks the customer's credit
 // for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
 // fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
-// whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a
-// plant takes no item of a material kept in stock that the change adds or whose quantity it changes
-// (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not
-// be checked. A confirmed order with a plant has the items the change adds, and those whose quantity
-// it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+// whatever an earlier release; a lower value leaves the block as it is. A change that moves the value
+// of an order blocked for credit, up or down, checks the order again whole, as its confirmation did
+// (V063): within the limit the block is lifted (`credit_block` `none`, the change kept with
+// `credit_block_before` `blocked`), over it the order stays blocked, its block keeping the day it
+// began and taking the value checked (`getCreditBlockWorklist`). A confirmed order without a plant
+// takes no item of a material kept in stock that the change adds or whose quantity it changes (422
+// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
+// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
+// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
 // keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
 // confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
 // later line (its part on the lead time) first; only the rest, the quantity added with what its last
@@ -22651,7 +22819,14 @@ func (c *Client) sendChangeQuotation(ctx context.Context, request *QuotationChan
 // takes the line onto the requested date's. The change is kept, numbered within the order, with its
 // reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
 // it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
+// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
+// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
+// `sales.order_item_not_rejectable`) until its billing documents are cancelled. `delivery_block_code`
+// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
+// null, removes the order's block (V259); the change keeps the block before and after. Of an order
+// delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
+// (422 `sales.partial_delivery_not_allowed`).
 //
 // POST /v1/sales-orders/{id}:change
 func (c *Client) ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error) {
@@ -26378,7 +26553,10 @@ func (c *Client) sendConfirmReturnsOrder(ctx context.Context, params ConfirmRetu
 // `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder`
 // shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry
 // with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by
-// `listSalesDeliveries`. Human-only (`x-agent: false`).
+// `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409
+// `sales.order_delivery_blocked`, V259) until a change removes its block. Of an order delivered
+// `complete_item` (V260) a delivery takes all of an item at once, none of it delivered or held before
+// (422 `sales.partial_delivery_not_allowed` naming the item's quantity).
 //
 // POST /v1/sales-orders/{id}/deliveries
 func (c *Client) ConfirmSalesDelivery(ctx context.Context, request *SalesDeliveryCreate, params ConfirmSalesDeliveryParams) (ConfirmSalesDeliveryRes, error) {
@@ -28372,27 +28550,31 @@ func (c *Client) sendCreateBatch(ctx context.Context, request *BatchCreate, para
 //
 // Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the
 // quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of
-// the order billed, at the order's price. The order is one of a company the caller may act in (422
+// the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a
+// service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier
+// documents billed, with no delivery. The order is one of a company the caller may act in (422
 // `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests
 // for one order wait for one another and no quantity is billed twice. An item's amount is the order
 // item's net value × the quantity billed so far, this document included, ÷ the quantity ordered,
 // rounded half away from zero to the currency's minor unit, less what earlier documents billed of it:
 // the documents of an item billed in full add up to its net value to the minor unit, the last taking
 // the remainder. A quantity whose amount would round to zero is left for a later document. An order
-// with nothing to bill, because nothing is delivered that is not billed, is refused (422
-// `sales.nothing_to_bill`). The document is dated `billing_date`, else the company's date today in its
-// time zone, and numbered from the company's `billing_document` number range of that date's fiscal
-// year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company
-// without the range). An order's items are not changed in the first version, so an order one of whose
-// billed items names an account that can no longer be posted in the company, or a tax code that is no
-// output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does
-// not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate,
-// or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable`
-// naming `sales_order_id`, with the item in the message). The document is created `created`; each
-// order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are
-// net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published
-// as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created.
-// Human-only (`x-agent: false`).
+// with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that
+// is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item
+// billed as ordered, with nothing else to bill, is refused as its delivery would be (409
+// `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today
+// in its time zone, and numbered from the company's `billing_document` number range of that date's
+// fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a
+// company without the range). An order's items are not changed in the first version, so an order one
+// of whose billed items names an account that can no longer be posted in the company, or a tax code
+// that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its
+// code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5
+// each emirate, or one the code does not levy), cannot be billed on that date (422
+// `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document
+// is created `created`; each order item's `billed_quantity` rises by what was billed and the order's
+// `version` moves. Amounts are net; nothing is posted until the document is posted
+// (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same
+// `Idempotency-Key` answers the document created. Human-only (`x-agent: false`).
 //
 // POST /v1/billing-documents
 func (c *Client) CreateBillingDocument(ctx context.Context, request *BillingDocumentCreate, params CreateBillingDocumentParams) (CreateBillingDocumentRes, error) {
@@ -31633,22 +31815,24 @@ func (c *Client) sendCreateCustomerRefund(ctx context.Context, request *Customer
 //
 // Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a
 // customer, from memory): what selling to the customer there needs beyond its company data, now its
-// customer price group. A quotation or sales order item of the customer in the company that is priced
-// from the price records takes the customer's own record first, then the one for its price group, then
-// the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business
-// partner with the customer role that is not blocked for posting in the company (422
-// `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable`
-// otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422
-// `sales.unknown_price_group` naming `price_group`); without one the customer takes the general
-// records. A customer has one sales data per company: a second is refused (409
-// `sales.customer_sales_data_exists`), and the first is found with
+// customer price group and its partial delivery rule. A quotation or sales order item of the customer
+// in the company that is priced from the price records takes the customer's own record first, then the
+// one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The
+// customer is an active business partner with the customer role that is not blocked for posting in the
+// company (422 `request.reference_not_found` naming `customer_id` for an unknown one,
+// `sales.customer_not_usable` otherwise). A price group is one of the active configuration's
+// (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the
+// customer takes the general records. A customer has one sales data per company: a second is refused
+// (409 `sales.customer_sales_data_exists`), and the first is found with
 // `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 // `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
 // data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so
 // maintaining prices and assigning customers to price groups can be held by different roles
 // (segregation of duties, product owner 2026-11-18). Audited, and published as
 // CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). `partial_delivery` (V260) is the customer's partial delivery rule in
+// the company, `allowed` or `complete_item` (422 `sales.unknown_partial_delivery` otherwise),
+// `allowed` when absent; each order of the customer there takes it when it is created and keeps it.
 //
 // POST /v1/customer-sales-data
 func (c *Client) CreateCustomerSalesData(ctx context.Context, request *CustomerSalesDataCreate, params CreateCustomerSalesDataParams) (CreateCustomerSalesDataRes, error) {
@@ -32636,6 +32820,144 @@ func (c *Client) sendCreateDunningBlock(ctx context.Context, request *DunningBlo
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateDunningBlockResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateDunningRecipient invokes createDunningRecipient operation.
+//
+// Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071):
+// `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the
+// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+// business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address
+// an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer
+// has one address per company (409 `collections.recipient_exists`); it is changed with
+// `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit
+// record names the customer, not the address, and no event is published. A retry with the same
+// `Idempotency-Key` answers the address added. Human-only (`x-agent: false`).
+//
+// POST /v1/dunning-recipients
+func (c *Client) CreateDunningRecipient(ctx context.Context, request *DunningRecipientCreate, params CreateDunningRecipientParams) (CreateDunningRecipientRes, error) {
+	res, err := c.sendCreateDunningRecipient(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateDunningRecipient(ctx context.Context, request *DunningRecipientCreate, params CreateDunningRecipientParams) (res CreateDunningRecipientRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createDunningRecipient"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/dunning-recipients"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateDunningRecipientOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/dunning-recipients"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateDunningRecipientRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateDunningRecipientOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateDunningRecipientResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -36665,12 +36987,25 @@ func (c *Client) sendCreateOrgUnit(ctx context.Context, request *OrgUnitCreate, 
 // delivery is created `created`, `not_picked`, dated and numbered from its company's
 // `outbound_delivery` range of the fiscal year of the company's date today (422
 // `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as
-// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery created.
-// Human-only (`x-agent: false`). An item of a batch-managed or serial-managed material is delivered as
-// any (S2f2, S2g2): its goods issue names its batches and serial numbers
-// (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created
-// with its `trade_compliance` `pending` (S2s): a trade compliance service screens it
-// (`listGTSMessages`), and its goods issue waits for the service's release, or a person's.
+// OutboundDeliveryChanged. The order's credit is checked again (V063; ADR-0066, As built V063) unless
+// a credit manager released its block: when the customer's exposure, which holds what is open of the
+// order, is more than its credit limit in effect, the delivery is created all the same and the order
+// is blocked for credit (`credit_block` `blocked`, its audit record `sales.sales_order.check_credit`,
+// SalesOrderChanged and SalesOrderCreditBlocked with `occasion` `delivery`; the answer's
+// `sales_order_credit_blocked` true), so its goods issue is refused (409 `sales.order_credit_blocked`)
+// until a credit manager releases the block (`releaseSalesOrderCreditBlock`) or rejects the order once
+// the delivery is cancelled. An order of the customer whose value cannot be calculated for the
+// exposure is refused as a confirmation is (422 `sales.unknown_tax_code`, `ledger.no_exchange_rate`).
+// A retry with the same `Idempotency-Key` answers the delivery created. Human-only (`x-agent: false`).
+// An item of a batch-managed or serial-managed material is delivered as any (S2f2, S2g2): its goods
+// issue names its batches and serial numbers (`postOutboundDeliveryGoodsIssue`). A delivery at a plant
+// an active `gts` connector names is created with its `trade_compliance` `pending` (S2s): a trade
+// compliance service screens it (`listGTSMessages`), and its goods issue waits for the service's
+// release, or a person's. An order blocked for delivery is refused (409
+// `sales.order_delivery_blocked`, V259). Of an order delivered `complete_item` (V260) a delivery takes
+// all of an item at once, none of it delivered or held before (422
+// `sales.partial_delivery_not_allowed`); without items it takes the items open in full and leaves the
+// others.
 //
 // POST /v1/outbound-deliveries
 func (c *Client) CreateOutboundDelivery(ctx context.Context, request *OutboundDeliveryCreate, params CreateOutboundDeliveryParams) (CreateOutboundDeliveryRes, error) {
@@ -40721,7 +41056,10 @@ func (c *Client) sendCreateRoleAssignment(ctx context.Context, request *RoleAssi
 // V266) are the quotation's, or discounts entered with the items of an order created directly, applied
 // to its items priced from the price records, each item keeping its part as a condition marked
 // `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
-// answers the order created. Human-only (`x-agent: false`).
+// answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the
+// configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that
+// field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is,
+// but takes no delivery until a change removes the block.
 //
 // POST /v1/sales-orders
 func (c *Client) CreateSalesOrder(ctx context.Context, request *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error) {
@@ -56239,16 +56577,18 @@ func (c *Client) sendGetCostCenter(ctx context.Context, params GetCostCenterPara
 // first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
 // latest first). Each shows its number, version and date, its customer's id, number and name, its
 // gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
-// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
-// change that blocked it checked it; absent for an order blocked before the block's value was
-// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
-// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
-// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
-// change that blocked the order until its release or rejection; an order released and blocked again by
-// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
-// order; a page token is bound to the company, the customer filter and the order. A legal entity the
-// caller cannot act in is 404; without an active configuration to read the company's time zone from,
-// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the
+// change or the outbound delivery's creation that blocked it valued it, or the latest change that kept
+// it blocked (V063); absent for an order blocked before the block's value was recorded), when it was
+// blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the
+// company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone
+// (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound
+// delivery's creation that blocked the order until its release or rejection, or until a change brings
+// the order within the limit (V063); a change that keeps it blocked keeps its `blocked_at`; an order
+// released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged
+// by cursor in the worklist's order; a page token is bound to the company, the customer filter and the
+// order. A legal entity the caller cannot act in is 404; without an active configuration to read the
+// company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 //
 // GET /v1/credit-block-worklist
 func (c *Client) GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error) {
@@ -59305,6 +59645,170 @@ func (c *Client) sendGetDunningBlock(ctx context.Context, params GetDunningBlock
 
 	stage = "DecodeResponse"
 	result, err := decodeGetDunningBlockResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetDunningLetter invokes getDunningLetter operation.
+//
+// A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071,
+// ADR-0065 As built V071): a subject and a body in the company's text for the notice's level
+// (`companies[].dunning.letters` of the configuration) in the customer's language (the business
+// partner's `language`); where the company has none in that language, its first letter of the level as
+// configured; where it has none for the level, the product's shipped English text (`source` says
+// which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and
+// `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`),
+// `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as
+// the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by
+// item number: its document number, reference (`-` for none), net due date, days overdue and amount in
+// its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's
+// status. The name of a customer whose personal data is blocked is masked to a caller who may not read
+// it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that
+// does not exist, and so is a notice of another run.
+//
+// GET /v1/dunning-runs/{id}/notices/{notice_id}/letter
+func (c *Client) GetDunningLetter(ctx context.Context, params GetDunningLetterParams) (GetDunningLetterRes, error) {
+	res, err := c.sendGetDunningLetter(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetDunningLetter(ctx context.Context, params GetDunningLetterParams) (res GetDunningLetterRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getDunningLetter"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/dunning-runs/{id}/notices/{notice_id}/letter"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetDunningLetterOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/dunning-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/notices/"
+	{
+		// Encode "notice_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "notice_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.NoticeID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = "/letter"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetDunningLetterOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetDunningLetterResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -95594,6 +96098,252 @@ func (c *Client) sendListDunningBlocks(ctx context.Context, params ListDunningBl
 	return result, nil
 }
 
+// ListDunningEmails invokes listDunningEmails operation.
+//
+// The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its
+// status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused
+// or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went),
+// its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice
+// never queued, its customer without a dunning address in the company. A run never sent lists every
+// notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the
+// mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then
+// notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a
+// company the caller may not act in is not found (404).
+//
+// GET /v1/dunning-runs/{id}/emails
+func (c *Client) ListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (ListDunningEmailsRes, error) {
+	res, err := c.sendListDunningEmails(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListDunningEmails(ctx context.Context, params ListDunningEmailsParams) (res ListDunningEmailsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listDunningEmails"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/dunning-runs/{id}/emails"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListDunningEmailsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/dunning-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/emails"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "level" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "level",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Level.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListDunningEmailsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListDunningEmailsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListDunningNotices invokes listDunningNotices operation.
 //
 // The notices a dunning run proposed (ADR-0065 §3-§4, T76a), one per customer: the customer's number
@@ -95814,6 +96564,210 @@ func (c *Client) sendListDunningNotices(ctx context.Context, params ListDunningN
 
 	stage = "DecodeResponse"
 	result, err := decodeListDunningNoticesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListDunningRecipients invokes listDunningRecipients operation.
+//
+// The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071,
+// ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one
+// customer (`customer_id`).
+//
+// GET /v1/dunning-recipients
+func (c *Client) ListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (ListDunningRecipientsRes, error) {
+	res, err := c.sendListDunningRecipients(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListDunningRecipients(ctx context.Context, params ListDunningRecipientsParams) (res ListDunningRecipientsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listDunningRecipients"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/dunning-recipients"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListDunningRecipientsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/dunning-recipients"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListDunningRecipientsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListDunningRecipientsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -118712,6 +119666,8 @@ func (c *Client) sendListSalesOrderChanges(ctx context.Context, params ListSales
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
 // number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
+// (false) (V259).
 //
 // GET /v1/sales-orders
 func (c *Client) ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error) {
@@ -118875,6 +119831,23 @@ func (c *Client) sendListSalesOrders(ctx context.Context, params ListSalesOrders
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.PlantID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "delivery_blocked" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "delivery_blocked",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.DeliveryBlocked.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -127472,8 +128445,24 @@ func (c *Client) sendPauseWebhookSubscription(ctx context.Context, params PauseW
 // when every item is picked in full, `partly_picked` between. Audited, and published as
 // OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
 // issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
-// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
-// Human-only (`x-agent: false`).
+// held against the stock. Batches and serial numbers named at picking (V400, V415; ADR-0083 As built
+// V400, V415): an item of a batch-managed or serial-managed material may name, in `lines`, what is
+// picked and not issued, one line per batch it leaves from (422 `shipping.batch_repeated`; the batch
+// required for a batch-managed material, 422 `shipping.batch_required`, refused for another,
+// `shipping.batch_not_allowed`), each with the serial numbers of its units for a serial-managed
+// material, one per unit of the base unit (422 `shipping.serial_count_mismatch`; refused for another,
+// `shipping.serial_not_allowed`), each in stock at the storage location (422
+// `shipping.serial_not_in_stock`) and named once in the delivery's picks (422
+// `shipping.serial_repeated`), each a quantity more than zero in the item's unit (422
+// `shipping.invalid_quantity`, `shipping.unit_mismatch`, `shipping.inexact_quantity`) of a batch of
+// the material by number (422 `shipping.unknown_batch`), together the quantity picked less what its
+// partial goods issues took (422 `shipping.pick_quantity_mismatch`), and, with the delivery's other
+// lines naming the batch, at most what the storage location holds of it now, unrestricted, in the base
+// unit (422 `shipping.insufficient_batch_stock`); an item of another material names none (422
+// `shipping.item_not_tracked`). Nothing is reserved: the goods issue checks each batch again under
+// inventory's locks. The item's `picked_lines` show them, and its goods issue issues them unless its
+// body names the item; a pick of the item without `lines` drops them. A retry with the same
+// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`).
 //
 // POST /v1/outbound-deliveries/{id}:pick
 func (c *Client) PickOutboundDelivery(ctx context.Context, request *OutboundDeliveryPick, params PickOutboundDeliveryParams) (PickOutboundDeliveryRes, error) {
@@ -129535,7 +130524,11 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued.
 // No batch is chosen for the person (batch determination is Later). The delivery's items name what
 // each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
+// serial number yet, so such an item is refused there too (its report re-picks the item naming no
+// batches, which drops any a person's pick named, V400). An item whose latest pick named its batches
+// or serial numbers (V400, V415, `picked_lines`) and that the body does not name issues them, each
+// checked as an entry naming it is (a refusal of one names no field of the request); naming it in the
+// body issues what the body names instead. After partial goods issues (S2b5;
 // `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
 // item and they did not take, which is what an item's entries add up to, and gives back to the order
 // what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
@@ -129544,7 +130537,10 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // material whose status at a plant the movement moves it at is in force on the posting date and
 // refuses goods movements is refused, naming the material, the plant and the status (422
 // `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
-// are posted whatever the status.
+// are posted whatever the status. A delivery whose order was blocked for delivery after it was created
+// is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block. Of an order
+// delivered `complete_item` (V260) the goods issue issues all the delivery holds of each item: one
+// picked short is refused (409 `sales.partial_delivery_not_allowed`).
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (c *Client) PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error) {
@@ -129734,7 +130730,9 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 // the goods issue's permission. A material whose status at a plant the movement moves it at is in
 // force on the posting date and refuses goods movements is refused, naming the material, the plant and
 // the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// count's differences are posted whatever the status. A delivery whose order was blocked for delivery
+// after it was created is refused (409 `sales.order_delivery_blocked`, V259). An order delivered
+// `complete_item` takes no partial goods issue (409 `sales.partial_delivery_not_allowed`, V260).
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (c *Client) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error) {
@@ -135722,12 +136720,13 @@ func (c *Client) sendRejectPaymentRun(ctx context.Context, request *ReasonInput,
 // `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
 // blocked again by a change after something of it was delivered, or while an outbound delivery holds
 // some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
-// stays, and only what is delivered is billed. A blocked order counts in no exposure
-// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
-// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
-// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
-// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
-// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+// stays, and what is billed, which is delivered but for an item billed as ordered (V287). A blocked
+// order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's
+// exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068,
+// As built T81e), as a cancelled order's does. Rejecting is by the release's permission,
+// `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with
+// the order's final state. A retry with the same `Idempotency-Key` answers the rejected order.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders/{id}:rejectCreditBlock
 func (c *Client) RejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error) {
@@ -146623,6 +147622,184 @@ func (c *Client) sendScheduleReport(ctx context.Context, request *ReportSchedule
 	return result, nil
 }
 
+// SendDunningRun invokes sendDunningRun operation.
+//
+// E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP
+// submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active
+// integration connector of the kind `email` (`createConnector`), its password a secret under the
+// tenant's own vault namespace. Each notice whose customer has a dunning address in the company
+// (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no
+// attachment, and queued in this request's transaction; it is sent after the commit, from the
+// connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the
+// send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or
+// sent already is left as it is, so sending the run again queues only what was not: a notice whose
+// customer has an address since, and a `failed` one, queued again to the customer's address and in the
+// letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is
+// queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the
+// server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it
+// `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's
+// version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run,
+// so the same tag sends it again). A run that is not `confirmed` is refused (409
+// `collections.invalid_status`), as is a tenant without an active `email` connector (409
+// `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation
+// wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the
+// run, the notice and the customer's number, never the address or the text; no event is published. A
+// retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the
+// caller may not act in is not found (404). Human-only (`x-agent: false`).
+//
+// POST /v1/dunning-runs/{id}:send
+func (c *Client) SendDunningRun(ctx context.Context, params SendDunningRunParams) (SendDunningRunRes, error) {
+	res, err := c.sendSendDunningRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendSendDunningRun(ctx context.Context, params SendDunningRunParams) (res SendDunningRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("sendDunningRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/dunning-runs/{id}:send"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SendDunningRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/dunning-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":send"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, SendDunningRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSendDunningRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // SendOutgoingEInvoice invokes sendOutgoingEInvoice operation.
 //
 // Sends a valid outgoing e-invoice through an `einvoice_provider` connector to the company's
@@ -153036,7 +154213,9 @@ func (c *Client) sendUpdateCustomerInvoice(ctx context.Context, request *Custome
 // is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit
 // record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of
 // the one field that changes. Sales data of a company the caller may not act in is not found (404).
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). It changes the price group, the partial delivery rule
+// (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it
+// is. A new rule holds for the orders created from then on; those created before keep theirs.
 //
 // PATCH /v1/customer-sales-data/{id}
 func (c *Client) UpdateCustomerSalesData(ctx context.Context, request *CustomerSalesDataUpdate, params UpdateCustomerSalesDataParams) (UpdateCustomerSalesDataRes, error) {
@@ -153678,6 +154857,171 @@ func (c *Client) sendUpdateDisputeCase(ctx context.Context, request *DisputeCase
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateDisputeCaseResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateDunningRecipient invokes updateDunningRecipient operation.
+//
+// Changes the address, at the version the caller read (`If-Match`; 412 when another change came first;
+// the version is the address's in `listDunningRecipients`). The address is an e-mail address alone
+// (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the
+// address they were queued with; a failed one goes to the new address when its run is sent again
+// (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC
+// 7396). An address of a company the caller may not act in is not found (404). Human-only
+// (`x-agent: false`).
+//
+// PATCH /v1/dunning-recipients/{id}
+func (c *Client) UpdateDunningRecipient(ctx context.Context, request *DunningRecipientUpdate, params UpdateDunningRecipientParams) (UpdateDunningRecipientRes, error) {
+	res, err := c.sendUpdateDunningRecipient(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateDunningRecipient(ctx context.Context, request *DunningRecipientUpdate, params UpdateDunningRecipientParams) (res UpdateDunningRecipientRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateDunningRecipient"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/dunning-recipients/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateDunningRecipientOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/dunning-recipients/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateDunningRecipientRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateDunningRecipientOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateDunningRecipientResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

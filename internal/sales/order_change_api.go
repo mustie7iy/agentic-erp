@@ -18,11 +18,14 @@ import (
 
 // changeInput is a change request as the domain takes it.
 func changeInput(req *gen.SalesOrderChangeRequest) OrderChangeInput {
-	in := OrderChangeInput{Reason: apitypes.Ptr[string](req.Reason), DeliveryDateSet: req.RequestedDeliveryDate.Set,
+	in := OrderChangeInput{Reason: apitypes.Ptr[string](req.Reason), DeliveryDateSet: req.RequestedDeliveryDate.Set, DeliveryBlockSet: req.DeliveryBlockCode.Set,
 		Items: make([]ItemChangeInput, len(req.Items)), NewItems: itemInputs(req.NewItems), Removed: req.RemovedItems,
 		PaymentTerm: apitypes.Ptr[string](req.PaymentTermCode), Reprice: req.Reprice.Or(false)}
 	if d, ok := req.RequestedDeliveryDate.Get(); ok {
 		in.DeliveryDate = &d
+	}
+	if b, ok := req.DeliveryBlockCode.Get(); ok {
+		in.DeliveryBlockCode = &b
 	}
 	for _, r := range req.RejectedItems {
 		in.Rejected = append(in.Rejected, ItemRejectionInput{ItemNo: r.ItemNo, ReasonCode: r.ReasonCode})
@@ -87,7 +90,10 @@ func changeAPI(h OrderChange) gen.SalesOrderChange {
 		NetAmountBefore: amount(h.NetBefore), NetAmountAfter: amount(h.NetAfter),
 		RequestedDeliveryDateBefore: apitypes.OptDate(h.DeliveryBefore), RequestedDeliveryDateAfter: apitypes.OptDate(h.DeliveryAfter),
 		CreditBlockBefore: h.BlockBefore, CreditBlockAfter: h.BlockAfter, PaymentTermCodeBefore: apitypes.OptString(h.TermBefore),
-		PaymentTermCodeAfter: apitypes.OptString(h.TermAfter), Items: make([]gen.SalesOrderChangeItem, len(h.Items)),
+		PaymentTermCodeAfter: apitypes.OptString(h.TermAfter), DeliveryBlockChanged: h.DeliveryBlockChanged,
+		DeliveryBlockCodeBefore: apitypes.OptString(h.DeliveryBlockCodeBefore), DeliveryBlockBefore: apitypes.OptString(h.DeliveryBlockBefore),
+		DeliveryBlockCodeAfter: apitypes.OptString(h.DeliveryBlockCodeAfter), DeliveryBlockAfter: apitypes.OptString(h.DeliveryBlockAfter),
+		Items:     make([]gen.SalesOrderChangeItem, len(h.Items)),
 		CreatedAt: h.CreatedAt, CreatedBy: h.CreatedBy}
 	for i, it := range h.Items {
 		out.Items[i] = gen.SalesOrderChangeItem{ItemNo: it.ItemNo, Change: it.Kind, QuantityBefore: gen.Quantity{Value: it.QuantityBefore, Unit: it.Unit},

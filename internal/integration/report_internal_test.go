@@ -62,6 +62,10 @@ func fill(t *testing.T, v reflect.Value, n *int) {
 		v.SetInt(int64(*n))
 	case reflect.Bool:
 		v.SetBool(true)
+	case reflect.Array: // an id (uuid.UUID): bytes of their own
+		for i := range v.Len() {
+			v.Index(i).SetUint(uint64(*n+i) % 256)
+		}
 	case reflect.Map:
 		if v.IsNil() {
 			t.Fatalf("fill %s: got a nil map, want it set before", v.Type())

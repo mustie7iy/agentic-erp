@@ -40,6 +40,13 @@ type Walkthrough struct {
 	// none. Its host key is pinned on the connector, so it needs no
 	// certificate.
 	SFTP netip.AddrPort
+	// SMTP is ERP_WALKTHROUGH_SMTP, the mail server's stand-in, the one
+	// loopback address and port an email connector may reach (V071,
+	// product owner 2026-12-21), such as 127.0.0.1:18587; zero: none.
+	SMTP netip.AddrPort
+	// SMTPRoots is ERP_WALKTHROUGH_SMTP_CA, a PEM file with the stand-in's
+	// certificate, trusted for it alone.
+	SMTPRoots *x509.CertPool
 }
 
 // walkthrough reads the walkthrough's stand-ins once ERP_ENV is known.
@@ -50,6 +57,8 @@ func (l *loader) walkthrough(c *Config) {
 	c.Walkthrough.WMS, c.Walkthrough.WMSRoots = l.standIn(c, "ERP_WALKTHROUGH_WMS",
 		"let the warehouse system's stand-in be called on a loopback address, for the walkthrough alone (ADR-0082)")
 	c.Walkthrough.SFTP = l.sftpStandIn(c)
+	c.Walkthrough.SMTP, c.Walkthrough.SMTPRoots = l.standIn(c, "ERP_WALKTHROUGH_SMTP",
+		"let dunning e-mails reach the mail server's stand-in on a loopback address, for the walkthrough alone (V071)")
 }
 
 // sftpStandIn reads ERP_WALKTHROUGH_SFTP: a loopback address and port, in

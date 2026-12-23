@@ -47,7 +47,7 @@ func salesDataAPI(d SalesData, s salesDataShown) gen.CustomerSalesData {
 	le, customer := s.refs.companies[d.LegalEntityID], s.refs.partners[d.CustomerID]
 	out := gen.CustomerSalesData{ID: d.ID, Version: d.Version, CreatedAt: d.CreatedAt, CreatedBy: d.CreatedBy, UpdatedAt: d.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(d.UpdatedBy), LegalEntityID: d.LegalEntityID, CompanyCode: le.Code, CompanyName: le.Name, CustomerID: d.CustomerID,
-		CustomerNumber: customer.Number, CustomerName: customer.Name, PriceGroup: apitypes.OptString(d.PriceGroup)}
+		CustomerNumber: customer.Number, CustomerName: customer.Name, PriceGroup: apitypes.OptString(d.PriceGroup), PartialDelivery: d.Partial}
 	if d.PriceGroup != nil {
 		g, _ := s.groups.PriceGroup(*d.PriceGroup) // a group is never removed once activated: a stored one is configured
 		out.PriceGroupName = gen.NewOptString(g.Name)
@@ -66,7 +66,7 @@ func (e *Endpoints) salesDataAnswer(ctx context.Context, d SalesData) (gen.Custo
 
 // CreateCustomerSalesData implements POST /v1/customer-sales-data.
 func (e *Endpoints) CreateCustomerSalesData(ctx context.Context, req *gen.CustomerSalesDataCreate, _ gen.CreateCustomerSalesDataParams) (gen.CreateCustomerSalesDataRes, error) {
-	d, err := e.SetUpSalesData(ctx, req.LegalEntityID, req.CustomerID, apitypes.Ptr[string](req.PriceGroup))
+	d, err := e.SetUpSalesData(ctx, req.LegalEntityID, req.CustomerID, apitypes.Ptr[string](req.PriceGroup), apitypes.Ptr[string](req.PartialDelivery))
 	if err != nil {
 		return nil, err
 	}
@@ -93,11 +93,11 @@ func (e *Endpoints) GetCustomerSalesData(ctx context.Context, params gen.GetCust
 
 // UpdateCustomerSalesData implements PATCH /v1/customer-sales-data/{id}.
 func (e *Endpoints) UpdateCustomerSalesData(ctx context.Context, req *gen.CustomerSalesDataUpdate, params gen.UpdateCustomerSalesDataParams) (gen.UpdateCustomerSalesDataRes, error) {
-	var group *string
+	c := SalesDataChange{GroupSet: req.PriceGroup.Set, Partial: apitypes.Ptr[string](req.PartialDelivery)}
 	if g, ok := req.PriceGroup.Get(); ok {
-		group = &g
+		c.Group = &g
 	}
-	d, err := e.ChangeSalesData(ctx, params.ID, etag.IfMatch(params.IfMatch), group)
+	d, err := e.ChangeSalesData(ctx, params.ID, etag.IfMatch(params.IfMatch), c)
 	if err != nil {
 		return nil, err
 	}

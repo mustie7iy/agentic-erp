@@ -2693,13 +2693,21 @@ func TestWMSClient(t *testing.T) {
 }
 
 // TestSAPAndSFTPClients: the server stops before it serves when the
-// walkthrough's SFTP stand-in is off the machine (config.Load refuses it
-// too) or the SAP egress client cannot be built (ADR-0041 As built).
+// walkthrough's SFTP or SMTP stand-in is off the machine (config.Load
+// refuses them too) or the SAP egress client cannot be built (ADR-0041 As
+// built; V071).
 func TestSAPAndSFTPClients(t *testing.T) {
 	t.Run("SFTP stand-in off the machine", func(t *testing.T) {
 		off := config.Config{Walkthrough: config.Walkthrough{SFTP: netip.MustParseAddrPort("10.0.0.1:18022")}}
 		err := (&server{cfg: off}).newAPI()
 		if err == nil || !strings.Contains(err.Error(), "the walkthrough's SFTP stand-in") {
+			t.Errorf("got %v, want the server refused", err)
+		}
+	})
+	t.Run("SMTP stand-in off the machine", func(t *testing.T) {
+		off := config.Config{Walkthrough: config.Walkthrough{SMTP: netip.MustParseAddrPort("10.0.0.1:18587")}}
+		err := (&server{cfg: off}).newAPI()
+		if err == nil || !strings.Contains(err.Error(), "the walkthrough's SMTP stand-in") {
 			t.Errorf("got %v, want the server refused", err)
 		}
 	})

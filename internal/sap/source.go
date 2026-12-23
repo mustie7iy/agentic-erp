@@ -77,7 +77,8 @@ func WriteExtract(path string, e *Extract) error {
 // (CompanyCodes), the scope's or not, the material master of the
 // scope's plants (filterMaterials) with its batches (filterBatches) and
 // serial numbers (filterSerials), and the customer master of the scope's
-// company codes (filterCustomers) with their credit data (filterCredit).
+// company codes (filterCustomers) with their credit data (filterCredit)
+// and the condition records of their sales organizations (filterPrices).
 func FilterScope(all *Extract, scope Scope) *Extract {
 	inCC := func(cc string) bool { return slices.Contains(scope.CompanyCodes, cc) }
 	out := &Extract{}
@@ -93,6 +94,7 @@ func FilterScope(all *Extract, scope Scope) *Extract {
 	out.LFBK = keep(all.LFBK, func(r LFBK) bool { return vendors[r.LIFNR] })
 	addresses := filterCustomers(all, out, inCC)
 	filterCredit(all, out, inCC)
+	filterPrices(all, out, inCC)
 	for _, r := range out.LFA1 {
 		addresses[r.ADRNR] = addresses[r.ADRNR] || r.ADRNR != ""
 	}

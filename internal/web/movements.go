@@ -79,8 +79,8 @@ const (
 // pages' words.
 var movementKinds = map[string]i18n.Key{
 	"351": i18n.MovementKind351, "501": i18n.MovementKind501, "502": i18n.MovementKind502, "561": i18n.MovementKind561,
-	"562": i18n.MovementKind562, "201": i18n.MovementKind201, "202": i18n.MovementKind202, "551": i18n.MovementKind551,
-	"552": i18n.MovementKind552, "311": i18n.MovementKind311, "312": i18n.MovementKind312, "301": i18n.MovementKind301,
+	"562": i18n.MovementKind562, "201": i18n.MovementKind201, "202": i18n.MovementKind202, "551": i18n.MovementKind551, "553": i18n.MovementKind553,
+	"555": i18n.MovementKind555, "552": i18n.MovementKind552, "311": i18n.MovementKind311, "312": i18n.MovementKind312, "301": i18n.MovementKind301,
 	"302": i18n.MovementKind302, "601": i18n.MovementKind601, "602": i18n.MovementKind602, "643": i18n.MovementKind643,
 	"701": i18n.MovementKind701, "702": i18n.MovementKind702, "653": i18n.MovementKind653, "321": i18n.MovementKind321,
 	"322": i18n.MovementKind322, "343": i18n.MovementKind343, "344": i18n.MovementKind344, "349": i18n.MovementKind349,

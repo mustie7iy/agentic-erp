@@ -107,23 +107,22 @@ func TestWithdrawnRejectionOnARevisedQuotationsOrder(t *testing.T) {
 }
 
 // TestWithdrawalOfABlockedOrReleasedOrder (batch 110S: T78g × T77e,
-// T77f, batch 105F): an order of 10 EA (119.00 gross) within its
+// T77f, batch 105F; V063): an order of 10 EA (119.00 gross) within its
 // customer's limit of 200.00 has 5 delivered and is raised to 20 EA
-// (238.00), which blocks it; its rest is then rejected (50.00 net, the
-// block kept). The rejection withdrawn gives the 20 EA back, a raise of
-// its value, and runs the credit check a raise runs and nothing else
-// (product owner 2 December 2026: no check when a value drops): an order
-// still blocked stays blocked with the block it recorded, no new block
-// published; an order whose block was released is checked for the
-// increase and blocked again at 238.00.
+// (238.00), which blocks it; its rest is then rejected (50.00 net). An
+// order still blocked is checked again by the rejection (V063) and its
+// block lifted, 59.50 being within the limit; an order whose block was
+// released before keeps its release, a lower value taking no check. The
+// rejection withdrawn gives the 20 EA back, a raise of its value, which
+// either way is checked for the increase and blocks the order again at
+// 238.00, published a second time.
 func TestWithdrawalOfABlockedOrReleasedOrder(t *testing.T) {
 	for _, c := range []struct {
 		name, number string
 		release      bool
-		blocks       int
 	}{
-		{"blocked", "BP70000120", false, 1},
-		{"released", "BP70000121", true, 2},
+		{"blocked", "BP70000120", false},
+		{"released", "BP70000121", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := setupRejecting(t)
@@ -132,16 +131,19 @@ func TestWithdrawalOfABlockedOrReleasedOrder(t *testing.T) {
 			id := order["id"].(string)
 			e.Must(201, "POST", deliveries(id), delivered(order["order_date"].(string), "1 5 EA"), "")
 			e.Must(200, "POST", changing(id), `{"items": [{"item_no": 1, "quantity": {"value": "20", "unit": "EA"}}]}`, e.version(t, id))
-			e.Must(200, "POST", changing(id), rejecting("", "1 LATE"), e.version(t, id))
 			if c.release {
 				e.Must(200, "POST", "/v1/sales-orders/"+id+":releaseCreditBlock", "", e.version(t, id))
+			}
+			rejected, _ := e.Must(200, "POST", changing(id), rejecting("", "1 LATE"), e.version(t, id))
+			if want := map[bool]string{false: "none", true: "released"}[c.release]; rejected["credit_block"] != want {
+				t.Errorf("the rest rejected: got %v, want %s", rejected["credit_block"], want)
 			}
 			got, _ := e.Must(200, "POST", withdrawing(id), withdrawal(1, "The customer takes the rest"), e.version(t, id))
 			if s := fmt.Sprint(got["credit_block"], " ", amount(t, got, "net_amount")); s != "blocked 200.00 EUR" {
 				t.Errorf("the withdrawal: got %s, want blocked 200.00 EUR", s)
 			}
-			if n := len(e.events(t, "sales_order_credit_blocked", "sales_order_id", id)); n != c.blocks {
-				t.Errorf("SalesOrderCreditBlocked events: got %d, want %d", n, c.blocks)
+			if n := len(e.events(t, "sales_order_credit_blocked", "sales_order_id", id)); n != 2 {
+				t.Errorf("SalesOrderCreditBlocked events: got %d, want 2, the raise's and the withdrawal's", n)
 			}
 			page, _ := e.Must(200, "GET", "/v1/credit-block-worklist?legal_entity_id="+e.DE.String()+"&customer_id="+buyer.String(), "", "")
 			listed := items(t, page)
