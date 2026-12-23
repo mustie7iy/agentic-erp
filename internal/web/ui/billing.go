@@ -53,6 +53,9 @@ type BillingList struct {
 	Order   string
 	Invalid bool
 	Refusal *Refusal
+	// Intercompany is the intercompany billings' list, for a person who
+	// may read billing documents (lane scrsales).
+	Intercompany string
 }
 
 // BillingFilters are the list's filters as the query names them: the
@@ -101,6 +104,10 @@ type BillingPage struct {
 // and its audit trail.
 type BillingLinks struct {
 	Order, Customer, Invoice, Entry, CreditMemo, CreditEntry, Audit string
+	// Of a posted document (lane scrsales): the form that returns its
+	// items and its returns orders, the form that requests a credit for
+	// it and its credit memo requests.
+	NewReturns, Returns, NewCredit, Credits string
 }
 
 // BillingItem is an item of a billing document: the order item it bills,

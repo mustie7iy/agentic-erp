@@ -139,7 +139,8 @@ func components() map[string]templ.Component {
 	}
 	// The Sales lanes of batch 119, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{customerComponents, quotationComponents, salesOrderComponents,
-		orderEntryComponents, billingComponents, arInvoiceComponents, arReceiptComponents, receivableComponents, collectionComponents} {
+		orderEntryComponents, billingComponents, arInvoiceComponents, arReceiptComponents, receivableComponents, collectionComponents,
+		returnsComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -1056,7 +1057,7 @@ func TestNavFor(t *testing.T) {
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
 		" /purchasing/delivery-performance" +
-		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices" +
+		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices /returns-orders /credit-memo-requests" +
 		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes" +
 		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +

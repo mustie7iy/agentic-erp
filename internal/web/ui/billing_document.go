@@ -57,7 +57,9 @@ func billingCards(bp BillingPage) []templ.Component {
 	l := bp.Links
 	return append(cards, journalLinks(journalLink{l.Order, i18n.BillingOrderLink}, journalLink{l.Customer, i18n.BillingCustomerLink},
 		journalLink{l.Invoice, i18n.BillingInvoiceLink}, journalLink{l.Entry, i18n.BillingEntryLink},
-		journalLink{cancelled.CreditMemo, i18n.BillingMemoLink}, journalLink{cancelled.CreditEntry, i18n.BillingMemoEntryLink})...)
+		journalLink{cancelled.CreditMemo, i18n.BillingMemoLink}, journalLink{cancelled.CreditEntry, i18n.BillingMemoEntryLink},
+		journalLink{l.NewReturns, i18n.ReturnsFromBilling}, journalLink{l.Returns, i18n.ReturnsOfBilling},
+		journalLink{l.NewCredit, i18n.CreditsFromBilling}, journalLink{l.Credits, i18n.CreditsOfBilling})...)
 }
 
 // billingStanding is where the document stands, in its status' sentence

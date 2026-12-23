@@ -98,6 +98,10 @@ func salesOrderHeader(h SalesOrderHeader, edit, bill, ship, revenue string) ds.P
 		{Label: ds.M(i18n.SalesOrderNet), Value: ds.Amount{Value: h.Net.Amount, Currency: h.Net.Currency, Large: true}},
 		{Label: ds.M(i18n.SalesOrderTerm), Value: code(h.PaymentTerm)},
 		{Label: ds.M(i18n.SalesOrderPlant), Value: ds.Data(h.Plant)},
+		{Label: ds.M(i18n.SalesDataPartial), Value: labelMsg(h.Partial)},
+	}
+	if h.DeliveryBlock != "" {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.SalesOrderDeliveryBlock), Value: ds.Tag{Label: ds.Raw(h.DeliveryBlock), Tone: ds.Warning}})
 	}
 	if h.Quotation != "" {
 		quotation := templ.Component(ds.Code(h.Quotation))
@@ -140,10 +144,11 @@ var salesOrderActionSpecs = map[string]struct {
 	Button, Hint, Reason i18n.Key
 	Kind                 string
 }{
-	SalesOrderConfirm: {i18n.SalesOrderConfirmButton, i18n.SalesOrderConfirmHint, "", ds.Primary},
-	SalesOrderRelease: {i18n.SalesOrderReleaseButton, i18n.SalesOrderReleaseHint, "", ds.Primary},
-	SalesOrderCancel:  {i18n.SalesOrderCancelButton, i18n.SalesOrderCancelHint, i18n.SalesOrderCancelReason, ds.DangerKind},
-	SalesOrderReject:  {i18n.SalesOrderRejectButton, i18n.SalesOrderRejectHint, i18n.SalesOrderRejectReason, ds.DangerKind},
+	SalesOrderConfirm:  {i18n.SalesOrderConfirmButton, i18n.SalesOrderConfirmHint, "", ds.Primary},
+	SalesOrderRelease:  {i18n.SalesOrderReleaseButton, i18n.SalesOrderReleaseHint, "", ds.Primary},
+	SalesOrderCancel:   {i18n.SalesOrderCancelButton, i18n.SalesOrderCancelHint, i18n.SalesOrderCancelReason, ds.DangerKind},
+	SalesOrderReject:   {i18n.SalesOrderRejectButton, i18n.SalesOrderRejectHint, i18n.SalesOrderRejectReason, ds.DangerKind},
+	SalesOrderWithdraw: {i18n.SalesOrderWithdrawButton, i18n.SalesOrderWithdrawHint, i18n.SalesOrderWithdrawReason, ""},
 }
 
 // salesOrderActions are the person's actions on the order in its state,
@@ -167,8 +172,14 @@ func salesOrderActionForm(a SalesOrderAction) ds.ActionForm {
 		fields = append(fields, ds.Field{Kind: ds.TextAreaField, ID: "order-" + a.Verb + "-text", Name: FieldComment, Label: ds.M(spec.Reason),
 			Help: ds.M(i18n.ActionReasonHint), Value: a.Reason, Error: keyMsg(a.ReasonError), Required: true})
 	}
-	return ds.ActionForm{ID: "order-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(spec.Hint), Fields: fields,
-		Submit: ds.Button{Label: ds.M(spec.Button), Kind: spec.Kind, Attrs: templ.Attributes{"id": "order-" + a.Verb + "-button"}}}
+	id, hidden, button := "order-"+a.Verb, sentHidden(a.ETag, a.Key), ds.M(spec.Button)
+	if a.Item > 0 {
+		id = id + "-" + strconv.Itoa(int(a.Item))
+		hidden, button = append(hidden, ds.Hidden{Name: FieldWithdrawItem, Value: strconv.Itoa(int(a.Item))}), ds.M(spec.Button, a.Item)
+		fields[0].ID = id + "-text"
+	}
+	return ds.ActionForm{ID: id, Action: a.Action, CSRF: a.CSRF, Hidden: hidden, Help: ds.M(spec.Hint), Fields: fields,
+		Submit: ds.Button{Label: button, Kind: spec.Kind, Attrs: templ.Attributes{"id": id + "-button"}}}
 }
 
 // salesOrderExposure is the customer's credit exposure in the order's
@@ -243,8 +254,14 @@ func salesOrderItemText(it SalesOrderItem) templ.Component {
 	if it.Removed {
 		out = append(out, ds.Value(" "), ds.Tag{Label: ds.M(i18n.SalesOrderItemRemoved), Small: true})
 	}
-	if it.Rejected {
+	switch {
+	case it.Withdrawn:
+		out = append(out, ds.Value(" "), ds.Tag{Label: ds.M(i18n.SalesOrderItemWithdrawn), Small: true})
+	case it.Rejected:
 		out = append(out, ds.Value(" "), ds.Tag{Label: ds.M(i18n.SalesOrderItemRejected), Tone: ds.Danger, Small: true})
+	}
+	if it.ByOrder {
+		out = append(out, ds.Value(" "), ds.Tag{Label: ds.M(i18n.SalesOrderItemByOrder), Tone: ds.Info, Small: true})
 	}
 	return ds.Group(out...)
 }

@@ -465,5 +465,10 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, coSegmentScreens)
 	maps.Copy(screens, priceBatchScreens)
 	maps.Copy(screens, scheduleLineScreens)
+	// And the screens of sales and partners left to build (lane scrsales).
+	for _, more := range []map[string][]Operation{returnsScreens, creditsScreens, salesDataScreens, privacyScreens,
+		partnerChanges, icBillingScreens, salesCaptureScreens} {
+		maps.Copy(screens, more)
+	}
 	return screens
 }()
