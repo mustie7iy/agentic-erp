@@ -16,7 +16,7 @@ import (
 
 // MovementsPath is the material documents' list, NewMovementPath the form
 // that posts a movement of the type it takes in MovementType (561, 501,
-// 201, 551, 311, 301, 321, 322, 343, 344, 349 or 350).
+// 201, 551, 553, 555, 311, 301, 321, 322, 343, 344, 349 or 350).
 const (
 	MovementsPath   = "/stock-movements"
 	NewMovementPath = MovementsPath + "/new"
@@ -72,7 +72,7 @@ const (
 // it offers them: receipts without a purchase order, issues, transfers,
 // and the transfers between stock types (createMaterialDocument's
 // movement_type).
-var MovementPostable = []string{"561", "501", "201", "551", "311", "301", "321", "322", "343", "344", "349", "350"}
+var MovementPostable = []string{"561", "501", "201", "551", "553", "555", "311", "301", "321", "322", "343", "344", "349", "350"}
 
 // MovementAsk is what a movement type asks of the form besides its
 // lines: a cost center (an issue to one, a scrapping), the plant a
@@ -83,7 +83,7 @@ type MovementAsk struct{ Center, ToPlant, ToLocation bool }
 // MovementAsks is what the movement type asks.
 func MovementAsks(movementType string) MovementAsk {
 	switch movementType {
-	case "201", "551":
+	case "201", "551", "553", "555":
 		return MovementAsk{Center: true}
 	case "311":
 		return MovementAsk{ToLocation: true}

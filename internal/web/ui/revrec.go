@@ -277,6 +277,17 @@ type RevRecRunDoc struct {
 	More                                             string
 	Done                                             i18n.Key
 	Reversal                                         *RevRecReversal
+	Reverse                                          *RevRecReverseForm
+	Refusal                                          *Refusal
+}
+
+// RevRecReverseForm is the form that reverses a run in force (V047), for
+// a person who may run recognition: sent at the run's ETag with its own
+// key, the reason typed and what is wrong with it.
+type RevRecReverseForm struct {
+	CSRF, ETag, Key, Reason string
+	ReasonErr               i18n.Key
+	Action                  string
 }
 
 // RevRecReversal is when, by whom and why a run was reversed, as the API

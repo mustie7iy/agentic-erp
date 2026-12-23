@@ -76,9 +76,11 @@ var (
 		"terminated": i18n.ContractStatusTerminated, "cancelled": i18n.ContractStatusCancelled}
 	contractTabs     = []string{"", "draft", "active", "expired", "terminated", "cancelled"}
 	contractKinds    = map[string]i18n.Key{kindContract: i18n.ContractKindContract, kindScheduling: i18n.ContractKindScheduling}
-	scheduleStatuses = map[string]i18n.Key{lineScheduled: i18n.ContractLineScheduled, "called_off": i18n.ContractLineCalledOff}
-	contractDone     = map[string]i18n.Key{"created": i18n.ContractDoneCreated, "released": i18n.ContractDoneReleased,
-		"terminated": i18n.ContractDoneTerminated, "called_off": i18n.ContractDoneCalledOff}
+	scheduleStatuses = map[string]i18n.Key{lineScheduled: i18n.ContractLineScheduled, "called_off": i18n.ContractLineCalledOff,
+		"deleted": i18n.ContractLineDeleted}
+	contractDone = map[string]i18n.Key{"created": i18n.ContractDoneCreated, "released": i18n.ContractDoneReleased,
+		"terminated": i18n.ContractDoneTerminated, "called_off": i18n.ContractDoneCalledOff,
+		"line_changed": i18n.ContractDoneLineChanged, "line_deleted": i18n.ContractDoneLineDeleted}
 )
 
 // The kinds of contract (ADR-0070) and the status of a schedule line

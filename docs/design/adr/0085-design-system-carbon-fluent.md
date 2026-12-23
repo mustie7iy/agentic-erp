@@ -1879,3 +1879,62 @@ about 141 bytes, 183 before), every page 5,462 bytes lighter: 96,972,
 the limit. A row's floor is now its sprite reference (some 80 bytes of
 the 141, the path being the assets' wiring and not a screen's); the
 tables' cells are at the floor batch 123 set.
+
+## As built (dsrest, the second set of charts and the fonts, 2026-12-21)
+
+The product owner's requests of 11–12 December that had not reached the
+app (PO 21 Dec 2026, "proceed as recommended as part of the UI fixes and
+enhancments").
+
+- **The second set of charts** (`ds/figure.go`): `Sankey`, `Treemap`,
+  `Donut`, `Funnel`, `Bullet`, `Scatter`, `Gantt` and `BoxPlot`, each in
+  the gallery and drawn by the server as SVG like `Chart`: whole units
+  only (geometry by integer arithmetic, `math/bits` where a product could
+  overflow; the donut's segments are dashes along a circle whose
+  `pathLength` is 1000, so no angle is computed), every mark a tab stop
+  whose label and tooltip name it with its exact value, a word beside
+  every colour (labels, legends), and the same numbers as a table one
+  click away, with a share column where the chart shows shares (the
+  catalog's `ds.chart.percent`, the figure in the locale's digits). A
+  value at or below zero is not drawn by the part-of-whole and flow
+  charts and stays in their table. The design system's v2.1/v2.2 sources
+  for these charts (`40-charts-complex.css`, the gallery) were not on
+  this machine (the coordinator's `designsystem/` holds version 1 and
+  the `ds2` copy is gone), so they follow version 1's chart rules and
+  tokens (the categorical, positive, negative, total and track colours,
+  and theme1's `ink-*` label colours), with eleven rules added to
+  `erpds.css` for their marks; their details may differ from the
+  artifact's gallery and are listed for the product owner.
+- **Fonts not served yet.** The design system's sources hold no font
+  file. On this machine only IBM Plex Sans 3.005 (TTF, four weights,
+  with its OFL licence) exists, inside an unrelated Go module's cache;
+  Plex Sans Arabic and Plex Mono are not here. Nothing was downloaded
+  (the lane's brief: a download needs the product owner's yes), so the
+  font stacks stay as they were and the tracker's leaf stays open.
+- **Where each chart stands** (decided by default, listed for the
+  product owner; a chart only where the screen already has its data, no
+  API change):
+  - Sankey, on the liquidity forecast (`/cash/forecast`, the coordinator's default for the cash flow view): per currency, the opening balance and the top liquidity items (level 0, which add up to the total, so nothing counts twice) that bring cash in, through the periods' flows, to the items that take it out and the balance at the last period's end; a negative opening balance stands with what goes out, a negative closing balance with what comes in.
+  - Treemap, on the spend analysis (`/purchasing/spend`): every supplier of the answer by its number and name with its share of the currency's spend, per currency, in place of the bar chart of the eight largest.
+  - Donut, on the spend analysis (`/purchasing/spend`): each currency's spend under and off contract, the two parts the API divides it into, with their shares (contract compliance).
+  - Bullet, on the delivery performance (`/purchasing/delivery-performance`): each supplier's observed lead time against the planned one, in whole days.
+  - Funnel, on the process maps (`/process-maps`): the cases at each step of the most frequent variant (each activity's case count, whatever the variant), with the share of the first step.
+  - Scatter, on the profitability report (`/profitability`): the page's segments (customer and item key) by net revenue across and margin up.
+  - Gantt, on the lease contracts' list (`/leases`): the page's contracts from commencement to end on one time axis, their status in the tooltip and table; without today's line, as the list reads no company date.
+  - BoxPlot: on no screen; no API answer gives a spread (quartiles), and the workspace computes no statistic.
+- **The batch's review and budgets (dsrest integration, 2026-12-22).** A
+  mark sized by whole units the drawing adds up, which is no figure of
+  the API's, says its name alone and no value (`SankeyNode.Unvalued`,
+  `SankeyLink.Note`): the forecast Sankey's periods node, and its "other
+  items in" and "other items out" nodes, which stand for the top items
+  beyond the six largest by their whole units without their sign (each
+  item and its exact amount stay in the page's items table). A share is
+  of the whole the API gives when the screen has it (`Donut.Whole`,
+  `Treemap.Whole`): the spend donut's of the currency's spend, drawn only
+  when neither part is below zero; the supplier treemap's of the
+  currency's spend, since the answer may hold only the 25 suppliers with
+  the most (its sub-title then says so), and no share without that
+  total. The delivery performance's bullet chart draws the first 20
+  suppliers of its table and says so. `TestChartBudgets` holds the six
+  pages to a page's 100 KB and 30 ms at their largest; the Sankey of every
+  item and the bullet of every supplier went over (133 KB each).

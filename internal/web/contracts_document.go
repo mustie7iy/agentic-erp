@@ -136,7 +136,8 @@ func schedulePage(id uuid.UUID, verb string, r *http.Request, more url.Values) s
 // names into the page: each line with the order it was called off as,
 // linked for a person who may read orders, or, while the agreement is
 // active and the line scheduled, the form that calls it off for a person
-// who may create orders. A refusal is shown in the schedule's place, its
+// who may create orders, and its number linking its page, where it is
+// changed or deleted, for a person who may manage contracts. A refusal is shown in the schedule's place, its
 // status returned; ok is false when the answer is already written.
 func (s *Server) contractSchedule(w http.ResponseWriter, r *http.Request, p *person, m me, c gen.Contract, cp *ui.ContractPage) (int, bool) {
 	params := gen.ListScheduleLinesParams{ID: c.ID, PageSize: gen.NewOptInt32(contractPageSize)}
@@ -154,12 +155,16 @@ func (s *Server) contractSchedule(w http.ResponseWriter, r *http.Request, p *per
 		return refusalStatus(res), true
 	}
 	callOff := c.Status == "active" && m.may(permCreateOrders)
+	change := c.Status == "active" && m.may(permManageContracts)
 	for _, l := range page.Items {
 		row := ui.ScheduleRow{No: l.LineNo, Item: l.ContractItemNo, Key: l.MaterialKey, Description: l.Description, Date: l.DeliveryDate,
 			Quantity: l.Quantity.Value, Unit: l.Quantity.Unit, Amount: moneyOf(l.Amount), Status: labelOf(scheduleStatuses, l.Status),
 			OrderNumber: l.PurchaseOrderDocumentNumber.Or("")}
 		if order, ok := l.PurchaseOrderID.Get(); ok && m.may(permReadOrders) {
 			row.Order = ui.PurchaseOrderPath(order.String())
+		}
+		if change && l.Status == lineScheduled {
+			row.Edit = ui.ScheduleLinePath(c.ID.String(), l.LineNo)
 		}
 		if callOff && l.Status == lineScheduled {
 			row.CallOff = &ui.ContractAction{Action: schedulePage(c.ID, ui.ContractCallOff, r, nil), CSRF: p.CSRF, ETag: etag.Format(l.Version),

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -58,7 +59,7 @@ func spendFigures(full bool) SpendPage {
 			Spend: spendEUR(n + "00.00"), Under: spendEUR("0.00"), Of: spendEUR(n + "00.00")})
 	}
 	f.Vendors = append(f.Vendors, SpendVendor{Number: "BP10", Path: "/suppliers?number=BP10", Currency: "USD", Spend: &Money{"5.00", "USD"}},
-		SpendVendor{Number: "BP11", Name: "<b>Bold & Co</b>", Currency: "USD"})
+		SpendVendor{Number: "BP11", Name: "<b>Bold & Co</b>", Currency: "USD"}, SpendVendor{Number: "BP12", Currency: "GBP", Spend: &Money{"7.00", "GBP"}})
 	return SpendPage{Filters: SpendFilters{}, Figures: f}
 }
 
@@ -84,10 +85,22 @@ func delivery(full bool) DeliveryPage {
 		Materials: []Option{{Value: "M-100", Text: "M-100 Copy paper"}}, Material: "M-100", From: "2025-10-23", To: "2026-10-22"}, Performance: perf}
 }
 
+// deliveryMany is the performance of 21 suppliers, one more than the
+// chart draws.
+func deliveryMany() DeliveryPage {
+	d := delivery(false)
+	d.Performance.Rows = nil
+	for i := range 21 {
+		d.Performance.Rows = append(d.Performance.Rows, DeliveryRow{Number: fmt.Sprintf("BP%d", i+1), Name: "S", Receipts: 1, Observed: 3, Last: day,
+			History: Label{Key: i18n.SpendHistoryThin}})
+	}
+	return d
+}
+
 // TestSpendScreens: the lane's views say what their data holds: each
-// currency's tiles with the amount as the API wrote it, a chart per
-// currency of at most eight suppliers, the exact amounts in the charts'
-// tables, the months named with their year when every year is shown, a
+// currency's tiles with the amount as the API wrote it, a treemap per
+// currency of every supplier with a spend, the exact amounts in the
+// charts' tables, the months named with their year when every year is shown, a
 // supplier's link, the definitions as data, the rows cut and every state
 // without figures; the delivery performance its figures, the totals, the
 // tags in words and the dash for what the API leaves out.
@@ -100,20 +113,28 @@ func TestSpendScreens(t *testing.T) {
 	}{
 		"spend": {spendPage(spendFigures(true)), []string{`title="1999999.99 EUR"`, `title="-0.75 EUR"`, `title="5.00 USD"`, "Every fiscal year",
 			"Spend by supplier in EUR", "Spend by supplier in USD", "Spend by fiscal month in EUR", "Spend by fiscal month in USD", "2025-12", "2026-1",
-			`aria-label="BP8: Spend 800.00 EUR"`, `aria-label="2025-12: Spend (0.75) EUR"`, `href="/suppliers?number=BP1"`, "&lt;b&gt;Bold &amp; Co&lt;/b&gt;", "cache", "2026-10-21",
+			`aria-label="BP8 Supplier 8: 800.00 EUR · 0.0%"`, `aria-label="BP9 Supplier 9: 900.00 EUR · 0.0%"`,
+			`aria-label="BP10: 5.00 USD · 100.0%"`, `aria-label="BP12: 7.00 GBP"`, "The 25 suppliers with the most spend; there may be more",
+			`aria-label="2025-12: Spend (0.75) EUR"`, `href="/suppliers?number=BP1"`, "&lt;b&gt;Bold &amp; Co&lt;/b&gt;", "cache", "2026-10-21",
 			"The first 25 rows are shown", "The first 60 rows are shown", "What the figures cover", "Net amount of the items of posted supplier invoices.",
-			"never added together"}, []string{`aria-label="BP9: Spend`, "<b>Bold"}},
-		"spend of a year": {spendPage(spendFigures(false)), []string{"Fiscal year 2026", "Database", `aria-label="3: Spend 300.00 EUR"`, "Acme GmbH", "Tyrell Office Supply",
+			"never added together"}, []string{"<b>Bold", `aria-label="BP11`, `aria-label="Under contract`, "off contract in USD",
+			"Spend under and off contract in EUR"}},
+		"spend of a year": {spendPage(spendFigures(false)), []string{"Fiscal year 2026", "Database", `aria-label="3: Spend 300.00 EUR"`, "Acme GmbH",
+			`aria-label="Under contract: 100.00 EUR · 33.3%"`, `aria-label="Off contract: 200.00 EUR · 66.6%"`, "Tyrell Office Supply",
 			`value="2026"`}, []string{"rows are shown", `href="/suppliers`}},
 		"spend empty":   {spendPage(SpendPage{Figures: &SpendFigures{}}), []string{"No spend in this selection", "Choose another company or fiscal year."}, []string{"erp-chart"}},
 		"spend invalid": {spendPage(SpendPage{Invalid: true}), []string{"A filter in the address is not valid."}, []string{"What the figures cover"}},
 		"spend year": {spendPage(SpendPage{Filters: SpendFilters{Year: "x", YearError: i18n.PeriodYearInvalid}}),
 			[]string{"Enter the fiscal year as four digits, for example 2026."}, nil},
 		"delivery": {deliveryPage(delivery(true)), []string{"P100", "Toronto plant", "M-100", "Copy paper", `href="/suppliers/s1"`, "75%", "Measured", "Thin history",
-			"probation", "All suppliers", "Thin &amp; Sons", `list="delivery-materials"`, `<option value="M-100"`, "Receipts for a measured history"}, nil},
+			"probation", "All suppliers", "Thin &amp; Sons", `list="delivery-materials"`, `<option value="M-100"`, "Receipts for a measured history",
+			"Lead time against plan", `aria-label="BP100057 Tyrell Office Supply: Observed lead time in days 6 · Planned lead time in days 5"`,
+			`aria-label="BP2 Thin &amp; Sons: Observed lead time in days 2"`}, nil},
+		"delivery many": {deliveryPage(deliveryMany()), []string{"The first 20 suppliers of the table", `aria-label="BP20 S: Observed lead time in days 3"`,
+			">BP21<"}, []string{`aria-label="BP21 S:`}},
 		"delivery plain": {deliveryPage(delivery(false)), []string{"Thin history", "All suppliers"}, []string{"%", `href="/suppliers/`}},
 		"delivery none": {deliveryPage(DeliveryPage{Performance: &DeliveryPerformance{PlantCode: "P100", From: day, To: day}}),
-			[]string{"No supplier delivered this material to the plant in the window"}, []string{"All suppliers"}},
+			[]string{"No supplier delivered this material to the plant in the window"}, []string{"All suppliers", "Lead time against plan"}},
 		"delivery to choose": {deliveryPage(DeliveryPage{Hint: i18n.SpendDeliveryChoose}), []string{"Choose a plant and enter a material"}, []string{`id="delivery-plant"`}},
 		"delivery invalid":   {deliveryPage(DeliveryPage{Invalid: true}), []string{"A filter in the address is not valid."}, nil},
 	} {

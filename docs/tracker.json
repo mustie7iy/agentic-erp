@@ -3383,7 +3383,7 @@
        {
         "s": "D",
         "t": "Screens step to land with V047 in the same batch: the revenue recognition run list and run page show a reversed run as reversed (when, by whom, why, and each posting's reversal entry), so a period's reversed run and its run again are not read as revenue recognized twice",
-        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · no reverse action on the screens (unscreened.go: reverseRevenueRecognitionRun undecided) · ADR-0068 As built V047",
+        "r": "V047 review round 1 (data shown) · batch 141's integration · internal/web/revrec_runs.go (revRecRunList, revRecRunDoc, revRecPostingOf), ui/revrec_runs.go (revRecRunState, the status column and facts, the reversal entry column) · i18n revrec.run.status, in_force, reversed, reversed_at, reversed_by, reversal_reason, reversal_entry · TestRevRecRunsStubbed, ui TestRevRecPages · the reversal's form on the run's page since lane scr141 (revrec_runs.go revRecRunReverse, TestRevRecRunReverseStubbed, e2e TestRoundTripsOfRevenueContracts) · ADR-0068 As built V047",
         "src": "po:2026-12-09 · adr:ADR-0068",
         "c": []
        },
@@ -10663,6 +10663,13 @@
       "t": "A person's choice of the shell's palette (Indigo, Graphite or Stone) and of the navigation's solid fill: a stored preference read with the session (a user setting in the API or the session's store), the shell's attributes data-erp-sidebar and data-erp-sidebar-fill rendered from it, and a control to change it; outside the screens-only paths (session, API), so a step under the full gate",
       "r": "ADR-0085 As built (theme1) · internal/web/ui/ds/shell.templ · internal/web/session",
       "src": "po:2026-12-12",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The design system's complex charts as ds components drawn by the server as SVG in whole units, no chart library (dsrest): Sankey, Treemap, Donut, Funnel, Bullet, Scatter, Gantt and BoxPlot, each with its gallery entry, tab stops, tooltips, words beside the colours and its numbers as a table",
+      "r": "ADR-0085 As built (dsrest) · internal/web/ui/ds/{figure,sankey,treemap,donut,funnel,bullet,scatter,gantt,boxplot}.go · internal/web/static/css/erpds.css",
+      "src": "po:2026-12-11 · po:2026-12-21",
       "c": []
      },
      {
