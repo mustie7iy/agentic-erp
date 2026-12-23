@@ -1100,10 +1100,10 @@ reversal" of S2b4's Later.
   from memory (specialist list).
 - **Refusals.** A receipt reversed already is refused (409
   `sales.receipt_reversed`); one of another returns order is not found.
-  A receipt whose quantities credit memo requests not rejected credit
-  beyond what then stays received is refused (409
-  `sales.receipt_credited`, decided by default: the credit is declined
-  first, as a billed goods issue is cancelled before its reversal, S2b3);
+  A receipt whose quantities credit memo requests neither rejected nor
+  cancelled (V307, since batch 145) credit beyond what then stays
+  received is refused (409 `sales.receipt_credited`, decided by default:
+  the credit is declined, or once posted cancelled, first, as a billed goods issue is cancelled before its reversal, S2b3);
   so that a request and a reversal never both pass, `RequestCredit` now
   reads the returns order under its row lock, which the reversal takes
   too (`TestReturnReceiptReversalRacesACredit`), before the sales
