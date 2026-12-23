@@ -87,6 +87,8 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		// The screens of what batches 140 and 141 built (lane scr141).
 		s.coSegmentRoutes, s.priceBatchRoutes, s.scheduleLineRoutes,
 		s.refundRoutes, s.coLevelsRoutes,
+		// The screens of lane scrpay: e-invoices, payables, payments (scrpay.go).
+		s.scrpayRoutes,
 	} {
 		routes(route)
 	}

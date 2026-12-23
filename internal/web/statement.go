@@ -42,7 +42,8 @@ var (
 	outcomes  = map[string]i18n.Key{"accepted": i18n.OutcomeAccepted, "rejected": i18n.OutcomeRejected, "overridden": i18n.OutcomeOverridden}
 	lineDone  = map[string]i18n.Key{"matched": i18n.LineDoneMatched, "excluded": i18n.LineDoneExcluded, "accepted": i18n.LineDoneAccepted,
 		"rejected": i18n.LineDoneRejected, "posted": i18n.LineDonePosted, "pending": i18n.LineDonePending,
-		"imported": i18n.BankDoneImported, "reimported": i18n.BankDoneReimported, rulesVerb: i18n.StatementDoneRules}
+		"imported": i18n.BankDoneImported, "reimported": i18n.BankDoneReimported, rulesVerb: i18n.StatementDoneRules,
+		"gap_accepted": i18n.StatementDoneGap}
 )
 
 // decision is what the person sent in a line's form that the API
@@ -101,6 +102,7 @@ func (s *Server) showStatement(w http.ResponseWriter, r *http.Request, p *person
 		sp.Rules = &ui.LineForm{Verb: rulesVerb, ID: "statement-rules", Action: statementPath(id) + "/" + rulesVerb, CSRF: p.CSRF, ETag: c.tag,
 			Key: uuid.NewString()}
 	}
+	statementGap(&sp, st, m, p, c.tag, d, names)
 	sp.Lines = lineViews(st.Lines, matches.Items, c)
 	sp.Why = linesWhy(st, sp.Lines, m)
 	s.render(w, r, status, ui.Statement(s.page(i18n.StatementTitle, ui.BankPath, p, m), sp))
@@ -139,6 +141,9 @@ func (s *Server) statementRules(ctx context.Context, id uuid.UUID) []gen.BankSta
 func statementPrincipals(st gen.BankStatement, matches []gen.StatementMatch) []uuid.UUID {
 	ids := []uuid.UUID{st.CreatedBy}
 	if by, ok := st.ReconciledBy.Get(); ok {
+		ids = append(ids, by)
+	}
+	if by, ok := st.GapAcceptedBy.Get(); ok {
 		ids = append(ids, by)
 	}
 	for _, mt := range matches {

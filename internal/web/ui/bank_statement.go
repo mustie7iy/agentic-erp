@@ -24,6 +24,9 @@ func statementDocument(sp StatementPage) ds.DocumentPage {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.StatementFile), Icon: "arrow-download", Href: sp.File, Attrs: templ.Attributes{"download": true}})
 	}
 	var body []templ.Component
+	if sp.AcceptGap != nil {
+		body = append(body, ds.Card{Body: gapForm(*sp.AcceptGap)})
+	}
 	if sp.Rules != nil {
 		body = append(body, ds.Card{Body: rulesForm(*sp.Rules)})
 	}
@@ -62,6 +65,11 @@ func statementMessages(sp StatementPage) []templ.Component {
 	}
 	if sp.Gap {
 		out = append(out, ds.Message{Tone: ds.Warning, ID: "statement-gap", Title: ds.M(i18n.StatementGapTitle), Body: ds.M(i18n.StatementGapBody)})
+	}
+	if a := sp.GapAccepted; a != nil {
+		out = append(out, ds.Message{ID: "statement-gap-accepted", Title: ds.M(i18n.GapAcceptedTitle),
+			Body: ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.GapAcceptedBy), Value: principal(a.By)}, {Label: ds.M(i18n.GapAcceptedAt), Value: ds.Date(a.At.UTC())},
+				{Label: ds.M(i18n.GapAcceptedReason), Value: ds.Data(a.Reason)}}}})
 	}
 	if sp.Why != "" {
 		out = append(out, ds.Message{Body: ds.M(sp.Why)})

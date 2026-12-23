@@ -40,7 +40,8 @@ var (
 		"transmitted": i18n.FileStatusTransmitted, "failed": i18n.FileStatusFailed, "acknowledged": i18n.FileStatusAcknowledged,
 		"rejected": i18n.FileStatusRejected}
 	runDone = map[string]i18n.Key{"proposing": i18n.RunDoneProposing, "releasing": i18n.RunDoneReleasing, "rejected": i18n.RunDoneRejected,
-		"submitted": i18n.RunDoneSubmitted, "transmitting": i18n.RunDoneTransmitting, "cancelled": i18n.RunDoneCancelled}
+		"submitted": i18n.RunDoneSubmitted, "transmitting": i18n.RunDoneTransmitting, "cancelled": i18n.RunDoneCancelled,
+		"file_reported": i18n.RunDoneFileReported}
 )
 
 // runTyped is what the person sent in a run's form that the API refused
@@ -152,7 +153,8 @@ func (s *Server) runLists(w http.ResponseWriter, r *http.Request, p *person, m m
 func filesPath(id uuid.UUID) string { return runPath(id) + "/files" }
 
 // files are the bank files of a run released or being released, each
-// with its transmission's form while it may be sent (listBankFiles): the
+// with its transmission's form while it may be sent (listBankFiles), its
+// download and the bank's report on it (payments_bankfiles.go): the
 // section htmx loads into the run's page (HX-Request), or a page of its
 // own for a browser without htmx. With getCurrentPrincipal, for the
 // transmission's permission and the page's navigation, two calls. A
@@ -168,24 +170,32 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
-	v := ui.FilesView{Run: runPath(id)}
+	s.showFiles(w, r, p, m, id, http.StatusOK, fileReportTyped{}, nil)
+}
+
+// showFiles renders the run's files with status, the bank's report the
+// person sent holding what they typed, and the API's refusal of it: as
+// the run's section for htmx, else as a page of its own.
+func (s *Server) showFiles(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t fileReportTyped, refused *ui.Refusal) {
+	v := ui.FilesView{Run: runPath(id), Refusal: refused}
 	res, err := s.API.ListBankFiles(r.Context(), gen.ListBankFilesParams{PaymentRunID: gen.NewOptUUID(id), PageSize: gen.NewOptInt32(runListSize),
 		OrderBy: gen.NewOptString("created_at")})
+	var ok bool
 	if page, listed := res.(*gen.BankFilePage); listed {
-		v.Files = fileViews(page.Items, id, m, p)
+		v.Files = fileViews(page.Items, id, m, p, t)
 	} else if v.Error, ok = s.inPlace(w, r, p, m, i18n.PaymentProblems, "listBankFiles", res, err, i18n.PaymentsRefusedTitle, "files-refusal"); !ok {
 		return
 	}
-	if fromHTMX(r) {
+	if fromHTMX(r) && r.Method == http.MethodGet {
 		s.render(w, r, http.StatusOK, ui.FilesSection(v))
 		return
 	}
-	s.render(w, r, http.StatusOK, ui.FilesPage(s.page(i18n.RunFilesTitle, ui.PaymentsPath, p, m), v))
+	s.render(w, r, status, ui.FilesPage(s.page(i18n.RunFilesTitle, ui.PaymentsPath, p, m), v))
 }
 
 // fileViews are a run's bank files, each with its transmission's form
-// while it may be sent.
-func fileViews(items []gen.BankFile, run uuid.UUID, m me, p *person) []ui.BankFileView {
+// while it may be sent, its download and the bank's report on it.
+func fileViews(items []gen.BankFile, run uuid.UUID, m me, p *person, t fileReportTyped) []ui.BankFileView {
 	out := make([]ui.BankFileView, 0, len(items))
 	for _, f := range items {
 		v := ui.BankFileView{Format: f.Format, Method: f.PaymentMethod.Or(""), Status: labelOf(fileStatuses, f.Status), Created: f.CreatedAt}
@@ -193,6 +203,7 @@ func fileViews(items []gen.BankFile, run uuid.UUID, m me, p *person) []ui.BankFi
 			v.Transmit = &ui.RunForm{Verb: ui.RunTransmit, ID: "file-" + f.ID.String(), Action: runPath(run) + "/" + ui.RunTransmit, CSRF: p.CSRF,
 				ETag: etag.Format(f.Version), Key: uuid.NewString(), File: f.ID.String()}
 		}
+		fileActions(&v, f, run, m, p, t)
 		out = append(out, v)
 	}
 	return out

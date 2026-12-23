@@ -29,6 +29,7 @@ type runs struct {
 	f                          fixture.Env
 	proposer                   pgtest.Actor
 	released, proposed, queued uuid.UUID
+	objects                    blobstore.Store // where the released run's bank file is kept
 }
 
 func newRuns(t *testing.T, limit string) runs {
@@ -49,7 +50,7 @@ func newRuns(t *testing.T, limit string) runs {
 	f.BankAccount(t, f.Supplier, "DE89370400440532013000", "Supplier GmbH")
 	f.Payable(t, f.Supplier, "INV-1", "100.00", "19.00", "119.00")
 	f.Payable(t, f.Vendor, "INV-2", "50.00", "9.50", "59.50")
-	s := runs{f: f, proposer: f.Person(t, "proposer")}
+	s := runs{f: f, proposer: f.Person(t, "proposer"), objects: objects}
 	if limit != "" {
 		// The proposer proposes in the browser: nothing is proposed before.
 		s.stack = stackWith(t, f.Tenant, f.Approver, configure)

@@ -305,6 +305,25 @@ type StatementPage struct {
 	// downloads the bank's file the statement was imported from (T73g2).
 	Rules *LineForm
 	File  string
+	// AcceptGap accepts the statement's gap without the missing statement
+	// (acceptBankStatementGap), nil unless it is in gap and the person may;
+	// GapAccepted is who accepted a gap, when and why (lane scrpay).
+	AcceptGap   *GapForm
+	GapAccepted *GapAcceptance
+}
+
+// GapForm is a gap's acceptance: the statement's ETag, the form's key,
+// the reason typed and what is wrong with it.
+type GapForm struct {
+	Action, CSRF, ETag, Key, Reason string
+	ReasonError                     i18n.Key
+}
+
+// GapAcceptance is a gap accepted: by whom, when and why.
+type GapAcceptance struct {
+	By     Name
+	At     time.Time
+	Reason string
 }
 
 // PaymentSearch is a line's search for the payments it may be matched to
