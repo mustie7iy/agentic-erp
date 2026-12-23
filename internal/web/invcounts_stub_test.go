@@ -285,6 +285,16 @@ func TestInvCountFormStubbed(t *testing.T) {
 	if n := strings.Count(sent, "material_id"); n != 2 {
 		t.Errorf("the materials sent: got %d, want each once", n)
 	}
+	if strings.Contains(sent, "stock_type") {
+		t.Errorf("no stock type chosen: got %q, want none sent (the API's unrestricted)", sent)
+	}
+	if got := formValues(f).Get("stock_type"); got != "unrestricted" {
+		t.Errorf("the stock type offered: got %q, want unrestricted", got)
+	}
+	b.do(http.MethodPost, ui.NewCountPath, form(url.Values{"stock_type": {"blocked"}}))
+	if n := strings.Count(sent, `"stock_type":"blocked"`); n != 2 {
+		t.Errorf("blocked stock counted: got %q, want each item's stock type blocked", sent)
+	}
 
 	many := ""
 	for i := range 101 {
@@ -302,6 +312,7 @@ func TestInvCountFormStubbed(t *testing.T) {
 		"too many":                {url.Values{"materials": {many}}, "at most 100 materials", ""},
 		"numbers none has":        {url.Values{"materials": {"MA000001 MA9 MA10"}}, "No material has these numbers: MA9 MA10", "MA000001 MA9 MA10"},
 		"a lookup that fails":     {url.Values{"materials": {"MA000500"}}, "could not be looked up just now", ""},
+		"a stock type none":       {url.Values{"stock_type": {"frozen"}}, "Choose a stock type from the list.", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := b.do(http.MethodPost, ui.NewCountPath, form(tc.change))
@@ -386,6 +397,9 @@ func TestInvCountStubbed(t *testing.T) {
 			nil, []string{ui.MovementPath(md.String()), invCountPath(rc)}, []string{"Show the approval request"}},
 		"nothing counted yet": {all, answer(200, invCountJSON(id, "counting", invCountItemJSON(1, "MA000001", ""), "")), 200,
 			[]string{"Enter the counts", "Item 1: MA000001"}, nil, nil, []string{"Recount items"}},
+		"blocked stock counted": {[]string{permReadStock}, answer(200, invCountJSON(id, "counting", invCountItemJSON(1, "MA000001", `,"stock_type":"blocked"`)+`,`+
+			invCountItemJSON(2, "MA000002", `,"stock_type":"unrestricted"`), "")), 200, []string{"Stock type", "MA000001 Bracket MA000001 Blocked 10 EA"},
+			nil, nil, nil},
 		"may only read, counting": {[]string{permReadStock}, tagged(`"3"`, counting), 200, []string{"Counting"}, nil, nil,
 			[]string{"Enter the counts", "Recount items"}},
 		"refused": {all, answer(403, problemJSON(403, "identity.permission_missing")), 403,

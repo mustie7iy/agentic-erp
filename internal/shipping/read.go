@@ -32,7 +32,12 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 			'issue_lines', (SELECT json_agg(json_build_object('line_no', l.line_no, 'quantity', trim_scale(l.quantity)::text, 'batch_id', l.batch_id,
 				'batch_number', l.batch_number, 'serial_numbers', l.serial_numbers) ORDER BY l.line_no)
 			 FROM shipping.outbound_delivery_issue_line l
-			 WHERE l.tenant_id = i.tenant_id AND l.outbound_delivery_id = i.outbound_delivery_id AND l.item_no = i.item_no)) ORDER BY i.item_no)
+			 WHERE l.tenant_id = i.tenant_id AND l.outbound_delivery_id = i.outbound_delivery_id AND l.item_no = i.item_no),
+			'picked_lines', (SELECT json_agg(json_build_object('line_no', k.line_no, 'quantity', trim_scale(k.quantity)::text, 'batch_id', k.batch_id,
+				'batch_number', k.batch_number, 'serial_numbers', k.serial_numbers) ORDER BY k.line_no)
+			 FROM shipping.outbound_delivery_pick_line k
+			 WHERE k.tenant_id = i.tenant_id AND k.outbound_delivery_id = i.outbound_delivery_id AND k.item_no = i.item_no AND k.pick_no = i.pick_no))
+			ORDER BY i.item_no)
 		 FROM shipping.outbound_delivery_item i WHERE i.tenant_id = d.tenant_id AND i.outbound_delivery_id = d.id),
 		d.version, d.created_at, d.created_by, d.updated_at, d.updated_by,
 		d.shipment_number, d.carrier_code, d.freight_amount, d.freight_currency,
@@ -210,6 +215,9 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 		if len(it.IssueLines) > 0 {
 			items[i]["issue_lines"] = issueLinesEvent(it)
 		}
+		if len(it.PickedLines) > 0 {
+			items[i]["picked_lines"] = pickedLinesEvent(it)
+		}
 	}
 	issued, closed := dayOf(d.GoodsIssueDate), dayOf(d.ClosedShortDate)
 	payload := map[string]any{"outbound_delivery_id": d.ID, "number": d.Number, "legal_entity_id": d.LegalEntityID,
@@ -249,6 +257,18 @@ func dayOf(day *time.Time) *string {
 func issueLinesEvent(it Item) []map[string]any {
 	out := make([]map[string]any, len(it.IssueLines))
 	for i, l := range it.IssueLines {
+		out[i] = map[string]any{"line_no": l.LineNo, "quantity": map[string]string{"value": l.Quantity, "unit": it.Unit}, "batch_id": l.BatchID,
+			"batch_number": l.BatchNumber, "serial_numbers": l.SerialNumbers}
+	}
+	return out
+}
+
+// pickedLinesEvent is the lines an item's latest pick named as
+// OutboundDeliveryChanged gives them: each line's quantity in the item's
+// unit, its batch and its serial numbers.
+func pickedLinesEvent(it Item) []map[string]any {
+	out := make([]map[string]any, len(it.PickedLines))
+	for i, l := range it.PickedLines {
 		out[i] = map[string]any{"line_no": l.LineNo, "quantity": map[string]string{"value": l.Quantity, "unit": it.Unit}, "batch_id": l.BatchID,
 			"batch_number": l.BatchNumber, "serial_numbers": l.SerialNumbers}
 	}

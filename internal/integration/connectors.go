@@ -130,6 +130,9 @@ func checkSettings(kind string, settings map[string]any) error {
 	case WMS, TMS, GTS:
 		_, err := plantSettings(kind, settings)
 		return err
+	case Email:
+		_, err := mailSettings(settings)
+		return err
 	}
 	return nil
 }
@@ -330,7 +333,7 @@ func CreateConnector(ctx context.Context, in NewConnector) (Connector, error) {
 		return Connector{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
-	if err := checkPlantsActive(ctx, tx, id, in.Kind, "active", in.Settings); err != nil {
+	if err := checkOneActive(ctx, tx, id, in.Kind, "active", in.Settings); err != nil {
 		return Connector{}, err
 	}
 	c, err := scanConnector(tx.QueryRow(ctx, `INSERT INTO integration.connector (tenant_id, id, kind, name, settings, secret_ref, status, created_by, updated_by)
@@ -374,7 +377,7 @@ func UpdateConnector(ctx context.Context, id uuid.UUID, ifMatch func(int32) erro
 		if err := checkSettings(c.Kind, ch.Settings); err != nil {
 			return Connector{}, err
 		}
-		if err := checkPlantsActive(ctx, tx, id, c.Kind, c.Status, ch.Settings); err != nil {
+		if err := checkOneActive(ctx, tx, id, c.Kind, c.Status, ch.Settings); err != nil {
 			return Connector{}, err
 		}
 		c.Settings = ch.Settings
@@ -547,7 +550,7 @@ func (e *Endpoints) EnableConnector(ctx context.Context, params gen.EnableConnec
 		if err := e.refuseUncertified(c.Kind, c.Settings); err != nil {
 			return err
 		}
-		return checkPlantsActive(ctx, tx, c.ID, c.Kind, "active", c.Settings)
+		return checkOneActive(ctx, tx, c.ID, c.Kind, "active", c.Settings)
 	})
 	if err != nil {
 		return nil, err

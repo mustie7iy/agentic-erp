@@ -59,7 +59,7 @@ const (
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
 	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
-	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
+	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
 	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uEInvoices      = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
 	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
@@ -78,18 +78,14 @@ const (
 	uSTO            = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uCustomerDP     = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
 	uReset          = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
-	uRunReversal    = "No screen yet, and no tracker leaf plans one: reversing a revenue recognition run (V047; the revenue screens run and read runs)." + gapOfADR
-	uDraftInvoice   = "No screen yet, and no tracker leaf plans one: changing or cancelling a draft customer invoice (V002; the invoices' screens enter and post one)." + gapOfADR
+	uDraftInvoice   = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
 	uRecords        = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 	uMemoRequests   = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData      = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
-	uPriceBatches   = "No screen yet, and no tracker leaf plans one: mass price changes and price uploads, each previewed first (V276)."
 	uReturns        = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture   = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
-	uSegmentMargin  = "No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157)."
-	uMarginLevels   = "No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163)."
 	uMarginLayouts  = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
 	uCustomerRefund = "No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306)." + gapOfADR
 	uLeaseChange    = "No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January."
@@ -133,6 +129,12 @@ var unscreened = map[string]noScreen{
 	"listDunningBlocks":         {catUndecided, uCollections, ""},
 	"createDunningBlock":        {catUndecided, uCollections, ""},
 	"getDunningBlock":           {catUndecided, uCollections, ""},
+	"getDunningLetter":          {catUndecided, uCollections, ""},
+	"sendDunningRun":            {catUndecided, uCollections, ""},
+	"listDunningEmails":         {catUndecided, uCollections, ""},
+	"listDunningRecipients":     {catUndecided, uCollections, ""},
+	"createDunningRecipient":    {catUndecided, uCollections, ""},
+	"updateDunningRecipient":    {catUndecided, uCollections, ""},
 	"releaseDunningBlock":       {catUndecided, uCollections, ""},
 	"listPromisesToPay":         {catUndecided, uCollections, ""},
 	"createPromiseToPay":        {catUndecided, uCollections, ""},
@@ -140,8 +142,6 @@ var unscreened = map[string]noScreen{
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling
-	"getSegmentMarginReport":        {catUndecided, uSegmentMargin, ""},
-	"getMarginLevelReport":          {catUndecided, uMarginLevels, ""},
 	"getSegmentMarginLevelReport":   {catUndecided, uMarginLayouts, ""},
 	"getHierarchyMarginLevelReport": {catUndecided, uMarginLayouts, ""},
 	// consolidation
@@ -230,8 +230,6 @@ var unscreened = map[string]noScreen{
 	"mapCatalogItemMaterials":               {catUndecided, uCatalogManage, ""},
 	"updateContract":                        {catLater, rPurchasingLater, lPurchasing},
 	"createScheduleLine":                    {catLater, rPurchasingLater, lPurchasing},
-	"updateScheduleLine":                    {catLater, rPurchasingLater, lPurchasing},
-	"deleteScheduleLine":                    {catLater, rPurchasingLater, lPurchasing},
 	"setPurchaseOrderItemDeliveryCompleted": {catLater, rPurchasingLater, lPurchasing},
 	"cancelContract":                        {catUndecided, uContract, ""},
 	"renewContract":                         {catLater, rPurchasingLater, lPurchasing},
@@ -265,7 +263,6 @@ var unscreened = map[string]noScreen{
 	"reverseCustomerDownPaymentClearing": {catUndecided, uCustomerDP, ""},
 	"resetIncomingPaymentApplication":    {catUndecided, uReset, ""},
 	"updateCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
-	"cancelCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},
@@ -273,8 +270,6 @@ var unscreened = map[string]noScreen{
 	"listPersonalDataDeletionSubjects": {catUndecided, uRecords, ""},
 	"getPersonalDataInventory":         {catUndecided, uRecords, ""},
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
-	// revenue
-	"reverseRevenueRecognitionRun": {catUndecided, uRunReversal, ""},
 	// sales
 	"listCreditMemoRequests":          {catUndecided, uMemoRequests, ""},
 	"createCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
@@ -285,10 +280,6 @@ var unscreened = map[string]noScreen{
 	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
-	"previewSalesPriceChange":         {catUndecided, uPriceBatches, ""},
-	"changeSalesPrices":               {catUndecided, uPriceBatches, ""},
-	"previewSalesPriceUpload":         {catUndecided, uPriceBatches, ""},
-	"uploadSalesPrices":               {catUndecided, uPriceBatches, ""},
 	"createIntercompanyBilling":       {catUndecided, uIntercompany, ""},
 	"listIntercompanyBillings":        {catUndecided, uIntercompany, ""},
 	"getIntercompanyBilling":          {catUndecided, uIntercompany, ""},

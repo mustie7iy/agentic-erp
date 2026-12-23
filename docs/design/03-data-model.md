@@ -571,7 +571,13 @@ places, needed when a level charges interest, T76d; operational, tier 2;
 a company without levels has no dunning, §3.27; and `dunning.block_reasons`,
 optional, A008: each a former system's dunning block key `code` (one
 letter or digit, once) and the `reason`, up to 200 characters, a customer
-a migration run blocks from dunning for that key is blocked with; the revenue accounts a
+a migration run blocks from dunning for that key is blocked with; `dunning.letters`, optional, V071:
+the text a notice of a `level` the company duns by is written in, in a `language` of two lower-case letters
+(ISO 639-1), once per level and language, a `subject` of up to 200 and a plain-text `body` of up to 8,000
+characters, neither white space alone nor holding a control character, a line or paragraph separator or a
+bidirectional control but the body's line feeds and tabs,
+their `{placeholders}` those `config.LetterPlaceholders` names, `{items}` in the body alone; operational,
+tier 2; a level without a letter is written in the product's shipped English text; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
@@ -5496,6 +5502,18 @@ T76h (migration 000400) posts a confirmed run's charges and interest: a
 customer debit memo per notice charged anything, which `dunning_charge`
 names. T76i (migrations 000401, 000402) cancels a confirmed run: its
 recorded levels no longer count and its memos are reversed.
+V071 (migration 000644) e-mails a confirmed run's notices over the
+tenant's own mail server (an integration connector of the kind `email`):
+`dunning_recipient` is a customer's dunning address per company, one,
+an address alone, its address the only column the application changes;
+`dunning_email` is a notice sent as an e-mail, one per notice, the
+outbox of its send (ADR-0007), keeping the letter as queued, `pending`
+until the server takes it (`sent`) or refuses it or its sixth attempt
+fails (`failed`, with the code of why), `withdrawn` when its run was
+cancelled before it went; what it is for never changes, a sent or
+withdrawn one stays as it is, and a failed one only goes back to
+`pending` from no attempt, which alone may change its address and
+letter (trigger `dunning_email_kept`). Neither is deleted.
 
 ```mermaid
 erDiagram
@@ -5503,6 +5521,7 @@ erDiagram
   dunning_notice ||--o| dunning_charge : "charged by a debit memo when confirmed"
   dunning_notice ||--|{ dunning_notice_item : "has"
   dunning_notice_item ||--o| dunned_item : "recorded when confirmed"
+  dunning_notice ||--o| dunning_email : "e-mailed when sent"
   dunning_run { uuid id PK
     uuid legal_entity_id "tenancy"
     date key_date
@@ -5554,6 +5573,28 @@ erDiagram
     uuid dunning_run_id PK "the confirmed run"
     smallint level "1-9"
     date dunning_date "the run's key date" }
+  dunning_recipient { uuid id PK
+    uuid legal_entity_id "tenancy, one per customer"
+    uuid customer_id "partner"
+    text customer_number "when added"
+    text email "an address alone, 3-254"
+    int version }
+  dunning_email { uuid id PK
+    uuid dunning_run_id FK
+    uuid dunning_notice_id FK "one per notice"
+    uuid legal_entity_id "tenancy"
+    uuid customer_id "partner"
+    text customer_number
+    text recipient "as queued"
+    text language "the letter's"
+    text subject "one line"
+    text body "plain text, as queued"
+    text status "pending, sent, failed, withdrawn"
+    int attempts "0-6"
+    timestamptz next_attempt_at "while pending"
+    text last_error "a problem code"
+    timestamptz sent_at "once sent"
+    int version }
   dunning_charge { uuid dunning_notice_id PK
     uuid dunning_run_id "its notice's"
     uuid customer_invoice_id "receivables: the debit memo"
@@ -6044,6 +6085,7 @@ erDiagram
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
     text tax_jurisdiction "ISO 3166-2, with a code levying it (000420)"
+    text billing_basis "delivery or order (V287, 000642); fixed once written"
     int removed_in_revision "the revision that removed it (T78a2)"
   }
   quotation ||--o| sales_order : "gives one"
@@ -6060,6 +6102,8 @@ erDiagram
     text status "draft, confirmed, cancelled"
     date requested_delivery_date "optional, on order_date or later (T78d)"
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
+    text delivery_block_code "optional, a configured block: no delivery while set (V259)"
+    text partial_delivery "allowed, complete_item: the customer's rule when created (V260)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
     jsonb header_conditions "list, as entered or the quotation's (V266)"
@@ -6079,7 +6123,7 @@ erDiagram
     int item_no PK
     numeric quantity "ordered; with the quotation item's other columns"
     numeric delivered_quantity "at most quantity"
-    numeric billed_quantity "at most delivered_quantity"
+    numeric billed_quantity "at most delivered_quantity, or quantity when billed as ordered (V287)"
     numeric returned_quantity "at most billed_quantity (T85a)"
     numeric confirmed_quantity "optional, the availability check's (S2j)"
     numeric lead_time_quantity "optional, of it on the lead time (S2j2)"
@@ -6362,11 +6406,49 @@ erDiagram
   company's confirmed blocked orders by `sales_order_credit_blocked`
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
-  update the record's three columns.
+  update the record's three columns. V063 (migration 000636; ADR-0066
+  As built V063) adds two moves of the block: the change rule admits a
+  confirmed order not blocked set to `blocked` without a change (the
+  credit check at an outbound delivery's creation), and a kept change
+  lifting a confirmed order's block from `blocked` to `none` (a blocked
+  order checked again within the limit); the record's trigger clears the
+  record when a block is lifted, as a release does, and lets a kept change
+  that keeps an order blocked give its record a new value, never a new
+  time.
+  V259 (migration 000637; ADR-0067 As
+  built V259) adds the delivery block: `delivery_block_code`, a code of
+  the configuration's `sales.delivery_blocks`, and `delivery_block`, its
+  description as it was when set, both or neither, the code of 1 to 10
+  capitals, digits or underscores and the description of 1 to 80
+  characters (`sales_order_delivery_block`); written with the order and
+  changed only with its `changes` moved to a kept change
+  (`sales_order_delivery_block_changed`, a trigger, for the tables' owner
+  too), never with a confirmation, a credit release, a cancellation or
+  from a trigger. While it is set the delivery's trigger refuses the
+  order's delivery as it refuses one blocked for credit
+  (`delivery_order_confirmed`, 000292, 000300). The list finds a
+  company's blocked orders by `sales_order_delivery_blocked`
+  (`tenant_id, legal_entity_id, order_date, id` where
+  `delivery_block_code IS NOT NULL`). The application may also update the
+  two columns. V260 (migration 000638; ADR-0067 As built V260) adds
+  `partial_delivery`, the order's partial delivery rule (`allowed` or
+  `complete_item`, `sales_order_partial_delivery_check`,
+  `allowed` by default): the customer's sales data's rule in the company
+  when the order was created. The application does not update it.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
-  (`sales_order_item_quantities`). The application may not change or
+  (`sales_order_item_quantities`). From V287 (migrations 000642 and
+  000643) an item names its `billing_basis`, `delivery` by default or
+  `order` (`quotation_item_billing_basis`,
+  `sales_order_item_billing_basis`), which the application may not
+  update: an item billed as ordered may have `billed_quantity` above
+  `delivered_quantity`, never above `quantity`, so the rule reads
+  `0 <= billed_quantity`, `delivered_quantity <= quantity` and
+  `billed_quantity <= delivered_quantity` or, billed as ordered,
+  `billed_quantity <= quantity`; an order with anything billed is not
+  cancelled (`sales_order_cancelled_unbilled`, a trigger of its own).
+  The application may not change or
   delete an item: `delivered_quantity` is moved by the delivery's
   trigger alone (T78c) and `billed_quantity` by the billing document's
   (T79a). T85a (migration 000306) adds `returned_quantity`, 0 by
@@ -6483,7 +6565,13 @@ erDiagram
   `rejected` with its `rejection_reason_code` and `rejection_reason`, the
   description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
-  after, both or neither (`sales_order_change_payment_term`).
+  after, both or neither (`sales_order_change_payment_term`). V259
+  (migration 000637) adds `delivery_block_changed`, false by default,
+  and the delivery block before and after (`delivery_block_code_before`,
+  `delivery_block_before`, `delivery_block_code_after`,
+  `delivery_block_after`): each side a code with its description or
+  neither, named only by a change that changed the block, and then to
+  another block or none (`sales_order_change_delivery_block`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.quotation_revision` (T78a2, migration 000551): a revision of an
@@ -6759,8 +6847,12 @@ erDiagram
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
 - `sales.price_batch` (V276, migration 000614; ADR-0067 As built V276):
-  a mass change or an upload of a company's price records, recorded once
-  with its origin (`price_batch_origin_check`), its reason
+  a mass change or an upload of a company's price records, or SAP's
+  condition records a migration run took over (origin `sap`, V277,
+  migration 000635, whose down is refused while one is recorded:
+  `sap_price_batches_kept`), recorded once
+  with its origin (`price_batch_origin_check`: `change`, `upload`,
+  `sap`), its reason
   (`price_batch_reason_check`, not white space, at most 200 characters)
   and how many records it recorded, 1 to 5,000
   (`price_batch_records_check`). Insert-only
@@ -6775,6 +6867,10 @@ erDiagram
   (`customer_sales_data_version_check`). The application may change the
   group, the version and `updated_by` alone and deletes nothing. The list
   reads it by customer number (`customer_sales_data_by_customer_number`).
+  V260 (migration 000638) adds `partial_delivery`, the customer's partial
+  delivery rule in the company (`allowed` or `complete_item`,
+  `customer_sales_data_partial_delivery_check`,
+  `allowed` by default), which the application may change too.
 - `conditions` on `sales.quotation_item` and `sales.sales_order_item`
   (T80b): a JSON array (`quotation_item_conditions_array`,
   `sales_order_item_conditions_array`), empty by default, of the
@@ -8361,7 +8457,17 @@ erDiagram
     numeric quantity "above 0, the order item's unit"
     text uom_code "ref"
     numeric picked_quantity "0 to quantity"
-    bigint cost_amount "the goods issue's, not below 0" }
+    bigint cost_amount "the goods issue's, not below 0"
+    integer pick_no "its current pick (V400), 0 before" }
+  outbound_delivery_item ||--o{ outbound_delivery_pick_line : "batches and serial numbers named at picking (V400, V415)"
+  outbound_delivery_pick_line { uuid outbound_delivery_id PK
+    integer item_no PK "the delivery's item"
+    integer pick_no PK "from 1"
+    smallint line_no PK "1 to 100"
+    numeric quantity "above 0, the item's unit"
+    uuid batch_id "inventory: the batch, once per pick; null without batches (V415)"
+    text batch_number "with batch_id"
+    text_array serial_numbers "1 to 1000, sorted; null without them (V415)" }
   outbound_delivery_item ||--o{ outbound_delivery_issue_line : "goods issue lines (S2f2)"
   outbound_delivery_issue_line { uuid outbound_delivery_id PK
     smallint line_no PK "the 601's line, 1 to 200"
@@ -8420,8 +8526,9 @@ erDiagram
   characters (`outbound_delivery_item_description_check`), picked from
   zero to its quantity (`outbound_delivery_item_picked_check`) and, once
   issued, its cost, not below zero (`outbound_delivery_item_cost_check`).
-  The application updates its picked quantity and cost alone, while its
-  delivery is created (`outbound_delivery_item_issued_fixed`, a trigger),
+  The application updates its picked quantity, cost and pick number
+  (`pick_no`, V400) alone, while its delivery is created
+  (`outbound_delivery_item_issued_fixed`, a trigger),
   and deletes none (`outbound_delivery_item_no_delete`).
 - `shipping.outbound_delivery_issue_line` (S2f2, S2g2, migration 000491;
   ADR-0083 As built S2f2): what a line of a delivery's goods issue (its
@@ -8437,6 +8544,25 @@ erDiagram
   (`outbound_delivery_issue_line_insert_only`); an item issued from
   several batches has a line for each. Its reversal (602) gives the same
   back and writes nothing here.
+- `shipping.outbound_delivery_pick_line` (V400, migration 000639;
+  ADR-0083 As built V400): a batch a pick of a delivery's item
+  (`outbound_delivery_pick_line_item_fkey`) named, by id and number
+  (`batch_id`, `batch_number`; both null on a line of a material without
+  batches since V415), once per pick of the item
+  (`outbound_delivery_pick_line_batch_once`), with a quantity above zero
+  in the item's unit (`outbound_delivery_pick_line_quantity_check`); the
+  pick is numbered from 1 (`outbound_delivery_pick_line_pick_no_check`),
+  its lines from 1 to 100 (`outbound_delivery_pick_line_no_check`).
+  Insert-only (`outbound_delivery_pick_line_insert_only`): an item's lines
+  are those of its current pick, `outbound_delivery_item.pick_no` (0
+  before its first, which the application moves with each pick of the
+  item and each partial goods issue of it), so earlier picks' lines are
+  kept as they were. V415 (migrations 000640, 000641; ADR-0083 As built
+  V415): a line names the serial numbers of its units (`serial_numbers`,
+  1 to 1000, `outbound_delivery_pick_line_serial_numbers`), its batch by
+  id and number together or neither
+  (`outbound_delivery_pick_line_batch_pair`), and at least one of the two
+  (`outbound_delivery_pick_line_tracked`).
 - `sales.sales_order_item` gains `in_delivery_quantity`, 0 by default:
   what outbound deliveries not yet issued hold of the item, never below
   zero and, while above zero, with what is delivered at most what was

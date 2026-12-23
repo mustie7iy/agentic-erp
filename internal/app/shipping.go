@@ -78,7 +78,9 @@ func (a wmsDeliveries) IssueReported(ctx context.Context, delivery uuid.UUID, pi
 		return integration.WMSPosted{}, err
 	}
 	// A warehouse system reports no batch or serial number yet (Later,
-	// ADR-0083 As built S2f2): such a material's item is refused.
+	// ADR-0083 As built S2f2): such a material's item it reports is
+	// refused, its pick above naming no batches and so dropping any a
+	// person's pick named (V400).
 	d, err := a.e.PostGoodsIssue(ctx, delivery, anyVersion, nil)
 	if err != nil {
 		return integration.WMSPosted{}, err

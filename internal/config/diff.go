@@ -259,6 +259,10 @@ var tierRules = []struct {
 	// is not delivered (ADR-0067 As built T78f), as movement reasons say
 	// why stock moved. A reason's description is a text.
 	{rx(`^sales\.rejection_reasons\[\*\]\.description$`), TierCosmetic},
+	// Delivery blocks post nothing either: they keep an order from being
+	// delivered until a person removes them (ADR-0067 As built V259). A
+	// block's description is a text.
+	{rx(`^sales\.delivery_blocks\[\*\]\.description$`), TierCosmetic},
 	{rx(`^sales(\.|$)`), TierOperational},
 	// Contact outcomes post nothing: they label a collector's contact
 	// with a customer (ADR-0065 As built T76k), as rejection reasons say
@@ -335,6 +339,8 @@ var listKeys = map[string]string{
 	// A company's dunning levels by their number (ADR-0065 §2), and the
 	// reasons of its former system's dunning block keys by key (A008).
 	"levels": "level", "block_reasons": "code",
+	// A company's dunning letters by level and language (V071).
+	"letters": "level,language",
 	// A company's retention rules by their document kind (ADR-0079 §2).
 	"retention": "kind",
 	// A company's expense types by code (ADR-0074 §2).
@@ -359,6 +365,8 @@ var listKeys = map[string]string{
 	// Sales order items' rejection reasons by code (ADR-0067 As built
 	// T78f).
 	"rejection_reasons": "code",
+	// Sales orders' delivery blocks by code (ADR-0067 As built V259).
+	"delivery_blocks": "code",
 	// Contacts' outcomes by code (ADR-0065 As built T76k).
 	"contact_outcomes": "code",
 	// Outbound deliveries' shortfall reasons by code (ADR-0083 As built

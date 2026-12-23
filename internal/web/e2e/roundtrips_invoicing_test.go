@@ -113,7 +113,9 @@ func arInvoiceHeld(t *testing.T, s arInvoices, id string) string {
 // TestRoundTripsOfCustomerInvoices: an invoice entered without an order
 // (refused first for a net amount that is no number), the draft posted on
 // a date (refused first for a date that is none) and the posted credit
-// memo reversed with its reason (refused without one).
+// memo reversed with its reason (refused without one); the invoice
+// entered is then cancelled, a draft, with its reason (refused without
+// one).
 func TestRoundTripsOfCustomerInvoices(t *testing.T) {
 	endToEnd(t)
 	s := newArInvoices(t)
@@ -152,6 +154,19 @@ func TestRoundTripsOfCustomerInvoices(t *testing.T) {
 		read: func(t *testing.T) string { t.Helper(); return arInvoiceHeld(t, s, s.memo) },
 		want: "credit_memo CI100002 reversed BP70000001 EUR of 2026-03-20 posted " + day + " gross 1000.00: Consulting on 400000 1000.00 reversed for Credited the wrong invoice on " + day,
 		done: "The memo is reversed.", shown: []string{"Credited the wrong invoice", day}, list: "/customer-invoices?status=reversed", listed: []string{"CI100002"}})
+
+	var entered string
+	for _, d := range apiItems(t, s.stack, s.ten.Human, "/v1/customer-invoices?page_size=100") {
+		if id := fmt.Sprint(d["id"]); !known[id] {
+			entered = id
+		}
+	}
+	number := todays("CI", 3, 0)
+	roundTrip(t, v, trip{route: "POST /customer-invoices/{id}/cancel", page: "/customer-invoices/" + entered, form: "arinvoice-cancel",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Entered twice"},
+		read: func(t *testing.T) string { t.Helper(); return arInvoiceHeld(t, s, entered) },
+		want: "invoice " + number + " cancelled BP70000001 EUR of " + day + " posted <nil> gross 640.00: Workshop on site on 400000 640.00 reversed for <nil> on <nil>",
+		done: "The draft is cancelled.", shown: []string{"Entered twice", "Cancelled"}, list: "/customer-invoices?status=cancelled", listed: []string{number}})
 }
 
 // dunningHeld is the run as the API holds it: its status and key date,

@@ -27,6 +27,11 @@ linters:
     - misspell
     - nolintlint   # a //nolint must name its linter, give a reason and still suppress something
   settings:
+    misspell:
+      # SAP's table KONW (a condition's value scale, V277) is a name, not
+      # a misspelling of "know".
+      ignore-rules:
+        - konw
     nolintlint:
       require-specific: true
       require-explanation: true

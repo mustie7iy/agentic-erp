@@ -22058,6 +22058,154 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/dunning-recipients:
+    get:
+      operationId: listDunningRecipients
+      tags:
+        - collections
+      summary: List dunning e-mail addresses
+      description: "The addresses the companies the caller may act in e-mail their customers' dunning letters to (V071, ADR-0065 As built V071), by customer number: optionally of one company (`legal_entity_id`) or one customer (`customer_id`)."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the address of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of dunning addresses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipientPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createDunningRecipient
+      tags:
+        - collections
+      summary: Add a customer's dunning e-mail address
+      description: "Adds the address a company e-mails a customer's dunning letters to (V071, ADR-0065 As built V071): `sendDunningRun` sends each notice of a confirmed run whose customer has one. The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`), the address an e-mail address alone, without a name (422 `collections.invalid_email` naming `email`). A customer has one address per company (409 `collections.recipient_exists`); it is changed with `updateDunningRecipient`. The address is the customer's personal data, erased with it; the audit record names the customer, not the address, and no event is published. A retry with the same `Idempotency-Key` answers the address added. Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_email
+        - collections.recipient_exists
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The dunning address to add.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DunningRecipientCreate"
+            examples:
+              add:
+                summary: Northwind's accounts payable
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+                  email: ap@northwind.example
+      responses:
+        "201":
+          description: "Created; the new dunning address."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-recipients/{id}":
+    patch:
+      operationId: updateDunningRecipient
+      tags:
+        - collections
+      summary: Change a customer's dunning e-mail address
+      description: "Changes the address, at the version the caller read (`If-Match`; 412 when another change came first; the version is the address's in `listDunningRecipients`). The address is an e-mail address alone (422 `collections.invalid_email`); the same address changes nothing. E-mails queued already keep the address they were queued with; a failed one goes to the new address when its run is sent again (`sendDunningRun`). Audited, naming the customer, not the address; no event. JSON Merge Patch (RFC 7396). An address of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_email
+        - collections.recipient_exists
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the dunning address.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/DunningRecipientUpdate"
+      responses:
+        "200":
+          description: The dunning address, changed.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRecipient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/dunning-runs:
     get:
       operationId: listDunningRuns
@@ -22465,6 +22613,143 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DunningNoticePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}/notices/{notice_id}/letter":
+    get:
+      operationId: getDunningLetter
+      tags:
+        - collections
+      summary: Read a dunning notice written out as its letter
+      description: "A notice of a dunning run written out as the plain-text letter or e-mail the customer is sent (V071, ADR-0065 As built V071): a subject and a body in the company's text for the notice's level (`companies[].dunning.letters` of the configuration) in the customer's language (the business partner's `language`); where the company has none in that language, its first letter of the level as configured; where it has none for the level, the product's shipped English text (`source` says which). The placeholders of the text are replaced by the notice's values: `{customer_name}` and `{company_name}` as the names are now, `{customer_number}`, `{key_date}` (the run's, `YYYY-MM-DD`), `{level}`, `{overdue_amount}`, `{charge_amount}`, `{interest_amount}` and `{total_amount}` (each as the API writes amounts, followed by the company's currency code) and `{items}`, one line per item by item number: its document number, reference (`-` for none), net due date, days overdue and amount in its own currency, two spaces apart. Reading it changes nothing and sends nothing, whatever the run's status. The name of a customer whose personal data is blocked is masked to a caller who may not read it, as the notice's is. A run of a company the caller may not act in is not found (404), as one that does not exist, and so is a notice of another run."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - config.not_bootstrapped
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/NoticeId"
+      responses:
+        "200":
+          description: The notice written out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningLetter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}:send":
+    post:
+      operationId: sendDunningRun
+      tags:
+        - collections
+      summary: E-mail a confirmed dunning run's notices
+      description: "E-mails the notices of a confirmed dunning run to their customers over the tenant's own SMTP submission server (V071, ADR-0065 As built V071, product owner 2026-12-21): the tenant's active integration connector of the kind `email` (`createConnector`), its password a secret under the tenant's own vault namespace. Each notice whose customer has a dunning address in the company (`createDunningRecipient`) is written out as `getDunningLetter` writes it, plain text, no attachment, and queued in this request's transaction; it is sent after the commit, from the connector's `from_address`, and its status read with `listDunningEmails`. The answer counts what the send queued and the run's notices by e-mail status, not the e-mails themselves. A notice queued or sent already is left as it is, so sending the run again queues only what was not: a notice whose customer has an address since, and a `failed` one, queued again to the customer's address and in the letter as they are now. A notice whose customer has no address is listed `no_address` and nothing is queued for it. A failed attempt is tried again after 1, 5 and 15 minutes, 1 and 4 hours; the server's refusal (a 5xx reply, `collections.mail_refused`) or the sixth attempt's failure leaves it `failed`, never dropped. An e-mail of a run cancelled before it went is `withdrawn`. At the run's version the caller read (`If-Match`; 412 when it changed since; sending changes nothing of the run, so the same tag sends it again). A run that is not `confirmed` is refused (409 `collections.invalid_status`), as is a tenant without an active `email` connector (409 `collections.no_mail_server`); the run is read under its row lock, so two sends and a cancellation wait for each other. Each e-mail queued, sent, retried, failed or withdrawn is audited, naming the run, the notice and the customer's number, never the address or the text; no event is published. A retry with the same `Idempotency-Key` answers what the first send answered. A run of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.dunning.run
+      x-agent: false
+      x-problem-codes:
+        - collections.invalid_status
+        - collections.no_mail_server
+        - config.not_bootstrapped
+        - integration.invalid_settings
+        - integration.secret_required
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "What the send queued, and the run's notices counted by e-mail status after it; the e-mails themselves are listed with `listDunningEmails`."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningRunSent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/dunning-runs/{id}/emails":
+    get:
+      operationId: listDunningEmails
+      tags:
+        - collections
+      summary: List a dunning run's e-mails
+      description: "The notices of a dunning run as e-mails (V071), by customer number: each notice's e-mail with its status (`pending`, queued or being sent; `sent`, the tenant's mail server took it; `failed`, refused or its last attempt failed, with the code of why; `withdrawn`, its run cancelled before it went), its address, language, attempts and when it is tried next or was sent; or `no_address` for a notice never queued, its customer without a dunning address in the company. A run never sent lists every notice `no_address`. An e-mail still `pending` when its run is cancelled shows `pending` until the mailer next reaches it (at its `next_attempt_at`), then `withdrawn`. Paged by customer number, then notice; filtered by status (`status=failed` lists what needs a look), customer and level. A run of a company the caller may not act in is not found (404)."
+      x-permission: collections.dunning.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: status
+          in: query
+          required: false
+          description: "Only the notices whose e-mail has this status (`pending`, `sent`, `failed`, `withdrawn`, `no_address`)."
+          schema:
+            type: string
+            maxLength: 32
+        - name: customer_id
+          in: query
+          required: false
+          description: Only this customer's notice.
+          schema:
+            type: string
+            format: uuid
+        - name: level
+          in: query
+          required: false
+          description: Only the notices at this dunning level.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 9
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: A page of the run's notices as e-mails.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DunningEmailPage"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -26245,6 +26530,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.customer_not_usable
         - sales.header_condition_unapplied
@@ -26462,6 +26748,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.invalid_material_quantity
         - sales.invalid_quantity
@@ -26577,7 +26864,7 @@ paths:
       tags:
         - sales
       summary: List sales orders
-      description: "The sales orders of the companies the caller may act in (ADR-0067 §5, T78b), each as `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the quotation it came from, its net value, its credit block and its items with their ordered, delivered, billed and returned quantities. Filtered by company, customer, status, credit block, document number, quotation, plant and material. Sortable by: `order_date`, `document_number`."
+      description: "The sales orders of the companies the caller may act in (ADR-0067 §5, T78b), each as `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the quotation it came from, its net value, its credit block and its items with their ordered, delivered, billed and returned quantities. Filtered by company, customer, status, credit block, document number, quotation, plant and material. Sortable by: `order_date`, `document_number`. `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not (false) (V259)."
       x-permission: sales.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -26630,6 +26917,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: delivery_blocked
+          in: query
+          required: false
+          description: "`true`: only orders with a delivery block (`delivery_block_code`, V259), which take no delivery until it is removed; `false`: only orders without one. Absent: both."
+          schema:
+            type: boolean
         - name: material_id
           in: query
           required: false
@@ -26660,7 +26953,7 @@ paths:
       tags:
         - sales
       summary: Create a sales order
-      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`, V266) are the quotation's, or discounts entered with the items of an order created directly, applied to its items priced from the price records, each item keeping its part as a condition marked `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
+      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`, V266) are the quotation's, or discounts entered with the items of an order created directly, applied to its items priced from the price records, each item keeping its part as a condition marked `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until a change removes the block."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -26673,6 +26966,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.customer_not_usable
         - sales.header_condition_unapplied
@@ -26698,6 +26992,7 @@ paths:
         - sales.tax_jurisdiction_required
         - sales.unknown_condition_type
         - sales.unknown_currency
+        - sales.unknown_delivery_block
         - sales.unknown_payment_term
         - sales.unknown_tax_code
         - sales.unknown_unit
@@ -26786,6 +27081,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.capture_customer_ambiguous
         - sales.capture_customer_unknown
         - sales.currency_mismatch
@@ -27085,7 +27381,7 @@ paths:
       tags:
         - sales
       summary: Reject a blocked sales order
-      description: "Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision not to release it, with a reason, at the version the caller read (`If-Match`). The order is read under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`, naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`, `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block is `blocked` is rejected: one without a block, or whose block is released, is refused (409 `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order blocked again by a change after something of it was delivered, or while an outbound delivery holds some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered stays, and only what is delivered is billed. A blocked order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`)."
+      description: "Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision not to release it, with a reason, at the version the caller read (`If-Match`). The order is read under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`, naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`, `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block is `blocked` is rejected: one without a block, or whose block is released, is refused (409 `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order blocked again by a change after something of it was delivered, or while an outbound delivery holds some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered stays, and what is billed, which is delivered but for an item billed as ordered (V287). A blocked order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`)."
       x-permission: sales.order.credit_release
       x-agent: false
       x-problem-codes:
@@ -27142,7 +27438,7 @@ paths:
       tags:
         - sales
       summary: Get a company's credit block worklist
-      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the change that blocked it checked it; absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the change that blocked the order until its release or rejection; an order released and blocked again by a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
+      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the change or the outbound delivery's creation that blocked it valued it, or the latest change that kept it blocked (V063); absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound delivery's creation that blocked the order until its release or rejection, or until a change brings the order within the limit (V063); a change that keeps it blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
       x-permission: sales.order.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -27242,7 +27538,7 @@ paths:
         - name: batch_id
           in: query
           required: false
-          description: "Only the records of this mass change or upload (V276, `SalesPriceBatch`)."
+          description: "Only the records of this mass change or upload (V276, `SalesPriceBatch`), or of this take-over of SAP's condition records by a migration run (V277, its report's `price_batches`)."
           schema:
             type: string
             format: uuid
@@ -27736,13 +28032,14 @@ paths:
       tags:
         - sales
       summary: Set up a customer's sales data in a company
-      description: "Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a customer, from memory): what selling to the customer there needs beyond its company data, now its customer price group. A quotation or sales order item of the customer in the company that is priced from the price records takes the customer's own record first, then the one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business partner with the customer role that is not blocked for posting in the company (422 `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable` otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the customer takes the general records. A customer has one sales data per company: a second is refused (409 `sales.customer_sales_data_exists`), and the first is found with `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so maintaining prices and assigning customers to price groups can be held by different roles (segregation of duties, product owner 2026-11-18). Audited, and published as CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created. Human-only (`x-agent: false`)."
+      description: "Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a customer, from memory): what selling to the customer there needs beyond its company data, now its customer price group and its partial delivery rule. A quotation or sales order item of the customer in the company that is priced from the price records takes the customer's own record first, then the one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business partner with the customer role that is not blocked for posting in the company (422 `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable` otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the customer takes the general records. A customer has one sales data per company: a second is refused (409 `sales.customer_sales_data_exists`), and the first is found with `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so maintaining prices and assigning customers to price groups can be held by different roles (segregation of duties, product owner 2026-11-18). Audited, and published as CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created. Human-only (`x-agent: false`). `partial_delivery` (V260) is the customer's partial delivery rule in the company, `allowed` or `complete_item` (422 `sales.unknown_partial_delivery` otherwise), `allowed` when absent; each order of the customer there takes it when it is created and keeps it."
       x-permission: sales.customer_sales_data.write
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
         - sales.customer_not_usable
         - sales.customer_sales_data_exists
+        - sales.unknown_partial_delivery
         - sales.unknown_price_group
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -27827,7 +28124,7 @@ paths:
       tags:
         - sales
       summary: Change a customer's sales data
-      description: "Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412 when another change came first): the new group, one of the active configuration's (422 `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from now on; the items priced before keep their prices. A change to the group the sales data already has is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of the one field that changes. Sales data of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      description: "Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412 when another change came first): the new group, one of the active configuration's (422 `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from now on; the items priced before keep their prices. A change to the group the sales data already has is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of the one field that changes. Sales data of a company the caller may not act in is not found (404). Human-only (`x-agent: false`). It changes the price group, the partial delivery rule (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it is. A new rule holds for the orders created from then on; those created before keep theirs."
       x-permission: sales.customer_sales_data.write
       x-agent: false
       x-problem-codes:
@@ -27835,6 +28132,7 @@ paths:
         - request.version_mismatch
         - sales.customer_sales_data_exists
         - sales.nothing_to_change
+        - sales.unknown_partial_delivery
         - sales.unknown_price_group
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -27883,7 +28181,7 @@ paths:
       tags:
         - sales
       summary: Change a sales order
-      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's `pricing_date` (its date until a repricing): an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). From V275 `reprice` prices the order's items from the price records again on the company's date today, its new `pricing_date`: every item that stands, of which nothing is billed, as the request's own items are priced, a refusal of an item the request does not name naming `reprice`; an entered price stays. A request that changes nothing, a repricing that leaves every price and the pricing date as they were included, is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
+      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's `pricing_date` (its date until a repricing): an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). From V275 `reprice` prices the order's items from the price records again on the company's date today, its new `pricing_date`: every item that stands, of which nothing is billed, as the request's own items are priced, a refusal of an item the request does not name naming `reprice`; an entered price stays. A request that changes nothing, a repricing that leaves every price and the pricing date as they were included, is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A change that moves the value of an order blocked for credit, up or down, checks the order again whole, as its confirmation did (V063): within the limit the block is lifted (`credit_block` `none`, the change kept with `credit_block_before` `blocked`), over it the order stays blocked, its block keeping the day it began and taking the value checked (`getCreditBlockWorklist`). A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422 `sales.order_item_not_rejectable`) until its billing documents are cancelled. `delivery_block_code` sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or, null, removes the order's block (V259); the change keeps the block before and after. Of an order delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity (422 `sales.partial_delivery_not_allowed`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -27896,6 +28194,7 @@ paths:
         - sales.account_not_postable
         - sales.amount_not_positive
         - sales.amount_too_large
+        - sales.billed_by_delivery
         - sales.currency_mismatch
         - sales.exceeds_open_quantity
         - sales.invalid_material_quantity
@@ -27922,6 +28221,7 @@ paths:
         - sales.order_item_rejection_withdrawn
         - sales.order_item_removed
         - sales.order_needs_item
+        - sales.partial_delivery_not_allowed
         - sales.plant_required
         - sales.quantity_below_delivered
         - sales.quotation_ordered
@@ -27931,6 +28231,7 @@ paths:
         - sales.too_many_items
         - sales.unit_mismatch
         - sales.unknown_currency
+        - sales.unknown_delivery_block
         - sales.unknown_order_item
         - sales.unknown_payment_term
         - sales.unknown_rejection_reason
@@ -27996,7 +28297,7 @@ paths:
       tags:
         - sales
       summary: Cancel a sales order
-      description: "Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered (409 `sales.order_delivered`): since only what is delivered is billed, nothing of a cancelled order is billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order. Human-only (`x-agent: false`)."
+      description: "Cancels a `draft` or `confirmed` sales order of which nothing is delivered (ADR-0067, As built T78d), at the version the caller read (`If-Match`), with a reason: the order is read under a row lock and moves to `cancelled` once, naming the reason, who cancelled it and when. An order already cancelled is refused (409 `sales.invalid_status`), as is one with a quantity delivered or billed (409 `sales.order_delivered`): only what is delivered is billed, but for an item billed as ordered (V287), whose billing holds the order as a delivery does, so nothing of a cancelled order is billed. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e). A cancelled order takes no change, delivery or billing document, and leaves the customer's open orders (`getCreditExposure`). The quotation it came from stays ordered. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the cancelled order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -28198,7 +28499,7 @@ paths:
       tags:
         - sales
       summary: Confirm a delivery against a sales order
-      description: "Records that quantities of a `confirmed` sales order's items were delivered, or a service made available, on a date (ADR-0067 §8, T78c). It is a confirmation by a person, kept in the sales context: no stock moves and nothing is posted; billing and revenue recognition read it. The order is read under a row lock, so two confirmations of one order wait for one another. An order that is not confirmed takes none (409 `sales.order_not_confirmed`), nor does one blocked for credit until its block is released (409 `sales.order_credit_blocked`, `releaseSalesOrderCreditBlock`). `delivery_date` is not after the company's date today in its time zone (422 `sales.delivery_date_in_future`). Each item names an item of the order by its number (422 `sales.unknown_order_item` naming `items[i].item_no`), once (422 `sales.item_repeated`), with a quantity more than zero (422 `sales.invalid_quantity`) in the order item's unit (422 `sales.unit_mismatch`) that is at most the item's open quantity, what was ordered less what earlier deliveries confirmed and what outbound deliveries hold (422 `sales.exceeds_open_quantity` naming `items[i].quantity.value`, with the item and its open quantity in the message). An item of a material kept in stock is delivered by an outbound delivery's goods issue, not confirmed here (422 `sales.delivery_by_goods_issue` naming `items[i].item_no`; ADR-0083 §5, S2b1): of two confirmations racing for an item's last quantity, one is recorded. The delivery is numbered within its order and written once; it is not changed or reversed in the first version. Each order item's `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder` shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by `listSalesDeliveries`. Human-only (`x-agent: false`)."
+      description: "Records that quantities of a `confirmed` sales order's items were delivered, or a service made available, on a date (ADR-0067 §8, T78c). It is a confirmation by a person, kept in the sales context: no stock moves and nothing is posted; billing and revenue recognition read it. The order is read under a row lock, so two confirmations of one order wait for one another. An order that is not confirmed takes none (409 `sales.order_not_confirmed`), nor does one blocked for credit until its block is released (409 `sales.order_credit_blocked`, `releaseSalesOrderCreditBlock`). `delivery_date` is not after the company's date today in its time zone (422 `sales.delivery_date_in_future`). Each item names an item of the order by its number (422 `sales.unknown_order_item` naming `items[i].item_no`), once (422 `sales.item_repeated`), with a quantity more than zero (422 `sales.invalid_quantity`) in the order item's unit (422 `sales.unit_mismatch`) that is at most the item's open quantity, what was ordered less what earlier deliveries confirmed and what outbound deliveries hold (422 `sales.exceeds_open_quantity` naming `items[i].quantity.value`, with the item and its open quantity in the message). An item of a material kept in stock is delivered by an outbound delivery's goods issue, not confirmed here (422 `sales.delivery_by_goods_issue` naming `items[i].item_no`; ADR-0083 §5, S2b1): of two confirmations racing for an item's last quantity, one is recorded. The delivery is numbered within its order and written once; it is not changed or reversed in the first version. Each order item's `delivered_quantity` rises by what was delivered and the order's `version` moves, so `getSalesOrder` shows what is delivered and what is open. Audited, and published as SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery recorded; the order's deliveries are listed by `listSalesDeliveries`. Human-only (`x-agent: false`). An order blocked for delivery is refused (409 `sales.order_delivery_blocked`, V259) until a change removes its block. Of an order delivered `complete_item` (V260) a delivery takes all of an item at once, none of it delivered or held before (422 `sales.partial_delivery_not_allowed` naming the item's quantity)."
       x-permission: sales.delivery.confirm
       x-agent: false
       x-problem-codes:
@@ -28210,8 +28511,10 @@ paths:
         - sales.item_repeated
         - sales.items_required
         - sales.order_credit_blocked
+        - sales.order_delivery_blocked
         - sales.order_item_removed
         - sales.order_not_confirmed
+        - sales.partial_delivery_not_allowed
         - sales.unit_mismatch
         - sales.unknown_order_item
       parameters:
@@ -28323,7 +28626,7 @@ paths:
       tags:
         - sales
       summary: Create a billing document for a sales order
-      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered that is not billed, is refused (422 `sales.nothing_to_bill`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
+      description: "Creates a billing document for one sales order (ADR-0067 §9, T79a): each of its items bills the quantity delivered of an order item (`confirmSalesDelivery`) less what earlier billing documents of the order billed, at the order's price; an item billed as ordered (`billing_basis` `order`, V287: a service or a charge) bills, once the order is confirmed, what is ordered of it less what earlier documents billed, with no delivery. The order is one of a company the caller may act in (422 `request.reference_not_found` naming `sales_order_id`) and is read under a row lock, so two requests for one order wait for one another and no quantity is billed twice. An item's amount is the order item's net value × the quantity billed so far, this document included, ÷ the quantity ordered, rounded half away from zero to the currency's minor unit, less what earlier documents billed of it: the documents of an item billed in full add up to its net value to the minor unit, the last taking the remainder. A quantity whose amount would round to zero is left for a later document. An order with nothing to bill, because nothing is delivered (or, of an item billed as ordered, ordered) that is not billed, is refused (422 `sales.nothing_to_bill`); one whose credit block holds back an item billed as ordered, with nothing else to bill, is refused as its delivery would be (409 `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today in its time zone, and numbered from the company's `billing_document` number range of that date's fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a company without the range). An order's items are not changed in the first version, so an order one of whose billed items names an account that can no longer be posted in the company, or a tax code that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate, or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message). The document is created `created`; each order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created. Human-only (`x-agent: false`)."
       x-permission: sales.billing.write
       x-agent: false
       x-problem-codes:
@@ -28332,6 +28635,7 @@ paths:
         - config.number_range_exhausted
         - ledger.no_fiscal_period
         - sales.nothing_to_bill
+        - sales.order_credit_blocked
         - sales.order_item_not_billable
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -33417,27 +33721,38 @@ paths:
       tags:
         - shipping
       summary: Create an outbound delivery for a sales order
-      description: "Creates an outbound delivery (ADR-0083 §3, S2a; SAP VL01N) of a sales order's items from a plant and a storage location. The order is one of a company the caller may act in (422 `request.reference_not_found` on `sales_order_id`), `confirmed` (409 `sales.order_not_confirmed`) and not blocked for credit (409 `sales.order_credit_blocked`). The plant is an active plant of the order's company (422 `shipping.plant_invalid`) and the storage location an active one under it (422 `shipping.storage_location_invalid`). Each item names an order item (`order_item_no`, once, 422 `sales.item_repeated`; one the order has, 422 `sales.unknown_order_item`; not removed, 422 `sales.order_item_removed`) of a material kept in stock (422 `shipping.item_not_stocked`: a service or free-text item, or a material of type `non_stock` or `service`, is confirmed by `confirmSalesDelivery`) that is extended to the plant and kept at the storage location (422 `shipping.material_not_at_location`), with a positive quantity (422 `sales.invalid_quantity`) in the order item's unit (422 `sales.unit_mismatch`) of at most what is open of it: what was ordered (what is confirmed of it, for an item of an order with a plant, S2j) less what is delivered and what other deliveries not yet issued hold, and less a schedule line confirmed for a day after the company's date today (S2j3, `schedule_lines`), which a delivery takes from that day (422 `sales.exceeds_open_quantity`). An order that names a plant is delivered from that plant (422 `shipping.plant_mismatch`). Without `items` the delivery takes what is open of every order item of a material kept in stock at the location (422 `sales.nothing_to_deliver` when that is nothing). The quantities are held for the delivery on the order (`in_delivery_quantity` of its items), so the order's items are not changed below them, removed or cancelled while the delivery holds them. The delivery is created `created`, `not_picked`, dated and numbered from its company's `outbound_delivery` range of the fiscal year of the company's date today (422 `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery created. Human-only (`x-agent: false`). An item of a batch-managed or serial-managed material is delivered as any (S2f2, S2g2): its goods issue names its batches and serial numbers (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created with its `trade_compliance` `pending` (S2s): a trade compliance service screens it (`listGTSMessages`), and its goods issue waits for the service's release, or a person's."
+      description: "Creates an outbound delivery (ADR-0083 §3, S2a; SAP VL01N) of a sales order's items from a plant and a storage location. The order is one of a company the caller may act in (422 `request.reference_not_found` on `sales_order_id`), `confirmed` (409 `sales.order_not_confirmed`) and not blocked for credit (409 `sales.order_credit_blocked`). The plant is an active plant of the order's company (422 `shipping.plant_invalid`) and the storage location an active one under it (422 `shipping.storage_location_invalid`). Each item names an order item (`order_item_no`, once, 422 `sales.item_repeated`; one the order has, 422 `sales.unknown_order_item`; not removed, 422 `sales.order_item_removed`) of a material kept in stock (422 `shipping.item_not_stocked`: a service or free-text item, or a material of type `non_stock` or `service`, is confirmed by `confirmSalesDelivery`) that is extended to the plant and kept at the storage location (422 `shipping.material_not_at_location`), with a positive quantity (422 `sales.invalid_quantity`) in the order item's unit (422 `sales.unit_mismatch`) of at most what is open of it: what was ordered (what is confirmed of it, for an item of an order with a plant, S2j) less what is delivered and what other deliveries not yet issued hold, and less a schedule line confirmed for a day after the company's date today (S2j3, `schedule_lines`), which a delivery takes from that day (422 `sales.exceeds_open_quantity`). An order that names a plant is delivered from that plant (422 `shipping.plant_mismatch`). Without `items` the delivery takes what is open of every order item of a material kept in stock at the location (422 `sales.nothing_to_deliver` when that is nothing). The quantities are held for the delivery on the order (`in_delivery_quantity` of its items), so the order's items are not changed below them, removed or cancelled while the delivery holds them. The delivery is created `created`, `not_picked`, dated and numbered from its company's `outbound_delivery` range of the fiscal year of the company's date today (422 `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as OutboundDeliveryChanged. The order's credit is checked again (V063; ADR-0066, As built V063) unless a credit manager released its block: when the customer's exposure, which holds what is open of the order, is more than its credit limit in effect, the delivery is created all the same and the order is blocked for credit (`credit_block` `blocked`, its audit record `sales.sales_order.check_credit`, SalesOrderChanged and SalesOrderCreditBlocked with `occasion` `delivery`; the answer's `sales_order_credit_blocked` true), so its goods issue is refused (409 `sales.order_credit_blocked`) until a credit manager releases the block (`releaseSalesOrderCreditBlock`) or rejects the order once the delivery is cancelled. An order of the customer whose value cannot be calculated for the exposure is refused as a confirmation is (422 `sales.unknown_tax_code`, `ledger.no_exchange_rate`). A retry with the same `Idempotency-Key` answers the delivery created. Human-only (`x-agent: false`). An item of a batch-managed or serial-managed material is delivered as any (S2f2, S2g2): its goods issue names its batches and serial numbers (`postOutboundDeliveryGoodsIssue`). A delivery at a plant an active `gts` connector names is created with its `trade_compliance` `pending` (S2s): a trade compliance service screens it (`listGTSMessages`), and its goods issue waits for the service's release, or a person's. An order blocked for delivery is refused (409 `sales.order_delivery_blocked`, V259). Of an order delivered `complete_item` (V260) a delivery takes all of an item at once, none of it delivered or held before (422 `sales.partial_delivery_not_allowed`); without items it takes the items open in full and leaves the others."
       x-permission: shipping.delivery.write
       x-agent: false
       x-problem-codes:
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - credit.amount_too_large
         # The active gts connectors' settings read when the plant's screening is (S2s): a connector whose settings no longer resolve
         # screens nothing, so creating a delivery never answers it.
         - integration.invalid_settings
+        - ledger.no_exchange_rate
         - ledger.no_fiscal_period
+        - sales.amount_too_large
         - sales.exceeds_open_quantity
         - sales.invalid_quantity
         - sales.item_repeated
         - sales.items_required
         - sales.nothing_to_deliver
         - sales.order_credit_blocked
+        # The constraints of sales.sales_order, which the block at a delivery updates (V063); the update moves
+        # only its credit block, so neither is answered.
+        - sales.order_delivered
+        - sales.order_delivery_blocked
         - sales.order_item_removed
         - sales.order_not_confirmed
+        - sales.partial_delivery_not_allowed
+        # (see sales.order_delivered)
+        - sales.quotation_ordered
         - sales.unit_mismatch
         - sales.unknown_order_item
+        - sales.unknown_tax_code
         - shipping.item_not_stocked
         - shipping.material_not_at_location
         - shipping.material_not_usable
@@ -33526,11 +33841,14 @@ paths:
       tags:
         - shipping
       summary: Record the picked quantities of an outbound delivery
-      description: "Records what is picked of an outbound delivery's items (ADR-0083 §5, S2a), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is not posted (409 `shipping.goods_issued`, or `shipping.goods_issue_reversed` once reversed, S2b3) and it is not closed short (409 `shipping.closed_short`, S2b6). Each item named (`item_no`, once, 422 `shipping.item_repeated`; one the delivery has, 422 `shipping.unknown_item`) takes the quantity picked of it, which replaces what was recorded before: zero or more (422 `shipping.invalid_quantity`), in the item's unit (422 `shipping.unit_mismatch`), at most its delivery quantity (422 `shipping.exceeds_delivery_quantity`) and, with what the delivery's other items picked of the material, at most what the storage location holds of it now in the material's base unit (422 `shipping.insufficient_stock`, naming both quantities). Picking reserves no stock: the goods issue takes it. The picking status follows: `not_picked` while nothing is picked, `picked` when every item is picked in full, `partly_picked` between. Audited, and published as OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`)."
+      description: "Records what is picked of an outbound delivery's items (ADR-0083 §5, S2a), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is not posted (409 `shipping.goods_issued`, or `shipping.goods_issue_reversed` once reversed, S2b3) and it is not closed short (409 `shipping.closed_short`, S2b6). Each item named (`item_no`, once, 422 `shipping.item_repeated`; one the delivery has, 422 `shipping.unknown_item`) takes the quantity picked of it, which replaces what was recorded before: zero or more (422 `shipping.invalid_quantity`), in the item's unit (422 `shipping.unit_mismatch`), at most its delivery quantity (422 `shipping.exceeds_delivery_quantity`) and, with what the delivery's other items picked of the material, at most what the storage location holds of it now in the material's base unit (422 `shipping.insufficient_stock`, naming both quantities). Picking reserves no stock: the goods issue takes it. The picking status follows: `not_picked` while nothing is picked, `picked` when every item is picked in full, `partly_picked` between. Audited, and published as OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is held against the stock. Batches and serial numbers named at picking (V400, V415; ADR-0083 As built V400, V415): an item of a batch-managed or serial-managed material may name, in `lines`, what is picked and not issued, one line per batch it leaves from (422 `shipping.batch_repeated`; the batch required for a batch-managed material, 422 `shipping.batch_required`, refused for another, `shipping.batch_not_allowed`), each with the serial numbers of its units for a serial-managed material, one per unit of the base unit (422 `shipping.serial_count_mismatch`; refused for another, `shipping.serial_not_allowed`), each in stock at the storage location (422 `shipping.serial_not_in_stock`) and named once in the delivery's picks (422 `shipping.serial_repeated`), each a quantity more than zero in the item's unit (422 `shipping.invalid_quantity`, `shipping.unit_mismatch`, `shipping.inexact_quantity`) of a batch of the material by number (422 `shipping.unknown_batch`), together the quantity picked less what its partial goods issues took (422 `shipping.pick_quantity_mismatch`), and, with the delivery's other lines naming the batch, at most what the storage location holds of it now, unrestricted, in the base unit (422 `shipping.insufficient_batch_stock`); an item of another material names none (422 `shipping.item_not_tracked`). Nothing is reserved: the goods issue checks each batch again under inventory's locks. The item's `picked_lines` show them, and its goods issue issues them unless its body names the item; a pick of the item without `lines` drops them. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`)."
       x-permission: shipping.delivery.write
       x-agent: false
       x-problem-codes:
         - request.version_mismatch
+        - shipping.batch_not_allowed
+        - shipping.batch_repeated
+        - shipping.batch_required
         - shipping.below_issued_quantity
         - shipping.cancelled
         - shipping.closed_short
@@ -33538,10 +33856,18 @@ paths:
         - shipping.goods_issue_reversed
         - shipping.goods_issued
         - shipping.inexact_quantity
+        - shipping.insufficient_batch_stock
         - shipping.insufficient_stock
         - shipping.invalid_quantity
+        - shipping.item_not_tracked
         - shipping.item_repeated
+        - shipping.pick_quantity_mismatch
+        - shipping.serial_count_mismatch
+        - shipping.serial_not_allowed
+        - shipping.serial_not_in_stock
+        - shipping.serial_repeated
         - shipping.unit_mismatch
+        - shipping.unknown_batch
         - shipping.unknown_item
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -33590,7 +33916,7 @@ paths:
       tags:
         - shipping
       summary: Post the goods issue of an outbound delivery
-      description: "Posts an outbound delivery's goods issue (ADR-0083 §5, S2b1; SAP VL02N's post goods issue), once, at the version read (`If-Match`; 412 `request.version_mismatch`): one whose goods issue is posted is refused (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`, S2b3: a new delivery takes what is open again), as is one closed short (409 `shipping.closed_short`, S2b6), as is one with nothing picked (409 `shipping.nothing_picked`), and one a trade compliance service screens whose screening is `pending` or `blocked` (409 `shipping.trade_compliance_block`, S2s; its `trade_compliance`): it waits for the service's release or a person's (`releaseOutboundDeliveryTradeComplianceBlock`). Each item's picked quantity leaves the delivery's storage location as one material document of movement type `601` (`material_document_id`), posted on the company's date today in its time zone and numbered from its `material_document` range, its `reference` the delivery's number: the material active and kept there (422 `inventory.material_not_usable`), valued (422 `inventory.no_valuation`), and the stock there now enough (409 `inventory.insufficient_stock`: picking reserves none), and no open physical inventory count document counting the material there (409 `inventory.posting_blocked`, naming the document; S2c). Each line takes the stock's value as an issue does (at a standard price the stock left at the price, at a moving price the value in proportion): the item's `cost`, its cost of goods sold, posted in one WA journal entry from the valuation class's stock account to its cost of goods sold account (422 `inventory.no_inventory_account` when the class names none; the ledger's refusals, such as 422 `ledger.period_not_open`). What the delivery held of each order item goes back to the order, and what it issued is delivered: the order's delivery (`listSalesDeliveries`) names the outbound delivery and the material document, each item with its cost, the order item's `delivered_quantity` rises by the quantity issued, and `createBillingDocument` bills it; what was not picked is open again on the order. An order blocked for credit since the delivery was made is refused until its block is released (409 `sales.order_credit_blocked`). The delivery is `goods_issued` and changes no more. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`). Batches and serial numbers (S2f2, S2g2; ADR-0083 As built S2f2): the optional body names, for each picked item of a batch-managed or serial-managed material, what its picked quantity issues, and such an item not named is refused (422 `shipping.tracking_required`, naming it), as is an item named of another material (422 `shipping.item_not_tracked`) or one the delivery lacks (422 `shipping.unknown_item`). An item's entries (`item_no` repeated for a batch split) each give a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`), together its picked quantity exactly (422 `shipping.issue_quantity_mismatch`), and each is a line of the 601: the batch of a batch-managed material by its number, one of the material's (422 `inventory.batch_invalid`; `inventory.batch_required`, `inventory.batch_not_allowed`), its quantity in stock in that batch at the storage location (409 `inventory.insufficient_stock`, naming the batch); the serial numbers of a serial-managed material's units, one per unit of the base unit (422 `inventory.serial_required`, `inventory.serial_quantity`; another material's none, `inventory.serial_not_allowed`), each once (422 `inventory.serial_repeated`) and in stock at the storage location (409 `inventory.serial_not_in_stock`), out of stock once issued. Where the company checks batch expiry (S2f3, `companies[].batches.expiry_check`, off by default), an entry naming a batch whose expiry date is before the goods issue's day is refused, naming its `batch_number`, the batch and its expiry date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued. No batch is chosen for the person (batch determination is Later). The delivery's items name what each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or serial number yet, so such an item is refused there too. After partial goods issues (S2b5; `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each item and they did not take, which is what an item's entries add up to, and gives back to the order what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`, `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
+      description: "Posts an outbound delivery's goods issue (ADR-0083 §5, S2b1; SAP VL02N's post goods issue), once, at the version read (`If-Match`; 412 `request.version_mismatch`): one whose goods issue is posted is refused (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`, S2b3: a new delivery takes what is open again), as is one closed short (409 `shipping.closed_short`, S2b6), as is one with nothing picked (409 `shipping.nothing_picked`), and one a trade compliance service screens whose screening is `pending` or `blocked` (409 `shipping.trade_compliance_block`, S2s; its `trade_compliance`): it waits for the service's release or a person's (`releaseOutboundDeliveryTradeComplianceBlock`). Each item's picked quantity leaves the delivery's storage location as one material document of movement type `601` (`material_document_id`), posted on the company's date today in its time zone and numbered from its `material_document` range, its `reference` the delivery's number: the material active and kept there (422 `inventory.material_not_usable`), valued (422 `inventory.no_valuation`), and the stock there now enough (409 `inventory.insufficient_stock`: picking reserves none), and no open physical inventory count document counting the material there (409 `inventory.posting_blocked`, naming the document; S2c). Each line takes the stock's value as an issue does (at a standard price the stock left at the price, at a moving price the value in proportion): the item's `cost`, its cost of goods sold, posted in one WA journal entry from the valuation class's stock account to its cost of goods sold account (422 `inventory.no_inventory_account` when the class names none; the ledger's refusals, such as 422 `ledger.period_not_open`). What the delivery held of each order item goes back to the order, and what it issued is delivered: the order's delivery (`listSalesDeliveries`) names the outbound delivery and the material document, each item with its cost, the order item's `delivered_quantity` rises by the quantity issued, and `createBillingDocument` bills it; what was not picked is open again on the order. An order blocked for credit since the delivery was made is refused until its block is released (409 `sales.order_credit_blocked`). The delivery is `goods_issued` and changes no more. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`). Batches and serial numbers (S2f2, S2g2; ADR-0083 As built S2f2): the optional body names, for each picked item of a batch-managed or serial-managed material, what its picked quantity issues, and such an item not named is refused (422 `shipping.tracking_required`, naming it), as is an item named of another material (422 `shipping.item_not_tracked`) or one the delivery lacks (422 `shipping.unknown_item`). An item's entries (`item_no` repeated for a batch split) each give a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`), together its picked quantity exactly (422 `shipping.issue_quantity_mismatch`), and each is a line of the 601: the batch of a batch-managed material by its number, one of the material's (422 `inventory.batch_invalid`; `inventory.batch_required`, `inventory.batch_not_allowed`), its quantity in stock in that batch at the storage location (409 `inventory.insufficient_stock`, naming the batch); the serial numbers of a serial-managed material's units, one per unit of the base unit (422 `inventory.serial_required`, `inventory.serial_quantity`; another material's none, `inventory.serial_not_allowed`), each once (422 `inventory.serial_repeated`) and in stock at the storage location (409 `inventory.serial_not_in_stock`), out of stock once issued. Where the company checks batch expiry (S2f3, `companies[].batches.expiry_check`, off by default), an entry naming a batch whose expiry date is before the goods issue's day is refused, naming its `batch_number`, the batch and its expiry date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued. No batch is chosen for the person (batch determination is Later). The delivery's items name what each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or serial number yet, so such an item is refused there too (its report re-picks the item naming no batches, which drops any a person's pick named, V400). An item whose latest pick named its batches or serial numbers (V400, V415, `picked_lines`) and that the body does not name issues them, each checked as an entry naming it is (a refusal of one names no field of the request); naming it in the body issues what the body names instead. After partial goods issues (S2b5; `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each item and they did not take, which is what an item's entries add up to, and gives back to the order what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`, `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status. A delivery whose order was blocked for delivery after it was created is refused (409 `sales.order_delivery_blocked`, V259) until a change removes the block. Of an order delivered `complete_item` (V260) the goods issue issues all the delivery holds of each item: one picked short is refused (409 `sales.partial_delivery_not_allowed`)."
       x-permission: shipping.goods_issue.post
       x-agent: false
       x-problem-codes:
@@ -33691,6 +34017,8 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.order_credit_blocked
+        - sales.order_delivery_blocked
+        - sales.partial_delivery_not_allowed
         - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
@@ -33871,7 +34199,7 @@ paths:
       tags:
         - shipping
       summary: Post a partial goods issue of an outbound delivery
-      description: "Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`; closed short, `shipping.closed_short`, S2b6) and its trade compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item of a batch-managed material is named once per batch it leaves from, with its batch's number, and one of a serial-managed material with its units' serial numbers, checked against the stock, and a batch against its expiry date (422 `inventory.batch_expired`, S2f3), as the goods issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`), and something picked is left after it for the goods issue: a partial goods issue taking all that is picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery. The issue is a material document of movement type `601` of its own, posted as the goods issue's (on the company's date today, its `reference` the delivery's number, the stock there enough, valued, its value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again keeps at least what its partial goods issues took. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status."
+      description: "Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`; closed short, `shipping.closed_short`, S2b6) and its trade compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item of a batch-managed material is named once per batch it leaves from, with its batch's number, and one of a serial-managed material with its units' serial numbers, checked against the stock, and a batch against its expiry date (422 `inventory.batch_expired`, S2f3), as the goods issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`), and something picked is left after it for the goods issue: a partial goods issue taking all that is picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery. The issue is a material document of movement type `601` of its own, posted as the goods issue's (on the company's date today, its `reference` the delivery's number, the stock there enough, valued, its value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again keeps at least what its partial goods issues took. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission. A material whose status at a plant the movement moves it at is in force on the posting date and refuses goods movements is refused, naming the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences are posted whatever the status. A delivery whose order was blocked for delivery after it was created is refused (409 `sales.order_delivery_blocked`, V259). An order delivered `complete_item` takes no partial goods issue (409 `sales.partial_delivery_not_allowed`, V260)."
       x-permission: shipping.goods_issue.post
       x-agent: false
       x-problem-codes:
@@ -33972,6 +34300,8 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.order_credit_blocked
+        - sales.order_delivery_blocked
+        - sales.partial_delivery_not_allowed
         - shipping.cancelled
         - shipping.closed_short
         - shipping.exceeds_picked_quantity
@@ -46817,6 +47147,7 @@ paths:
         - integration.ebics_not_certified
         - integration.invalid_secret_ref
         - integration.invalid_settings
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -47089,6 +47420,7 @@ paths:
         - integration.duplicate_name
         - integration.invalid_secret_ref
         - integration.invalid_settings
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -47150,6 +47482,7 @@ paths:
         - integration.ebics_not_certified
         - integration.invalid_settings
         - integration.invalid_status
+        - integration.mail_server_exists
         - integration.plant_has_gts
         - integration.plant_has_tms
         - integration.plant_has_wms
@@ -48002,6 +48335,9 @@ paths:
         # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
         # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
         # credit.invalid_status or credit.invalid_validity.
+        # The sales. codes are the checks of a price record SAP's condition records are taken over as (V277), which
+        # TestProblemCodes lists as the load records them through checkPrice; the plan holds back a record that would reach
+        # them, so a run is not expected to, and sales.price_takeover_invalid reaches the run's report as a load refusal.
         - collections.invalid_block_end
         - collections.item_not_open
         - config.no_number_range
@@ -48306,9 +48642,22 @@ paths:
         - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
+        - sales.amount_not_positive
+        - sales.currency_mismatch
         - sales.customer_not_usable
+        - sales.customer_or_group
         - sales.customer_sales_data_exists
+        - sales.header_condition_type
+        - sales.invalid_percent
+        - sales.invalid_scale
+        - sales.invalid_validity
+        - sales.price_or_percent
+        - sales.price_takeover_invalid
+        - sales.unknown_condition_type
+        - sales.unknown_currency
+        - sales.unknown_partial_delivery
         - sales.unknown_price_group
+        - sales.unknown_unit
         - tenancy.invalid_parent
         - tenancy.invalid_region
         - tenancy.invalid_status
@@ -49588,6 +49937,15 @@ components:
         type: string
         format: uuid
       example: "0192a000-0000-7000-8000-000000000d01"
+    NoticeId:
+      name: notice_id
+      in: path
+      required: true
+      description: Dunning notice identifier (UUIDv7).
+      schema:
+        type: string
+        format: uuid
+      example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
     BankAccountId:
       name: bank_account_id
       in: path
@@ -76351,6 +76709,147 @@ components:
               previous_level: 0
               level: 1
               interest_amount: {amount: "0.00", currency: CAD}
+    DunningLetter:
+      type: object
+      description: "A dunning notice written out as the letter the customer is sent (collections, V071)."
+      required: [dunning_notice_id, dunning_run_id, customer_id, customer_number, level, language, source, subject, body]
+      properties:
+        dunning_notice_id: {type: string, format: uuid, description: "The notice (`GET /v1/dunning-runs/{id}/notices`).", readOnly: true}
+        dunning_run_id: {type: string, format: uuid, description: "The run that proposed it (`GET /v1/dunning-runs/{id}`).", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        level: {type: integer, format: int32, minimum: 1, maximum: 9, description: "The notice's dunning level, which the letter is chosen by.", readOnly: true}
+        language: {type: string, pattern: "^[a-z]{2}$", description: "The language of the letter's text (ISO 639-1): the customer's where the company has a letter of the level in it.", readOnly: true}
+        source:
+          type: string
+          x-extensible-enum: [configured, shipped]
+          description: "Where the text came from: `configured`, the company's letter (`companies[].dunning.letters`); `shipped`, the product's English text, where the company has no letter for the level. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        subject: {type: string, minLength: 1, description: "The subject, the notice's values in place of its placeholders.", readOnly: true}
+        body: {type: string, minLength: 1, description: "The plain-text body, lines separated by line feeds, the notice's values in place of its placeholders.", readOnly: true}
+      examples:
+        - dunning_notice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+          dunning_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          level: 1
+          language: en
+          source: shipped
+          subject: "Payment reminder from Maple Manufacturing Ltd. (level 1)"
+          body: "Dear Northwind Traders,\n\nAccording to our records, the following items of your account BP100042 were overdue on 2026-12-20:\n\nDocument  Reference  Due date  Days overdue  Amount\n1800000001  CI100001  2026-12-10  10  1050.00 CAD\n..."
+    DunningRecipientCreate:
+      type: object
+      description: "A customer's dunning e-mail address in a company (V071)."
+      required: [legal_entity_id, customer_id, email]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose dunning letters go to the address: a legal entity the caller may act in."}
+        customer_id: {type: string, format: uuid, description: "The customer (a business partner)."}
+        email: {type: string, minLength: 3, maxLength: 254, description: "The address, alone, as an envelope holds it: no name, no angle brackets; another is refused (422 `collections.invalid_email`)."}
+    DunningRecipientUpdate:
+      type: object
+      description: "Merge patch of a dunning address: the address alone changes."
+      required: [email]
+      additionalProperties: false
+      properties:
+        email: {type: string, minLength: 3, maxLength: 254, description: "The new address, alone (422 `collections.invalid_email` otherwise)."}
+    DunningRecipient:
+      description: "A customer's dunning e-mail address in a company (collections, V071)."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, customer_id, customer_number, email]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number when the address was added.", readOnly: true}
+            email: {type: string, format: email, description: "The address the company's dunning letters to the customer are e-mailed to.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d96"
+          version: 1
+          created_at: "2026-12-21T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          updated_at: "2026-12-21T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          email: ap@northwind.example
+    DunningRecipientPage:
+      type: object
+      description: One page of dunning addresses.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/DunningRecipient"}
+          description: The dunning addresses on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    DunningEmail:
+      type: object
+      description: "A notice of a dunning run as an e-mail (collections, V071)."
+      required: [dunning_notice_id, customer_id, customer_number, level, status, attempts]
+      properties:
+        id: {type: string, format: uuid, description: "The e-mail; absent for a notice never queued (`no_address`). Its Message-ID is `<id@the sender's domain>`, the same each attempt.", readOnly: true}
+        dunning_notice_id: {type: string, format: uuid, description: "The notice (`getDunningLetter`).", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer.", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        level: {type: integer, format: int32, minimum: 1, maximum: 9, description: "The notice's dunning level.", readOnly: true}
+        status:
+          type: string
+          x-extensible-enum: [pending, sent, failed, withdrawn, no_address]
+          description: "`pending`: queued or being sent; `sent`: the tenant's mail server took it; `failed`: the server refused it or its last attempt failed, sent again with the run (`sendDunningRun`); `withdrawn`: its run was cancelled before it went; `no_address`: never queued, the customer has no dunning address in the company. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        recipient: {type: string, format: email, description: "The address it was queued to; absent for `no_address`.", readOnly: true}
+        language: {type: string, pattern: "^[a-z]{2}$", description: "The language of its letter; absent for `no_address`.", readOnly: true}
+        attempts: {type: integer, format: int32, minimum: 0, maximum: 6, description: "The attempts made since it was queued.", readOnly: true}
+        next_attempt_at: {type: string, format: date-time, description: "When it is tried next, while `pending`.", readOnly: true}
+        last_error: {type: string, description: "The code of its last failed attempt: `collections.mail_refused` (a 5xx reply, final), `collections.mail_sign_in_refused` (a 5xx reply to the sign-in or the sender: final, the connector to put right, not the address), `collections.mail_deferred` (a 4xx reply), `collections.mail_unreachable` (no connection, or the server's certificate not trusted), `collections.mail_insecure` (no STARTTLS offered), `collections.no_mail_server`, `collections.mail_outcome_unknown` (the last attempt's outcome never came), or the connector's own (`integration.secret_unavailable`, `integration.invalid_settings`). Open enumeration.", readOnly: true}
+        sent_at: {type: string, format: date-time, description: "When the server took it, once `sent`.", readOnly: true}
+    DunningEmailPage:
+      type: object
+      description: "A page of a dunning run's notices as e-mails, by customer number (V071)."
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/DunningEmail"}
+          description: "The notices on this page, by customer number."
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - items:
+            - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d97"
+              dunning_notice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"
+              customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+              customer_number: BP100042
+              level: 1
+              status: sent
+              recipient: ap@northwind.example
+              language: en
+              attempts: 1
+              sent_at: "2026-12-21T09:15:02Z"
+    DunningRunSent:
+      type: object
+      description: "What sending a dunning run did (V071): the e-mails it queued and queued again, and the run's notices counted by e-mail status after it. A status added to `DunningEmail.status` within /v1 is counted in a field added here."
+      required: [dunning_run_id, queued, requeued, pending, sent, failed, withdrawn, no_address]
+      properties:
+        dunning_run_id: {type: string, format: uuid, description: "The run.", readOnly: true}
+        queued: {type: integer, format: int32, minimum: 0, description: "E-mails this send queued for the first time.", readOnly: true}
+        requeued: {type: integer, format: int32, minimum: 0, description: "Failed e-mails this send queued again.", readOnly: true}
+        pending: {type: integer, format: int32, minimum: 0, description: "The run's e-mails waiting to go, these included.", readOnly: true}
+        sent: {type: integer, format: int32, minimum: 0, description: "The run's e-mails the server took.", readOnly: true}
+        failed: {type: integer, format: int32, minimum: 0, description: "The run's e-mails failed for now (none after a send, which queues them again).", readOnly: true}
+        withdrawn: {type: integer, format: int32, minimum: 0, description: "The run's e-mails withdrawn (none: only a confirmed run is sent).", readOnly: true}
+        no_address: {type: integer, format: int32, minimum: 0, description: "The run's notices whose customer has no dunning address in the company, nothing queued.", readOnly: true}
+      examples:
+        - dunning_run_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          queued: 41
+          requeued: 2
+          pending: 43
+          sent: 155
+          failed: 0
+          withdrawn: 0
+          no_address: 3
     DunningChargeDocument:
       type: object
       description: "The customer debit memo a confirmed dunning run posted a notice's charge and interest with (T76h): absent from a notice charged nothing, from one of a run not confirmed and from one of a company that names neither dunning account. Its gross amount is the notice's `charge_amount` and `interest_amount` together, in the company's currency."
@@ -77201,10 +77700,14 @@ components:
         account_id: {type: string, format: uuid, description: "The revenue account the item credits when it is billed: one that can be posted in the company (`GET /v1/accounts`)."}
         tax_code: {type: string, minLength: 1, maxLength: 20, description: "An output tax code of the company with a rate in force on the document's date, not a reverse-charge supply code (422 `sales.reverse_charge_not_supported`; ADR-0061 As built A004); absent: the item bears no tax. The tax is calculated when the item is billed."}
         tax_jurisdiction: {type: string, pattern: "^[A-Z]{2}-[A-Z0-9]{1,3}$", description: "The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`; ADR-0049 §7, ADR-0067 As built, the emirate on a sales item): for a UAE sale, the emirate the VAT 201's boxes 1a-1g report it in. Required with a tax code whose component levies its lines' subdivision (the UAE's `S5`; 422 `sales.tax_jurisdiction_required`), a subdivision of that component's country and, where the component lists the subdivisions it accepts, one of them; with any other code, or none, it is refused (422 `sales.tax_jurisdiction_not_levied`). Both name `items[i].tax_jurisdiction`. A UAE item (a code levying the emirates) that names none takes the seller's emirate, never the customer's or the ship-to address (product owner 2026-11-21; the VAT 201 reports a sale by the emirate of the supplier's establishment, ADR-0049 §11): for an item of a material kept in stock of an order with a plant, the plant's `region` (`createOrgUnit`), else the company's establishment, the region of its postal address in the configuration; with neither, or one the code does not levy, it is refused as above. An item may name another emirate, which it keeps; the document's audit record names each item's default and whether the item differs from it. The customer invoice its billing posts names it on the item.", example: AE-DU}
+        billing_basis:
+          type: string
+          x-extensible-enum: [delivery, order]
+          description: "What a billing document bills of the item (V287; ADR-0067, As built V287): `delivery`, what is delivered of it and not yet billed; `order`, what is ordered and not yet billed, with no delivery: a service or a charge, billed once its order is confirmed (`createBillingDocument`). Absent: `delivery`. An item of a material kept in stock is billed as delivered: `order` is refused for it (422 `sales.billed_by_delivery`); another value is refused (422 `request.validation_failed`). An order created from a quotation takes its items' billing basis; it is fixed once the item is created. Open enumeration: values may be added within /v1."
     SalesItem:
       type: object
       description: "An item of a quotation (ADR-0067 §3), with its net value."
-      required: [item_no, description, quantity, unit_price, price_unit, price_source, conditions, net_amount, account_id, account_number, account_name]
+      required: [item_no, description, quantity, unit_price, price_unit, price_source, conditions, net_amount, account_id, account_number, account_name, billing_basis]
       properties:
         item_no: {type: integer, format: int32, minimum: 1, description: "The item's number in the document.", readOnly: true}
         item_key: {type: string, description: "The free-text key naming what is sold, the material's number for an item of a material; absent when none was given.", readOnly: true}
@@ -77213,6 +77716,11 @@ components:
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity and its unit of measure."}
         unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`."}
         price_unit: {type: integer, format: int32, minimum: 1, description: "The quantity the unit price refers to.", readOnly: true}
+        billing_basis:
+          type: string
+          x-extensible-enum: [delivery, order]
+          description: "What a billing document bills of the item (V287): `delivery`, what is delivered of it; `order`, what is ordered, with no delivery (a service or a charge). A billing document's item has its order item's. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
         price_source:
           type: string
           x-extensible-enum: [manual, price_list]
@@ -77541,6 +78049,7 @@ components:
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "The order's currency (ISO 4217), every item's. Required without `quotation_id`, refused with it."}
         payment_term_code: {type: string, minLength: 1, maxLength: 20, description: "The payment term the order is billed with: a configured term; absent: the customer's in the company."}
         requested_delivery_date: {type: string, format: date, description: "The day the customer asks to be delivered on: the order's date, the company's date today, or later (422 `sales.invalid_requested_delivery_date`). Absent: none is asked for."}
+        delivery_block_code: {type: string, pattern: "^[A-Z0-9_]{1,10}$", description: "A delivery block the order is created with (V259; SAP's delivery block, from memory): the code of one of the active configuration's delivery blocks (`sales.delivery_blocks`, `GET /v1/config-versions`; 422 `sales.unknown_delivery_block`). While it stands the order takes no delivery (409 `sales.order_delivery_blocked`); a change removes it (`changeSalesOrder`). Absent: none."}
         plant_id: {type: string, format: uuid, description: "The plant the order delivers from (S2j): an active org unit of kind `plant` of the order's company (`GET /v1/org-units/{id}`; 422 `sales.plant_invalid`), with or without `quotation_id`. Its confirmation checks the availability of the items of a material kept in stock there, and its outbound deliveries ship from it. Kept as entered. Absent: the company's only active plant when it has exactly one (product owner 2026-11-21), else none, and an order without a plant is confirmed only without an item of a material kept in stock (422 `sales.plant_required`)."}
         items:
           type: array
@@ -77606,6 +78115,7 @@ components:
         reason: {type: string, minLength: 1, maxLength: 500, description: "Why the order changes; kept with the change."}
         requested_delivery_date: {type: [string, "null"], format: date, description: "The day the customer asks to be delivered on: the order's date or later; `null` clears it."}
         reprice: {type: boolean, description: "`true` prices the order's items priced from the price records again on the company's date today, which becomes the order's `pricing_date` (V275): those that stand, of which nothing is billed and that the request does not name, remove or reject, take the record valid on that day, with the pricing procedure's conditions, keeping their quantity; those it changes are priced on that day too. An entered price stays, and an item of which something is billed keeps its price. A refusal of an item the request does not name names `reprice`. Absent or `false`: the items are priced on the order's `pricing_date`."}
+        delivery_block_code: {type: [string, "null"], pattern: "^[A-Z0-9_]{1,10}$", description: "The order's delivery block from now on (V259): the code of one of the active configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block`), which keeps the order from being delivered; `null` removes the block, and the order is delivered again. The change keeps the block before and after it. A cancelled order is not changed."}
         payment_term_code: {type: string, minLength: 1, maxLength: 20, description: "The payment term the order is billed with from now on (T78e): a configured term (422 `sales.unknown_payment_term`), changed only while no billing document of the order stands that is not cancelled (422 `sales.order_billed`), since a billing document is billed with its order's term. Absent, or the order's own: it stays."}
         items:
           type: array
@@ -77653,7 +78163,7 @@ components:
     SalesOrderChange:
       type: object
       description: "A change of a sales order (ADR-0067, As built T78d), as it was made: never altered."
-      required: [id, change_no, sales_order_id, version, net_amount_before, net_amount_after, credit_block_before, credit_block_after, items, created_at, created_by]
+      required: [id, change_no, sales_order_id, version, net_amount_before, net_amount_after, credit_block_before, credit_block_after, delivery_block_changed, items, created_at, created_by]
       properties:
         id: {type: string, format: uuid, description: "The change's id.", readOnly: true}
         change_no: {type: integer, format: int32, minimum: 1, description: "The change's number within the order, from 1.", readOnly: true}
@@ -77666,6 +78176,11 @@ components:
         requested_delivery_date_after: {type: string, format: date, description: "The requested delivery date after it; absent when there is none.", readOnly: true}
         payment_term_code_before: {type: string, description: "The payment term before the change (T78e); absent when the change kept it.", readOnly: true}
         payment_term_code_after: {type: string, description: "The payment term after it; absent when the change kept it.", readOnly: true}
+        delivery_block_changed: {type: boolean, description: "Whether the change set, removed or replaced the order's delivery block (V259); the block before and after it are then given, each absent for none.", readOnly: true}
+        delivery_block_code_before: {type: string, description: "The order's delivery block before the change, a code of the configuration's `sales.delivery_blocks`; absent when it had none or the change kept it.", readOnly: true}
+        delivery_block_before: {type: string, description: "That block's description as it was set; absent with `delivery_block_code_before`.", readOnly: true}
+        delivery_block_code_after: {type: string, description: "The order's delivery block after the change; absent when it has none or the change kept it.", readOnly: true}
+        delivery_block_after: {type: string, description: "That block's description as the configuration gave it then; absent with `delivery_block_code_after`.", readOnly: true}
         credit_block_before:
           type: string
           x-extensible-enum: [none, blocked, released]
@@ -77693,6 +78208,7 @@ components:
           net_amount_after: {amount: "1800.00", currency: CAD}
           credit_block_before: none
           credit_block_after: none
+          delivery_block_changed: false
           items:
             - item_no: 1
               quantity_before: {value: "120", unit: EA}
@@ -77813,7 +78329,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, order_date,
-            currency, payment_term_code, net_amount, status, credit_block, changes, items, complete]
+            currency, payment_term_code, net_amount, status, credit_block, changes, items, complete, partial_delivery]
           properties:
             document_number: {type: string, description: "The document number, from the company's `sales_order` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that took the order.", readOnly: true}
@@ -77835,6 +78351,13 @@ components:
               description: "`draft`: created; `confirmed`: confirmed, once (`:confirm`); `cancelled`: cancelled, once, with nothing delivered (`:cancel`, T78d), or rejected for credit (`:rejectCreditBlock`, T77f). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             requested_delivery_date: {type: string, format: date, description: "The day the customer asks to be delivered on; absent when none is asked for. Changed by `changeSalesOrder`.", readOnly: true}
+            delivery_block_code: {type: string, description: "The order's delivery block (V259), a code of the configuration's `sales.delivery_blocks`, set when the order was created or by a change (`changeSalesOrder`): while it stands, no delivery is confirmed (`confirmSalesDelivery`), no outbound delivery is created (`createOutboundDelivery`) and no goods issue is posted (409 `sales.order_delivery_blocked`). Absent when the order has none.", readOnly: true}
+            delivery_block: {type: string, description: "That block's description as the configuration gave it when it was set; absent, as `delivery_block_code` is, when the order has none.", readOnly: true}
+            partial_delivery:
+              type: string
+              x-extensible-enum: [allowed, complete_item]
+              description: "The order's partial delivery rule (V260), the one the customer's sales data in the company had when the order was created (`allowed` without sales data); it stays as it was. `allowed`: an item is delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
             plant_id: {type: string, format: uuid, description: "The plant the order delivers from (`plant_id` of `createSalesOrder`, S2j): where its items of a material kept in stock are checked for availability and shipped from. Absent when it names none.", readOnly: true}
             plant_code: {type: string, description: "The plant's code; absent, as `plant_id` is, when the order names none.", readOnly: true}
             plant_name: {type: string, description: "The plant's name, as it is now; absent, as `plant_id` is, when the order names none.", readOnly: true}
@@ -77846,7 +78369,7 @@ components:
             credit_block:
               type: string
               x-extensible-enum: [none, blocked, released, rejected]
-              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, taking no delivery until it is released; `released`: the block was released (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, or found over it when an outbound delivery of it was created or a change checked it again (V063), taking no delivery or goods issue until it is released; a change checking a blocked order again within the limit lifts the block (`none`); `released`: the block was released (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             credit_released_by: {type: string, format: uuid, description: "The principal who released the credit block (`GET /v1/principals/{id}`), as `created_by` names one; absent unless `credit_block` is `released`.", readOnly: true}
             credit_released_by_name: {type: string, description: "The name of who released the credit block, as it was when they released it; absent unless `credit_block` is `released`.", readOnly: true}
@@ -77886,6 +78409,7 @@ components:
           status: draft
           credit_block: none
           complete: false
+          partial_delivery: allowed
           items:
             - item_no: 1
               item_key: BRACKET-M8
@@ -77963,9 +78487,9 @@ components:
         customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
         customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
         customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
-        gross_amount: {$ref: "#/components/schemas/Money", description: "The order's gross value in its own currency when it was blocked: its items' net values plus their output tax, as the confirmation or the change that blocked it checked it. Absent for an order blocked before the block's value was recorded (T77e)."}
-        company_gross_amount: {$ref: "#/components/schemas/Money", description: "The same value in the company's currency, as the check compared it with the customer's credit limit (an order in another currency at the average rate valid on its date). Absent when `gross_amount` is."}
-        blocked_at: {type: string, format: date-time, description: "When the order was blocked: its confirmation, or the change that blocked it again.", readOnly: true}
+        gross_amount: {$ref: "#/components/schemas/Money", description: "The order's gross value in its own currency when it was blocked: its items' net values plus their output tax, as the confirmation, the change or the outbound delivery's creation that blocked it valued it, or the latest change that kept it blocked (V063). Absent for an order blocked before the block's value was recorded (T77e)."}
+        company_gross_amount: {$ref: "#/components/schemas/Money", description: "The same value in the company's currency (an order in another currency at the average rate valid on its date). A confirmation compared all of it with the customer's credit limit; a later check compares what is open of it, not yet billed (V063). Absent when `gross_amount` is."}
+        blocked_at: {type: string, format: date-time, description: "When the order was blocked: its confirmation, the change that blocked it again or the creation of an outbound delivery of it (V063); a change that keeps it blocked keeps it.", readOnly: true}
         blocked_on: {type: string, format: date, description: "The company's date when the order was blocked.", readOnly: true}
         age_days: {type: integer, format: int32, minimum: 0, description: "How many days the order has been blocked: `today` less `blocked_on`, 0 on the day it was blocked.", readOnly: true}
     SalesPriceCreate:
@@ -78054,7 +78578,7 @@ components:
               type: array
               items: {$ref: "#/components/schemas/SalesPriceScaleLevel"}
               description: "The scale levels by `from`, the lowest first; empty for a record without a scale, whose own rate applies to every item."
-            batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded it (V276, `SalesPriceBatch`); absent for a record recorded alone.", readOnly: true}
+            batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded it (V276, `SalesPriceBatch`), or the migration run's take-over of SAP's condition records (V277, `MigrationPriceBatch`); absent for a record recorded alone.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -78084,21 +78608,28 @@ components:
         legal_entity_id: {type: string, format: uuid, description: "The company: a legal entity the caller may act in."}
         customer_id: {type: string, format: uuid, description: "The customer: an active business partner with the customer role, not blocked for posting in the company."}
         price_group: {type: string, minLength: 1, maxLength: 10, description: "The customer's price group, one of the active configuration's (`pricing.price_groups`); absent: none, and the customer takes the general price records."}
+        partial_delivery:
+          type: string
+          x-extensible-enum: [allowed, complete_item]
+          description: "The customer's partial delivery rule in the company (V260), which each of its sales orders there takes when it is created; absent: `allowed`. `allowed`: an item is delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open enumeration: a value not listed here is refused (422 `sales.unknown_partial_delivery`)."
     CustomerSalesDataUpdate:
       type: object
-      description: "Merge patch of a customer's sales data: its price group."
-      required: [price_group]
+      description: "Merge patch of a customer's sales data: its price group, its partial delivery rule or both; what is absent stays as it is."
       additionalProperties: false
       properties:
         price_group: {type: [string, "null"], minLength: 1, maxLength: 10, description: "The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none."}
+        partial_delivery:
+          type: string
+          x-extensible-enum: [allowed, complete_item]
+          description: "The new partial delivery rule (V260); the customer's orders created from now on take it, those created before keep theirs. Open enumeration: a value not listed here is refused (422 `sales.unknown_partial_delivery`)."
       examples:
         - price_group: "02"
     CustomerSalesData:
-      description: "A customer's sales data in a company (sales, ADR-0067 §13): its customer price group, which the price records of the group are found by."
+      description: "A customer's sales data in a company (sales, ADR-0067 §13): its customer price group, which the price records of the group are found by, and its partial delivery rule (V260)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name]
+          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, partial_delivery]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
             company_code: {type: string, description: "The company's code.", readOnly: true}
@@ -78108,6 +78639,11 @@ components:
             customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
             price_group: {type: string, description: "The customer's price group (`pricing.price_groups` of the configuration); absent: none.", readOnly: true}
             price_group_name: {type: string, description: "The price group's name in the active configuration; absent without a group.", readOnly: true}
+            partial_delivery:
+              type: string
+              x-extensible-enum: [allowed, complete_item]
+              description: "The customer's partial delivery rule in the company (V260), which its sales orders there take when they are created. `allowed`: an item is delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
           version: 1
@@ -78123,6 +78659,7 @@ components:
           customer_name: Northwind Traders
           price_group: "01"
           price_group_name: Wholesale
+          partial_delivery: allowed
     CustomerSalesDataPage:
       type: object
       description: One page of customers' sales data.
@@ -78257,8 +78794,8 @@ components:
             company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
             origin:
               type: string
-              x-extensible-enum: [change, upload]
-              description: "How it was recorded: a mass `change` (`changeSalesPrices`) or an `upload` (`uploadSalesPrices`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [change, upload, sap]
+              description: "How it was recorded: a mass `change` (`changeSalesPrices`), an `upload` (`uploadSalesPrices`) or `sap`, SAP's condition records a migration run took over (V277, the run's report names it). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             reason: {type: string, description: "Why it was recorded.", readOnly: true}
             records: {type: integer, format: int32, description: "How many price records it recorded.", readOnly: true}
@@ -78365,7 +78902,7 @@ components:
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     BillingDocumentCreate:
       type: object
-      description: "Create a billing document for a sales order: it bills what is delivered of the order's items and not yet billed. It is created `created`."
+      description: "Create a billing document for a sales order: it bills what is delivered of the order's items and not yet billed, and, of a confirmed order, what is ordered of its items billed as ordered (`billing_basis` `order`, V287) and not yet billed, with no delivery. It is created `created`."
       required: [sales_order_id]
       additionalProperties: false
       properties:
@@ -81093,6 +81630,40 @@ components:
       properties:
         item_no: {type: integer, format: int32, minimum: 1, description: "The delivery's item."}
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity picked of it, zero or more, in its unit; it replaces what was recorded before."}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: "#/components/schemas/OutboundDeliveryPickLine"}
+          description: "For an item of a batch-managed or serial-managed material (V400, V415; ADR-0083 As built V400, V415): what is picked and not issued, one line per batch it leaves from (one or more lines for a material without batches), each with its units' serial numbers for a serial-managed material, adding up to the quantity picked less what its partial goods issues took; its goods issue then issues them unless its body names the item. Absent: the batches and serial numbers are named at the goods issue, and any named by an earlier pick are dropped."
+    OutboundDeliveryPickLine:
+      type: object
+      description: "What a picked item leaves from, named at picking (V400, V415): a quantity, from one batch of a batch-managed material, with the serial numbers of its units for a serial-managed material."
+      required: [quantity]
+      additionalProperties: false
+      properties:
+        quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity picked, more than zero, in the item's unit."}
+        batch_number: {type: string, pattern: "^[A-Z0-9_-]{1,10}$", description: "The batch of a batch-managed material, by its number, one of the material's, at most once per item (`GET /v1/batch-stock?material_id=`); required for such a material (422 `shipping.batch_required`), refused for another (422 `shipping.batch_not_allowed`)."}
+        serial_numbers:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {type: string, pattern: "^[A-Z0-9_-]{1,18}$", description: "A serial number: 1 to 18 capitals, digits, `-` or `_`."}
+          description: "The serial numbers of the units of a serial-managed material (V415), one for each unit of the base unit (422 `shipping.serial_count_mismatch`), each in stock at the delivery's storage location (422 `shipping.serial_not_in_stock`; `GET /v1/serial-numbers?material_id=`) and named once in the delivery's picks (422 `shipping.serial_repeated`); refused for another material (422 `shipping.serial_not_allowed`)."
+    OutboundDeliveryPickedLine:
+      type: object
+      description: "What an outbound delivery's item was picked from (V400, V415): a line of its latest pick, naming what is picked and not issued by batch and serial number."
+      required: [line_no, quantity]
+      properties:
+        line_no: {type: integer, format: int32, description: "The line's number in the pick, from 1, in the order the pick named them.", readOnly: true}
+        quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity picked from it, in the item's unit.", readOnly: true}
+        batch_id: {type: string, format: uuid, description: "The batch (`GET /v1/batches/{id}`); absent for a line naming no batch.", readOnly: true}
+        batch_number: {type: string, description: "That batch's number; absent with it.", readOnly: true}
+        serial_numbers:
+          type: array
+          items: {type: string}
+          description: "The serial numbers of its units, of a serial-managed material (V415, `GET /v1/serial-numbers?number=`), sorted by number; absent for another material."
+          readOnly: true
     OutboundDeliveryPick:
       type: object
       description: "The quantities picked of an outbound delivery's items."
@@ -81227,6 +81798,11 @@ components:
           items: {$ref: "#/components/schemas/OutboundDeliveryIssueLine"}
           description: "Once the goods issue is posted, for an item of a batch-managed or serial-managed material (S2f2, S2g2): what each of its lines issued, by line, one per batch; its reversal gives them back. Absent before, on another item and on one picked at nothing."
           readOnly: true
+        picked_lines:
+          type: array
+          items: {$ref: "#/components/schemas/OutboundDeliveryPickedLine"}
+          description: "For an item whose latest pick named its batches or serial numbers (V400, V415): what is picked and not issued, by line, which the goods issue issues unless its body names the item; kept after it. Absent on an item whose pick named none, and after a partial goods issue of the item, which issued part of it (the rest is named again by a pick or at the goods issue)."
+          readOnly: true
     OutboundDeliveryShipment:
       type: object
       description: "The shipment a transport management system planned an outbound delivery in (S2r; ADR-0082 As built S2r): its number and carrier as the transport system names them, and the freight cost it reported. Recorded, never posted: freight settlement is Later."
@@ -81359,6 +81935,7 @@ components:
           description: "Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold` and the items' `cost` are its goods issue's, which issues the rest and closes it."
           readOnly: true
         shipment: {$ref: "#/components/schemas/OutboundDeliveryShipment", description: "The shipment a transport management system planned it in, as its `tms` connector reported it (S2r, `listTMSMessages`); absent until one is recorded. Recorded once, also after the goods issue; nothing is posted.", readOnly: true}
+        sales_order_credit_blocked: {type: boolean, description: "True in the answer to the delivery's creation (`createOutboundDelivery`) when its credit check blocked its sales order (V063; ADR-0066, As built V063): its goods issue waits for a credit manager's release. Absent otherwise, and from every later read of the delivery: the order's `credit_block` says whether it is blocked still.", readOnly: true}
         trade_compliance: {$ref: "#/components/schemas/OutboundDeliveryTradeCompliance", description: "Its screening by a trade compliance service (S2s, `listGTSMessages`); absent when no active `gts` connector screened its plant when it was created.", readOnly: true}
         proof_of_delivery: {$ref: "#/components/schemas/OutboundDeliveryProofOfDelivery", description: "The customer's receipt of it as confirmed (S2a2, `confirmOutboundDeliveryProofOfDelivery`), its latest correction's; absent until confirmed. Nothing is posted by it.", readOnly: true}
         status:
@@ -90950,7 +91527,7 @@ components:
             settings:
               type: object
               additionalProperties: true
-              description: "Connector settings (endpoints, formats); never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+              description: "Connector settings (endpoints, formats); never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
             secret_ref:
               type: string
               description: "A reference to the credentials in the vault, under the tenant's own namespace: `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other reference, `env:` and `file:` among them, is refused with 422 `integration.invalid_secret_ref`: the server resolves it, and those name the server's own secrets. Path segments and the field are letters, digits, `.`, `_` and `-`."
@@ -91005,7 +91582,7 @@ components:
         settings:
           type: object
           additionalProperties: true
-          description: "Connector settings; never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+          description: "Connector settings; never secrets. A `sap_file` connector takes `path` (the extract file, relative to the server's extract directory), optionally `system` (the source system's code in external references) and `amount_format`: `internal` (the default, SAP's stored form as table exports write it, which a migration run converts with the extract's TCURX) or `external` (the amounts as SAP displays them); a `sap_odata` connector takes no `amount_format`, as OData delivers amounts in external form. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
         secret_ref:
           type: string
           description: "A reference to the credentials in the vault, under the tenant's own namespace: `vault:<mount>/tenants/<tenant_id>/<path>#<field>` (ADR-0017, product owner 2026-11-16). Any other reference, `env:` and `file:` among them, is refused with 422 `integration.invalid_secret_ref`: the server resolves it, and those name the server's own secrets. Path segments and the field are letters, digits, `.`, `_` and `-`."
@@ -91027,7 +91604,7 @@ components:
         settings:
           type: object
           additionalProperties: true
-          description: "Connector settings; replaced as a whole. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`)."
+          description: "Connector settings; replaced as a whole. A `bank_sftp` connector takes `host`, `port` (default 22), `user`, `host_key` (the server's key in authorized_keys form, pinned), `directory` (absolute) and, for a bank that leaves statements there, `statements_directory` and `statements_archive` (absolute, both or neither, not the same: statements are fetched from the first and moved to the second once imported, ADR-0047); its `secret_ref` names the private key, as there are no passwords (ADR-0038). A `bank_ebics` connector takes `url` (the bank's EBICS URL, https), `host_id`, `partner_id` and `user_id` (EBICS 3.0); its `secret_ref` names the subscriber's keys. EBICS is refused in production until certified with a bank: creating or enabling a `bank_ebics` connector there answers 422 `integration.ebics_not_certified`. A `treasury_export` connector (ADR-0051 §14) takes the SFTP server's `host`, `port`, `user`, `host_key` and `directory` as a `bank_sftp` connector does, without statement directories, the `format` of its files (`jsonl` or `csv`, the cash export schema v1) and `companies`, the company codes whose snapshots of the liquidity forecast it is sent (at least one); its `secret_ref` names the private key. An `einvoice_provider` connector (ADR-0061 §3) takes `adapter`: `evatra` (Evatra, the accredited service provider) or `standin` (the provider's stand-in), `participants` (each company's participant identifier at the provider, by company code: at least one, each identifier once; at Evatra `0235:` and the company's TIN, the first 10 digits of its TRN) and `format` (`pint_ae`); the stand-in takes `base_url` (https), Evatra `environment` (`stage`, its sandbox, or `prod`; its base URL is derived from it, one of Evatra's two hosts, never a setting) and `company_id` (the company's id at Evatra); its `secret_ref` names the provider's credentials (at Evatra a JSON object with `apiKey` and `email`). The stand-in, and Evatra's `stage`, are refused in production: creating or enabling one there answers 422 `integration.adapter_not_certified`. A `wms` connector (a warehouse management system, ADR-0082 As built S2q) takes `adapter` (`standin`, the warehouse system's stand-in, the only one until a vendor is chosen, refused in production as above), `base_url` (https) and `plants` (the plants it manages, by company code: a list of plant codes for each company, at least one plant, each once); its `secret_ref` names the credentials, sent as a bearer token. A plant is managed by one active `wms` connector at most: creating, changing or enabling one naming a plant another active one manages answers 409 `integration.plant_has_wms`. A `tms` connector (a transport management system, ADR-0082 As built S2r) takes the same settings as a `wms` connector, `adapter` (`standin`, the transport system's stand-in, refused in production as above), `base_url` and `plants`, and its `secret_ref` names the credentials; a plant is planned by one active `tms` connector at most (409 `integration.plant_has_tms`), and may have a `wms` connector beside it. A `gts` connector (a trade compliance service, ADR-0082 As built S2s) takes the same settings, `adapter` (`standin`, the service's stand-in, refused in production as above), `base_url` and `plants` (the plants whose outbound deliveries it screens), and its `secret_ref` names the credentials; a plant is screened by one active `gts` connector at most (409 `integration.plant_has_gts`). An `email` connector (the tenant's own SMTP submission server, ADR-0065 As built V071) takes `host`, `security` (`starttls` or `tls`: mail is never submitted in the clear), `port` (default 587 for `starttls`, 465 for `tls`), `username`, `from_address` (the address dunning letters come from, without a name) and optionally `from_name`; its `secret_ref` names the account's password, resolved under the tenant's own vault namespace. A tenant has one active `email` connector: creating or enabling a second answers 409 `integration.mail_server_exists`."
         secret_ref:
           type:
             - string
@@ -91198,6 +91775,12 @@ components:
         loaded:
           $ref: "#/components/schemas/MigrationLoadedCounts"
           description: "What the load created, by kind; for a rehearsal, or a load with an `error` refusal, what it created before it was rolled back."
+        price_batches:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/MigrationPriceBatch"
+          description: "The price batches the load recorded of SAP's condition records, one per company of the scope that took records over (more for one of over 5,000 records), in company code order (V277); absent when it recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it."
         checks:
           type: array
           items:
@@ -91297,6 +91880,12 @@ components:
         - eqbs
         - knkk
         - t014
+        - a004
+        - a005
+        - a305
+        - konp
+        - konm
+        - konw
       properties:
         t001:
           type: integer
@@ -91526,6 +92115,30 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of their credit limits; A008)."
+        a004:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table A004 (condition records by material in the scope's sales organizations, taken over as price records; V277)."
+        a005:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table A005 (condition records by customer and material in the scope's sales organizations; V277)."
+        a305:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table A305 (condition records by customer and material with a release status, S/4HANA's; V277)."
+        konp:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONP (the items of those condition records, with their rates; V277)."
+        konm:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONM (the quantity scales of those condition records, read to hold a scaled record back; V277)."
+        konw:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record back; V277)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -91662,6 +92275,19 @@ components:
           type: integer
           minimum: 1
           description: "Units of those initial entries' items taken over by serial number (EQUI SERNR, EQBS: in stock at the item's storage location, and of its batch for a material managed in batches), each written by the initial entry and in stock there, its history starting with it (S2g4). A material with a serial number profile (MARC SERNP) loads serial-managed; one whose units in stock do not count its stock at a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back, a quality warning saying why."
+        prices:
+          type: integer
+          minimum: 1
+          description: "Price records taken over from SAP's condition records of sales (A004, A005, A305 with KONP; V277), each kept as an external reference by its condition record number, of the company its sales organization belongs to (TVKO) and the condition type of the same code in the configuration, for the item key of the material's migrated number and for the customer's migrated partner, valid from DATAB until DATBI (open for 9999-12-31): a price per pricing unit of a unit (KONP-KRECH C), a discount as a percentage (A, SAP's rate in tenths of a percent, negative), or a fixed amount taken off (B, negative) or added (B, positive). Recorded in price batches of origin `sap`, which `price_batches` names. A record valid until a day before the run's or flagged for deletion is left out; one the platform cannot hold is held back, a quality warning saying why."
+    MigrationPriceBatch:
+      type: object
+      description: "A price batch a migration run's load recorded of SAP's condition records (V277): its records are listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in further batches."
+      required: [company_code, legal_entity_id, batch_id, records]
+      properties:
+        company_code: {type: string, description: "The SAP company code, the company's code."}
+        legal_entity_id: {type: string, format: uuid, description: "The company."}
+        batch_id: {type: string, format: uuid, description: "The price batch, of origin `sap`."}
+        records: {type: integer, minimum: 1, maximum: 5000, description: "The records it holds."}
     MigrationIssue:
       type: object
       description: A finding of the quality gate, the load or the reconciliation on a row of the extract.

@@ -49,6 +49,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		PricingDate: gen.NewOptDate(pricedOn(o.PricingDate, o.OrderDate)), Currency: o.Currency, PaymentTermCode: o.PaymentTermCode, NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), Status: o.Status,
 		CreditBlock: o.CreditBlock, CreditReleasedBy: apitypes.OptUUID(o.CreditReleasedBy),
 		CreditReleasedByName: apitypes.OptString(o.CreditReleasedByName), RequestedDeliveryDate: apitypes.OptDate(o.DeliveryDate),
+		DeliveryBlockCode: apitypes.OptString(o.DeliveryBlockCode), DeliveryBlock: apitypes.OptString(o.DeliveryBlock), PartialDelivery: o.Partial,
 		Changes: o.Changes, CancellationReason: apitypes.OptString(o.CancellationReason), CancelledBy: apitypes.OptUUID(o.CancelledBy),
 		CancelledByName: apitypes.OptString(o.CancelledByName),
 		CancelledAt:     apitypes.OptDateTime(o.CancelledAt), Items: make([]gen.SalesOrderItem, len(o.Items)), Complete: o.Complete()}
@@ -81,6 +82,7 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 	out := gen.SalesOrderItem{ItemNo: base.ItemNo, ItemKey: base.ItemKey, MaterialID: base.MaterialID, Description: base.Description, Quantity: base.Quantity,
 		UnitPrice: base.UnitPrice, PriceUnit: base.PriceUnit, PriceSource: base.PriceSource, Conditions: base.Conditions, NetAmount: base.NetAmount, AccountID: base.AccountID,
 		AccountNumber: base.AccountNumber, AccountName: base.AccountName, TaxCode: base.TaxCode, TaxJurisdiction: base.TaxJurisdiction, PriceConversion: base.PriceConversion,
+		BillingBasis:      base.BillingBasis,
 		DeliveredQuantity: gen.Quantity{Value: it.Delivered, Unit: it.Unit}, InDeliveryQuantity: gen.Quantity{Value: it.InDelivery, Unit: it.Unit},
 		BilledQuantity:   gen.Quantity{Value: it.Billed, Unit: it.Unit},
 		ReturnedQuantity: gen.Quantity{Value: it.Returned, Unit: it.Unit}, RemovedInChange: apitypes.OptInt32(it.RemovedInChange),
@@ -135,7 +137,8 @@ func (e *Endpoints) CreateSalesOrder(ctx context.Context, req *gen.SalesOrderCre
 	in := OrderInput{QuotationID: apitypes.Ptr[uuid.UUID](req.QuotationID), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
 		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency),
 		PaymentTermCode: apitypes.Ptr[string](req.PaymentTermCode), DeliveryDate: apitypes.Ptr[time.Time](req.RequestedDeliveryDate),
-		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID), Headers: headerInputs(req.HeaderConditions)}
+		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID), Headers: headerInputs(req.HeaderConditions),
+		DeliveryBlockCode: apitypes.Ptr[string](req.DeliveryBlockCode)}
 	if req.Items != nil {
 		in.Items = itemInputs(req.Items)
 	}
@@ -224,16 +227,17 @@ var orderSort = pagination.Sort{Default: "order_date", Fields: []pagination.Fiel
 // ListSalesOrders implements GET /v1/sales-orders: the orders of the
 // companies the caller may act in. plant_id and material_id (S2m) find a
 // plant's and a material's orders, an order with a standing item of the
-// material answered whole.
+// material answered whole; delivery_blocked the orders with or without a
+// delivery block (V259).
 func (e *Endpoints) ListSalesOrders(ctx context.Context, params gen.ListSalesOrdersParams) (gen.ListSalesOrdersRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
 	le, customer, quotation := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.CustomerID), apitypes.Ptr[uuid.UUID](params.QuotationID)
-	plant, material := apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.MaterialID)
-	scope := fmt.Sprintf("listSalesOrders|%s|%s|%s|%s|%s|%s|%s|%s", le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value,
-		plant, material)
+	plant, material, blocked := apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.MaterialID), apitypes.Ptr[bool](params.DeliveryBlocked)
+	scope := fmt.Sprintf("listSalesOrders|%s|%s|%s|%s|%s|%s|%s|%s|%v", le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value,
+		plant, material, params.DeliveryBlocked)
 	ks, err := e.Pages.Keyset(orderSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of sales orders: %w", err)
@@ -246,8 +250,9 @@ func (e *Endpoints) ListSalesOrders(ctx context.Context, params gen.ListSalesOrd
 		AND ($4::uuid IS NULL OR o.customer_id = $4) AND ($5 = '' OR o.status = $5) AND ($6 = '' OR o.document_number = $6)
 		AND ($7::uuid IS NULL OR o.quotation_id = $7) AND ($8 = '' OR o.credit_block = $8) AND ($9::uuid IS NULL OR o.plant_id = $9)
 		AND ($10::uuid IS NULL OR EXISTS (SELECT 1 FROM sales.sales_order_item mi WHERE mi.tenant_id = o.tenant_id AND mi.sales_order_id = o.id
-			AND mi.material_id = $10 AND mi.removed_in_change IS NULL))`,
-		[]any{access.All, access.IDs, le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value, plant, material})
+			AND mi.material_id = $10 AND mi.removed_in_change IS NULL))
+		AND ($11::boolean IS NULL OR (o.delivery_block_code IS NOT NULL) = $11)`,
+		[]any{access.All, access.IDs, le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value, plant, material, blocked})
 	rows, _ := tx.Query(ctx, query, args...)
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
 	if err != nil {

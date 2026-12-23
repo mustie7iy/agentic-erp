@@ -49,6 +49,11 @@ func arInvoiceCards(ip ArInvoicePage) []templ.Component {
 			{Label: ds.M(i18n.ArInvoiceReverseReason), Value: ds.Data(ip.ReversalReason)},
 		}}})
 	}
+	if ip.CancellationReason != "" {
+		cards = append(cards, ds.Card{Title: ds.M(i18n.ArInvoiceCancelledTitle), Body: ds.Facts{Rows: true, Items: []ds.Fact{
+			{Label: ds.M(i18n.ArInvoiceReverseReason), Value: ds.Data(ip.CancellationReason)},
+		}}})
+	}
 	if ip.EInvoice != nil {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ArInvoiceEInvoiceTitle), Body: ds.Region{ID: "arinvoice-einvoice", Body: ds.Group(arEInvoicePanel(*ip.EInvoice)...)}})
 	}
@@ -107,7 +112,7 @@ func arInvoiceCenters(it ArInvoiceItem) templ.Component {
 }
 
 // arInvoiceDecisions are the person's decisions on the document in its
-// status: post the draft, reverse the posted memo.
+// status: post or cancel the draft, reverse the posted memo.
 func arInvoiceDecisions(ip ArInvoicePage) ds.Decisions {
 	d := ds.Decisions{Label: ds.M(i18n.ActionsTitle)}
 	if ip.Post != nil {
@@ -115,6 +120,13 @@ func arInvoiceDecisions(ip ArInvoicePage) ds.Decisions {
 	}
 	if ip.Reverse != nil {
 		d.Forms = append(d.Forms, arInvoiceReverseForm(*ip.Reverse))
+	}
+	if f := ip.Cancel; f != nil {
+		reason := msgError(ds.Field{Kind: ds.TextAreaField, ID: "arinvoice-cancel-reason", Name: FieldComment, Label: ds.M(i18n.ArInvoiceReverseReason),
+			Help: ds.M(i18n.ArInvoiceCancelReasonHint), Value: f.Reason, Required: true}, f.ReasonError)
+		form := dangerFieldForm("arinvoice-cancel", f.Action, f.CSRF, sentHidden(f.ETag, f.Key), i18n.ArInvoiceCancelHint, i18n.ArInvoiceCancelButton, reason)
+		form.Title = ds.M(i18n.ArInvoiceCancelTitle)
+		d.Forms = append(d.Forms, form)
 	}
 	return d
 }

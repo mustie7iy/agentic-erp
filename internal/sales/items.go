@@ -45,10 +45,22 @@ type ItemInput struct {
 	// emirate of a UAE sale, AE-DU), named exactly where its tax code
 	// levies its lines' subdivision (itemCheck.tax).
 	TaxJurisdiction *string
+	// BillingBasis is what the item is billed by (V287): ByDelivery, what
+	// is delivered of it, or ByOrder, what is ordered, with no delivery;
+	// "": ByDelivery.
+	BillingBasis string
 	// Kept is an order item an order change keeps (changedInput): its
 	// material stays, whatever its status since.
 	Kept bool
 }
+
+// The billing bases of an item (V287; ADR-0067, As built V287): billed as
+// delivered, the default, or as ordered, without a delivery, which only
+// an item that no goods issue delivers takes (a service or a charge).
+const (
+	ByDelivery = "delivery"
+	ByOrder    = "order"
+)
 
 // Item is an item of a sales document as it is stored: what is sold, its
 // quantity (a decimal string with up to six decimals) and unit, its unit
@@ -80,6 +92,10 @@ type Item struct {
 	// with a code that levies its lines' subdivision (ADR-0067 As built,
 	// the emirate on a sales item).
 	TaxJurisdiction *string `json:"tax_jurisdiction"`
+	// BillingBasis is ByDelivery or ByOrder (V287): what a billing
+	// document bills of the item, what is delivered of it or what is
+	// ordered.
+	BillingBasis string `json:"billing_basis"`
 	// jurisdictionDefault is the jurisdiction the item defaulted to when it
 	// was entered (defaultJurisdiction), nil for none: not stored, the
 	// document's audit record keeps it (jurisdictionDefaults).
@@ -219,9 +235,40 @@ func (c itemCheck) item(ctx context.Context, i int, it ItemInput) (Item, error) 
 	if err != nil {
 		return Item{}, err
 	}
+	basis, err := c.billingBasis(field, it)
+	if err != nil {
+		return Item{}, err
+	}
 	return Item{ItemNo: int32(i + 1), ItemKey: it.ItemKey, MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit,
 		UnitPrice: p.UnitPrice, PriceUnit: p.PriceUnit, PriceSource: p.Source, Conditions: p.Conditions, Conversion: p.conversion, Net: p.Net, AccountID: it.AccountID, TaxCode: it.TaxCode,
-		TaxJurisdiction: jurisdiction, jurisdictionDefault: byDefault}, nil
+		TaxJurisdiction: jurisdiction, BillingBasis: basis, jurisdictionDefault: byDefault}, nil
+}
+
+// billingBasis is the item's billing basis (V287), ByDelivery when it
+// names none. A value the context does not know is refused (422
+// request.validation_failed), and so is ByOrder for a new item of a
+// material kept in stock (422 sales.billed_by_delivery), whose delivery is
+// an outbound delivery's goods issue (ADR-0083 §5): what is billed of it
+// is what that delivers. Each refusal names <field>.billing_basis. An
+// item a change keeps keeps its own.
+func (c itemCheck) billingBasis(field string, it ItemInput) (string, error) {
+	field += ".billing_basis"
+	switch it.BillingBasis {
+	case "", ByDelivery:
+		return ByDelivery, nil
+	case ByOrder:
+	default:
+		return "", problem.Unprocessable("request.validation_failed", "The request is not valid: "+field+" is delivery or order.",
+			problem.FieldError{Field: field, Code: "invalid", Message: "one of delivery, order"})
+	}
+	if it.Kept || it.MaterialID == nil {
+		return ByOrder, nil
+	}
+	if m := c.materials[*it.MaterialID]; m.Stocked() { // material refused one it does not know
+		return "", problem.Invalid("sales.billed_by_delivery", field, "Material "+m.Number+
+			" is kept in stock: an item of it is billed as its outbound deliveries deliver it, not as ordered.")
+	}
+	return ByOrder, nil
 }
 
 // namesWhatIsSold refuses an item whose description, or whose item key
@@ -349,22 +396,23 @@ func insertItems(ctx context.Context, tx pgx.Tx, table, column string, tenant, d
 	nos, keys, descriptions, quantities, units := make([]int32, n), make([]*string, n), make([]string, n), make([]string, n), make([]string, n)
 	mats := make([]*uuid.UUID, n)
 	prices, priceUnits, nets, accounts, codes := make([]money.Minor, n), make([]int32, n), make([]money.Minor, n), make([]uuid.UUID, n), make([]*string, n)
-	sources, conditions, jurisdictions := make([]string, n), make([][]Condition, n), make([]*string, n)
+	sources, conditions, jurisdictions, bases := make([]string, n), make([][]Condition, n), make([]*string, n), make([]string, n)
 	conversions := make([]*PriceConversion, n)
 	for i, it := range items {
 		nos[i], keys[i], descriptions[i], quantities[i], units[i] = it.ItemNo, it.ItemKey, it.Description, it.Quantity, it.Unit
 		prices[i], priceUnits[i], nets[i], accounts[i], codes[i] = it.UnitPrice, it.PriceUnit, it.Net, it.AccountID, it.TaxCode
-		sources[i], conditions[i], mats[i], jurisdictions[i], conversions[i] = it.PriceSource, it.Conditions, it.MaterialID, it.TaxJurisdiction, it.Conversion
+		sources[i], conditions[i], mats[i], jurisdictions[i], conversions[i], bases[i] = it.PriceSource, it.Conditions, it.MaterialID, it.TaxJurisdiction,
+			it.Conversion, it.BillingBasis
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{"sales", table}.Sanitize()+` (tenant_id, `+pgx.Identifier{column}.Sanitize()+`, item_no, item_key,
 			description, quantity, uom_code, unit_price, price_unit, net_amount, account_id, tax_code, price_source, conditions, material_id, tax_jurisdiction,
-			price_conversion)
+			price_conversion, billing_basis)
 		SELECT $1, $2, n, k, d, q::numeric, u, p, pu, na, ac, tc, ps, coalesce(nullif($14::jsonb -> (ord::int - 1), 'null'), '[]'), m, tj,
-			nullif($17::jsonb -> (ord::int - 1), 'null')
+			nullif($17::jsonb -> (ord::int - 1), 'null'), bb
 		FROM unnest($3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::bigint[], $9::int[], $10::bigint[], $11::uuid[], $12::text[],
-			$13::text[], $15::uuid[], $16::text[]) WITH ORDINALITY AS x(n, k, d, q, u, p, pu, na, ac, tc, ps, m, tj, ord)`,
+			$13::text[], $15::uuid[], $16::text[], $18::text[]) WITH ORDINALITY AS x(n, k, d, q, u, p, pu, na, ac, tc, ps, m, tj, bb, ord)`,
 		tenant, doc, nos, keys, descriptions, quantities, units, prices, priceUnits, nets, accounts, codes, sources, conditions, mats, jurisdictions,
-		conversions); err != nil {
+		conversions, bases); err != nil {
 		return fmt.Errorf("sales: write items of sales.%s %s: %w", table, doc, err)
 	}
 	return nil
@@ -386,7 +434,7 @@ func itemsJSONWhere(table, column, doc, extra, where string) string {
 	return `coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'item_key', t.item_key, 'material_id', t.material_id, 'description', t.description,
 			'quantity', trim_scale(t.quantity)::text, 'unit', t.uom_code, 'unit_price', t.unit_price, 'price_unit', t.price_unit,
 			'price_source', t.price_source, 'conditions', t.conditions, 'price_conversion', t.price_conversion, 'net_amount', t.net_amount,
-			'account_id', t.account_id, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction` + extra + `) ORDER BY t.item_no)
+			'account_id', t.account_id, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction, 'billing_basis', t.billing_basis` + extra + `) ORDER BY t.item_no)
 		 FROM ` + pgx.Identifier{"sales", table}.Sanitize() + ` t WHERE t.tenant_id = ` + doc + `.tenant_id AND t.` + pgx.Identifier{column}.Sanitize() + ` = ` + doc + `.id` + where + `), '[]')`
 }
 

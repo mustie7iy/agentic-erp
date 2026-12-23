@@ -123,6 +123,10 @@ func invCountItemOf(it gen.PhysicalInventoryItem, m me) ui.InvCountItem {
 		Book: ui.InvCountQty{Value: it.BookQuantity.Value, Unit: it.BookQuantity.Unit}, Counted: invCountQty(it.CountedQuantity), CountNo: it.CountNo,
 		CountedBy: it.CountedByName.Or(""), Reason: it.ReasonCode.Or(""), Difference: invCountQty(it.Difference),
 		Value: optionalMoneyOf(it.DifferenceValue), Document: it.MaterialDocumentNumber.Or(""), Recount: it.RecountDocumentNumber.Or("")}
+	if st := it.StockType.Or("unrestricted"); st != "unrestricted" {
+		l := labelOf(stockTypes, st)
+		row.StockType = &l
+	}
 	if m.may(permReadMaterials) {
 		row.MaterialPath = ui.MaterialPath(it.MaterialID.String())
 	}

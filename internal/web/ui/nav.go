@@ -163,6 +163,8 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}, All: alsoEntries},
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}, All: alsoEntries},
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}, All: []string{"sales.billing.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: SegmentMarginPath, Label: i18n.CoReportSegNav, Icon: "data-pie", Any: []string{"controlling.profitability.read"}, All: alsoEntries},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginLevelsPath, Label: i18n.CoReportLevelNav, Icon: "data-bar-vertical", Any: []string{"controlling.margin.read"}, All: alsoEntries},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: SavedReportsPath, Label: i18n.SavedRepNav, Icon: "bookmark", Any: []string{"analytics.report.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ReportRunsPath, Label: i18n.SavedRepNavRuns, Icon: "document-multiple", Any: []string{"analytics.report.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricWatchersPath, Label: i18n.MetricNav, Icon: "eye", Any: []string{"analytics.watcher.read"}},

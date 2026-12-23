@@ -441,6 +441,9 @@ func TestMovementFormStubbed(t *testing.T) {
 	if !linked(cp, ui.NewMovementFor("344")) {
 		t.Error("no type: got no link to a type's form, want one for each")
 	}
+	scrap := b.get(ui.NewMovementFor("555"))
+	status(t, "a scrapping from blocked stock's form", scrap, http.StatusOK)
+	holds(t, "a scrapping from blocked stock's form", scrap.page(t).mainText(), "(555)", "Cost center")
 	unknown := b.get(ui.NewMovementFor("101"))
 	status(t, "a goods receipt's type", unknown, http.StatusBadRequest)
 	holds(t, "a goods receipt's type", unknown.page(t).mainText(), "This movement type is not posted here")
@@ -474,6 +477,8 @@ func TestMovementFormStubbed(t *testing.T) {
 				`"reason_code":"R1"`}},
 		"a transfer between plants": {"301", map[string]string{"to_plant": "P200", "to_location": "P200S"}, [5]string{"MA1", "P100", "P100S", "1", "ea"},
 			[]string{`"to_plant_id":"` + o.other.String(), `"to_storage_location_id":"` + o.otherLocation.String(), `"unit":"EA"`}},
+		"a scrapping from quality inspection": {"553", map[string]string{"cost_center": "CC100"}, [5]string{"MA1", "P100", "P100S", "1", ""},
+			[]string{`"movement_type":"553"`, `"cost_center_id":"` + o.center.String()}},
 		"a transfer between locations": {"311", map[string]string{"to_location": "P100S"}, [5]string{"MA1", o.plant.String(), "P100S", "1", ""},
 			[]string{`"to_storage_location_id":"` + o.location.String()}},
 	} {

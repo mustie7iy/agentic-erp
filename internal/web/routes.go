@@ -84,6 +84,8 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.numberingRoutes,
 		// The Administration lanes of batch 135 (wave 2), each in its own file.
 		s.recordRoutes, s.controlRoutes, s.riskRoutes, s.oversightRoutes,
+		// The screens of what batches 140 and 141 built (lane scr141).
+		s.coSegmentRoutes, s.priceBatchRoutes, s.scheduleLineRoutes,
 		// The screens of every operation without one (PO 2026-12-22), each
 		// lane in its own file.
 		s.liquidityRoutes,
