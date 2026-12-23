@@ -59,7 +59,7 @@ func billingCards(bp BillingPage) []templ.Component {
 		journalLink{l.Invoice, i18n.BillingInvoiceLink}, journalLink{l.Entry, i18n.BillingEntryLink},
 		journalLink{cancelled.CreditMemo, i18n.BillingMemoLink}, journalLink{cancelled.CreditEntry, i18n.BillingMemoEntryLink},
 		journalLink{l.NewReturns, i18n.ReturnsFromBilling}, journalLink{l.Returns, i18n.ReturnsOfBilling},
-		journalLink{l.NewCredit, i18n.CreditsFromBilling}, journalLink{l.Credits, i18n.CreditsOfBilling})...)
+		journalLink{l.NewCredit, i18n.MemoRequestsFromBilling}, journalLink{l.Credits, i18n.MemoRequestsOfBilling})...)
 }
 
 // billingStanding is where the document stands, in its status' sentence

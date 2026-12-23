@@ -57,25 +57,8 @@ func salesCapturePage(f SalesCaptureForm) templ.Component {
 // before with the order captured then, that the document is to be chosen
 // again, and that the companies could not be read.
 func salesCaptureNotices(f SalesCaptureForm) templ.Component {
-	var notices []templ.Component
-	if f.Refusal != nil {
-		notices = append(notices, RefusalMessage(*f.Refusal))
-	}
-	if f.SentBefore != "" {
-		sent := ds.Message{ID: "sales-capture-sent", Title: ds.M(i18n.CaptureSentTitle), Body: ds.M(i18n.CaptureSentBody)}
-		if f.SentBefore != SalesCapturePath {
-			sent.Items = []ds.Link{{Label: ds.M(i18n.SalesCaptureSentOrder), Href: f.SentBefore}}
-		}
-		notices = append(notices, sent)
-	}
-	if f.Again {
-		notices = append(notices, ds.Message{ID: "sales-capture-again", Body: ds.M(i18n.UploadChooseAgain)})
-	}
-	if f.Companies == nil {
-		notices = append(notices, ds.Message{Tone: ds.Danger, ID: "sales-capture-companies", Title: ds.M(i18n.SalesCaptureRefused),
-			Body: ds.M(i18n.CaptureNoCompanies)})
-	}
-	return noticeGroup(notices)
+	return uploadNotices(uploadNotice{id: "sales-capture", refusal: f.Refusal, sentBefore: f.SentBefore, form: SalesCapturePath,
+		sentLink: i18n.SalesCaptureSentOrder, again: f.Again, noCompanies: f.Companies == nil, refusedTitle: i18n.SalesCaptureRefused})
 }
 
 // salesCaptureForm is the multipart form: the CSRF token and the key

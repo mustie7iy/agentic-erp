@@ -109,11 +109,11 @@ func returnsPage(o gen.ReturnsOrder, m me) ui.ReturnsPage {
 	if m.may(permReadSuppliers) {
 		rp.Links.Customer = ui.CustomerPath(o.CustomerID.String())
 	}
-	if m.may(permReadCredits) {
-		rp.Links.Credits = ui.CreditsFor(url.Values{ui.CreditsReturns: {o.ID.String()}})
+	if m.may(permReadMemoRequests) {
+		rp.Links.Credits = ui.MemoRequestsFor(url.Values{ui.MemoRequestsReturns: {o.ID.String()}})
 	}
-	if o.Status == "confirmed" && m.may(permWriteCredits) {
-		rp.Links.NewCredit = ui.NewCreditsFor(o.BillingDocumentID.String(), o.ID.String())
+	if o.Status == "confirmed" && m.may(permWriteMemoRequests) {
+		rp.Links.NewCredit = ui.NewMemoRequestsFor(o.BillingDocumentID.String(), o.ID.String())
 	}
 	return rp
 }

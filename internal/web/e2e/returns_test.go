@@ -30,15 +30,13 @@ func newReturnsEnv(t *testing.T) returnsEnv {
 		de := doc.Company("2000")
 		de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset,
 			CustomerReconciliation: true})
-		for i, y := range fixture.Years() {
-			first := int64(1 + i*100000) // a refund's range may not repeat another year's numbers
+		for _, y := range fixture.Years() {
 			doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999},
-				config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999},
-				config.NumberRange{Company: "2000", DocumentType: "customer_refund", FiscalYear: y, Prefix: "RF", First: first, Last: first + 99999})
+				config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999})
 		}
 	}, "tenancy.org.read", "partner.supplier.read", "sales.billing.read", "sales.billing.write", "sales.billing.post", "sales.order.read",
 		"receivables.invoice.read", "ledger.entry.read", "sales.return.read", "sales.return.write", "sales.return.confirm", "sales.return.receive",
-		"sales.credit_memo_request.read", "sales.credit_memo_request.write", "sales.credit_memo_request.approve", "receivables.refund.request")
+		"sales.credit_memo_request.read", "sales.credit_memo_request.write", "sales.credit_memo_request.approve")
 	customer := f.Customer(t, "BP70000001", "Northwind Traders")
 	pgtest.Exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code,
 		created_by, updated_by) VALUES ($1, $2, $3, $4, 'NT30', $5, $5)`, f.Tenant.ID, customer, f.DE, f.Account(t, "2000", "120000"), f.Tenant.Human.ID)
@@ -119,9 +117,8 @@ func TestRoundTripsOfReturns(t *testing.T) {
 
 // TestRoundTripsOfCreditRequests: a credit asked by amount (refused first
 // without a reason), approved, posted on a date (refused first for a date
-// that is none) and paid out (refused first for a payment method of no
-// shape); the request waiting rejected with its reason (refused without
-// one).
+// that is none); the request waiting rejected with its reason (refused
+// without one).
 func TestRoundTripsOfCreditRequests(t *testing.T) {
 	endToEnd(t)
 	s := newReturnsEnv(t)
@@ -157,19 +154,6 @@ func TestRoundTripsOfCreditRequests(t *testing.T) {
 		wrong: map[string]string{"date": "tomorrow"}, field: "date", right: map[string]string{"date": day},
 		read: held, want: "posted Goodwill rejected <nil> net 10.00 posted " + day + " memo set true",
 		done: "The credit memo request was posted as a customer credit memo.", shown: []string{day},
-		list: "/credit-memo-requests?status=posted", listed: []string{"Posted"}})
-	refunds := func(t *testing.T) string {
-		t.Helper()
-		var out []string
-		for _, r := range apiItems(t, s.stack, s.ten.Human, "/v1/customer-refunds") {
-			amount, _ := r["amount"].(map[string]any)
-			out = append(out, fmt.Sprintf("%v %v %v", r["status"], amount["amount"], r["reference"]))
-		}
-		return strings.Join(out, "; ")
-	}
-	roundTrip(t, v, trip{route: "POST /credit-memo-requests/{id}/refund", page: page, form: "credits-refund",
-		wrong: map[string]string{"payment_method": "tt"}, field: "payment_method", right: map[string]string{"payment_method": "", "reference": "Asked by mail"},
-		read: refunds, want: "requested 10.00 Asked by mail", done: "The credit's refund was requested", shown: []string{"Posted"},
 		list: "/credit-memo-requests?status=posted", listed: []string{"Posted"}})
 	open := "/credit-memo-requests/" + s.open.String()
 	roundTrip(t, v, trip{route: "POST /credit-memo-requests/{id}/decline", page: open, form: "credits-decline",

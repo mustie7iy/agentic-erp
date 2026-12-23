@@ -149,7 +149,7 @@ func returnsCards(rp ReturnsPage) []templ.Component {
 	cards = append(cards, ds.Card{Title: ds.M(i18n.ReturnsReceiptsTitle), Body: returnsReceipts(rp)})
 	l := rp.Links
 	return append(cards, journalLinks(journalLink{l.BillingDoc, i18n.ReturnsLinkBilling}, journalLink{l.Order, i18n.BillingOrderLink},
-		journalLink{l.Customer, i18n.BillingCustomerLink}, journalLink{l.Credits, i18n.ReturnsLinkCredits},
+		journalLink{l.Customer, i18n.BillingCustomerLink}, journalLink{l.Credits, i18n.ReturnsLinkMemoRequests},
 		journalLink{l.NewCredit, i18n.ReturnsLinkNewCredit})...)
 }
 

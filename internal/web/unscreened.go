@@ -271,6 +271,7 @@ var unscreened = map[string]noScreen{
 	"getCustomerRefund":                  {catUndecided, uCustomerRefund, ""},
 	"cancelCustomerRefund":               {catUndecided, uCustomerRefund, ""},
 	"refundCustomerCreditMemo":           {catUndecided, uCustomerRefund, ""},
+	"refundCreditMemoRequest":            {catUndecided, uCustomerRefund, ""},
 	"clearCustomerDownPayment":           {catUndecided, uCustomerDP, ""},
 	"receiveCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
 	"reverseCustomerDownPayment":         {catUndecided, uCustomerDP, ""},

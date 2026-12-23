@@ -44,12 +44,12 @@ An operation without a screen is in one of four categories:
 | receivables | 32 | 14 | 0 | 0 | 3 | 15 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
-| sales | 56 | 53 | 2 | 0 | 0 | 1 |
+| sales | 56 | 52 | 2 | 0 | 0 | 2 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 818 | 636 | 22 | 5 | 15 | 140 |
+| **All** | 818 | 635 | 22 | 5 | 15 | 141 |
 
 ## agents
 
@@ -502,7 +502,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 722 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 721 more |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 149 more |
 | `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
@@ -1068,7 +1068,7 @@ An operation without a screen is in one of four categories:
 
 ## sales
 
-### With a screen (53)
+### With a screen (52)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -1080,10 +1080,9 @@ An operation without a screen is in one of four categories:
 | `getCreditBlockWorklist` | Get a company's credit block worklist | `GET /credit-blocks` |
 | `listCreditMemoRequests` | List credit memo requests | `GET /credit-memo-requests` |
 | `createCreditMemoRequest` | Create a credit memo request against a posted billing document | `POST /credit-memo-requests/new` |
-| `getCreditMemoRequest` | Get a credit memo request | `GET /credit-memo-requests/{id}`, `POST /credit-memo-requests/{id}/decline`, `POST /credit-memo-requests/{id}/post`, and 2 more |
+| `getCreditMemoRequest` | Get a credit memo request | `GET /credit-memo-requests/{id}`, `POST /credit-memo-requests/{id}/decline`, `POST /credit-memo-requests/{id}/post`, and 1 more |
 | `declineCreditMemoRequest` | Reject a credit memo request (decline it) | `POST /credit-memo-requests/{id}/decline` |
 | `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | `POST /credit-memo-requests/{id}/post` |
-| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | `POST /credit-memo-requests/{id}/refund` |
 | `releaseCreditMemoRequest` | Approve a credit memo request (release it) | `POST /credit-memo-requests/{id}/release` |
 | `listCustomerSalesData` | List customers' sales data | `GET /customers/{id}`, `GET /customers/{id}/sales-data`, `POST /customers/{id}/sales-data` |
 | `createCustomerSalesData` | Set up a customer's sales data in a company | `POST /customers/{id}/sales-data` |
@@ -1126,10 +1125,11 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (3)
+### Without a screen (4)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | undecided | No screen yet, and no tracker leaf plans one: customer refunds (V011, V015, V306). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `createIntercompanyBilling` | Bill an intercompany stock transport order's goods issue and post it as a customer invoice | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `getSalesPrice` | Get a sales price | machine | Its list's screen shows it; reading one by its id serves API consumers. |

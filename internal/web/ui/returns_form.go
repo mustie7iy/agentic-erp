@@ -141,7 +141,7 @@ func billedLines(id string, lines []ReturnsFormLine, err i18n.Key, byAmount bool
 	}
 	head, help := i18n.ReturnsLineQuantity, i18n.ReturnsLinesHint
 	if byAmount {
-		head, help = i18n.CreditsLineAmount, i18n.CreditsLinesHint
+		head, help = i18n.MemoRequestsLineAmount, i18n.MemoRequestsLinesHint
 	}
 	var hidden []ds.Hidden
 	l := ds.EditLines{ID: id, Title: ds.M(i18n.BillingItemsTitle), Help: ds.M(help), Error: keyMsg(err), Columns: columns([]i18n.Key{i18n.SalesOrderItem, head}, head)}
@@ -149,7 +149,7 @@ func billedLines(id string, lines []ReturnsFormLine, err i18n.Key, byAmount bool
 		hidden = append(hidden, ds.Hidden{Name: FieldRetItem, Value: itemNo(line.No)}, ds.Hidden{Name: FieldRetUnit, Value: line.Unit})
 		billed := ds.M(i18n.ReturnsLineBilled, line.No, line.Description, line.Billed, line.Unit)
 		if byAmount {
-			billed = ds.M(i18n.CreditsLineBilled, line.No, line.Description, line.Amount, line.Unit, line.Credited)
+			billed = ds.M(i18n.MemoRequestsLineBilled, line.No, line.Description, line.Amount, line.Unit, line.Credited)
 		}
 		l.Lines = append(l.Lines, ds.EditLine{Head: billed, Cells: []ds.EditCell{{ID: id + "-" + strconv.Itoa(i), Name: FieldRetQuantity, Value: line.Quantity,
 			Error: keyMsg(line.Error), Numeric: true, Attrs: templ.Attributes{"inputmode": "decimal"}}}})

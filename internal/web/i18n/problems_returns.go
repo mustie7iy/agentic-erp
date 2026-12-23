@@ -24,19 +24,17 @@ var ReturnsProblems = map[string]Key{
 	"config.no_number_range":            BillingProblemNumberRange,
 }
 
-// CreditsProblems are the codes the credit memo requests' screens (lane
+// MemoRequestsProblems are the codes the credit memo requests' screens (lane
 // scrsales) explain in their own words: what createCreditMemoRequest,
-// its approval, rejection, posting and refund refuse.
-var CreditsProblems = map[string]Key{
+// its approval, rejection and posting refuse.
+var MemoRequestsProblems = map[string]Key{
 	"sales.billing_document_not_posted":     ReturnsProblemNotPosted,
-	"sales.credit_memo_request_basis":       CreditsProblemBasis,
-	"sales.exceeds_billed_amount":           CreditsProblemExceeds,
-	"sales.nothing_to_credit":               CreditsProblemNothing,
-	"sales.returns_order_of_other_document": CreditsProblemOtherDocument,
-	"sales.invalid_status":                  CreditsProblemStatus,
-	"request.version_mismatch":              CreditsProblemVersion,
-	"receivables.nothing_to_refund":         CreditsProblemNothingToRefund,
-	"receivables.unknown_payment_method":    CreditsProblemPaymentMethod,
+	"sales.credit_memo_request_basis":       MemoRequestsProblemBasis,
+	"sales.exceeds_billed_amount":           MemoRequestsProblemExceeds,
+	"sales.nothing_to_credit":               MemoRequestsProblemNothing,
+	"sales.returns_order_of_other_document": MemoRequestsProblemOtherDocument,
+	"sales.invalid_status":                  MemoRequestsProblemStatus,
+	"request.version_mismatch":              MemoRequestsProblemVersion,
 	"receivables.customer_not_usable":       BillingProblemCustomer,
 	"ledger.no_fiscal_period":               BillingProblemNoPeriod,
 	"config.no_number_range":                BillingProblemNumberRange,

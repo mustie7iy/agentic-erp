@@ -97,25 +97,25 @@ func billingPage(d gen.BillingDocument, m me) ui.BillingPage {
 	}
 	bp.Links.Invoice, bp.Links.Entry = invoiceAndEntry(m, d.CustomerInvoiceID, d.JournalEntryID)
 	if d.Status == "posted" {
-		returnsAndCredits(&bp.Links, d.ID.String(), m)
+		returnsAndMemoRequests(&bp.Links, d.ID.String(), m)
 	}
 	return bp
 }
 
-// returnsAndCredits are a posted document's ways to its returns and
+// returnsAndMemoRequests are a posted document's ways to its returns and
 // credits (lane scrsales), each where the person may open it.
-func returnsAndCredits(l *ui.BillingLinks, id string, m me) {
+func returnsAndMemoRequests(l *ui.BillingLinks, id string, m me) {
 	if m.may(permWriteSalesReturns) {
 		l.NewReturns = ui.NewReturnsFor(id)
 	}
 	if m.may(permReadSalesReturns) {
 		l.Returns = ui.ReturnsFor(url.Values{ui.ReturnsBilling: {id}})
 	}
-	if m.may(permWriteCredits) {
-		l.NewCredit = ui.NewCreditsFor(id, "")
+	if m.may(permWriteMemoRequests) {
+		l.NewCredit = ui.NewMemoRequestsFor(id, "")
 	}
-	if m.may(permReadCredits) {
-		l.Credits = ui.CreditsFor(url.Values{ui.CreditsBilling: {id}})
+	if m.may(permReadMemoRequests) {
+		l.Credits = ui.MemoRequestsFor(url.Values{ui.MemoRequestsBilling: {id}})
 	}
 }
 

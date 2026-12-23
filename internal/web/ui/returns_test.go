@@ -31,20 +31,20 @@ func returnsComponents() map[string]templ.Component {
 		"new returns none":       returnsFormPage(ReturnsForm{NoBilling: true}),
 		"new returns invalid":    returnsFormPage(ReturnsForm{Invalid: true}),
 		"new returns refused":    returnsFormPage(ReturnsForm{BillingID: "b1", BillingRefusal: &r, Refusal: &r}),
-		"Credits":                Credits(signedIn(), creditsList()),
-		"credits plain":          creditsListPage(CreditsList{}),
-		"credits, new":           creditsListPage(CreditsList{Billing: BillingPath, New: NewCreditsPath}),
-		"credits invalid":        creditsListPage(CreditsList{Invalid: true}),
-		"credits refused":        creditsListPage(CreditsList{Refusal: &r}),
-		"CreditRequest":          CreditRequest(signedIn(), creditsPageOf(true)),
-		"credit request plain":   creditsDocument(creditsPageOf(false)),
-		"credit request refused": creditsDocument(CreditsPage{Refusal: &r, Why: i18n.CreditsNotApprover, Status: Label{Raw: "odd"}}),
-		"NewCredits":             NewCredits(signedIn(), creditsFormOf(true)),
-		"new credits plain":      creditsFormPage(creditsFormOf(false)),
-		"new credits barred":     creditsFormPage(CreditsForm{Barred: true}),
-		"new credits none":       creditsFormPage(CreditsForm{NoBilling: true}),
-		"new credits invalid":    creditsFormPage(CreditsForm{Invalid: true}),
-		"new credits refused":    creditsFormPage(CreditsForm{BillingID: "b1", BillingRefusal: &r, Refusal: &r}),
+		"Credits":                Credits(signedIn(), memoRequestsList()),
+		"credits plain":          memoRequestsListPage(MemoRequestsList{}),
+		"credits, new":           memoRequestsListPage(MemoRequestsList{Billing: BillingPath, New: NewMemoRequestsPath}),
+		"credits invalid":        memoRequestsListPage(MemoRequestsList{Invalid: true}),
+		"credits refused":        memoRequestsListPage(MemoRequestsList{Refusal: &r}),
+		"CreditRequest":          CreditRequest(signedIn(), memoRequestsPageOf(true)),
+		"credit request plain":   memoRequestsDocument(memoRequestsPageOf(false)),
+		"credit request refused": memoRequestsDocument(MemoRequestsPage{Refusal: &r, Why: i18n.MemoRequestsNotApprover, Status: Label{Raw: "odd"}}),
+		"NewMemoRequests":        NewMemoRequests(signedIn(), memoRequestsFormOf(true)),
+		"new credits plain":      memoRequestsFormPage(memoRequestsFormOf(false)),
+		"new credits barred":     memoRequestsFormPage(MemoRequestsForm{Barred: true}),
+		"new credits none":       memoRequestsFormPage(MemoRequestsForm{NoBilling: true}),
+		"new credits invalid":    memoRequestsFormPage(MemoRequestsForm{Invalid: true}),
+		"new credits refused":    memoRequestsFormPage(MemoRequestsForm{BillingID: "b1", BillingRefusal: &r, Refusal: &r}),
 		"CustomerSalesData": CustomerSalesData(signedIn(), SalesDataForm{Number: "BP7", CustomerPath: "/c", Action: "/a", CSRF: "c", Key: "k",
 			Companies: []Option{{Value: "c1", Text: "Acme", Selected: true}}, Partial: "allowed", CompanyError: i18n.SalesDataCompanyNeeded,
 			GroupError: i18n.SalesDataGroupTooLong, PartialE: i18n.SalesDataPartialNeeded}),
@@ -145,46 +145,44 @@ func returnsFormOf(full bool) ReturnsForm {
 	return f
 }
 
-// creditsList is the list: a request in each status and one in a status
+// memoRequestsList is the list: a request in each status and one in a status
 // the workspace does not know.
-func creditsList() CreditsList {
-	row := func(number, memo string, status Label) CreditsRow {
-		return CreditsRow{Path: CreditRequestPath(number), Number: number, Company: "2000 Acme GmbH", BillingDoc: "BD1", Memo: memo,
+func memoRequestsList() MemoRequestsList {
+	row := func(number, memo string, status Label) MemoRequestsRow {
+		return MemoRequestsRow{Path: CreditRequestPath(number), Number: number, Company: "2000 Acme GmbH", BillingDoc: "BD1", Memo: memo,
 			Customer: PartyName{Number: "BP7", Name: "Northwind"}, Date: day, Amount: Money{Amount: "10.00", Currency: "EUR"}, Status: status}
 	}
-	rows := []CreditsRow{row("CR1", "", Label{Key: i18n.CreditsStatusOpen}), row("CR2", "", Label{Key: i18n.CreditsStatusApproved}),
-		row("CR3", "", Label{Key: i18n.CreditsStatusRejected}), row("CR4", "CI9", Label{Key: i18n.CreditsStatusPosted}), row("CR5", "", Label{Raw: "frozen"})}
+	rows := []MemoRequestsRow{row("CR1", "", Label{Key: i18n.MemoRequestsStatusOpen}), row("CR2", "", Label{Key: i18n.MemoRequestsStatusApproved}),
+		row("CR3", "", Label{Key: i18n.MemoRequestsStatusRejected}), row("CR4", "CI9", Label{Key: i18n.MemoRequestsStatusPosted}), row("CR5", "", Label{Raw: "frozen"})}
 	rows[1].Returns = "RO1"
-	return CreditsList{Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: CreditsPath, Current: true}}, Companies: []Option{{Value: "c1", Text: "Acme"}},
-		More: CreditsPath + "?page=t2", Billing: "/sales/billing?status=posted", Rows: rows}
+	return MemoRequestsList{Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: MemoRequestsPath, Current: true}}, Companies: []Option{{Value: "c1", Text: "Acme"}},
+		More: MemoRequestsPath + "?page=t2", Billing: "/sales/billing?status=posted", Rows: rows}
 }
 
-// creditsPageOf is a request: an open one with its approval and rejection
-// in error, or a posted one with its refund and its links.
-func creditsPageOf(open bool) CreditsPage {
+// memoRequestsPageOf is a request: an open one with its approval and rejection
+// in error, or a posted one with its posting form in error and its links.
+func memoRequestsPageOf(open bool) MemoRequestsPage {
 	eur := func(a string) Money { return Money{Amount: a, Currency: "EUR"} }
-	cp := CreditsPage{ID: "c1", Number: "CR1", Company: "2000 Acme GmbH", Customer: "BP7 Northwind", BillingDoc: "BD1", Order: "SO1", Date: day,
-		Amount: eur("10.00"), Items: []CreditsItem{{No: 1, BillingItem: 1, OrderItem: 1, Description: "Bracket", Billed: eur("25.03"), Amount: eur("10.00"),
+	cp := MemoRequestsPage{ID: "c1", Number: "CR1", Company: "2000 Acme GmbH", Customer: "BP7 Northwind", BillingDoc: "BD1", Order: "SO1", Date: day,
+		Amount: eur("10.00"), Items: []MemoRequestsItem{{No: 1, BillingItem: 1, OrderItem: 1, Description: "Bracket", Billed: eur("25.03"), Amount: eur("10.00"),
 			Account: "400000 Revenue"}}}
 	if open {
-		a := &CreditsAction{Action: "/a", CSRF: "c", ETag: `"1"`, Key: "k", Text: "No", TextError: i18n.ActionReasonNeeded}
-		cp.Status, cp.Reason, cp.Release, cp.Decline, cp.Done = Label{Key: i18n.CreditsStatusOpen}, "Goodwill", a, a, i18n.CreditsDoneCreated
+		a := &MemoRequestsAction{Action: "/a", CSRF: "c", ETag: `"1"`, Key: "k", Text: "No", TextError: i18n.ActionReasonNeeded}
+		cp.Status, cp.Reason, cp.Release, cp.Decline, cp.Done = Label{Key: i18n.MemoRequestsStatusOpen}, "Goodwill", a, a, i18n.MemoRequestsDoneCreated
 		return cp
 	}
 	posted := day
-	cp.Status, cp.Returns, cp.Posting, cp.Memo, cp.EntryNumber = Label{Key: i18n.CreditsStatusPosted}, "RO1", &posted, "CI9", "1800000001"
+	cp.Status, cp.Returns, cp.Posting, cp.Memo, cp.EntryNumber = Label{Key: i18n.MemoRequestsStatusPosted}, "RO1", &posted, "CI9", "1800000001"
 	cp.Items[0].Key, cp.Items[0].Quantity, cp.Items[0].Unit, cp.Items[0].TaxCode, cp.Items[0].Jurisdiction = "BRACKET-M8", "1", "KG", "S5", "DU"
-	cp.Links = CreditsLinks{BillingDoc: "/b", Order: "/o", Returns: "/r", Customer: "/c", Memo: "/m", Entry: "/e", Audit: "/a"}
-	cp.Refund = &CreditsAction{Action: "/r", CSRF: "c", ETag: `"3"`, Key: "k", Method: "x", Text: "Ref", MethodError: i18n.CreditsRefundMethodInvalid,
-		TextError: i18n.CreditsRefundReferenceTooLong}
-	cp.Post = &CreditsAction{Action: "/p", CSRF: "c", ETag: `"3"`, Key: "k", Date: "soon", DateError: i18n.ActionDateInvalid}
+	cp.Links = MemoRequestsLinks{BillingDoc: "/b", Order: "/o", Returns: "/r", Customer: "/c", Memo: "/m", Entry: "/e", Audit: "/a"}
+	cp.Post = &MemoRequestsAction{Action: "/p", CSRF: "c", ETag: `"3"`, Key: "k", Date: "soon", DateError: i18n.ActionDateInvalid}
 	return cp
 }
 
-// creditsFormOf is the form by amount with a value in error and a
+// memoRequestsFormOf is the form by amount with a value in error and a
 // refusal, or by a returns order.
-func creditsFormOf(byAmount bool) CreditsForm {
-	f := CreditsForm{BillingID: "b1", CSRF: "c", Key: "k", Billing: &ReturnsBillingView{Number: "BD1", Path: "/b", Customer: "BP7 Northwind"}}
+func memoRequestsFormOf(byAmount bool) MemoRequestsForm {
+	f := MemoRequestsForm{BillingID: "b1", CSRF: "c", Key: "k", Billing: &ReturnsBillingView{Number: "BD1", Path: "/b", Customer: "BP7 Northwind"}}
 	if !byAmount {
 		f.ReturnsID, f.ReturnsNumber, f.ReturnsPath = "r1", "RO1", "/r"
 		return f
@@ -202,9 +200,9 @@ func TestReturnsPaths(t *testing.T) {
 		"new returns":         {NewReturnsFor("b 1"), NewReturnsPath + "?billing=b+1"},
 		"a receipt":           {ReturnsReceiptPath("r1", "c1"), ReturnsPath + "/r1/receipts/c1/reverse"},
 		"returns of a doc":    {ReturnsFor(url.Values{ReturnsBilling: {"b1"}}), ReturnsPath + "?billing=b1"},
-		"new credit":          {NewCreditsFor("b1", ""), NewCreditsPath + "?billing=b1"},
-		"new credit, returns": {NewCreditsFor("b1", "r1"), NewCreditsPath + "?billing=b1&returns=r1"},
-		"credits":             {CreditsFor(url.Values{}), CreditsPath},
+		"new credit":          {NewMemoRequestsFor("b1", ""), NewMemoRequestsPath + "?billing=b1"},
+		"new credit, returns": {NewMemoRequestsFor("b1", "r1"), NewMemoRequestsPath + "?billing=b1&returns=r1"},
+		"credits":             {MemoRequestsFor(url.Values{}), MemoRequestsPath},
 		"sales data":          {CustomerSalesDataPath("p1", ""), CustomersPath + "/p1/sales-data"},
 		"sales data, company": {CustomerSalesDataPath("p1", "c1"), CustomersPath + "/p1/sales-data?legal_entity_id=c1"},
 	} {

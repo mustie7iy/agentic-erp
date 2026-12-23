@@ -27,58 +27,56 @@ import (
 // x-permission of the operation it stands for; the posting's is
 // permPostBilling (billing.go).
 const (
-	permReadCredits    = "sales.credit_memo_request.read"
-	permWriteCredits   = "sales.credit_memo_request.write"
-	permApproveCredits = "sales.credit_memo_request.approve"
-	permRefundCredits  = "receivables.refund.request"
+	permReadMemoRequests    = "sales.credit_memo_request.read"
+	permWriteMemoRequests   = "sales.credit_memo_request.write"
+	permApproveMemoRequests = "sales.credit_memo_request.approve"
 )
 
-// creditsRoutes routes the screens; routes.go's screenRoutes calls it.
-func (s *Server) creditsRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.CreditsPath, s.signedIn(s.creditRequests))
-	route("GET "+ui.NewCreditsPath, s.signedIn(s.newCreditRequest))
-	route("POST "+ui.NewCreditsPath, s.signedIn(s.csrf(s.createCreditRequest)))
-	route("GET "+ui.CreditsPath+"/{id}", s.signedIn(s.creditRequest))
-	for verb := range creditsOps {
-		route("POST "+ui.CreditsPath+"/{id}/"+verb, s.signedIn(s.csrf(s.creditRequestAct(verb))))
+// memoRequestsRoutes routes the screens; routes.go's screenRoutes calls it.
+func (s *Server) memoRequestsRoutes(route func(string, http.HandlerFunc)) {
+	route("GET "+ui.MemoRequestsPath, s.signedIn(s.creditRequests))
+	route("GET "+ui.NewMemoRequestsPath, s.signedIn(s.newCreditRequest))
+	route("POST "+ui.NewMemoRequestsPath, s.signedIn(s.csrf(s.createCreditRequest)))
+	route("GET "+ui.MemoRequestsPath+"/{id}", s.signedIn(s.creditRequest))
+	for verb := range memoRequestsOps {
+		route("POST "+ui.MemoRequestsPath+"/{id}/"+verb, s.signedIn(s.csrf(s.creditRequestAct(verb))))
 	}
 }
 
 // The reads of a request's page and of the form (the billing document
 // it credits and the returns order whose receipts it credits).
 var (
-	opCreditsPage = []Operation{opMe, {ID: "getCreditMemoRequest", HiddenBy: permReadCredits}}
-	opCreditsForm = []Operation{opMe, {ID: "getBillingDocument", HiddenBy: permReadBilling}, opReturnsOrder}
+	opMemoRequestsPage = []Operation{opMe, {ID: "getCreditMemoRequest", HiddenBy: permReadMemoRequests}}
+	opMemoRequestsForm = []Operation{opMe, {ID: "getBillingDocument", HiddenBy: permReadBilling}, opReturnsOrder}
 )
 
-// creditsOps are the operations of a request's actions, by verb; each is
+// memoRequestsOps are the operations of a request's actions, by verb; each is
 // people's alone.
-var creditsOps = map[string]Operation{
-	ui.CreditsRelease: {ID: "releaseCreditMemoRequest", HiddenBy: permApproveCredits, HumanOnly: true},
-	ui.CreditsDecline: {ID: "declineCreditMemoRequest", HiddenBy: permApproveCredits, HumanOnly: true},
-	ui.CreditsPost:    {ID: "postCreditMemoRequest", HiddenBy: permPostBilling, HumanOnly: true},
-	ui.CreditsRefund:  {ID: "refundCreditMemoRequest", HiddenBy: permRefundCredits, HumanOnly: true},
+var memoRequestsOps = map[string]Operation{
+	ui.MemoRequestsRelease: {ID: "releaseCreditMemoRequest", HiddenBy: permApproveMemoRequests, HumanOnly: true},
+	ui.MemoRequestsDecline: {ID: "declineCreditMemoRequest", HiddenBy: permApproveMemoRequests, HumanOnly: true},
+	ui.MemoRequestsPost:    {ID: "postCreditMemoRequest", HiddenBy: permPostBilling, HumanOnly: true},
 }
 
-// creditsScreens are the operations each route calls, by its pattern.
-var creditsScreens = func() map[string][]Operation {
+// memoRequestsScreens are the operations each route calls, by its pattern.
+var memoRequestsScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{
-		"GET /credit-memo-requests":      {opMe, opCompanies, {ID: "listCreditMemoRequests", HiddenBy: permReadCredits}},
-		"GET /credit-memo-requests/new":  opCreditsForm,
-		"POST /credit-memo-requests/new": append([]Operation{{ID: "createCreditMemoRequest", HiddenBy: permWriteCredits, HumanOnly: true}}, opCreditsForm...),
-		"GET /credit-memo-requests/{id}": opCreditsPage,
+		"GET /credit-memo-requests":      {opMe, opCompanies, {ID: "listCreditMemoRequests", HiddenBy: permReadMemoRequests}},
+		"GET /credit-memo-requests/new":  opMemoRequestsForm,
+		"POST /credit-memo-requests/new": append([]Operation{{ID: "createCreditMemoRequest", HiddenBy: permWriteMemoRequests, HumanOnly: true}}, opMemoRequestsForm...),
+		"GET /credit-memo-requests/{id}": opMemoRequestsPage,
 	}
-	for verb, op := range creditsOps {
-		screens["POST /credit-memo-requests/{id}/"+verb] = append([]Operation{op}, opCreditsPage...)
+	for verb, op := range memoRequestsOps {
+		screens["POST /credit-memo-requests/{id}/"+verb] = append([]Operation{op}, opMemoRequestsPage...)
 	}
 	return screens
 }()
 
 // The statuses the catalog names and the list's tabs (every status first).
 var (
-	creditsStatuses = map[string]i18n.Key{"open": i18n.CreditsStatusOpen, "approved": i18n.CreditsStatusApproved,
-		"rejected": i18n.CreditsStatusRejected, "posted": i18n.CreditsStatusPosted}
-	creditsTabs = []string{"", "open", "approved", "posted", "rejected"}
+	memoRequestsStatuses = map[string]i18n.Key{"open": i18n.MemoRequestsStatusOpen, "approved": i18n.MemoRequestsStatusApproved,
+		"rejected": i18n.MemoRequestsStatusRejected, "posted": i18n.MemoRequestsStatusPosted}
+	memoRequestsTabs = []string{"", "open", "approved", "posted", "rejected"}
 )
 
 // creditRequestPath is a request's page.
@@ -93,47 +91,47 @@ func (s *Server) creditRequests(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	l := ui.CreditsList{Status: q.Get(ui.FieldStatus), Tabs: docStatusTabs(q, creditsTabs, creditsStatuses, ui.CreditsFor),
+	l := ui.MemoRequestsList{Status: q.Get(ui.FieldStatus), Tabs: docStatusTabs(q, memoRequestsTabs, memoRequestsStatuses, ui.MemoRequestsFor),
 		Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}
 	if m.may(permReadBilling) {
 		l.Billing = ui.BillingFor(url.Values{ui.FieldStatus: {"posted"}})
 	}
-	if m.may(permWriteCredits) {
-		l.New = ui.NewCreditsPath // the form then asks for the billing document it starts from
+	if m.may(permWriteMemoRequests) {
+		l.New = ui.NewMemoRequestsPath // the form then asks for the billing document it starts from
 	}
 	params := gen.ListCreditMemoRequestsParams{PageSize: gen.NewOptInt32(returnsPageSize), OrderBy: gen.NewOptString("request_date desc"),
 		Status: optText(l.Status), PageToken: optText(q.Get(ui.FieldPage))}
 	var companyOK, billingOK, returnsOK bool
 	params.LegalEntityID, companyOK = idParam(q.Get(ui.FieldCompany))
-	params.BillingDocumentID, billingOK = idParam(q.Get(ui.CreditsBilling))
-	params.ReturnsOrderID, returnsOK = idParam(q.Get(ui.CreditsReturns))
+	params.BillingDocumentID, billingOK = idParam(q.Get(ui.MemoRequestsBilling))
+	params.ReturnsOrderID, returnsOK = idParam(q.Get(ui.MemoRequestsReturns))
 	status := http.StatusOK
 	if !companyOK || !billingOK || !returnsOK {
 		l.Invalid = true
-		s.render(w, r, http.StatusBadRequest, ui.Credits(s.page(i18n.CreditsTitle, ui.CreditsPath, p, m), l))
+		s.render(w, r, http.StatusBadRequest, ui.Credits(s.page(i18n.MemoRequestsTitle, ui.MemoRequestsPath, p, m), l))
 		return
 	}
 	res, err := s.API.ListCreditMemoRequests(ctx, params)
 	if page, ok := res.(*gen.CreditMemoRequestPage); ok {
-		l.Rows, l.More = creditsRows(page.Items), nextList(ui.CreditsFor, q, page.NextPageToken)
+		l.Rows, l.More = memoRequestsRows(page.Items), nextList(ui.MemoRequestsFor, q, page.NextPageToken)
 	} else {
 		prob, show := s.refusal(w, r, p, "listCreditMemoRequests", res, err)
 		if !show {
 			return
 		}
-		l.Refusal, status = explainIn(i18n.CreditsProblems, i18n.CreditsRefused, prob, m), int(prob.Status)
+		l.Refusal, status = explainIn(i18n.MemoRequestsProblems, i18n.MemoRequestsRefused, prob, m), int(prob.Status)
 	}
-	s.render(w, r, status, ui.Credits(s.page(i18n.CreditsTitle, ui.CreditsPath, p, m), l))
+	s.render(w, r, status, ui.Credits(s.page(i18n.MemoRequestsTitle, ui.MemoRequestsPath, p, m), l))
 }
 
-// creditsRows are a page of requests as the list shows them.
-func creditsRows(items []gen.CreditMemoRequest) []ui.CreditsRow {
-	out := make([]ui.CreditsRow, 0, len(items))
+// memoRequestsRows are a page of requests as the list shows them.
+func memoRequestsRows(items []gen.CreditMemoRequest) []ui.MemoRequestsRow {
+	out := make([]ui.MemoRequestsRow, 0, len(items))
 	for _, c := range items {
-		out = append(out, ui.CreditsRow{Path: creditRequestPath(c.ID), Number: c.DocumentNumber, Company: codeName(c.CompanyCode, c.CompanyName),
+		out = append(out, ui.MemoRequestsRow{Path: creditRequestPath(c.ID), Number: c.DocumentNumber, Company: codeName(c.CompanyCode, c.CompanyName),
 			BillingDoc: c.BillingDocumentNumber, Returns: c.ReturnsOrderNumber.Or(""), Memo: c.CustomerInvoiceNumber.Or(""),
 			Customer: ui.PartyName{Number: c.CustomerNumber, Name: c.CustomerName}, Date: c.RequestDate, Amount: moneyOf(c.NetAmount),
-			Status: labelOf(creditsStatuses, c.Status)})
+			Status: labelOf(memoRequestsStatuses, c.Status)})
 	}
 	return out
 }
@@ -146,26 +144,26 @@ func (s *Server) newCreditRequest(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	q := r.URL.Query()
-	s.showCreditsForm(w, r, p, m, http.StatusOK, returnsSent{billing: q.Get(ui.CreditsBilling), reason: q.Get(ui.CreditsReturns)}, nil)
+	s.showMemoRequestsForm(w, r, p, m, http.StatusOK, returnsSent{billing: q.Get(ui.MemoRequestsBilling), reason: q.Get(ui.MemoRequestsReturns)}, nil)
 }
 
-// showCreditsForm renders the form with status. t.reason carries the
+// showMemoRequestsForm renders the form with status. t.reason carries the
 // returns order's id; t.text the reason typed. A person who may not
 // create requests gets no form and nothing read.
-func (s *Server) showCreditsForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t returnsSent, refused *ui.Refusal) {
-	page := s.page(i18n.CreditsNewTitle, ui.CreditsPath, p, m)
-	if !m.may(permWriteCredits) {
-		s.render(w, r, http.StatusForbidden, ui.NewCredits(page, ui.CreditsForm{Barred: true}))
+func (s *Server) showMemoRequestsForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t returnsSent, refused *ui.Refusal) {
+	page := s.page(i18n.MemoRequestsNewTitle, ui.MemoRequestsPath, p, m)
+	if !m.may(permWriteMemoRequests) {
+		s.render(w, r, http.StatusForbidden, ui.NewMemoRequests(page, ui.MemoRequestsForm{Barred: true}))
 		return
 	}
-	f := ui.CreditsForm{BillingID: t.billing, ReturnsID: t.reason, CSRF: p.CSRF, Key: uuid.NewString(), Reason: t.text, ReasonError: t.textErr,
+	f := ui.MemoRequestsForm{BillingID: t.billing, ReturnsID: t.reason, CSRF: p.CSRF, Key: uuid.NewString(), Reason: t.text, ReasonError: t.textErr,
 		LinesError: t.linesErr, Refusal: refused}
 	if returns, err := uuid.Parse(t.reason); t.reason != "" && err != nil {
 		f.Invalid, status = true, http.StatusBadRequest
-	} else if t.reason != "" && !s.creditsReturns(w, r, p, m, returns, &f) {
+	} else if t.reason != "" && !s.memoRequestsReturns(w, r, p, m, returns, &f) {
 		return
 	}
-	doc, read, ok := s.billedDocument(w, r, p, m, t.billing, &f.NoBilling, &f.Invalid, &f.BillingRefusal, i18n.CreditsProblems)
+	doc, read, ok := s.billedDocument(w, r, p, m, t.billing, &f.NoBilling, &f.Invalid, &f.BillingRefusal, i18n.MemoRequestsProblems)
 	if !ok {
 		return
 	}
@@ -177,14 +175,14 @@ func (s *Server) showCreditsForm(w http.ResponseWriter, r *http.Request, p *pers
 				Amount: it.NetAmount.Amount, Credited: it.CreditedAmount.Amount, Quantity: t.quantity[it.ItemNo], Error: t.errs[it.ItemNo]})
 		}
 	}
-	s.render(w, r, status, ui.NewCredits(page, f))
+	s.render(w, r, status, ui.NewMemoRequests(page, f))
 }
 
-// creditsReturns reads the returns order a request credits
+// memoRequestsReturns reads the returns order a request credits
 // (getReturnsOrder) for its number and page; ok is false when the answer
 // is already written (not found, or the API cannot answer); another
 // refusal is said above the form.
-func (s *Server) creditsReturns(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, f *ui.CreditsForm) bool {
+func (s *Server) memoRequestsReturns(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, f *ui.MemoRequestsForm) bool {
 	if !m.may(permReadSalesReturns) {
 		f.ReturnsNumber = id.String()
 		return true
@@ -197,7 +195,7 @@ func (s *Server) creditsReturns(w http.ResponseWriter, r *http.Request, p *perso
 			s.notFound(w, r)
 			return false
 		}
-		f.ReturnsNumber, f.BillingRefusal = id.String(), explainIn(i18n.CreditsProblems, i18n.ReturnsDocRefused, prob, m)
+		f.ReturnsNumber, f.BillingRefusal = id.String(), explainIn(i18n.MemoRequestsProblems, i18n.ReturnsDocRefused, prob, m)
 		return show
 	}
 	f.ReturnsNumber, f.ReturnsPath = got.Response.DocumentNumber, returnsOrderPath(id)
@@ -208,7 +206,7 @@ func (s *Server) creditsReturns(w http.ResponseWriter, r *http.Request, p *perso
 // done, the person goes to its page; refused, the form says why with
 // what was typed kept.
 func (s *Server) createCreditRequest(w http.ResponseWriter, r *http.Request, p *person) {
-	key, ok := s.formKey(w, r, ui.CreditsPath, i18n.CreditsBack)
+	key, ok := s.formKey(w, r, ui.MemoRequestsPath, i18n.MemoRequestsBack)
 	if !ok {
 		return
 	}
@@ -216,10 +214,10 @@ func (s *Server) createCreditRequest(w http.ResponseWriter, r *http.Request, p *
 	if !ok {
 		return
 	}
-	t, body, sent := creditsOf(r)
-	if !m.may(permWriteCredits) || t.textErr != "" || t.linesErr != "" || len(t.errs) > 0 {
+	t, body, sent := memoRequestsOf(r)
+	if !m.may(permWriteMemoRequests) || t.textErr != "" || t.linesErr != "" || len(t.errs) > 0 {
 		// Barred, the form answers 403 and calls nothing.
-		s.showCreditsForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
+		s.showMemoRequestsForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
 		return
 	}
 	res, err := s.API.CreateCreditMemoRequest(r.Context(), body, gen.CreateCreditMemoRequestParams{IdempotencyKey: key})
@@ -233,20 +231,20 @@ func (s *Server) createCreditRequest(w http.ResponseWriter, r *http.Request, p *
 	}
 	for i, fields := range refusedFields(prob, "items", len(sent)) {
 		t.errs[sent[i]] = i18n.ReturnsLineRefused
-		if k, ok := i18n.CreditsProblems[fields[0].reason]; ok {
+		if k, ok := i18n.MemoRequestsProblems[fields[0].reason]; ok {
 			t.errs[sent[i]] = k
 		}
 	}
-	s.showCreditsForm(w, r, p, m, int(prob.Status), t, explainIn(i18n.CreditsProblems, i18n.CreditsCreateRefused, prob, m))
+	s.showMemoRequestsForm(w, r, p, m, int(prob.Status), t, explainIn(i18n.MemoRequestsProblems, i18n.MemoRequestsCreateRefused, prob, m))
 }
 
-// creditsOf is the request the form sent, checked before the API is
+// memoRequestsOf is the request the form sent, checked before the API is
 // called: by returns order, an optional reason; by amount, the reason
 // and the lines with an amount (in the billing document's currency,
 // sent beside each line).
-func creditsOf(r *http.Request) (returnsSent, *gen.CreditMemoRequestCreate, []int32) {
+func memoRequestsOf(r *http.Request) (returnsSent, *gen.CreditMemoRequestCreate, []int32) {
 	f := r.PostForm
-	t := returnsSent{billing: f.Get(ui.CreditsBilling), reason: f.Get(ui.CreditsReturns), text: strings.TrimSpace(f.Get(ui.FieldCreditsReason)),
+	t := returnsSent{billing: f.Get(ui.MemoRequestsBilling), reason: f.Get(ui.MemoRequestsReturns), text: strings.TrimSpace(f.Get(ui.FieldMemoRequestsReason)),
 		quantity: map[int32]string{}, errs: map[int32]i18n.Key{}}
 	body := &gen.CreditMemoRequestCreate{}
 	switch {

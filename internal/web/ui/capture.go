@@ -81,22 +81,42 @@ func capturePage(f CaptureForm) templ.Component {
 // captured then, that the file is to be chosen again, and that the
 // companies could not be read.
 func captureNotices(f CaptureForm) templ.Component {
+	return uploadNotices(uploadNotice{id: "capture", refusal: f.Refusal, sentBefore: f.SentBefore, form: CapturePath, sentLink: i18n.CaptureSentInvoice,
+		again: f.Again, noCompanies: f.Companies == nil, refusedTitle: i18n.CaptureRefusedTitle})
+}
+
+// uploadNotice is what a capture's page says first (captureNotices,
+// salesCaptureNotices): id prefixes the messages' ids; sentBefore is the
+// document captured when the form was sent before (form itself when there
+// is none to show), sentLink the words of the link to it.
+type uploadNotice struct {
+	id                     string
+	refusal                *Refusal
+	sentBefore, form       string
+	sentLink, refusedTitle i18n.Key
+	again, noCompanies     bool
+}
+
+// uploadNotices are the API's refusal, that the form was sent before with
+// the document captured then, that the file is to be chosen again, and
+// that the companies could not be read.
+func uploadNotices(n uploadNotice) templ.Component {
 	var notices []templ.Component
-	if f.Refusal != nil {
-		notices = append(notices, RefusalMessage(*f.Refusal))
+	if n.refusal != nil {
+		notices = append(notices, RefusalMessage(*n.refusal))
 	}
-	if f.SentBefore != "" {
-		sent := ds.Message{ID: "capture-sent", Title: ds.M(i18n.CaptureSentTitle), Body: ds.M(i18n.CaptureSentBody)}
-		if f.SentBefore != CapturePath {
-			sent.Items = []ds.Link{{Label: ds.M(i18n.CaptureSentInvoice), Href: f.SentBefore}}
+	if n.sentBefore != "" {
+		sent := ds.Message{ID: n.id + "-sent", Title: ds.M(i18n.CaptureSentTitle), Body: ds.M(i18n.CaptureSentBody)}
+		if n.sentBefore != n.form {
+			sent.Items = []ds.Link{{Label: ds.M(n.sentLink), Href: n.sentBefore}}
 		}
 		notices = append(notices, sent)
 	}
-	if f.Again {
-		notices = append(notices, ds.Message{ID: "capture-again", Body: ds.M(i18n.UploadChooseAgain)})
+	if n.again {
+		notices = append(notices, ds.Message{ID: n.id + "-again", Body: ds.M(i18n.UploadChooseAgain)})
 	}
-	if f.Companies == nil {
-		notices = append(notices, ds.Message{Tone: ds.Danger, ID: "capture-companies", Title: ds.M(i18n.CaptureRefusedTitle),
+	if n.noCompanies {
+		notices = append(notices, ds.Message{Tone: ds.Danger, ID: n.id + "-companies", Title: ds.M(n.refusedTitle),
 			Body: ds.M(i18n.CaptureNoCompanies)})
 	}
 	return noticeGroup(notices)

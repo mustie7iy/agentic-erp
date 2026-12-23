@@ -15,8 +15,8 @@ import (
 
 // returnsPerms are every permission the returns and credit memo request
 // screens hide by.
-var returnsPerms = []string{permReadSalesReturns, permWriteSalesReturns, permConfirmSalesReturns, permReceiveSalesReturns, permReadCredits, permWriteCredits,
-	permApproveCredits, permRefundCredits, permReadBilling, permPostBilling, permReadSalesOrders, permReadSuppliers, permReadCompanies, permReadStock,
+var returnsPerms = []string{permReadSalesReturns, permWriteSalesReturns, permConfirmSalesReturns, permReceiveSalesReturns, permReadMemoRequests, permWriteMemoRequests,
+	permApproveMemoRequests, permReadBilling, permPostBilling, permReadSalesOrders, permReadSuppliers, permReadCompanies, permReadStock,
 	permReadReceivables, permReadEntries}
 
 // returnsStub is a stub API holding a posted billing document, a draft
@@ -269,7 +269,7 @@ func TestReturnsStubbed(t *testing.T) {
 func TestReturnsFormStubbed(t *testing.T) {
 	rs, b, token := newReturnsStub(t, returnsPerms...)
 	doc := b.get(billingDocumentPath(rs.billing))
-	for _, link := range []string{ui.NewReturnsFor(rs.billing.String()), ui.NewCreditsFor(rs.billing.String(), "")} {
+	for _, link := range []string{ui.NewReturnsFor(rs.billing.String()), ui.NewMemoRequestsFor(rs.billing.String(), "")} {
 		if !strings.Contains(doc.body, `href="`+strings.ReplaceAll(link, "&", "&amp;")+`"`) {
 			t.Errorf("the posted document: got no link to %s", link)
 		}
@@ -335,22 +335,22 @@ func TestReturnsFormStubbed(t *testing.T) {
 	status(t, "a document unread", b.get(path), http.StatusServiceUnavailable)
 }
 
-// TestCreditsStubbed: the list leads to each request; an open request is
+// TestMemoRequestsStubbed: the list leads to each request; an open request is
 // approved, or rejected with its reason; an approved one posted on the
-// date typed; a posted one's credit paid out; the form creates one by
+// date typed, then with no action left; the form creates one by
 // amount or by a returns order; refusals are said with what was typed.
-func TestCreditsStubbed(t *testing.T) {
+func TestMemoRequestsStubbed(t *testing.T) {
 	rs, b, token := newReturnsStub(t, returnsPerms...)
-	list := b.get(ui.CreditsPath + "?returns=" + rs.confirmed.String())
+	list := b.get(ui.MemoRequestsPath + "?returns=" + rs.confirmed.String())
 	status(t, "the list", list, http.StatusOK)
 	holds(t, "the list", list.page(t).mainText(), "CR1", "CR3", "CI9", "Waiting for approval", "Posted")
-	status(t, "a filter that is no id", b.get(ui.CreditsPath+"?returns=x"), http.StatusBadRequest)
+	status(t, "a filter that is no id", b.get(ui.MemoRequestsPath+"?returns=x"), http.StatusBadRequest)
 
 	open := b.get(rs.openPath)
 	holds(t, "the open request", open.page(t).mainText(), "CR1", "Goodwill", "Approve", "Reject")
 	var got sentCall
 	answered := mustJSON(t, ptr(stubCredit(rs, rs.open, "CR1", "approved")))
-	for verb, op := range map[string]string{ui.CreditsRelease: ":release", ui.CreditsDecline: ":decline"} {
+	for verb, op := range map[string]string{ui.MemoRequestsRelease: ":release", ui.MemoRequestsDecline: ":decline"} {
 		action := rs.openPath + "/" + verb
 		v := formValues(open.page(t).form(action))
 		v.Set(ui.FieldComment, "Not ours")
@@ -359,20 +359,20 @@ func TestCreditsStubbed(t *testing.T) {
 		if r.status != http.StatusSeeOther || !strings.HasPrefix(r.location(), rs.openPath+"?done=") || got.ifMatch != `"3"` {
 			t.Errorf("%s: got %d to %q at %q, want the request's page at its version", verb, r.status, r.location(), got.ifMatch)
 		}
-		if verb == ui.CreditsDecline && got.body != `{"reason":"Not ours"}` {
+		if verb == ui.MemoRequestsDecline && got.body != `{"reason":"Not ours"}` {
 			t.Errorf("the rejection: got %s, want its reason", got.body)
 		}
 	}
-	v := formValues(open.page(t).form(rs.openPath + "/" + ui.CreditsDecline))
-	r := b.do(http.MethodPost, rs.openPath+"/"+ui.CreditsDecline, v)
+	v := formValues(open.page(t).form(rs.openPath + "/" + ui.MemoRequestsDecline))
+	r := b.do(http.MethodPost, rs.openPath+"/"+ui.MemoRequestsDecline, v)
 	status(t, "a rejection without reason", r, http.StatusUnprocessableEntity)
 	rs.st.routes["POST /v1/credit-memo-requests/"+rs.open.String()+":release"] = answer(409, problemJSON(409, "request.version_mismatch"))
-	r = b.do(http.MethodPost, rs.openPath+"/"+ui.CreditsRelease, formValues(open.page(t).form(rs.openPath+"/"+ui.CreditsRelease)))
+	r = b.do(http.MethodPost, rs.openPath+"/"+ui.MemoRequestsRelease, formValues(open.page(t).form(rs.openPath+"/"+ui.MemoRequestsRelease)))
 	status(t, "a stale approval", r, http.StatusConflict)
 	holds(t, "a stale approval", r.page(t).mainText(), "changed since you opened it")
 
 	approved := creditRequestPath(rs.approved)
-	post := approved + "/" + ui.CreditsPost
+	post := approved + "/" + ui.MemoRequestsPost
 	pv := formValues(b.get(approved).page(t).form(post))
 	pv.Set(ui.FieldDate, "2026-11-21")
 	rs.st.routes["POST /v1/credit-memo-requests/"+rs.approved.String()+":post"] = receive(&got, 200, mustJSON(t, ptr(stubCredit(rs, rs.approved, "CR2", "posted"))))
@@ -383,60 +383,40 @@ func TestCreditsStubbed(t *testing.T) {
 	pv.Set(ui.FieldDate, "soon")
 	status(t, "a posting date of no shape", b.do(http.MethodPost, post, pv), http.StatusUnprocessableEntity)
 
-	refund := rs.postPath + "/" + ui.CreditsRefund
 	posted := b.get(rs.postPath)
-	holds(t, "the posted request", posted.page(t).mainText(), "CI9", "1800000001", "RO2", "Pay the credit out")
-	rv := formValues(posted.page(t).form(refund))
-	rv.Set(ui.FieldRefundMethod, "T")
-	rv.Set(ui.FieldRefundRef, "Ask 7")
-	rs.st.routes["POST /v1/credit-memo-requests/"+rs.posted.String()+":refund"] = receive(&got, 201, refundJSON(rs))
-	r = b.do(http.MethodPost, refund, rv)
-	if r.status != http.StatusSeeOther || r.location() != rs.postPath+"?done=refunded" || got.body != `{"payment_method":"T","reference":"Ask 7"}` {
-		t.Errorf("the refund: got %d to %q with %s, want the request's page", r.status, r.location(), got.body)
+	holds(t, "the posted request", posted.page(t).mainText(), "CI9", "1800000001", "RO2")
+	if strings.Contains(posted.body, `action="`+rs.postPath+"/") {
+		t.Error("the posted request: got an action on it")
 	}
-	for name, change := range map[string][2]string{"a method of no shape": {"tt", ""}, "a long reference": {"", strings.Repeat("r", 41)}} {
-		rv.Set(ui.FieldRefundMethod, change[0])
-		rv.Set(ui.FieldRefundRef, change[1])
-		r = b.do(http.MethodPost, refund, rv)
-		status(t, name, r, http.StatusUnprocessableEntity)
-	}
-	rs.st.routes["POST /v1/credit-memo-requests/"+rs.posted.String()+":refund"] = answer(409, problemJSON(409, "receivables.nothing_to_refund"))
-	rv.Set(ui.FieldRefundMethod, "")
-	rv.Set(ui.FieldRefundRef, "")
-	r = b.do(http.MethodPost, refund, rv)
-	status(t, "nothing to refund", r, http.StatusConflict)
-	holds(t, "nothing to refund", r.page(t).mainText(), "Nothing of the credit memo is left to pay out")
-	rs.st.routes["POST /v1/credit-memo-requests/"+rs.posted.String()+":refund"] = answer(503, problemJSON(503, "platform.unavailable"))
-	status(t, "refund unavailable", b.do(http.MethodPost, refund, rv), http.StatusServiceUnavailable)
 
 	for name, tc := range map[string]struct {
 		method, path string
 		status       int
 	}{
-		"no request":         {http.MethodGet, ui.CreditsPath + "/x", http.StatusNotFound},
+		"no request":         {http.MethodGet, ui.MemoRequestsPath + "/x", http.StatusNotFound},
 		"a request missing":  {http.MethodGet, creditRequestPath(uuid.New()), http.StatusNotFound},
-		"no request to act":  {http.MethodPost, ui.CreditsPath + "/x/" + ui.CreditsRelease, http.StatusNotFound},
-		"an act without tag": {http.MethodPost, rs.openPath + "/" + ui.CreditsRelease, http.StatusBadRequest},
-		"a create, no key":   {http.MethodPost, ui.NewCreditsPath, http.StatusBadRequest},
+		"no request to act":  {http.MethodPost, ui.MemoRequestsPath + "/x/" + ui.MemoRequestsRelease, http.StatusNotFound},
+		"an act without tag": {http.MethodPost, rs.openPath + "/" + ui.MemoRequestsRelease, http.StatusBadRequest},
+		"a create, no key":   {http.MethodPost, ui.NewMemoRequestsPath, http.StatusBadRequest},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status(t, name, b.do(tc.method, tc.path, url.Values{"csrf_token": {token}}), tc.status)
 		})
 	}
-	creditsForm(t, rs, b, token)
+	memoRequestsForm(t, rs, b, token)
 }
 
-// creditsForm: the form by amount sends the reason and the amounts typed;
+// memoRequestsForm: the form by amount sends the reason and the amounts typed;
 // by a returns order only its id (the reason optional); what is wrong is
 // said with what was typed kept.
-func creditsForm(t *testing.T, rs *returnsStub, b *browser, token string) {
+func memoRequestsForm(t *testing.T, rs *returnsStub, b *browser, token string) {
 	t.Helper()
-	path := ui.NewCreditsFor(rs.billing.String(), "")
+	path := ui.NewMemoRequestsFor(rs.billing.String(), "")
 	f := b.get(path)
 	status(t, "the form by amount", f, http.StatusOK)
 	holds(t, "the form by amount", f.page(t).mainText(), "BD1", "Bracket", "25.03")
 	form := func(change url.Values) url.Values {
-		v := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {uuid.NewString()}, ui.CreditsBilling: {rs.billing.String()}, ui.FieldCreditsReason: {"Goodwill"},
+		v := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {uuid.NewString()}, ui.MemoRequestsBilling: {rs.billing.String()}, ui.FieldMemoRequestsReason: {"Goodwill"},
 			ui.FieldRetItem: {"1"}, ui.FieldRetUnit: {"EUR"}, ui.FieldRetQuantity: {"10.00"}}
 		for k, val := range change {
 			v[k] = val
@@ -445,59 +425,50 @@ func creditsForm(t *testing.T, rs *returnsStub, b *browser, token string) {
 	}
 	var got sentCall
 	rs.st.routes["POST /v1/credit-memo-requests"] = receive(&got, 201, mustJSON(t, ptr(stubCredit(rs, rs.open, "CR1", "open"))))
-	r := b.do(http.MethodPost, ui.NewCreditsPath, form(nil))
+	r := b.do(http.MethodPost, ui.NewMemoRequestsPath, form(nil))
 	want := `{"billing_document_id":"` + rs.billing.String() + `","reason":"Goodwill","items":[{"billing_item_no":1,"net_amount":{"amount":"10.00","currency":"EUR"}}]}`
 	if r.status != http.StatusSeeOther || r.location() != rs.openPath+"?done=created" || got.body != want {
 		t.Errorf("the request by amount: got %d to %q with %s, want %s", r.status, r.location(), got.body, want)
 	}
-	r = b.do(http.MethodPost, ui.NewCreditsPath, form(url.Values{ui.CreditsReturns: {rs.confirmed.String()}, ui.FieldCreditsReason: {""}, ui.FieldRetItem: {}}))
+	r = b.do(http.MethodPost, ui.NewMemoRequestsPath, form(url.Values{ui.MemoRequestsReturns: {rs.confirmed.String()}, ui.FieldMemoRequestsReason: {""}, ui.FieldRetItem: {}}))
 	want = `{"billing_document_id":"` + rs.billing.String() + `","returns_order_id":"` + rs.confirmed.String() + `"}`
 	if r.status != http.StatusSeeOther || got.body != want {
 		t.Errorf("the request by returns: got %d with %s, want %s", r.status, got.body, want)
 	}
-	byReturns := b.get(ui.NewCreditsFor(rs.billing.String(), rs.confirmed.String()))
+	byReturns := b.get(ui.NewMemoRequestsFor(rs.billing.String(), rs.confirmed.String()))
 	holds(t, "the form by returns", byReturns.page(t).mainText(), "RO2", "For what the returns order received")
 	for name, change := range map[string]url.Values{
-		"no reason":         {ui.FieldCreditsReason: {""}},
-		"a long reason":     {ui.FieldCreditsReason: {strings.Repeat("x", 501)}},
+		"no reason":         {ui.FieldMemoRequestsReason: {""}},
+		"a long reason":     {ui.FieldMemoRequestsReason: {strings.Repeat("x", 501)}},
 		"an amount of none": {ui.FieldRetQuantity: {"0"}},
-		"a returns no id":   {ui.CreditsReturns: {"x"}},
-		"a document, no id": {ui.CreditsBilling: {"x"}},
+		"a returns no id":   {ui.MemoRequestsReturns: {"x"}},
+		"a document, no id": {ui.MemoRequestsBilling: {"x"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := b.do(http.MethodPost, ui.NewCreditsPath, form(change))
+			r := b.do(http.MethodPost, ui.NewMemoRequestsPath, form(change))
 			if r.status < 400 {
 				t.Errorf("got %d, want the form again", r.status)
 			}
 		})
 	}
 	rs.st.routes["POST /v1/credit-memo-requests"] = answer(422, `{"type":"about:blank","title":"x","status":422,"code":"sales.exceeds_billed_amount","errors":[{"field":"items[0].net_amount","code":"sales.exceeds_billed_amount","message":"m"}]}`)
-	r = b.do(http.MethodPost, ui.NewCreditsPath, form(nil))
+	r = b.do(http.MethodPost, ui.NewMemoRequestsPath, form(nil))
 	status(t, "too much", r, http.StatusUnprocessableEntity)
 	holds(t, "too much", r.page(t).mainText(), "The credit memo request was not created", "More than is billed of this item")
 	rs.st.routes["POST /v1/credit-memo-requests"] = answer(503, problemJSON(503, "platform.unavailable"))
-	status(t, "unavailable", b.do(http.MethodPost, ui.NewCreditsPath, form(nil)), http.StatusServiceUnavailable)
+	status(t, "unavailable", b.do(http.MethodPost, ui.NewMemoRequestsPath, form(nil)), http.StatusServiceUnavailable)
 	rs.st.routes["GET /v1/returns-orders/"] = answer(404, problemJSON(404, "request.not_found"))
-	status(t, "no such returns order", b.get(ui.NewCreditsFor(rs.billing.String(), uuid.NewString())), http.StatusNotFound)
+	status(t, "no such returns order", b.get(ui.NewMemoRequestsFor(rs.billing.String(), uuid.NewString())), http.StatusNotFound)
 	rs.st.routes["GET /v1/returns-orders/"] = answer(403, problemJSON(403, "identity.permission_missing"))
-	status(t, "a returns order refused", b.get(ui.NewCreditsFor(rs.billing.String(), uuid.NewString())), http.StatusOK)
+	status(t, "a returns order refused", b.get(ui.NewMemoRequestsFor(rs.billing.String(), uuid.NewString())), http.StatusOK)
 	rs.st.routes["GET /v1/returns-orders/"] = answer(503, problemJSON(503, "platform.unavailable"))
-	status(t, "a returns order unread", b.get(ui.NewCreditsFor(rs.billing.String(), uuid.NewString())), http.StatusServiceUnavailable)
-}
-
-// refundJSON is the customer refund a credit's refund creates.
-func refundJSON(rs *returnsStub) string {
-	id := rs.posted.String()
-	return `{"id":"` + id + `","version":1,"created_at":"2026-11-21T00:00:00Z","created_by":"` + id + `","updated_at":"2026-11-21T00:00:00Z",` +
-		`"document_number":"RF1","status":"requested","legal_entity_id":"` + rs.company.String() + `","company_code":"2000","company_name":"Acme GmbH",` +
-		`"customer_id":"` + id + `","customer_number":"BP7","customer_name":"Northwind","amount":{"amount":"10.50","currency":"EUR"},` +
-		`"requested_on":"2026-11-21","items":[]}`
+	status(t, "a returns order unread", b.get(ui.NewMemoRequestsFor(rs.billing.String(), uuid.NewString())), http.StatusServiceUnavailable)
 }
 
 // TestReturnsBarred: a person who may only read sees the lists and pages
 // with no action, no form, and the forms barred (403) with nothing read.
 func TestReturnsBarred(t *testing.T) {
-	rs, b, _ := newReturnsStub(t, permReadSalesReturns, permReadCredits, permReadBilling)
+	rs, b, _ := newReturnsStub(t, permReadSalesReturns, permReadMemoRequests, permReadBilling)
 	page := b.get(rs.draftPath)
 	if strings.Contains(page.body, "/"+ui.ReturnsConfirm+`"`) {
 		t.Error("a reader: got the confirmation offered")
@@ -508,7 +479,7 @@ func TestReturnsBarred(t *testing.T) {
 	holds(t, "a reader's request", b.get(rs.openPath).page(t).mainText(), "Waiting for approval by a person who may approve")
 	holds(t, "a reader's approved request", b.get(creditRequestPath(rs.approved)).page(t).mainText(), "waiting to be posted by a person")
 	status(t, "the returns form", b.get(ui.NewReturnsFor(rs.billing.String())), http.StatusForbidden)
-	status(t, "the credit form", b.get(ui.NewCreditsFor(rs.billing.String(), "")), http.StatusForbidden)
+	status(t, "the credit form", b.get(ui.NewMemoRequestsFor(rs.billing.String(), "")), http.StatusForbidden)
 	if strings.Contains(b.get(billingDocumentPath(rs.billing)).body, ui.NewReturnsPath) {
 		t.Error("a reader: got the returns form linked from the document")
 	}
