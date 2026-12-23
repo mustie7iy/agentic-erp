@@ -65,7 +65,16 @@
 # TestCustomerCreditDatabaseFailures, 661 s into one run of it: 628 s
 # alone on a 10-core laptop, so 700 on a runner, and it runs apart like
 # the other database-failure tests.
-3400 internal/integration
+# Refreshed 2026-12-23 (fix forward after batch 143): with batches 142 and
+# 143 on main the package's three parts no longer fit the job's 60
+# minutes. On main's run 51291481887 (d2238781c) race (18) was stopped
+# there twice with no test failed: its whole packages took 16 minutes and
+# part 3/3 (planned 1558) was still running 44 minutes later; the shard
+# took 44 and 50 minutes on the two runs before (51274215087 and PR #244's
+# 51261669908). One race run of the package alone took 4380 s on the
+# loaded 10-core laptop (batch 143's integration). At 6000 the plan runs
+# the tests outside the six named below in eight parts.
+6000 internal/integration
 700 internal/integration TestCustomerCreditDatabaseFailures
 492 internal/integration TestCustomerItemDatabaseFailures
 444 internal/integration TestCustomerDatabaseFailures
