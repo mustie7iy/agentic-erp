@@ -2829,3 +2829,62 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
 - Tests: sales' `TestCreditMemoRequestWithoutBillingDocument`,
   `TestCreditMemoRequestKinds`, `TestCreditMemoRequestWithoutBillingDocumentFailures`.
   Walkthrough step 180 (`step_credit_memo_request_goodwill`).
+
+### As built V302: a debit memo request (migrations 000599, 000600; po:2026-12-02 · po:2026-12-20)
+
+- A billing clerk charges a customer more, for a price corrected upward
+  after billing, by a credit memo request of the kind `debit_memo`
+  (`kind` on `createCreditMemoRequest`, `credit_memo` when not given): no
+  new operation, as SAP's debit memo request (L2) is the credit memo
+  request's counterpart on one document flow. Decided by default: one
+  resource, one number range (`credit_memo_request`), one permission and
+  one approval, the kind told apart by `kind`.
+- A debit memo request names a posted billing document's items by amount
+  with a reason, or, as V303's, no billing document and its own items. It
+  is never for a returns order (422 `sales.credit_memo_request_basis`
+  naming `returns_order_id`; `credit_memo_request_debit`): what is
+  returned is credited.
+- Decided by default: nothing billed limits a debit memo request: it is
+  not part of what was billed. A billing item's `credited_amount`, the
+  amounts its credit memo requests may still ask for (`creditedSoFar`,
+  the item trigger), the tax a credit gives back of it (`creditedNets`)
+  and an order item's `credits` count credit memo requests alone; its
+  approval is its limit.
+- Posting: a customer debit memo (receivables `debit_memo`, document type
+  DD, T75j), naming no invoice, which receivables refuses on a debit memo;
+  its tax is calculated from each item's code, the billing item's or its
+  own, at its rate on the memo's date, and the customer's payment term
+  applies, as for a debit memo a person enters (T75j): the behaviour
+  already settled for a customer debit memo, applied unchanged. No new
+  tax rule is made here; whether an upward price correction instead
+  takes the rate of the supply it corrects (the original invoice's tax
+  date) is a question for the tax specialist. The customer's open item
+  is a debit.
+- Cancelling (V307) reverses the debit memo as it does a credit memo, the
+  reversal's own rules unchanged; receivables names a debit memo entered
+  from a sales request by that request in its refusal (`sourceOf`, the
+  dunning notice's debit memo told apart by its source number, the
+  notice's id). A debit memo request is never paid out: `:refund` refuses
+  it (409 `sales.not_a_credit`).
+- Reporting, decided by default: net revenue by profitability segment
+  counts a posted debit memo request as a negative credit (net revenue
+  up), its cancellation taking it back; the profitability report's
+  `credit_memos` and `net_revenue` say so (`getProfitabilityReport`), a
+  separate debit figure being left for the product owner to ask for.
+- `listCreditMemoRequests` takes `kind` (open enumeration), the list now
+  holding both kinds.
+- Events: `kind` is required on CreditMemoRequestChanged and
+  CreditMemoRequestPosted `.v2` (V303, not yet released) and on
+  CreditMemoRequestCancelled, optional on the `.v1`s, which are published
+  for credit memo requests against a billing document alone.
+- Tax: nothing new is decided. Questions for the tax specialist (UAE:
+  Musto), not built: the rate date of an upward correction (above);
+  whether a UAE debit memo needs a tax document of its own (a tax invoice
+  for the additional consideration) and its e-invoice.
+- Migration 000599 (expand): `kind`, `credit_memo` by default, with
+  `credit_memo_request_kind` and `credit_memo_request_debit` NOT VALID,
+  validated by 000600, and the item trigger counting credit memo requests
+  alone against a billing item; the down is refused while a debit memo
+  request exists. Schema tests `db/sales_credit_debit_test.go`.
+- Tests: sales' `TestDebitMemoRequest`, `TestDebitMemoRequestKinds`.
+  Walkthrough step 181 (`step_debit_memo_request`).

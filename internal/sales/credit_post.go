@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,7 +40,8 @@ type ItemCredit struct {
 // are unique in the order's company, a credit before its cancellation on
 // one day. The date is written as an instant at midnight UTC, as
 // itemBillings writes one. A request that posted has a posting date,
-// cancelled since or not; a cancelled one's reversal takes it back.
+// cancelled since or not; a cancelled one's reversal takes it back. A
+// debit memo request (V302) is no credit and not among them.
 const itemPostedMemos = `, 'credits', coalesce((SELECT json_agg(json_build_object('credit_memo_request_id', r.id, 'document_number', r.document_number,
 		'billing_document_id', r.billing_document_id, 'posting_date', to_char(x.day, 'YYYY-MM-DD"T00:00:00Z"'), 'net_amount', x.net,
 		'customer_invoice_id', r.customer_invoice_id, 'journal_entry_id', x.entry) ORDER BY x.day, r.document_number, x.back)
@@ -48,7 +50,8 @@ const itemPostedMemos = `, 'credits', coalesce((SELECT json_agg(json_build_objec
 	JOIN sales.billing_document_item b ON b.tenant_id = c.tenant_id AND b.billing_document_id = c.billing_document_id AND b.item_no = c.billing_item_no
 	CROSS JOIN LATERAL (VALUES (r.posting_date, c.net_amount, r.journal_entry_id, false),
 		(r.cancellation_date, -c.net_amount, r.reversal_entry_id, true)) x(day, net, entry, back)
-	WHERE b.tenant_id = t.tenant_id AND b.sales_order_id = t.sales_order_id AND b.order_item_no = t.item_no AND x.day IS NOT NULL), '[]')`
+	WHERE b.tenant_id = t.tenant_id AND b.sales_order_id = t.sales_order_id AND b.order_item_no = t.item_no AND x.day IS NOT NULL
+		AND r.kind = 'credit_memo'), '[]')`
 
 // PostCredit posts an approved credit memo request, once (ADR-0067, As
 // built T85d): it enters a customer credit memo in receivables naming the
@@ -159,18 +162,23 @@ func (e *Endpoints) markCredited(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 // and the request as its source. A request without a billing document
 // (V303) names no invoice, and its items' own descriptions, accounts and
 // codes, whose tax receivables calculates as for a credit memo a person
-// enters (the customer's payment term). It posts at the version it was
+// enters (the customer's payment term). A debit memo request (V302) posts
+// as a customer debit memo (memoKinds) naming no invoice, which a debit
+// memo never does, its tax calculated so from its items' codes, the
+// billing items' or its own, as for a debit memo a person enters (T75j;
+// the rate date of an upward correction is the tax specialist's open
+// question, ADR-0067 As built V302). It posts at the version it was
 // entered at: no one else can have read it, it being of this transaction.
 // It is returned posted, with its entry.
 func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b *BillingDocument, date time.Time) (receivables.Invoice, error) {
-	in := receivables.Input{LegalEntityID: r.LegalEntityID, CustomerID: r.CustomerID, Kind: receivables.KindCreditMemo,
+	in := receivables.Input{LegalEntityID: r.LegalEntityID, CustomerID: r.CustomerID, Kind: memoKinds[r.Kind],
 		InvoiceDate: date, PostingDate: &date, Currency: r.Currency, Items: make([]receivables.ItemInput, len(r.Items)),
 		Source: &receivables.Source{ID: r.ID, Number: r.DocumentNumber}}
 	for i, it := range r.Items {
 		in.Items[i] = receivables.ItemInput{Description: &it.Description, AccountID: it.AccountID,
 			Net: receivables.Amount{Value: it.Net.Plain(r.Exponent), Currency: r.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction}
 	}
-	if b != nil {
+	if b != nil && r.Kind == CreditRequest {
 		taxes, err := e.creditTax(ctx, tx, r, *b)
 		if err != nil {
 			return receivables.Invoice{}, err
@@ -180,18 +188,24 @@ func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoReque
 			in.Items[i].Tax = &taxes[i]
 		}
 	}
-	lead := "Credit memo request " + r.DocumentNumber + " cannot be posted as a customer credit memo: "
+	memo := strings.ReplaceAll(in.Kind, "_", " ")
+	lead := "Credit memo request " + r.DocumentNumber + " cannot be posted as a customer " + memo + ": "
 	draft, err := e.Invoices.CreateInvoice(ctx, in)
 	if err != nil {
-		return receivables.Invoice{}, asPosting(fmt.Errorf("sales: enter credit memo request %s as a customer credit memo: %w", r.DocumentNumber, err), lead, len(r.Items))
+		return receivables.Invoice{}, asPosting(fmt.Errorf("sales: enter credit memo request %s as a customer %s: %w", r.DocumentNumber, memo, err), lead, len(r.Items))
 	}
 	v, err := e.Invoices.PostInvoice(ctx, draft.ID, func(int32) error { return nil }, nil)
 	if err != nil {
-		return receivables.Invoice{}, asPosting(fmt.Errorf("sales: post customer credit memo %s of credit memo request %s: %w", draft.DocumentNumber,
+		return receivables.Invoice{}, asPosting(fmt.Errorf("sales: post customer %s %s of credit memo request %s: %w", memo, draft.DocumentNumber,
 			r.DocumentNumber, err), lead, len(r.Items))
 	}
 	return v, nil
 }
+
+// memoKinds are the kinds of customer document each kind of request posts
+// as: a credit memo request a credit memo, a debit memo request a debit
+// memo (V302).
+var memoKinds = map[string]string{CreditRequest: receivables.KindCreditMemo, DebitRequest: receivables.KindDebitMemo}
 
 // creditTax is the tax each item of the request gives back, in item
 // order: of its billing item, the share of the tax the invoice's item
@@ -221,12 +235,14 @@ func (e *Endpoints) creditTax(ctx context.Context, tx pgx.Tx, r CreditMemoReques
 	return out, nil
 }
 
-// creditedNets are the net amounts the billing document's posted requests
-// credited of each of its items, by the billing item's number.
+// creditedNets are the net amounts the billing document's posted credit
+// memo requests credited of each of its items, by the billing item's
+// number; a debit memo request (V302) gives back no tax the invoice bore.
 func creditedNets(ctx context.Context, tx pgx.Tx, billingDocument uuid.UUID) (map[int32]money.Minor, error) {
 	rows, _ := tx.Query(ctx, `SELECT c.billing_item_no, sum(c.net_amount)::bigint FROM sales.credit_memo_request_item c
 		JOIN sales.credit_memo_request r ON r.tenant_id = c.tenant_id AND r.id = c.request_id
-		WHERE c.billing_document_id = $1 AND r.status = $2 GROUP BY c.billing_item_no ORDER BY c.billing_item_no`, billingDocument, Posted)
+		WHERE c.billing_document_id = $1 AND r.status = $2 AND r.kind = $3 GROUP BY c.billing_item_no ORDER BY c.billing_item_no`,
+		billingDocument, Posted, CreditRequest)
 	out := map[int32]money.Minor{}
 	var no int32
 	var amount money.Minor
@@ -239,8 +255,8 @@ func creditedNets(ctx context.Context, tx pgx.Tx, billingDocument uuid.UUID) (ma
 
 // recordCreditPosted adds the audit record of a request's posting and
 // publishes CreditMemoRequestPosted in the same transaction (ADR-0007,
-// ADR-0011), .v2 for every request and .v1 beside it for one against a
-// billing document (V303). The event names the customer by id and number,
+// ADR-0011), .v2 for every request and .v1 beside it for a credit memo
+// request against a billing document (v1). The event names the customer by id and number,
 // never by name (product owner, 2026-11-05), and carries the totals,
 // positive: the request's net value and the credit memo's tax and gross,
 // with the credit memo, the invoice it credits, null without a billing
@@ -248,16 +264,16 @@ func creditedNets(ctx context.Context, tx pgx.Tx, billingDocument uuid.UUID) (ma
 func recordCreditPosted(ctx context.Context, r CreditMemoRequest, v receivables.Invoice, le tenancy.Entity, customerNumber, entryNumber string) error {
 	amount := func(m money.Minor) any { return money.EventAmount(m, r.Currency, r.Exponent) }
 	on := r.PostingDate.Format(time.DateOnly)
-	payload := map[string]any{"credit_memo_request_id": r.ID, "document_number": r.DocumentNumber, "legal_entity_id": r.LegalEntityID,
+	payload := map[string]any{"credit_memo_request_id": r.ID, "document_number": r.DocumentNumber, "kind": r.Kind, "legal_entity_id": r.LegalEntityID,
 		"legal_entity_code": le.Code, "customer_id": r.CustomerID, "customer_number": customerNumber, "billing_document_id": r.BillingDocumentID,
 		"billing_document_number": r.BillingDocumentNumber, "sales_order_id": r.OrderID, "sales_order_number": r.OrderNumber,
 		"returns_order_id": r.ReturnsOrderID, "returns_order_number": r.ReturnsOrderNumber, "posting_date": on, "net_amount": amount(r.Net),
 		"tax_amount": amount(v.Tax), "gross_amount": amount(v.Gross), "customer_invoice_id": v.ID, "customer_invoice_number": v.DocumentNumber,
 		"reference_invoice_id": v.ReferenceInvoiceID, "reference_invoice_number": v.ReferenceInvoiceNumber, "journal_entry_id": v.EntryID,
 		"journal_entry_year": v.EntryYear, "journal_entry_number": entryNumber, "status": r.Status, "status_before": Approved, "version": r.Version}
-	detail := map[string]any{"document_number": r.DocumentNumber, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
+	detail := map[string]any{"document_number": r.DocumentNumber, "kind": r.Kind, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
 		"status": r.Status, "status_before": Approved, "posting_date": on, "net_amount": amount(r.Net), "tax_amount": amount(v.Tax),
 		"gross_amount": amount(v.Gross), "customer_invoice_id": v.ID, "customer_invoice_number": v.DocumentNumber, "reference_invoice_id": v.ReferenceInvoiceID,
 		"journal_entry_id": v.EntryID, "journal_entry_number": entryNumber}
-	return recordBeside(ctx, "sales.credit_memo_request.post", "credit_memo_request", "credit_memo_request_posted", r.ID, r.BillingDocumentID != nil, detail, payload)
+	return recordBeside(ctx, "sales.credit_memo_request.post", "credit_memo_request", "credit_memo_request_posted", r.ID, r.v1(), detail, payload)
 }

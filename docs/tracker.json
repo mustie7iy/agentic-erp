@@ -6082,8 +6082,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates; it is never paid out and is cancelled as any request",
+        "r": "V302 · kind on POST /v1/credit-memo-requests · migrations 000599, 000600 · internal/sales credit_memo.go, credit_post.go, credit_refund.go (409 sales.not_a_credit), receivables sourceOf · TestDebitMemoRequest, TestDebitMemoRequestKinds, TestDebitMemoRequestRules · walkthrough step 181 (step_debit_memo_request) · ADR-0067 As built V302",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: credit memo request variants: approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []

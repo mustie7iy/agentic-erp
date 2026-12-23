@@ -120,7 +120,7 @@ func TestCreditMemoRequestForReturns(t *testing.T) {
 		if n := e.audits(t, "sales.credit_memo_request.create", id); n != 1 {
 			t.Errorf("audit records: got %d, want 1", n)
 		}
-		want := map[string]any{"credit_memo_request_id": id, "document_number": cr(0), "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
+		want := map[string]any{"credit_memo_request_id": id, "document_number": cr(0), "kind": "credit_memo", "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
 			"customer_id": e.customer.String(), "customer_number": "BP70000001", "billing_document_id": doc,
 			"billing_document_number": billing["document_number"], "sales_order_id": order, "sales_order_number": sold["document_number"],
 			"returns_order_id": returns, "returns_order_number": ro(0), "request_date": today,

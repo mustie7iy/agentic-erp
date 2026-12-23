@@ -27,7 +27,9 @@ type Refunds interface {
 // /v1/credit-memo-requests/{id}:refund (V306): the credit memo a posted
 // request posted is paid out to the customer, at the request's version,
 // by the refund receivables requests of it (V015); the request itself is
-// not changed. One not posted is refused (409 sales.invalid_status).
+// not changed. One not posted is refused (409 sales.invalid_status), a
+// debit memo request (V302) too, which has no credit (409
+// sales.not_a_credit).
 func (e *Endpoints) RefundCreditMemoRequest(ctx context.Context, req *gen.CustomerCreditMemoRefund,
 	params gen.RefundCreditMemoRequestParams) (gen.RefundCreditMemoRequestRes, error) {
 	tx, _, err := reqctx.Request(ctx)
@@ -40,6 +42,10 @@ func (e *Endpoints) RefundCreditMemoRequest(ctx context.Context, req *gen.Custom
 	}
 	if err := etag.IfMatch(params.IfMatch)(r.Version); err != nil {
 		return nil, err
+	}
+	if r.Kind == DebitRequest {
+		return nil, problem.Conflict("sales.not_a_credit", "Credit memo request "+r.DocumentNumber+
+			" is a debit memo request: it charges the customer, and has no credit to pay out.")
 	}
 	if r.Status != Posted || r.InvoiceID == nil {
 		return nil, problem.Conflict("sales.invalid_status", "Credit memo request "+r.DocumentNumber+" is "+r.Status+

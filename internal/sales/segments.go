@@ -25,8 +25,8 @@ type SegmentQuery struct {
 
 // Segment is a customer and item key's figures, minor units of the
 // query's currency: the gross value billed, the discounts taken off it,
-// the credit memos posted against it and Net, the first less the other
-// two; Cost, the cost of goods sold its goods issues posted (ADR-0083
+// the credit memos posted against it less the debit memo requests
+// posted (V302), and Net, the first less the other two; Cost, the cost of goods sold its goods issues posted (ADR-0083
 // §6) less what their reversals took back on their days (S2b3) and what
 // returns received into stock took back on theirs (S2b4), and
 // Margin, Net less Cost. ItemKey is nil for the customer's items
@@ -56,7 +56,8 @@ type Segment struct {
 // counts its own posting date and its billing item's segment, cancelled
 // since or not; a cancelled request's credit is taken back on its
 // cancellation's date (V307); a request without a billing document
-// (V303) counts in its customer's segment without an item key. A goods
+// (V303) counts in its customer's segment without an item key; a debit
+// memo request (V302) counts as a negative credit, net revenue up. A goods
 // issue's cost counts on its date, the date its cost of goods sold
 // posted, in the segment of the order item it delivered, for an order in
 // the query's currency, as its revenue counts (ADR-0083 §6), and what a
@@ -92,7 +93,8 @@ const segmentsSQL = `WITH parts AS (
 	JOIN sales.credit_memo_request_item c ON c.tenant_id = r.tenant_id AND c.request_id = r.id
 	LEFT JOIN sales.billing_document_item i ON i.tenant_id = c.tenant_id AND i.billing_document_id = c.billing_document_id AND i.item_no = c.billing_item_no
 	LEFT JOIN sales.sales_order_item oi ON oi.tenant_id = i.tenant_id AND oi.sales_order_id = i.sales_order_id AND oi.item_no = i.order_item_no
-	CROSS JOIN LATERAL (VALUES (r.posting_date, c.net_amount), (r.cancellation_date, -c.net_amount)) x(day, net)
+	CROSS JOIN LATERAL (SELECT CASE r.kind WHEN 'debit_memo' THEN -c.net_amount ELSE c.net_amount END) s(net)
+	CROSS JOIN LATERAL (VALUES (r.posting_date, s.net), (r.cancellation_date, -s.net)) x(day, net)
 	WHERE r.legal_entity_id = $1 AND (r.posting_date BETWEEN $2 AND $3 OR r.cancellation_date BETWEEN $2 AND $3) AND x.day BETWEEN $2 AND $3
 		AND coalesce(r.currency, b.currency) = $4 AND ($5::uuid IS NULL OR r.customer_id = $5)
 ), issued AS (

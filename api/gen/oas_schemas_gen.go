@@ -42972,6 +42972,11 @@ type CreditMemoRequest struct {
 	UpdatedBy OptUUID `json:"updated_by"`
 	// The document number, from the company's `credit_memo_request` number range.
 	DocumentNumber string `json:"document_number"`
+	// `credit_memo`: a credit memo request, which credits the customer; `debit_memo`: a debit memo request
+	// (V302), which charges the customer more and posts as a customer debit memo (`customer_invoice_id`).
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Kind string `json:"kind"`
 	// The company that credits: the billing document's.
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`
 	// The company's code.
@@ -43078,6 +43083,11 @@ func (s *CreditMemoRequest) GetUpdatedBy() OptUUID {
 // GetDocumentNumber returns the value of DocumentNumber.
 func (s *CreditMemoRequest) GetDocumentNumber() string {
 	return s.DocumentNumber
+}
+
+// GetKind returns the value of Kind.
+func (s *CreditMemoRequest) GetKind() string {
+	return s.Kind
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -43265,6 +43275,11 @@ func (s *CreditMemoRequest) SetDocumentNumber(val string) {
 	s.DocumentNumber = val
 }
 
+// SetKind sets the value of Kind.
+func (s *CreditMemoRequest) SetKind(val string) {
+	s.Kind = val
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CreditMemoRequest) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -43448,10 +43463,18 @@ func (s *CreditMemoRequestCancel) SetPostingDate(val OptDate) {
 // Create a credit memo request against a posted billing document: either for a returns order's
 // received quantities (`returns_order_id`) or as an amount per billing item (`items`, with `reason`),
 // never both; or, without a billing document (V303), for a customer of a company in a currency, as
-// amounts per item each with its own description, account and tax code (`items`, with `reason`). It is
-// created `open`, dated the company's date today.
+// amounts per item each with its own description, account and tax code (`items`, with `reason`). With
+// `kind` `debit_memo` it is a debit memo request (V302), which charges the customer the amounts its
+// items name, by amount with a reason, against a billing document's items or without one, never for a
+// returns order. It is created `open`, dated the company's date today.
 // Ref: #/components/schemas/CreditMemoRequestCreate
 type CreditMemoRequestCreate struct {
+	// `credit_memo` (absent too): a credit memo request, which credits the customer; `debit_memo`: a debit
+	// memo request (V302), which charges the customer more, for a price corrected upward after billing: no
+	// returns order, no billed amount limits it, and it posts as a customer debit memo. Another value is
+	// refused (422 `sales.unknown_kind`). Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	Kind OptString `json:"kind"`
 	// The posted billing document whose items are credited: one of a company the caller may act in.
 	// Absent: a request without a billing document, which names `legal_entity_id`, `customer_id` and
 	// `currency` (V303).
@@ -43475,6 +43498,11 @@ type CreditMemoRequestCreate struct {
 	// document the amounts credited with what each is for, numbered in this order from 1. Not with
 	// `returns_order_id`.
 	Items []CreditMemoRequestItemCreate `json:"items"`
+}
+
+// GetKind returns the value of Kind.
+func (s *CreditMemoRequestCreate) GetKind() OptString {
+	return s.Kind
 }
 
 // GetBillingDocumentID returns the value of BillingDocumentID.
@@ -43510,6 +43538,11 @@ func (s *CreditMemoRequestCreate) GetReason() OptString {
 // GetItems returns the value of Items.
 func (s *CreditMemoRequestCreate) GetItems() []CreditMemoRequestItemCreate {
 	return s.Items
+}
+
+// SetKind sets the value of Kind.
+func (s *CreditMemoRequestCreate) SetKind(val OptString) {
+	s.Kind = val
 }
 
 // SetBillingDocumentID sets the value of BillingDocumentID.
@@ -43620,8 +43653,8 @@ type CreditMemoRequestItem struct {
 	// The quantity the billing document's item billed, in the item's unit. Absent on a request without a
 	// billing document.
 	BilledQuantity OptQuantity `json:"billed_quantity"`
-	// The net amount the billing document's item billed: what the requests against it that are not
-	// rejected may ask for together. Absent on a request without a billing document.
+	// The net amount the billing document's item billed: what the credit memo requests against it that are
+	// not rejected or cancelled may ask for together. Absent on a request without a billing document.
 	BilledAmount OptMoney `json:"billed_amount"`
 	// The net amount credited. For a quantity: the billed amount of that quantity, in full.
 	NetAmount Money `json:"net_amount"`
@@ -43799,8 +43832,9 @@ type CreditMemoRequestItemCreate struct {
 	// The province or emirate (ISO 3166-2, `AE-DU`) the tax code levies, as a sales order item's. Only
 	// without `billing_document_id`.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
-	// The net amount credited: more than zero, in the request's currency; of a billing item, at most the
-	// item's billed amount less what the document's other requests that are not rejected ask for.
+	// The net amount credited, or charged by a debit memo request: more than zero, in the request's
+	// currency; credited of a billing item, at most the item's billed amount less what the document's
+	// other credit memo requests that are not rejected or cancelled ask for.
 	NetAmount Money `json:"net_amount"`
 }
 
@@ -117333,9 +117367,12 @@ type ProfitabilityRow struct {
 	GrossValue Money `json:"gross_value"`
 	// The discounts taken off the billed items.
 	Discounts Money `json:"discounts"`
-	// The net value of the credit memos posted against the segment's billed items.
+	// The net value of the credit memos posted against the segment's billed items, less the debit memo
+	// requests posted (V302): negative when the debits are more; a cancelled request taken back on its
+	// cancellation's date.
 	CreditMemos Money `json:"credit_memos"`
-	// Gross value less discounts less credit memos.
+	// Gross value less discounts less credit memos (the debit memo requests counted in them as negative
+	// amounts).
 	NetRevenue Money `json:"net_revenue"`
 	// The cost of goods sold the goods issues of the segment's order items posted in the selection
 	// (ADR-0083 §6): each counts on its posting date, for an order in the local currency.
@@ -117452,9 +117489,10 @@ type ProfitabilityTotals struct {
 	GrossValue Money `json:"gross_value"`
 	// Discounts.
 	Discounts Money `json:"discounts"`
-	// Credit memos.
+	// Credit memos, less debit memo requests (V302).
 	CreditMemos Money `json:"credit_memos"`
-	// Net revenue: the net value of the posted billing documents less the posted credit memos.
+	// Net revenue: the net value of the posted billing documents less the posted credit memos, plus the
+	// posted debit memo requests.
 	NetRevenue Money `json:"net_revenue"`
 	// Cost of sales: the cost of goods sold the goods issues of the selection posted (ADR-0083 §6).
 	CostOfSales Money `json:"cost_of_sales"`

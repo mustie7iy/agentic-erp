@@ -157,18 +157,20 @@ func (e *Endpoints) reversible(ctx context.Context, v Invoice, in Reversal, sour
 }
 
 // sourceOf names the kind of document a document entered from another
-// context's came from, and how it is corrected there: a debit memo is a
-// dunning notice's, whose charge and interest a confirmed dunning run
-// posted (T76h) and whose cancellation reverses it (T76i); a credit memo
-// is sales'. Neither context enters the other kind.
+// context's came from, and how it is corrected there: a debit memo whose
+// source number is its source's id is a dunning notice's, whose charge
+// and interest a confirmed dunning run posted (T76h) and whose
+// cancellation reverses it (T76i); any other is sales', a credit memo's
+// or, from a debit memo request (V302), a debit memo's, whose number is a
+// number range's, never an id.
 func sourceOf(v Invoice) string {
-	if v.Kind == KindDebitMemo { // its source number is the notice's id
-		return "dunning notice " + v.SourceDocumentID.String() + "; it is reversed by cancelling the dunning run that posted it " +
+	number := *v.SourceDocumentNumber // named with its id (customer_invoice_source)
+	if v.Kind == KindDebitMemo && number == v.SourceDocumentID.String() {
+		return "dunning notice " + number + "; it is reversed by cancelling the dunning run that posted it " +
 			"(POST /v1/dunning-runs/{id}:cancel), not here."
 	}
-	return "sales document " + *v.SourceDocumentNumber + // named with its id (customer_invoice_source)
-		" (" + v.SourceDocumentID.String() + "); a credit memo request's is reversed by cancelling the request " +
-		"(POST /v1/credit-memo-requests/{id}:cancel), a billing document's cancellation's is not reversed; neither is reversed here."
+	return "sales document " + number + " (" + v.SourceDocumentID.String() + "); a credit or debit memo request's is reversed by cancelling " +
+		"the request (POST /v1/credit-memo-requests/{id}:cancel), a billing document's cancellation's is not reversed; neither is reversed here."
 }
 
 // markReversed moves the memo from posted to reversed with its reversal.

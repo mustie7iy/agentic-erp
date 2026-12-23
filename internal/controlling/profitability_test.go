@@ -200,7 +200,7 @@ func TestProfitabilityReport(t *testing.T) {
 	}
 	var billed, credited int64
 	pgtest.Scan(t, `SELECT (SELECT sum(net_amount) FROM sales.billing_document WHERE tenant_id = $1 AND status = 'posted' AND currency = 'EUR'),
-		(SELECT sum(i.net_amount) FROM sales.credit_memo_request_item i JOIN sales.credit_memo_request r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
+		(SELECT sum(CASE r.kind WHEN 'debit_memo' THEN -i.net_amount ELSE i.net_amount END) FROM sales.credit_memo_request_item i JOIN sales.credit_memo_request r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
 			WHERE r.tenant_id = $1 AND r.status = 'posted')`, []any{p.Tenant.ID}, &billed, &credited)
 	if got, want := billed-credited, int64(36065); got != want {
 		t.Errorf("the posted documents' net: got %d, want %d, the totals' net revenue", got, want)

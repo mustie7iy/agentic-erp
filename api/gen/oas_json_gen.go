@@ -110241,6 +110241,10 @@ func (s *CreditMemoRequest) encodeFields(e *jx.Encoder) {
 		e.Str(s.DocumentNumber)
 	}
 	{
+		e.FieldStart("kind")
+		e.Str(s.Kind)
+	}
+	{
 		e.FieldStart("legal_entity_id")
 		json.EncodeUUID(e, s.LegalEntityID)
 	}
@@ -110404,7 +110408,7 @@ func (s *CreditMemoRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCreditMemoRequest = [37]string{
+var jsonFieldsNameOfCreditMemoRequest = [38]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -110412,36 +110416,37 @@ var jsonFieldsNameOfCreditMemoRequest = [37]string{
 	4:  "updated_at",
 	5:  "updated_by",
 	6:  "document_number",
-	7:  "legal_entity_id",
-	8:  "company_code",
-	9:  "company_name",
-	10: "customer_id",
-	11: "customer_number",
-	12: "customer_name",
-	13: "billing_document_id",
-	14: "billing_document_number",
-	15: "sales_order_id",
-	16: "sales_order_number",
-	17: "returns_order_id",
-	18: "returns_order_number",
-	19: "request_date",
-	20: "reason",
-	21: "status",
-	22: "rejection_reason",
-	23: "posting_date",
-	24: "customer_invoice_id",
-	25: "customer_invoice_number",
-	26: "journal_entry_id",
-	27: "journal_entry_year",
-	28: "journal_entry_number",
-	29: "cancellation_reason",
-	30: "cancellation_date",
-	31: "reversal_journal_entry_id",
-	32: "reversal_journal_entry_year",
-	33: "reversal_journal_entry_number",
-	34: "currency",
-	35: "net_amount",
-	36: "items",
+	7:  "kind",
+	8:  "legal_entity_id",
+	9:  "company_code",
+	10: "company_name",
+	11: "customer_id",
+	12: "customer_number",
+	13: "customer_name",
+	14: "billing_document_id",
+	15: "billing_document_number",
+	16: "sales_order_id",
+	17: "sales_order_number",
+	18: "returns_order_id",
+	19: "returns_order_number",
+	20: "request_date",
+	21: "reason",
+	22: "status",
+	23: "rejection_reason",
+	24: "posting_date",
+	25: "customer_invoice_id",
+	26: "customer_invoice_number",
+	27: "journal_entry_id",
+	28: "journal_entry_year",
+	29: "journal_entry_number",
+	30: "cancellation_reason",
+	31: "cancellation_date",
+	32: "reversal_journal_entry_id",
+	33: "reversal_journal_entry_year",
+	34: "reversal_journal_entry_number",
+	35: "currency",
+	36: "net_amount",
+	37: "items",
 }
 
 // Decode decodes CreditMemoRequest from json.
@@ -110535,8 +110540,20 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"document_number\"")
 			}
-		case "legal_entity_id":
+		case "kind":
 			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.Kind = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"kind\"")
+			}
+		case "legal_entity_id":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.LegalEntityID = v
@@ -110548,7 +110565,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"legal_entity_id\"")
 			}
 		case "company_code":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.CompanyCode = string(v)
@@ -110560,7 +110577,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"company_code\"")
 			}
 		case "company_name":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.CompanyName = string(v)
@@ -110572,7 +110589,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"company_name\"")
 			}
 		case "customer_id":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CustomerID = v
@@ -110584,7 +110601,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"customer_id\"")
 			}
 		case "customer_number":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.CustomerNumber = string(v)
@@ -110596,7 +110613,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"customer_number\"")
 			}
 		case "customer_name":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.CustomerName = string(v)
@@ -110668,7 +110685,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"returns_order_number\"")
 			}
 		case "request_date":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.RequestDate = v
@@ -110690,7 +110707,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reason\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -110822,7 +110839,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reversal_journal_entry_number\"")
 			}
 		case "currency":
-			requiredBitSet[4] |= 1 << 2
+			requiredBitSet[4] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -110834,7 +110851,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[4] |= 1 << 3
+			requiredBitSet[4] |= 1 << 4
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -110844,7 +110861,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 4
+			requiredBitSet[4] |= 1 << 5
 			if err := func() error {
 				s.Items = make([]CreditMemoRequestItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -110872,10 +110889,10 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [5]uint8{
 		0b11011111,
-		0b00011111,
-		0b00101000,
+		0b00111111,
+		0b01010000,
 		0b00000000,
-		0b00011100,
+		0b00111000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -111044,6 +111061,12 @@ func (s *CreditMemoRequestCreate) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *CreditMemoRequestCreate) encodeFields(e *jx.Encoder) {
 	{
+		if s.Kind.Set {
+			e.FieldStart("kind")
+			s.Kind.Encode(e)
+		}
+	}
+	{
 		if s.BillingDocumentID.Set {
 			e.FieldStart("billing_document_id")
 			s.BillingDocumentID.Encode(e)
@@ -111091,14 +111114,15 @@ func (s *CreditMemoRequestCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCreditMemoRequestCreate = [7]string{
-	0: "billing_document_id",
-	1: "legal_entity_id",
-	2: "customer_id",
-	3: "currency",
-	4: "returns_order_id",
-	5: "reason",
-	6: "items",
+var jsonFieldsNameOfCreditMemoRequestCreate = [8]string{
+	0: "kind",
+	1: "billing_document_id",
+	2: "legal_entity_id",
+	3: "customer_id",
+	4: "currency",
+	5: "returns_order_id",
+	6: "reason",
+	7: "items",
 }
 
 // Decode decodes CreditMemoRequestCreate from json.
@@ -111109,6 +111133,16 @@ func (s *CreditMemoRequestCreate) Decode(d *jx.Decoder) error {
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "kind":
+			if err := func() error {
+				s.Kind.Reset()
+				if err := s.Kind.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"kind\"")
+			}
 		case "billing_document_id":
 			if err := func() error {
 				s.BillingDocumentID.Reset()

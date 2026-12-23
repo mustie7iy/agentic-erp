@@ -6108,6 +6108,7 @@ erDiagram
     uuid billing_document_id "optional: a posted billing document (V303)"
     uuid sales_order_id "the billing document's order, with it"
     char currency "without a billing document only (V303)"
+    text kind "credit_memo or debit_memo (V302)"
     uuid returns_order_id "optional: a returns order of that document"
     date request_date "the company's date when created"
     text reason "required without a returns order"
@@ -6584,7 +6585,11 @@ erDiagram
   (`credit_memo_request_currency_fkey`), a request with a billing
   document having none (`credit_memo_request_document`); the insert
   trigger asks a posted billing document only of a request that names
-  one.
+  one. V302 (migrations 000599, 000600) adds `kind`, `credit_memo` by
+  default or `debit_memo` (`credit_memo_request_kind`), a debit memo
+  request for no returns order (`credit_memo_request_debit`); the item
+  trigger counts credit memo requests alone against a billing item's
+  amount and holds a debit memo request's items to nothing billed.
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,

@@ -119,7 +119,7 @@ func (e *Endpoints) recordCreditCancelled(ctx context.Context, r CreditMemoReque
 		return fmt.Errorf("sales: journal entries of credit memo request %s: %w", r.ID, err)
 	}
 	payload := cancelledPayload(r, v, le, names[r.CustomerID].Number, entries)
-	detail := map[string]any{"document_number": r.DocumentNumber, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
+	detail := map[string]any{"document_number": r.DocumentNumber, "kind": r.Kind, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
 		"status": r.Status, "status_before": Posted, "reason": c.Reason}
 	for _, k := range []string{"posting_date", "cancellation_date", "net_amount", "tax_amount", "gross_amount", "customer_invoice_id",
 		"customer_invoice_number", "journal_entry_id", "journal_entry_number", "reversal_journal_entry_id", "reversal_journal_entry_number"} {
@@ -134,7 +134,7 @@ func (e *Endpoints) recordCreditCancelled(ctx context.Context, r CreditMemoReque
 func cancelledPayload(r CreditMemoRequest, v receivables.Invoice, le tenancy.Entity, customerNumber string, entries map[uuid.UUID]string) map[string]any {
 	amount := func(m money.Minor) any { return money.EventAmount(m, r.Currency, r.Exponent) }
 	c := r.Cancellation
-	return map[string]any{"credit_memo_request_id": r.ID, "document_number": r.DocumentNumber, "legal_entity_id": r.LegalEntityID,
+	return map[string]any{"credit_memo_request_id": r.ID, "document_number": r.DocumentNumber, "kind": r.Kind, "legal_entity_id": r.LegalEntityID,
 		"legal_entity_code": le.Code, "customer_id": r.CustomerID, "customer_number": customerNumber, "billing_document_id": r.BillingDocumentID,
 		"billing_document_number": r.BillingDocumentNumber, "sales_order_id": r.OrderID, "sales_order_number": r.OrderNumber,
 		"returns_order_id": r.ReturnsOrderID, "returns_order_number": r.ReturnsOrderNumber, "posting_date": r.PostingDate.Format(time.DateOnly),

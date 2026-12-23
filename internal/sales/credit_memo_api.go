@@ -53,7 +53,7 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	le, customer := refs.companies[r.LegalEntityID], refs.partners[r.CustomerID]
 	amount := func(m money.Minor) gen.Money { return apitypes.Money(m, r.Currency, r.Exponent) }
 	out := gen.CreditMemoRequest{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt,
-		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
+		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, Kind: r.Kind, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: r.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
 		BillingDocumentID: apitypes.OptUUID(r.BillingDocumentID), BillingDocumentNumber: apitypes.OptString(r.BillingDocumentNumber),
 		SalesOrderID: apitypes.OptUUID(r.OrderID), SalesOrderNumber: apitypes.OptString(r.OrderNumber), ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
@@ -99,7 +99,7 @@ func (e *Endpoints) creditAnswer(ctx context.Context, r CreditMemoRequest) (gen.
 
 // CreateCreditMemoRequest implements POST /v1/credit-memo-requests.
 func (e *Endpoints) CreateCreditMemoRequest(ctx context.Context, req *gen.CreditMemoRequestCreate, _ gen.CreateCreditMemoRequestParams) (gen.CreateCreditMemoRequestRes, error) {
-	in := CreditInput{BillingDocumentID: apitypes.Ptr[uuid.UUID](req.BillingDocumentID), ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
+	in := CreditInput{Kind: req.Kind.Or(CreditRequest), BillingDocumentID: apitypes.Ptr[uuid.UUID](req.BillingDocumentID), ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
 		Reason: apitypes.Ptr[string](req.Reason), Items: make([]CreditAmount, len(req.Items)), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
 		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency)}
 	for i, it := range req.Items {
@@ -175,7 +175,8 @@ func (e *Endpoints) ListCreditMemoRequests(ctx context.Context, params gen.ListC
 	}
 	le, customer, doc := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.CustomerID), apitypes.Ptr[uuid.UUID](params.BillingDocumentID)
 	order, returns := apitypes.Ptr[uuid.UUID](params.SalesOrderID), apitypes.Ptr[uuid.UUID](params.ReturnsOrderID)
-	scope := fmt.Sprintf("listCreditMemoRequests|%s|%s|%s|%s|%s|%s|%s", le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value)
+	scope := fmt.Sprintf("listCreditMemoRequests|%s|%s|%s|%s|%s|%s|%s|%s", le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value,
+		params.Kind.Value)
 	ks, err := e.Pages.Keyset(creditSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of credit memo requests: %w", err)
@@ -187,8 +188,8 @@ func (e *Endpoints) ListCreditMemoRequests(ctx context.Context, params gen.ListC
 	query, args := ks.SQL(requestSelect+` WHERE ($1 OR r.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR r.legal_entity_id = $3)
 		AND ($4::uuid IS NULL OR r.customer_id = $4) AND ($5::uuid IS NULL OR r.billing_document_id = $5)
 		AND ($6::uuid IS NULL OR r.sales_order_id = $6) AND ($7::uuid IS NULL OR r.returns_order_id = $7)
-		AND ($8 = '' OR r.status = $8) AND ($9 = '' OR r.document_number = $9)`,
-		[]any{access.All, access.IDs, le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value})
+		AND ($8 = '' OR r.status = $8) AND ($9 = '' OR r.document_number = $9) AND ($10 = '' OR r.kind = $10)`,
+		[]any{access.All, access.IDs, le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value, params.Kind.Value})
 	rows, _ := tx.Query(ctx, query, args...)
 	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (CreditMemoRequest, error) { return scanCredit(row) })
 	if err != nil {

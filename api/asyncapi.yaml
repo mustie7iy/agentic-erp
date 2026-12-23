@@ -5776,7 +5776,8 @@ components:
         CreditMemoRequestChangedV2, which every request publishes, until
         2027-12-22 (12 months, ADR-0041): a request without a billing
         document has no billing document or sales order, which this
-        version requires.
+        version requires, and since V302 not for a debit memo request
+        (`kind` `debit_memo`), which this version does not tell apart.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -5787,7 +5788,7 @@ components:
       examples:
         - name: approved
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001108, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_changed.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-01T09:40:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, request_date: '2026-12-01', net_amount: {amount: '289.59', currency: CAD}, status: approved, status_before: open, version: 2}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, request_date: '2026-12-01', net_amount: {amount: '289.59', currency: CAD}, status: approved, status_before: open, version: 2}
     CreditMemoRequestPosted:
       name: CreditMemoRequestPosted
       title: Credit memo request posted
@@ -5809,7 +5810,9 @@ components:
         CreditMemoRequestPostedV2, which every request publishes, until
         2027-12-22 (12 months, ADR-0041): a request without a billing
         document has no billing document, sales order or invoice it
-        credits, which this version requires.
+        credits, which this version requires, and since V302 not for a
+        debit memo request (`kind` `debit_memo`), which this version does
+        not tell apart.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -5820,7 +5823,7 @@ components:
       examples:
         - name: posted
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001109, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_posted.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-02T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, reference_invoice_id: 0192a000-0000-7000-8000-000000001321, reference_invoice_number: CI100001, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', status: posted, status_before: approved, version: 3}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, reference_invoice_id: 0192a000-0000-7000-8000-000000001321, reference_invoice_number: CI100001, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', status: posted, status_before: approved, version: 3}
     CreditMemoRequestCancelled:
       name: CreditMemoRequestCancelled
       title: Credit memo request cancelled
@@ -5849,7 +5852,7 @@ components:
       examples:
         - name: cancelled
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001110, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_cancelled.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-03T11:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', cancellation_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', reversal_journal_entry_id: 0192a000-0000-7000-8000-000000001731, reversal_journal_entry_year: 2026, reversal_journal_entry_number: '1600000002', status: cancelled, status_before: posted, version: 4}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', cancellation_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', reversal_journal_entry_id: 0192a000-0000-7000-8000-000000001731, reversal_journal_entry_year: 2026, reversal_journal_entry_number: '1600000002', status: cancelled, status_before: posted, version: 4}
     CreditMemoRequestChangedV2:
       name: CreditMemoRequestChangedV2
       title: Credit memo request changed (v2)
@@ -5876,7 +5879,7 @@ components:
       examples:
         - name: created without a billing document
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001111, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_changed.v2, subject: 0192a000-0000-7000-8000-000000001612, time: '2026-12-22T09:40:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001612, document_number: CR100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: null, billing_document_number: null, sales_order_id: null, sales_order_number: null, returns_order_id: null, returns_order_number: null, request_date: '2026-12-22', net_amount: {amount: '40.00', currency: CAD}, status: open, status_before: null, version: 1}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001612, document_number: CR100002, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: null, billing_document_number: null, sales_order_id: null, sales_order_number: null, returns_order_id: null, returns_order_number: null, request_date: '2026-12-22', net_amount: {amount: '40.00', currency: CAD}, status: open, status_before: null, version: 1}
     CreditMemoRequestPostedV2:
       name: CreditMemoRequestPostedV2
       title: Credit memo request posted (v2)
@@ -5902,7 +5905,7 @@ components:
       examples:
         - name: posted without a billing document
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001112, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_posted.v2, subject: 0192a000-0000-7000-8000-000000001612, time: '2026-12-22T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001612, document_number: CR100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: null, billing_document_number: null, sales_order_id: null, sales_order_number: null, returns_order_id: null, returns_order_number: null, posting_date: '2026-12-22', net_amount: {amount: '40.00', currency: CAD}, tax_amount: {amount: '2.00', currency: CAD}, gross_amount: {amount: '42.00', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001712, customer_invoice_number: CI100003, reference_invoice_id: null, reference_invoice_number: null, journal_entry_id: 0192a000-0000-7000-8000-000000001722, journal_entry_year: 2026, journal_entry_number: '1600000003', status: posted, status_before: approved, version: 3}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001612, document_number: CR100002, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: null, billing_document_number: null, sales_order_id: null, sales_order_number: null, returns_order_id: null, returns_order_number: null, posting_date: '2026-12-22', net_amount: {amount: '40.00', currency: CAD}, tax_amount: {amount: '2.00', currency: CAD}, gross_amount: {amount: '42.00', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001712, customer_invoice_number: CI100003, reference_invoice_id: null, reference_invoice_number: null, journal_entry_id: 0192a000-0000-7000-8000-000000001722, journal_entry_year: 2026, journal_entry_number: '1600000003', status: posted, status_before: approved, version: 3}
     AiPolicyChanged:
       name: AiPolicyChanged
       title: AI policy changed
@@ -7864,6 +7867,7 @@ components:
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo], description: "Always `credit_memo` (V302): this version is published for credit memo requests against a billing document alone; a debit memo request is published at .v2 alone. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
@@ -7885,6 +7889,7 @@ components:
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The request's document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo], description: "Always `credit_memo` (V302): this version is published for credit memo requests against a billing document alone; a debit memo request is published at .v2 alone. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
@@ -7911,10 +7916,11 @@ components:
         version: {type: integer, description: "The request's version after the change."}
     CreditMemoRequestCancelledV1:
       type: object
-      required: [credit_memo_request_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, posting_date, cancellation_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, reversal_journal_entry_id, reversal_journal_entry_year, reversal_journal_entry_number, status, status_before, version]
+      required: [credit_memo_request_id, document_number, kind, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, posting_date, cancellation_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, reversal_journal_entry_id, reversal_journal_entry_year, reversal_journal_entry_number, status, status_before, version]
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The request's document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo, debit_memo], description: "`credit_memo`: a credit memo request; `debit_memo`: a debit memo request (V302), which charges the customer more and posts as a customer debit memo. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credited.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
@@ -7943,10 +7949,11 @@ components:
         version: {type: integer, description: "The request's version after the change."}
     CreditMemoRequestChangedV2:
       type: object
-      required: [credit_memo_request_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, request_date, net_amount, status, status_before, version]
+      required: [credit_memo_request_id, document_number, kind, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, request_date, net_amount, status, status_before, version]
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo, debit_memo], description: "`credit_memo`: a credit memo request; `debit_memo`: a debit memo request (V302), which charges the customer more and posts as a customer debit memo. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
@@ -7964,10 +7971,11 @@ components:
         version: {type: integer, description: "The request's version after the change."}
     CreditMemoRequestPostedV2:
       type: object
-      required: [credit_memo_request_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, posting_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, reference_invoice_id, reference_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, status, status_before, version]
+      required: [credit_memo_request_id, document_number, kind, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, posting_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, reference_invoice_id, reference_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, status, status_before, version]
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The request's document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo, debit_memo], description: "`credit_memo`: a credit memo request; `debit_memo`: a debit memo request (V302), which charges the customer more and posts as a customer debit memo. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
