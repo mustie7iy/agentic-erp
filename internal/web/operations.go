@@ -465,5 +465,8 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, coSegmentScreens)
 	maps.Copy(screens, priceBatchScreens)
 	maps.Copy(screens, scheduleLineScreens)
+	// Collections' and receivables' screens of the operations without one
+	// (lane scrcoll).
+	maps.Copy(screens, collRecordScreens)
 	return screens
 }()

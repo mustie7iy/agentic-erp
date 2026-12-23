@@ -86,6 +86,8 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.recordRoutes, s.controlRoutes, s.riskRoutes, s.oversightRoutes,
 		// The screens of what batches 140 and 141 built (lane scr141).
 		s.coSegmentRoutes, s.priceBatchRoutes, s.scheduleLineRoutes,
+		// Collections' and receivables' screens of the operations without one (lane scrcoll).
+		s.collRecordRoutes,
 	} {
 		routes(route)
 	}

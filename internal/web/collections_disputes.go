@@ -1,7 +1,9 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,6 +55,9 @@ func (s *Server) disputeCases(w http.ResponseWriter, r *http.Request, p *person)
 	q := r.URL.Query()
 	l := ui.DisputeList{Tabs: collectionTabs(q, disputeTabs, disputeStatuses, ui.DisputesFor), Status: q.Get(ui.FieldStatus),
 		Companies: companyOptions(s.companies(r.Context(), m), q.Get(ui.FieldCompany))}
+	if m.may(permWriteDisputes) {
+		l.New = ui.CollNewPath(ui.CollDisputes, url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
+	}
 	title, status := i18n.CollectionDisputesTitle, http.StatusOK
 	params := gen.ListDisputeCasesParams{PageSize: gen.NewOptInt32(collectionPageSize)}
 	var valid bool
@@ -101,6 +106,7 @@ func (s *Server) disputeCase(w http.ResponseWriter, r *http.Request, p *person) 
 type disputeTyped struct {
 	resolve *ui.DisputeResolveForm
 	close   *ui.DisputeCloseForm
+	update  *ui.DisputeUpdateForm
 }
 
 // showDispute reads the case and renders its page with status: the
@@ -115,9 +121,11 @@ func (s *Server) showDispute(w http.ResponseWriter, r *http.Request, p *person, 
 		return
 	}
 	c, tag := got.Response, got.ETag.Or(etag.Format(got.Response.Version))
-	dp := ui.DisputePage{Case: disputeView(c, m), Done: collectionDone[r.URL.Query().Get("done")], Refusal: refused}
+	done := r.URL.Query().Get("done")
+	dp := ui.DisputePage{Case: disputeView(c, m), Done: cmp.Or(collectionDone[done], collDone[done]), Refusal: refused}
 	if c.Status == "open" {
 		dp.Resolve, dp.Close, dp.Why = disputeForms(c, m, p, tag, typed)
+		dp.Update = s.disputeUpdateForm(r.Context(), c, m, p, tag, typed.update)
 	}
 	s.render(w, r, status, ui.Dispute(s.page(i18n.CollectionCaseTitle, ui.DisputesPath, p, m), dp))
 }
