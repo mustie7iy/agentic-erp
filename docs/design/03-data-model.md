@@ -6414,7 +6414,12 @@ erDiagram
   order checked again within the limit); the record's trigger clears the
   record when a block is lifted, as a release does, and lets a kept change
   that keeps an order blocked give its record a new value, never a new
-  time.
+  time. V064 (migration 000647; ADR-0066 As built V064) adds one more:
+  a confirmed order's block lifted from `blocked` to `none` without a
+  change (the check after an incoming payment of its customer, by the
+  consumer `sales-credit-releases`, which records the events it read in
+  `sales.inbox`); the record's trigger clears the record, as for any
+  lift. A released, rejected or cancelled order is not moved by it.
   V259 (migration 000637; ADR-0067 As
   built V259) adds the delivery block: `delivery_block_code`, a code of
   the configuration's `sales.delivery_blocks`, and `delivery_block`, its

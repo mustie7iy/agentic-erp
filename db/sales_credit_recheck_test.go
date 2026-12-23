@@ -34,8 +34,10 @@ const (
 // as the check at a delivery blocks it, dated by its transaction when no
 // time is given; a draft or a released order is not. A blocked order's
 // change lifts its block, which clears its record, or keeps it with a new
-// value and its date; a block is not lifted, nor its value changed,
-// without a change, nor a released order's release ended by a lift.
+// value and its date; a block's value is not changed without a change,
+// nor a released order's release ended by a lift. (A block lifted without
+// a change, which 000647 admits after a payment, is
+// TestSalesOrderCreditReleaseRules'.)
 func TestSalesOrderCreditRecheckRules(t *testing.T) {
 	need(t)
 	cases := []struct {
@@ -55,9 +57,6 @@ func TestSalesOrderCreditRecheckRules(t *testing.T) {
 		{"a block lifted by a change", func(tx pgx.Tx, s blockScene) error {
 			return all(tx, blockedOrder(s, step(recheckChange, s.tenant, s.order, "none"), step(recheckLifted, s.order))...)
 		}, ""},
-		{"a block lifted without a change", func(tx pgx.Tx, s blockScene) error {
-			return all(tx, blockedOrder(s, step(`UPDATE sales.sales_order SET credit_block = 'none', version = version + 1 WHERE id = $1`, s.order))...)
-		}, "only a draft changes"},
 		{"a release ended by a lift", func(tx pgx.Tx, s blockScene) error {
 			return all(tx, blockedOrder(s, step(blockRelease, s.order, s.actor), step(recheckChange, s.tenant, s.order, "none"),
 				step(`UPDATE sales.sales_order SET changes = 1, credit_block = 'none', credit_released_by = NULL, credit_released_by_name = NULL,
