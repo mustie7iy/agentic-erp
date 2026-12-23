@@ -92,6 +92,11 @@ func item(material, qty, unit, delivered, removed string) string {
 	return `{"material_id": "` + material + `", "quantity": {"value": "` + qty + `", "unit": "` + unit + `"}` + extra + `}`
 }
 
+// dated is the item asking for its own delivery day (V253).
+func dated(item, day string) string {
+	return strings.TrimSuffix(item, "}") + `, "requested_delivery_date": "` + day + `"}`
+}
+
 func salesOrder(number, plant, ordered, requested string, items ...string) string {
 	day := ""
 	if requested != "" {
@@ -105,7 +110,8 @@ func salesOrder(number, plant, ordered, requested string, items ...string) strin
 // boxes (60) asked for on 30 November, the second week, beside a removed
 // item and one of the bracket; 10 ordered on 1 November with none asked
 // for, 4 delivered (6, due in the first week); one delivered in full;
-// one asked for after the horizon. At P300, 2 asked for on 5 December, 3
+// one whose item asks for a day after the horizon (V253), though its order
+// asks for the second week. At P300, 2 asked for on 5 December, 3
 // on 17 January, the horizon's last day (its eighth week), and 90 on 18
 // January, the day after it, left out.
 // Left out: an order of the other company's plant, and one a page gives
@@ -114,7 +120,7 @@ var orders = `{"items": [` + strings.Join([]string{
 	salesOrder("SO1", p100, "2026-11-20", "2026-11-30", item(hinge, "3", "BOX", "0", ""), item(hinge, "50", "EA", "", "1"), item(bracket, "9", "EA", "", "")),
 	salesOrder("SO2", p100, "2026-11-01", "", item(hinge, "10", "EA", "4", "")),
 	salesOrder("SO3", p900, "2026-11-01", "", item(hinge, "90", "EA", "", "")),
-	salesOrder("SO4", p100, "2026-11-01", "2027-02-01", item(hinge, "90", "EA", "", "")),
+	salesOrder("SO4", p100, "2026-11-01", "2026-11-30", dated(item(hinge, "90", "EA", "", ""), "2027-02-01")),
 	salesOrder("SO5", p100, "2026-11-01", "", item(hinge, "5", "EA", "5", "")),
 	salesOrder("SO6", p300, "2026-11-20", "2026-12-05", item(hinge, "2", "EA", "", "")),
 	salesOrder("SO8", p300, "2026-11-20", "2027-01-17", item(hinge, "3", "EA", "", "")),

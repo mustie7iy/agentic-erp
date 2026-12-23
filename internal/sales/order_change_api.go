@@ -38,6 +38,10 @@ func changeInput(req *gen.SalesOrderChangeRequest) OrderChangeInput {
 		if p, ok := it.UnitPrice.Get(); ok {
 			in.Items[i].UnitPrice = &Amount{Value: p.Amount, Currency: p.Currency}
 		}
+		in.Items[i].DateSet = it.RequestedDeliveryDate.Set // V253: null clears the item's own date
+		if d, ok := it.RequestedDeliveryDate.Get(); ok {
+			in.Items[i].Date = &d
+		}
 	}
 	return in
 }
@@ -102,6 +106,10 @@ func changeAPI(h OrderChange) gen.SalesOrderChange {
 			NetAmountBefore: amount(it.NetBefore), NetAmountAfter: amount(it.NetAfter)}
 		if it.ReasonCode != "" {
 			out.Items[i].RejectionReasonCode, out.Items[i].RejectionReason = gen.NewOptString(it.ReasonCode), gen.NewOptString(it.ReasonText)
+		}
+		if it.DateChanged {
+			out.Items[i].RequestedDeliveryDateChanged = gen.NewOptBool(true)
+			out.Items[i].RequestedDeliveryDateBefore, out.Items[i].RequestedDeliveryDateAfter = apitypes.OptDate(it.RequestedBefore), apitypes.OptDate(it.RequestedAfter)
 		}
 	}
 	return out

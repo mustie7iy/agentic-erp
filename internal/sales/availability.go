@@ -27,9 +27,10 @@ import (
 // promised and have not delivered, and confirms what is available, all
 // of the item or part of it, possibly nothing. The check is of stock on
 // hand: with no planned receipts it confirms the same quantity for the
-// order's requested delivery date as for today, unless the material has
-// a replenishment lead time at the plant that the date reaches, when it
-// confirms the rest on the lead time (leadtime.go, S2j2). The item keeps
+// item's requested delivery date (its own or its order's, V253) as for
+// today, unless the material has a replenishment lead time at the plant
+// that the date reaches, when it confirms the rest on the lead time
+// (leadtime.go, S2j2). The item keeps
 // its confirmed quantity, in its own unit, and its outbound deliveries
 // take at most that (OrderItem.open). Checks of one material at one
 // plant are serialized by a lock of their own, so two orders racing for
@@ -145,13 +146,14 @@ func promised(ps []promise, plant *uuid.UUID) map[string]any {
 
 // availability checks the items of an order with a plant whose row lock
 // the caller holds, those check selects, and writes and returns what each
-// confirms, in item order; o's requested delivery date is the one the
-// check is for, and le its company, whose date today the materials' lead
-// times are counted from. check is told whether the item's material has a
-// lead time at the plant that the order's date is judged against (judged:
-// S2j2, S2j3), which a change of the requested delivery date checks
-// again (rechecked). The order of its steps is what makes it safe: the
-// lead times, planning data read without a lock (ADR-0084 As built), and
+// confirms, in item order; each item is checked for the day it is asked
+// for, its own or o's requested delivery date (Order.requestedOf, V253),
+// and le is its company, whose date today the materials' lead times are
+// counted from. check is told whether the item's material has a lead time
+// at the plant that the item's day is judged against (judged: S2j2,
+// S2j3), which a change of that day checks again (rechecked). The order
+// of its steps is what makes it safe: the lead times, planning data read
+// without a lock (ADR-0084 As built), and
 // then the materials' locks (lockMaterials), under which what is promised
 // (demand) is read before the stock (Stock.PlantStock), so a goods issue
 // committed between the two reads counts out of the stock but still in
@@ -165,12 +167,12 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	if err != nil || len(plan.checked) == 0 {
 		return nil, err // nothing to check: no lock, no read
 	}
-	leads, err := e.leadTimesOf(ctx, o, le, plan.ids)
+	leads, err := e.leadTimesOf(ctx, o, le, plan.checked, plan.ids)
 	if err != nil {
 		return nil, err
 	}
 	selected := func(it OrderItem) bool {
-		_, judged := leads[*it.MaterialID]
+		_, judged := leads.of(it, o.requestedOf(it))
 		return check(it, judged)
 	}
 	// An item check would not select without a lead time judged for the
@@ -190,7 +192,7 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	if err := e.addStock(ctx, *o.PlantID, plan.ids, available); err != nil {
 		return nil, err
 	}
-	out := available.allocate(plan, leads, o.DeliveryDate)
+	out := available.allocate(plan, leads, o)
 	return out, writePromises(ctx, tx, o, out)
 }
 
@@ -382,10 +384,10 @@ func promisedOpen(m materials.Material, confirmed *big.Rat, it OrderItem) *big.R
 }
 
 // allocate counts what the kept items promised out of what is available,
-// then confirms the checked ones in item order (confirm), each with its
-// material's lead time, if it has one, for the order's requested delivery
-// date (requested, nil for none).
-func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime, requested *time.Time) []promise {
+// then confirms the checked ones of the order o in item order (confirm),
+// each with its material's lead time, if it has one, for the day the item
+// is asked for (V253: its own, else the order's; nil for none).
+func (s stockLeft) allocate(p plan, leads leadDays, o Order) []promise {
 	for _, it := range p.kept {
 		if it.Confirmed != nil {
 			s.take(*it.MaterialID, promisedOpen(p.materials[*it.MaterialID], money.ParseRat(*it.Confirmed), it))
@@ -393,7 +395,8 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime, requested *tim
 	}
 	out := make([]promise, len(p.checked))
 	for i, it := range p.checked {
-		lt, ok := leads[*it.MaterialID]
+		requested := o.requestedOf(it)
+		lt, ok := leads.of(it, requested)
 		out[i] = s.confirm(it, p.materials[*it.MaterialID], lt, ok, p.held[it.ItemNo], requested)
 	}
 	return out
@@ -409,9 +412,9 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime, requested *tim
 // quantity, keeps what it had promised up to its quantity, each schedule
 // line on its day, and has only the rest checked (keptPromise, rest;
 // product owner 2026-11-30), its part on the lead time later only while
-// its day is after the order's requested delivery date (requested, nil for
-// none), as its schedule lines read it. In a unit that is no longer the
-// material's nothing more is promised. What it promises, on the lead time
+// its day is after the item's requested delivery date (requested, its
+// own or its order's, nil for none), as its schedule lines read it. In a
+// unit that is no longer the material's nothing more is promised. What it promises, on the lead time
 // too, is counted out of what is available, so later items take no stock
 // it was promised.
 func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool, requested *time.Time) promise {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -105,35 +106,52 @@ func (lt leadTime) decides(hasLead, valued bool) bool {
 	return hasLead && (lt.reached || lt.later) && valued
 }
 
-// leadTimesOf are the lead times of the materials at the order's plant,
-// judged on the company's date today, each later where the date does not
-// reach it and the company confirms on a later date than asked for
-// (S2j3); none for an order asked for no delivery date, which is checked
-// against the stock alone, as for today.
-func (e *Endpoints) leadTimesOf(ctx context.Context, o Order, le tenancy.Entity, ids []uuid.UUID) (map[uuid.UUID]leadTime, error) {
-	if o.DeliveryDate == nil {
-		return nil, nil
+// leadDays are the replenishment lead times of the materials at an
+// order's plant, in days, read once per check, with the company's date
+// today they are counted from and whether the company confirms on a later
+// date than asked for (S2j3). Each item's is judged on the day the item
+// is asked to be delivered on (of; V253: its own, else its order's).
+type leadDays struct {
+	days          map[uuid.UUID]int32
+	today         time.Time
+	confirmsLater bool
+}
+
+// of is the lead time of the item's material judged on requested, the
+// day the item is asked for, later where that day does not reach it and
+// the company confirms on a later date than asked for (S2j3); none
+// (false) for a material without one at the plant and for an item asked
+// for no day, which is checked against the stock alone, as for today.
+func (l leadDays) of(it OrderItem, requested *time.Time) (leadTime, bool) {
+	d, ok := l.days[*it.MaterialID]
+	if !ok || requested == nil {
+		return leadTime{}, false
+	}
+	lt := judged(l.today, *requested, d)
+	lt.confirmsLater = l.confirmsLater
+	return lt.endingOn(lt.ends), true
+}
+
+// leadTimesOf reads the lead times of the materials (ids) at the order's
+// plant, for the items a check confirms; none are read when no item is
+// asked for a day, its own or the order's (V253).
+func (e *Endpoints) leadTimesOf(ctx context.Context, o Order, le tenancy.Entity, items []OrderItem, ids []uuid.UUID) (leadDays, error) {
+	if !slices.ContainsFunc(items, func(it OrderItem) bool { return o.requestedOf(it) != nil }) {
+		return leadDays{}, nil
 	}
 	days, err := e.LeadTimes.LeadTimes(ctx, *o.PlantID, ids)
 	if err != nil || len(days) == 0 {
-		return nil, errs.Wrapf(err, "sales: lead times at plant %s", *o.PlantID) // nil for none
+		return leadDays{}, errs.Wrapf(err, "sales: lead times at plant %s", *o.PlantID) // nil for none
 	}
 	today, err := e.today(ctx, le.Code)
 	if err != nil {
-		return nil, err
+		return leadDays{}, err
 	}
 	cfg, _, err := e.Settings.Document(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("sales: availability settings of company %s: %w", le.Code, err)
+		return leadDays{}, fmt.Errorf("sales: availability settings of company %s: %w", le.Code, err)
 	}
-	confirmsLater := cfg.Company(le.Code).ConfirmsLater()
-	out := make(map[uuid.UUID]leadTime, len(days))
-	for m, d := range days {
-		lt := judged(today.Date, *o.DeliveryDate, d)
-		lt.confirmsLater = confirmsLater
-		out[m] = lt.endingOn(lt.ends)
-	}
-	return out, nil
+	return leadDays{days: days, today: today.Date, confirmsLater: cfg.Company(le.Code).ConfirmsLater()}, nil
 }
 
 // onLead is the part of what an item confirms that rests on the lead

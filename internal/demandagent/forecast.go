@@ -64,10 +64,12 @@ type order struct {
 	RequestedDeliveryDate string `json:"requested_delivery_date"`
 	PlantID               string `json:"plant_id"`
 	Items                 []struct {
-		MaterialID        string    `json:"material_id"`
-		Quantity          quantity  `json:"quantity"`
-		DeliveredQuantity *quantity `json:"delivered_quantity"`
-		RemovedInChange   *int      `json:"removed_in_change"`
+		MaterialID string `json:"material_id"`
+		// RequestedDeliveryDate is the item's own day (V253), "" for the order's.
+		RequestedDeliveryDate string    `json:"requested_delivery_date"`
+		Quantity              quantity  `json:"quantity"`
+		DeliveredQuantity     *quantity `json:"delivered_quantity"`
+		RemovedInChange       *int      `json:"removed_in_change"`
 	} `json:"items"`
 }
 
@@ -171,8 +173,8 @@ func (f *forecast) documents(ctx context.Context, c *apitools.Client, materialID
 // orders reads the company's confirmed orders of the material and adds
 // what each standing item of it at one of its plants has not delivered to
 // the week of the horizon it is due in: on the day the customer asked
-// for, else the order's date; one due before the horizon in its first
-// week, one due after it left out.
+// for, the item's own (V253) else the order's, else the order's date; one
+// due before the horizon in its first week, one due after it left out.
 func (f *forecast) orders(ctx context.Context, c *apitools.Client, le, materialID string, day time.Time) error {
 	var bad error
 	q := url.Values{"legal_entity_id": {le}, "status": {"confirmed"}, "material_id": {materialID}}
@@ -181,17 +183,17 @@ func (f *forecast) orders(ctx context.Context, c *apitools.Client, le, materialI
 		if pf == nil || o.Status != "confirmed" {
 			return true
 		}
-		due, err := time.Parse(time.DateOnly, cmp.Or(o.RequestedDeliveryDate, o.OrderDate))
-		if err != nil {
-			bad = fmt.Errorf("demandagent: order %s's day: %w", o.DocumentNumber, err)
-			return false
-		}
-		week := max(0, int(due.Sub(day).Hours())/24-1) / WeekDays
-		if week >= HorizonWeeks {
-			return true
-		}
 		for _, it := range o.Items {
 			if it.MaterialID != materialID || it.RemovedInChange != nil {
+				continue
+			}
+			due, err := time.Parse(time.DateOnly, cmp.Or(it.RequestedDeliveryDate, o.RequestedDeliveryDate, o.OrderDate))
+			if err != nil {
+				bad = fmt.Errorf("demandagent: order %s's day: %w", o.DocumentNumber, err)
+				return false
+			}
+			week := max(0, int(due.Sub(day).Hours())/24-1) / WeekDays
+			if week >= HorizonWeeks {
 				continue
 			}
 			open, err := f.open(it.Quantity, it.DeliveredQuantity)

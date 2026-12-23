@@ -103,6 +103,9 @@ func (e *Endpoints) ReviseQuotation(ctx context.Context, id uuid.UUID, ifMatch f
 	if err != nil {
 		return Quotation{}, err
 	}
+	if err := noItemDates("new_items", in.NewItems); err != nil {
+		return Quotation{}, err
+	}
 	r, err := e.revise(ctx, tx, q, le, in)
 	if err != nil {
 		return Quotation{}, err
@@ -338,7 +341,7 @@ func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name stri
 		}
 	}
 	if len(r.added) > 0 {
-		if err := insertItems(ctx, tx, "quotation_item", "quotation_id", p.TenantID, q.ID, r.added); err != nil {
+		if err := insertItems(ctx, tx, "quotation_item", "quotation_id", p.TenantID, q.ID, r.added, nil); err != nil {
 			return err
 		}
 	}

@@ -137,6 +137,9 @@ func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quota
 	if err != nil {
 		return Quotation{}, err
 	}
+	if err := noItemDates("items", in.Items); err != nil {
+		return Quotation{}, err
+	}
 	le, customer, err := e.parties(ctx, in.LegalEntityID, in.CustomerID)
 	if err != nil {
 		return Quotation{}, err
@@ -164,7 +167,7 @@ func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quota
 		p.TenantID, id, number, le.ID, in.CustomerID, doc.date, in.ValidUntil, in.Currency, net, Open, p.ID); err != nil {
 		return Quotation{}, fmt.Errorf("sales: insert quotation %s: %w", id, err)
 	}
-	if err := insertItems(ctx, tx, "quotation_item", "quotation_id", p.TenantID, id, items); err != nil {
+	if err := insertItems(ctx, tx, "quotation_item", "quotation_id", p.TenantID, id, items, nil); err != nil {
 		return Quotation{}, err
 	}
 	q, err := loadQuotation(ctx, tx, id, false)

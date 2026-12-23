@@ -5775,8 +5775,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V253: a sales representative asks for a delivery date per sales order item, the order's date or later, when the order is created or an item added, and changes or clears it by a change of the order, kept as the item's date before and after; an item without one takes the order's, and each item's availability check, schedule lines, later line's delivery and planning demand go by its own day",
+        "r": "V253 · migration 000601 · internal/sales/item_dates.go, orders.go, items.go, order_items.go, order_change.go, leadtime.go, availability.go, schedule.go, deliveries.go, shipments.go, demand.go · internal/demandagent/forecast.go, internal/analytics/sales.go, internal/analytics/extract/openorders.go · requested_delivery_date on SalesItemCreate, SalesOrderItem, SalesOrderItemChange · SalesOrderChangeItem.requested_delivery_date_changed, _before, _after, change redated · 422 sales.invalid_requested_delivery_date on createSalesOrder, changeSalesOrder, createQuotation, changeQuotation · TestItemRequestedDates, TestItemRequestedDatesRefused, TestItemRequestedDatesDatabaseFailures, TestItemsCheckedOnTheirOwnDays, TestSalesOrderItemRequestedDeliveryRules, TestSalesOrderItemRequestedDeliveryRevert · ADR-0067 As built V253 (several requested dates in one item and the liquidity forecast by item not built) · scripts/walkthrough.sh step_order_item_dates",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, several requested delivery dates in one item (schedule lines asked for, each with its quantity) and the liquidity forecast dated by the items' own requested delivery dates, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

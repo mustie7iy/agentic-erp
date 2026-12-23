@@ -2822,3 +2822,87 @@ less than it allows (from memory, for the specialist).
   billed at the item's price beyond the order's value, and (b) does an
   item closed within its under-delivery tolerance leave the credit
   exposure and the open order value at once?
+
+### V253 Requested delivery date per order item (migration 000601)
+
+Approved list V253 (product owner 2026-12-02, 2026-12-20; "later: sales
+order variants", requested delivery date and schedule lines per item).
+SAP keeps a requested delivery date on each item's schedule line
+(VBEP-EDATU), which VA01 proposes from the header's (VBAK-VDATU) and a
+person may change per item (from memory, for the specialist).
+
+- `internal/sales/item_dates.go` (`itemDates`, `noItemDates`,
+  `ItemChangeInput.datesOnly`, `redateItems`, `redatedRecord`,
+  `writeItemDates`, `dateMoved`, `ItemRedated`); `orders.go`
+  (`OrderItem.Requested`, `Order.requestedOf`, `makeOrder` writes the
+  items' dates); `items.go` (`ItemInput.Requested`, `insertItems` writes
+  an order's items' dates); `order_items.go` (`addItems`,
+  `writeItemsAddedRemoved`: an item added asks for its own);
+  `order_change.go` (`ItemChangeInput.DateSet` and `Date`,
+  `ItemChange.DateChanged`, `RequestedBefore`, `RequestedAfter`;
+  `planItems` and `itemChangeable`: a date alone is no pricing;
+  `writeChange` writes the dates; `recheck` and `rechecked` check again
+  the items whose day changes); `leadtime.go` (`leadDays`, `leadDays.of`:
+  a lead time judged per item); `availability.go` (`allocate` per item);
+  `schedule.go`, `deliveries.go`, `shipments.go` (an item's later line on
+  its own day); `demand.go` (the planning run's demand due on the item's
+  day); `quotations.go`, `quotation_revision.go` (a quotation's item asks
+  for none). Outside the context, the readers that date an order's item
+  date it by its own day too: the demand agent's forecast
+  (`internal/demandagent/forecast.go`, the week an item is due in) and
+  the open orders of analytics, on the API path
+  (`internal/analytics/sales.go`) and in the store's extract
+  (`internal/analytics/extract/openorders.go`, `due_date` and
+  `past_due`); the fixture's `SalesItem.Requested` writes one.
+- Migration 000601: `sales.sales_order_item.requested_delivery_date`; the
+  trigger `sales_order_item_requested_delivery` (the order's date or
+  later, `sales_order_item_requested_delivery`; changed only with the
+  order's next change kept, of an order not cancelled,
+  `sales_order_item_requested_delivery_changed`, for the tables' owner
+  too); the grant of its update (03-data-model §3.29). Schema tests in
+  `db/sales_item_requested_delivery_test.go`; the down refuses while an
+  item has its own date.
+- Contract, additive, no new operation: `requested_delivery_date` on
+  `SalesItemCreate` (a sales order's item, on `createSalesOrder` and
+  `changeSalesOrder`'s `new_items`), on `SalesOrderItem` (read-only) and,
+  nullable, on `SalesOrderItemChange`; `SalesOrderChangeItem`'s
+  `requested_delivery_date_changed`, `_before` and `_after`, and the kind
+  `redated` (open enumeration). Refusals: 422
+  `sales.invalid_requested_delivery_date` naming
+  `items[i].requested_delivery_date` or `new_items[i]...` on
+  `createSalesOrder` and `changeSalesOrder`, and on `createQuotation` and
+  `changeQuotation`, whose items ask for none (the code added to both).
+- Walkthrough `step_order_item_dates`.
+- **Decided by default:** (1) an item asks for one day of its own, or
+  takes the order's (`Order.requestedOf`); the order's
+  `requested_delivery_date` stays, and a change of it moves the items
+  without a day of their own. Items wanted on different days are items of
+  their own; several requested days for one item (SAP's several schedule
+  lines asked for, each with its quantity) is remainder: the schedule
+  lines stay the availability check's, at most two, read from the item
+  (S2j3), now on the item's day; (2) the item's day is the one its
+  availability check, its schedule lines, what its outbound deliveries
+  take of a later line and the planning run's demand go by, by the
+  existing rules (S2j2-S2j5): nothing else reads a requested date to
+  refuse or allow a delivery, as before; (3) set when the order is created
+  directly or a change adds the item; an order from a quotation, or
+  captured (T90a), has items without, and a quotation's item asks for
+  none (refused rather than ignored): dates on quotation items copied to
+  the order are remainder; (4) changed or cleared by `changeSalesOrder`
+  per item, kept in the change's items with the date before and after; a
+  date alone is no pricing (the item is not priced again, its price
+  record not re-read) and is taken by an item something of which is
+  billed or delivered, while a removed item and one whose rest is
+  rejected are refused as for any change of them; a date the item has
+  already changes nothing (422 `sales.nothing_changed` when it is all the
+  change does); (5) a confirmed order with a plant checks again, by the
+  rules of a change of the order's date (S2j4), the items whose day
+  changes, their own or the order's: those of a material with a lead
+  time at the plant; (6) the database holds the day to the order's date
+  and to a kept change, as it holds the order's own date and the
+  delivery block (V259); (7) `SalesOrderChanged` carries no items and is
+  unchanged; the change's audit record counts the items it changed,
+  `redated` ones included; (8) the liquidity forecast (ADR-0051, As built
+  T53l1) still dates an open order's receipt from the order's requested
+  delivery date, one flow per order: splitting it by the items' own days
+  is remainder (listed for the product owner); (9) no web screen (January).

@@ -85,7 +85,8 @@ func itemInputs(items []gen.SalesItemCreate) []ItemInput {
 	out := make([]ItemInput, len(items))
 	for i, it := range items {
 		out[i] = ItemInput{ItemKey: apitypes.Ptr[string](it.ItemKey), MaterialID: apitypes.Ptr[uuid.UUID](it.MaterialID), Description: it.Description.Value, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit,
-			PriceUnit: it.PriceUnit.Or(0), AccountID: it.AccountID, TaxCode: apitypes.Ptr[string](it.TaxCode), TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction)}
+			PriceUnit: it.PriceUnit.Or(0), AccountID: it.AccountID, TaxCode: apitypes.Ptr[string](it.TaxCode), TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction),
+			Requested: apitypes.Ptr[time.Time](it.RequestedDeliveryDate)}
 		if p, ok := it.UnitPrice.Get(); ok {
 			out[i].UnitPrice = &Amount{Value: p.Amount, Currency: p.Currency}
 		}

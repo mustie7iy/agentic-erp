@@ -5983,6 +5983,7 @@ erDiagram
     uuid rejection_withdrawn_by "with rejection_withdrawn_in_change"
     text rejection_withdrawn_by_name "with rejection_withdrawn_in_change"
     text rejection_withdrawal_reason "with rejection_withdrawn_in_change"
+    date requested_delivery_date "optional, its own, on order_date or later (V253)"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -6338,6 +6339,16 @@ erDiagram
   something billed does not stop it. The item then changes as any other,
   while its rejection and withdrawal stay as they were made
   (`sales_order_item_rejection_kept`), for the tables' owner too.
+  V253 (migration 000601; ADR-0067 As built V253) adds
+  `requested_delivery_date`, the day the item itself is asked to be
+  delivered on, null for an item that takes its order's: its order's
+  `order_date` or later when written and when changed
+  (`sales_order_item_requested_delivery`, a trigger), and changed only in
+  the transaction that keeps the order's next change, of an order not
+  cancelled (`sales_order_item_requested_delivery_changed`), for the
+  tables' owner too; the application may update it. The availability
+  check, the schedule lines, what a delivery takes of a later line and the
+  planning run's demand read the item's own date, else the order's.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6365,7 +6376,11 @@ erDiagram
   `delivery_block_before`, `delivery_block_code_after`,
   `delivery_block_after`): each side a code with its description or
   neither, named only by a change that changed the block, and then to
-  another block or none (`sales_order_change_delivery_block`).
+  another block or none (`sales_order_change_delivery_block`). V253
+  (migration 000601) adds to an entry of `items` the item's own requested
+  delivery date before and after (`requested_delivery_date_changed`,
+  `_before`, `_after`), and the kind `redated`, a change of that date
+  alone, whose values before and after are the same.
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.quotation_revision` (T78a2, migration 000551): a revision of an

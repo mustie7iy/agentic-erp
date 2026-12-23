@@ -16,11 +16,12 @@ import (
 // SalesItem is an item SalesOrder writes: its item key ("": none), its
 // net amount in minor units of the order's currency, and its quantity in
 // EA and what is delivered of it, plain decimals ("": one, and all of
-// it).
+// it), and the day it asks to be delivered on (V253; "": its order's).
 type SalesItem struct {
 	Key                 string
 	Net                 int64
 	Quantity, Delivered string
+	Requested           string
 }
 
 // Customer writes an active business partner in the customer role alone
@@ -61,14 +62,14 @@ func (e Env) SalesOrderDue(tb testing.TB, legalEntity, customer uuid.UUID, curre
 		e.Tenant.ID, id, "SO"+id.String()[24:], legalEntity, customer, date, currency, net, status, e.Tenant.Human.ID, requested)
 	for i, it := range items {
 		pgtest.Exec(tb, `INSERT INTO sales.sales_order_item (tenant_id, sales_order_id, item_no, item_key, description, quantity, uom_code, unit_price, net_amount,
-				account_id, delivered_quantity)
-			SELECT $1, $2, $3, nullif($4, ''), 'Item', q, 'EA', $5, $5, a.id, coalesce(nullif($8, '')::numeric, q)
+				account_id, delivered_quantity, requested_delivery_date)
+			SELECT $1, $2, $3, nullif($4, ''), 'Item', q, 'EA', $5, $5, a.id, coalesce(nullif($8, '')::numeric, q), nullif($9, '')::date
 			FROM tenancy.legal_entity le
 			JOIN ledger.chart_of_accounts c ON c.tenant_id = le.tenant_id AND c.code = le.code
 			JOIN ledger.gl_account a ON a.chart_id = c.id AND a.number = '400000',
 			coalesce(nullif($7, '')::numeric, 1) q
 			WHERE le.tenant_id = $1 AND le.id = $6`,
-			e.Tenant.ID, id, i+1, it.Key, it.Net, legalEntity, it.Quantity, it.Delivered)
+			e.Tenant.ID, id, i+1, it.Key, it.Net, legalEntity, it.Quantity, it.Delivered, it.Requested)
 	}
 	return id
 }

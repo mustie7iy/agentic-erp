@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -159,19 +160,24 @@ func namedItems(in OrderChangeInput, withRemoved bool) map[int32]bool {
 // order's items are, on the order's date, and numbers them after the
 // order's highest; the order holds at most MaxOrderItems (422
 // sales.too_many_items naming new_items). A refusal names the request's
-// new_items[i]. An added item had nothing before it.
+// new_items[i]. An added item had nothing before it; it asks for its own
+// delivery date, the order's date or later, or none (V253, itemDates).
 func addItems(ctx context.Context, check itemCheck, o Order, items []OrderItem, changes []ItemChange, in []ItemInput) ([]OrderItem, []ItemChange, error) {
 	if len(o.Items)+len(in) > MaxOrderItems {
 		return nil, nil, problem.Invalid("sales.too_many_items", "new_items", fmt.Sprintf("Sales order %s has %d items; an order holds at most %d.",
 			o.DocumentNumber, len(o.Items), MaxOrderItems))
+	}
+	dates, err := itemDates("new_items", in, o.OrderDate)
+	if err != nil {
+		return nil, nil, err
 	}
 	// The highest number: items are numbered from 1 without a gap and never deleted.
 	added, err := priceAdded(ctx, check, int32(len(o.Items)), in)
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, it := range added {
-		items = append(items, OrderItem{Item: it, Delivered: "0", Billed: "0", Returned: "0"})
+	for i, it := range added {
+		items = append(items, OrderItem{Item: it, Delivered: "0", Billed: "0", Returned: "0", Requested: dates[i]})
 		changes = append(changes, addedRecord(it))
 	}
 	if len(standing(items)) == 0 {
@@ -206,12 +212,13 @@ func asNewItem(err error) error {
 func writeItemsAddedRemoved(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c changed, no int32) error {
 	var removed []int32
 	var added []Item
+	var dates []*time.Time
 	for _, ch := range c.changes {
 		switch ch.Kind {
 		case ItemRemoved:
 			removed = append(removed, ch.ItemNo)
 		case ItemAdded:
-			added = append(added, c.items[ch.ItemNo-1].Item)
+			added, dates = append(added, c.items[ch.ItemNo-1].Item), append(dates, c.items[ch.ItemNo-1].Requested)
 		}
 	}
 	if len(removed) > 0 {
@@ -221,7 +228,7 @@ func writeItemsAddedRemoved(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 		}
 	}
 	if len(added) > 0 {
-		return insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, o.ID, added)
+		return insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, o.ID, added, dates)
 	}
 	return nil
 }

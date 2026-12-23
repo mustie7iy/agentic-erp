@@ -66,10 +66,13 @@ type OrderItem struct {
 	Confirmed *string `json:"confirmed_quantity"`
 	// LeadTime is the part of Confirmed that rests on the material's
 	// replenishment lead time at the plant (S2j2), nil for none.
-	LeadTime        *LeadPart `json:"lead_time"`
-	Billed          string    `json:"billed_quantity"`
-	Returned        string    `json:"returned_quantity"`
-	RemovedInChange *int32    `json:"removed_in_change"`
+	LeadTime *LeadPart `json:"lead_time"`
+	// Requested is the day the item itself is asked to be delivered on
+	// (V253), nil when it takes its order's (Order.requestedOf).
+	Requested       *time.Time `json:"requested_delivery_date"`
+	Billed          string     `json:"billed_quantity"`
+	Returned        string     `json:"returned_quantity"`
+	RemovedInChange *int32     `json:"removed_in_change"`
 	// RejectedInChange is the change that rejected the item's undelivered
 	// rest (T78f), RejectedQuantity that rest in its unit, RejectionReasonCode
 	// its reason's code and RejectionReason the reason's description then,
@@ -87,6 +90,17 @@ type OrderItem struct {
 	Deliveries          []ItemDelivery       `json:"deliveries"`
 	Billings            []ItemBilling        `json:"billings"`
 	Credits             []ItemCredit         `json:"credits"`
+}
+
+// requestedOf is the day the item is asked to be delivered on (V253):
+// its own, else the order's, nil when neither asks for one. What the
+// availability check confirms of it, its schedule lines and what its
+// deliveries take of a later line are judged on this day.
+func (o Order) requestedOf(it OrderItem) *time.Time {
+	if it.Requested != nil {
+		return it.Requested
+	}
+	return o.DeliveryDate
 }
 
 // Standing are the order's items that are not removed (T78e): those its
@@ -193,6 +207,7 @@ func orderQuery(extra string) string {
 				'confirmed_quantity', trim_scale(t.confirmed_quantity)::text, 'lead_time', CASE WHEN t.lead_time_quantity IS NOT NULL THEN
 					json_build_object('quantity', trim_scale(t.lead_time_quantity)::text, 'date', to_char(t.lead_time_date, 'YYYY-MM-DD"T00:00:00Z"'),
 					'later', t.lead_time_later) END,
+				'requested_delivery_date', to_char(t.requested_delivery_date, 'YYYY-MM-DD"T00:00:00Z"'),
 				'billed_quantity', trim_scale(t.billed_quantity)::text,
 				'returned_quantity', trim_scale(t.returned_quantity)::text, 'removed_in_change', t.removed_in_change,
 				'rejected_in_change', t.rejected_in_change, 'rejected_quantity', trim_scale(t.rejected_quantity)::text,
@@ -359,7 +374,11 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 	if err != nil {
 		return Order{}, err
 	}
-	if err := deliveryDateFrom(in.DeliveryDate, src.doc.date); err != nil {
+	if err := deliveryDateFrom("requested_delivery_date", in.DeliveryDate, src.doc.date); err != nil {
+		return Order{}, err
+	}
+	dates, err := itemDates("items", in.Items, src.doc.date)
+	if err != nil {
 		return Order{}, err
 	}
 	number, err := e.number(ctx, src.doc.le.ID, OrderRange, src.doc.date)
@@ -380,7 +399,7 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 		p.ID, in.DeliveryDate, unitID(src.doc.plant), block.code, block.description); err != nil {
 		return Order{}, fmt.Errorf("sales: insert sales order %s: %w", id, err)
 	}
-	if err := insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, id, src.items); err != nil {
+	if err := insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, id, src.items, dates); err != nil {
 		return Order{}, err
 	}
 	o, err := loadOrder(ctx, tx, id, false)
