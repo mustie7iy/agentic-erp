@@ -50,7 +50,7 @@ func (e *Endpoints) partnerFunctions(ctx context.Context, le tenancy.Entity, in 
 	out := make([]PartnerFunction, len(in))
 	count := map[string]int{}
 	for i, f := range in {
-		c, err := e.functionParty(ctx, le, i, f)
+		c, err := e.functionParty(ctx, le, fmt.Sprintf("partner_functions[%d].partner_id", i), f)
 		if err != nil {
 			return nil, err
 		}
@@ -115,8 +115,7 @@ func invalidFunction(field, code, message string) error {
 // become, is also set up in the company and not blocked for posting
 // there (partner.Customer.Usable), while goods are shipped and invoices
 // addressed to a customer the company does not post to.
-func (e *Endpoints) functionParty(ctx context.Context, le tenancy.Entity, i int, f PartnerFunction) (partner.Customer, error) {
-	field := fmt.Sprintf("partner_functions[%d].partner_id", i)
+func (e *Endpoints) functionParty(ctx context.Context, le tenancy.Entity, field string, f PartnerFunction) (partner.Customer, error) {
 	c, ok, err := e.CustomerData.Customer(ctx, f.PartnerID, le.ID)
 	if err != nil {
 		return partner.Customer{}, fmt.Errorf("sales: %s party %s: %w", f.Function, f.PartnerID, err)

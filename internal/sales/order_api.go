@@ -27,7 +27,7 @@ func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, 
 		for j, it := range o.Items {
 			items[j] = it.Item
 		}
-		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: items}
+		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: items, parties: o.Parties.all()}
 		if o.PlantID != nil {
 			plants = append(plants, *o.PlantID)
 		}
@@ -49,6 +49,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 	out := gen.SalesOrder{ID: o.ID, Version: o.Version, CreatedAt: o.CreatedAt, CreatedBy: o.CreatedBy, UpdatedAt: o.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(o.UpdatedBy), DocumentNumber: o.DocumentNumber, LegalEntityID: o.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: o.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
+		ShipTo: orderParty(o.Parties.ShipTo, refs), BillTo: orderParty(o.Parties.BillTo, refs), Payer: orderParty(o.Parties.Payer, refs),
 		QuotationID: apitypes.OptUUID(o.QuotationID), QuotationNumber: apitypes.OptString(o.QuotationNumber), OrderDate: o.OrderDate,
 		Currency: o.Currency, PaymentTermCode: o.PaymentTermCode, NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), Status: o.Status,
 		CreditBlock: o.CreditBlock, CreditReleasedBy: apitypes.OptUUID(o.CreditReleasedBy),
@@ -76,6 +77,13 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		out.Items[i] = orderItemAPI(it, o, refs)
 	}
 	return out
+}
+
+// orderParty is a party of the order as the API gives it, by its
+// number and current name.
+func orderParty(id uuid.UUID, refs references) gen.SalesOrderParty {
+	p := refs.partners[id]
+	return gen.SalesOrderParty{PartnerID: id, PartnerNumber: p.Number, PartnerName: p.Name}
 }
 
 // orderItemAPI is an item of the order as the API gives it.
@@ -138,7 +146,8 @@ func (e *Endpoints) CreateSalesOrder(ctx context.Context, req *gen.SalesOrderCre
 	in := OrderInput{QuotationID: apitypes.Ptr[uuid.UUID](req.QuotationID), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
 		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency),
 		PaymentTermCode: apitypes.Ptr[string](req.PaymentTermCode), DeliveryDate: apitypes.Ptr[time.Time](req.RequestedDeliveryDate),
-		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID)}
+		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID), ShipTo: apitypes.Ptr[uuid.UUID](req.ShipToID), BillTo: apitypes.Ptr[uuid.UUID](req.BillToID),
+		Payer: apitypes.Ptr[uuid.UUID](req.PayerID)}
 	if req.Items != nil {
 		in.Items = itemInputs(req.Items)
 	}

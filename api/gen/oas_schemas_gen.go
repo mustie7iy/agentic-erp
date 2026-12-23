@@ -134892,6 +134892,15 @@ type SalesOrder struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the goods go to (V251), as `ship_to_id` of `createSalesOrder` set it; the customer for an
+	// order created before V251.
+	ShipTo SalesOrderParty `json:"ship_to"`
+	// The party the invoices are addressed to (V251), as `bill_to_id` set it; the customer for an order
+	// created before V251. Not yet on the billing document, which is still addressed to the customer.
+	BillTo SalesOrderParty `json:"bill_to"`
+	// The party that pays (V251), as `payer_id` set it; the customer for an order created before V251. Not
+	// yet the billing document's, whose open item is still the customer's.
+	Payer SalesOrderParty `json:"payer"`
 	// The quotation the order was created from (`GET /v1/quotations/{id}`); absent for an order created
 	// directly.
 	QuotationID OptUUID `json:"quotation_id"`
@@ -135022,6 +135031,21 @@ func (s *SalesOrder) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *SalesOrder) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetShipTo returns the value of ShipTo.
+func (s *SalesOrder) GetShipTo() SalesOrderParty {
+	return s.ShipTo
+}
+
+// GetBillTo returns the value of BillTo.
+func (s *SalesOrder) GetBillTo() SalesOrderParty {
+	return s.BillTo
+}
+
+// GetPayer returns the value of Payer.
+func (s *SalesOrder) GetPayer() SalesOrderParty {
+	return s.Payer
 }
 
 // GetQuotationID returns the value of QuotationID.
@@ -135202,6 +135226,21 @@ func (s *SalesOrder) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *SalesOrder) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetShipTo sets the value of ShipTo.
+func (s *SalesOrder) SetShipTo(val SalesOrderParty) {
+	s.ShipTo = val
+}
+
+// SetBillTo sets the value of BillTo.
+func (s *SalesOrder) SetBillTo(val SalesOrderParty) {
+	s.BillTo = val
+}
+
+// SetPayer sets the value of Payer.
+func (s *SalesOrder) SetPayer(val SalesOrderParty) {
+	s.Payer = val
 }
 
 // SetQuotationID sets the value of QuotationID.
@@ -136077,6 +136116,25 @@ type SalesOrderCreate struct {
 	PlantID OptUUID `json:"plant_id"`
 	// The items, numbered in this order from 1. Required without `quotation_id`, refused with it.
 	Items []SalesItemCreate `json:"items"`
+	// The party the goods go to (V251). The customer's sales data in the order's company
+	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `ship_to` parties,
+	// or the customer itself when they name none (422 `request.validation_failed`, field code
+	// `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the default ship-to
+	// party, else the customer itself. Kept as created, with the order (V251).
+	ShipToID OptUUID `json:"ship_to_id"`
+	// The party the invoices are addressed to (V251). The customer's sales data in the order's company
+	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `bill_to` parties,
+	// or the customer itself when they name none (422 `request.validation_failed`, field code
+	// `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the bill-to party,
+	// else the customer itself. Kept as created, with the order (V251).
+	BillToID OptUUID `json:"bill_to_id"`
+	// The party that pays the invoices (V251). The customer's sales data in the order's company
+	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `payer` parties, or
+	// the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`).
+	// An active customer with data in the company, not blocked for posting there (422
+	// `sales.customer_not_usable`). Absent: the payer, else the customer itself. Kept as created, with the
+	// order (V251).
+	PayerID OptUUID `json:"payer_id"`
 }
 
 // GetQuotationID returns the value of QuotationID.
@@ -136119,6 +136177,21 @@ func (s *SalesOrderCreate) GetItems() []SalesItemCreate {
 	return s.Items
 }
 
+// GetShipToID returns the value of ShipToID.
+func (s *SalesOrderCreate) GetShipToID() OptUUID {
+	return s.ShipToID
+}
+
+// GetBillToID returns the value of BillToID.
+func (s *SalesOrderCreate) GetBillToID() OptUUID {
+	return s.BillToID
+}
+
+// GetPayerID returns the value of PayerID.
+func (s *SalesOrderCreate) GetPayerID() OptUUID {
+	return s.PayerID
+}
+
 // SetQuotationID sets the value of QuotationID.
 func (s *SalesOrderCreate) SetQuotationID(val OptUUID) {
 	s.QuotationID = val
@@ -136157,6 +136230,21 @@ func (s *SalesOrderCreate) SetPlantID(val OptUUID) {
 // SetItems sets the value of Items.
 func (s *SalesOrderCreate) SetItems(val []SalesItemCreate) {
 	s.Items = val
+}
+
+// SetShipToID sets the value of ShipToID.
+func (s *SalesOrderCreate) SetShipToID(val OptUUID) {
+	s.ShipToID = val
+}
+
+// SetBillToID sets the value of BillToID.
+func (s *SalesOrderCreate) SetBillToID(val OptUUID) {
+	s.BillToID = val
+}
+
+// SetPayerID sets the value of PayerID.
+func (s *SalesOrderCreate) SetPayerID(val OptUUID) {
+	s.PayerID = val
 }
 
 // SalesOrderHeaders wraps SalesOrder with response headers.
@@ -136790,6 +136878,47 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 }
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
+
+// A party a sales order names for a partner function (V251).
+// Ref: #/components/schemas/SalesOrderParty
+type SalesOrderParty struct {
+	// The party (`GET /v1/business-partners/{id}`): the customer itself or another customer.
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The party's business partner number.
+	PartnerNumber string `json:"partner_number"`
+	// The party's name, as it is now.
+	PartnerName string `json:"partner_name"`
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *SalesOrderParty) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *SalesOrderParty) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *SalesOrderParty) GetPartnerName() string {
+	return s.PartnerName
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *SalesOrderParty) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *SalesOrderParty) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *SalesOrderParty) SetPartnerName(val string) {
+	s.PartnerName = val
+}
 
 // The item of a sales order whose rejection is withdrawn (`withdrawSalesOrderItemRejection`, T78g),
 // and why.

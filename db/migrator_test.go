@@ -114,8 +114,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // schedule line changed or deleted) and of 000596 and 000595 (an order
 // item's catalog item), uaemust's of 000598 and 000597 (what an
 // e-invoice's customer document is) and partners' of 000599 (customers'
-// contact persons) and 000600 (customers' partner functions) revert what
-// their ups added,
+// contact persons), 000600 (customers' partner functions) and 000601
+// (sales orders' parties) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -224,6 +224,7 @@ func TestDownsRevert(t *testing.T) {
 			"customer_document", ""},
 		{[]string{"000599_partner_contact_person"}, "partner", "contact_person", "name", ""},
 		{[]string{"000600_sales_customer_partner_function"}, "sales", "customer_partner_function", "partner_id", ""},
+		{[]string{"000601_sales_order_parties"}, "sales", "sales_order", "ship_to_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

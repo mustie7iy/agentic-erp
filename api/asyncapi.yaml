@@ -6838,6 +6838,9 @@ components:
         version: {type: integer, description: "The order's version after the change."}
         changes: {type: integer, description: "How many changes the order has had (`changeSalesOrder`, T78d); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
         requested_delivery_date: {type: [string, 'null'], format: date, description: "The day the customer asks to be delivered on; null when none is asked for (T78d)."}
+        ship_to_id: {type: string, format: uuid, description: "The order's ship-to party (V251): the customer itself or one of its sales data's ship-to parties, by id alone. Always given from V251 on, the customer for an order created before; not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
+        bill_to_id: {type: string, format: uuid, description: "The order's bill-to party (V251), as `ship_to_id` names its ship-to party."}
+        payer_id: {type: string, format: uuid, description: "The order's payer (V251), as `ship_to_id` names its ship-to party."}
     SalesOrderCreditBlockedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, gross_amount, checked_amount, limit, exposure, version]

@@ -74943,6 +74943,17 @@ components:
           maxItems: 999
           items: {$ref: "#/components/schemas/SalesItemCreate"}
           description: "The items, numbered in this order from 1. Required without `quotation_id`, refused with it."
+        ship_to_id: {type: string, format: uuid, description: "The party the goods go to (V251). The customer's sales data in the order's company (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `ship_to` parties, or the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the default ship-to party, else the customer itself. Kept as created, with the order (V251)."}
+        bill_to_id: {type: string, format: uuid, description: "The party the invoices are addressed to (V251). The customer's sales data in the order's company (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `bill_to` parties, or the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the bill-to party, else the customer itself. Kept as created, with the order (V251)."}
+        payer_id: {type: string, format: uuid, description: "The party that pays the invoices (V251). The customer's sales data in the order's company (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `payer` parties, or the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`). An active customer with data in the company, not blocked for posting there (422 `sales.customer_not_usable`). Absent: the payer, else the customer itself. Kept as created, with the order (V251)."}
+    SalesOrderParty:
+      type: object
+      description: "A party a sales order names for a partner function (V251)."
+      required: [partner_id, partner_number, partner_name]
+      properties:
+        partner_id: {type: string, format: uuid, description: "The party (`GET /v1/business-partners/{id}`): the customer itself or another customer.", readOnly: true}
+        partner_number: {type: string, description: "The party's business partner number.", readOnly: true}
+        partner_name: {type: string, description: "The party's name, as it is now.", readOnly: true}
     SalesOrderScheduleLine:
       type: object
       description: "A quantity of a sales order item confirmed for delivery on a day (S2j3)."
@@ -75201,8 +75212,8 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, order_date,
-            currency, payment_term_code, net_amount, status, credit_block, changes, items, complete]
+          required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, ship_to, bill_to, payer,
+            order_date, currency, payment_term_code, net_amount, status, credit_block, changes, items, complete]
           properties:
             document_number: {type: string, description: "The document number, from the company's `sales_order` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that took the order.", readOnly: true}
@@ -75211,6 +75222,9 @@ components:
             customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
             customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
             customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            ship_to: {$ref: "#/components/schemas/SalesOrderParty", description: "The party the goods go to (V251), as `ship_to_id` of `createSalesOrder` set it; the customer for an order created before V251."}
+            bill_to: {$ref: "#/components/schemas/SalesOrderParty", description: "The party the invoices are addressed to (V251), as `bill_to_id` set it; the customer for an order created before V251. Not yet on the billing document, which is still addressed to the customer."}
+            payer: {$ref: "#/components/schemas/SalesOrderParty", description: "The party that pays (V251), as `payer_id` set it; the customer for an order created before V251. Not yet the billing document's, whose open item is still the customer's."}
             quotation_id: {type: string, format: uuid, description: "The quotation the order was created from (`GET /v1/quotations/{id}`); absent for an order created directly.", readOnly: true}
             quotation_number: {type: string, description: "The quotation's document number; absent, as `quotation_id` is, for an order created directly.", readOnly: true}
             order_date: {type: string, format: date, description: "The day the order was created: the company's date in its time zone.", readOnly: true}
@@ -75260,6 +75274,9 @@ components:
           customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
           customer_number: BP100042
           customer_name: Northwind Traders
+          ship_to: {partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d43", partner_number: BP100043, partner_name: Northwind Halifax Dock}
+          bill_to: {partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42", partner_number: BP100042, partner_name: Northwind Traders}
+          payer: {partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42", partner_number: BP100042, partner_name: Northwind Traders}
           quotation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
           quotation_number: QT100001
           order_date: "2026-11-19"

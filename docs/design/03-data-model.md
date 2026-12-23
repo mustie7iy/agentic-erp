@@ -6254,6 +6254,12 @@ erDiagram
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
   update the record's three columns.
+  V251 (migration 000601; ADR-0067 As built V251) adds the order's
+  ship-to, bill-to and payer parties, `ship_to_id`, `bill_to_id` and
+  `payer_id` (the partner context's, no foreign key, as `customer_id`
+  has none): all three or, on an order created before V251, none, each
+  of whose parties is then its customer (`sales_order_parties_check`).
+  They are set when the order is created and never updated.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`

@@ -38,6 +38,9 @@ type references struct {
 type named struct {
 	legalEntity, customer uuid.UUID
 	items                 []Item
+	// parties are further partners it names by id: a sales order's
+	// ship-to, bill-to and payer parties (V251).
+	parties []uuid.UUID
 }
 
 // references reads what the documents name by id, once for all of them.
@@ -48,6 +51,7 @@ func (e *Endpoints) references(ctx context.Context, docs []named) (references, e
 		if d.customer != uuid.Nil { // a general price names none
 			partners = append(partners, d.customer)
 		}
+		partners = append(partners, d.parties...)
 		for _, it := range d.items {
 			accounts = append(accounts, it.AccountID)
 		}

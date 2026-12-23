@@ -5642,6 +5642,20 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V251: a sales order names its ship-to, bill-to and payer parties, each function's default in the customer's sales data in the company or another of its parties the request names, the customer itself where they name none; checked when the order is created and kept as created; published by id",
+        "r": "V251 · ADR-0067 As built V251 · 03-data-model §3.29 · migration 000601 (sales.sales_order ship_to_id, bill_to_id, payer_id, sales_order_parties_check) · createSalesOrder ship_to_id, bill_to_id, payer_id; SalesOrder.ship_to, bill_to, payer; SalesOrderChanged.ship_to_id, bill_to_id, payer_id · TestOrderParties, TestOrderPartyRefusals, TestDatabaseFailures, TestSalesOrderPartyRules, TestSalesOrderPartiesDownRefused · walkthrough step_order_parties (step 182)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "V251 billing: a billing document addressed to its order's bill-to party and its open item posted to the order's payer (receivables, credit exposure and dunning follow the payer)",
+        "r": "V251 · ADR-0067 As built V251, decision 7",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "later: customer master variants: sales-area data beyond the price group and the partner functions, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",

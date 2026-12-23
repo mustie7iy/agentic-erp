@@ -2723,7 +2723,8 @@ Decisions by default (for the product owner's digest):
    party blocked later stays named, and a sales order checks the parties
    it takes when it is created (V251).
 
-Not built: the parties on sales orders and billing (V251); further
+Not built: the parties on sales orders (since built: V251, below) and on
+billing; further
 functions (contact person, sales employee, forwarding agent); functions
 by division or distribution channel, which the model does not have.
 
@@ -2786,3 +2787,67 @@ Tests: `TestTakeOverFunctions` (with a change kept while it waits),
 `TestMigratedPayerBlockedEarlier`, `TestMigratedCustomers`.
 Walkthrough: `migrated_customers` (Fundy's ship-to party Hudson
 Outfitters).
+
+### V251 Ship-to, bill-to and payer parties on sales orders (migration 000601)
+
+Approved list V251 (product owner 2026-12-02, functional work resumed
+2026-12-20), following V230: a sales order names the party its goods go
+to, the party its invoices are addressed to and the party that pays them,
+as SAP's order partners take them from the customer's partner functions
+of the sales area (from memory, for the specialist).
+
+- `internal/sales/order_parties.go` (`orderParties`, `choose`,
+  `customerFunctions`); `MakeOrder` takes them after the customer and the
+  payment term; `functionParty` takes the request's field, which the
+  sales data's set and the order both name.
+- Migration 000601: `ship_to_id`, `bill_to_id` and `payer_id` on
+  `sales.sales_order` (03-data-model §3.29); schema tests in
+  `db/sales_order_parties_test.go`.
+- Contract: `ship_to_id`, `bill_to_id` and `payer_id` on
+  `SalesOrderCreate`; `ship_to`, `bill_to` and `payer`
+  (`SalesOrderParty`: id, number, current name) on `SalesOrder`;
+  `SalesOrderChanged.ship_to_id`, `bill_to_id` and `payer_id` (additive,
+  not required). No new operation, no new problem code.
+
+Decisions by default (for the product owner's digest):
+
+1. The parties are taken when the order is created and kept as created,
+   as the order's payment term is: a later change of the customer's
+   sales data does not move an order's goods or invoices. A change of an
+   order's parties (`changeSalesOrder`) is not built.
+2. A party the request does not name is its function's default in the
+   customer's sales data in the order's company: the default ship-to
+   party, the bill-to party, the payer; the customer itself where the
+   sales data name none or the customer has none there (V230 decision 2).
+3. A party the request names must be one of the sales data's parties of
+   the function, or the customer itself when they name none: any other,
+   the customer itself among them when the sales data name others, is
+   refused (422 `request.validation_failed`, field code `not_a_party`,
+   naming `ship_to_id`, `bill_to_id` or `payer_id`), so an order never
+   goes to a party the customer's master data do not hold.
+4. A party other than the customer is checked when the order is created,
+   as the sales data check it (V230 decision 4): an active customer, a
+   payer also set up in the company and not blocked for posting there (422
+   `sales.customer_not_usable` naming the field). The customer itself is
+   checked as before.
+5. An order created before V251 has no parties stored; each of its
+   parties is its customer, which is what it was billed to. The columns
+   are all three set or none (`sales_order_parties_check`); the down
+   refuses an order whose parties are not its customer.
+6. The response names each party by number and current name, as it
+   names the customer; the audit record and the event name them by id
+   alone (product owner 2026-11-05: no names in events).
+7. Billing is unchanged: the billing document is addressed to the
+   order's customer and its open item is the customer's. Billing the
+   bill-to party and posting the open item to the payer change
+   receivables, the credit exposure and dunning, so they are a slice of
+   their own (tracker), which the credit lane's work touches.
+
+The customer's sales data are read without a lock: an order created
+while the set changes takes the set before or after the change, and its
+parties are checked as they are then.
+
+Tests: `TestOrderParties`, `TestOrderPartyRefusals`, the order calls of
+`TestDatabaseFailures`, `TestSalesOrderPartyRules`,
+`TestSalesOrderPartiesDownRefused` and `TestDownsRevert`.
+Walkthrough: `step_order_parties` (step 182).
