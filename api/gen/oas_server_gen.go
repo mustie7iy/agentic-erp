@@ -5485,6 +5485,20 @@ type Handler interface {
 	//
 	// GET /v1/credit-loss-runs/{id}
 	GetCreditLossRun(ctx context.Context, params GetCreditLossRunParams) (GetCreditLossRunRes, error)
+	// GetCreditLossRunReport implements getCreditLossRunReport operation.
+	//
+	// The report of an expected credit loss run (ADR-0063 As built V020), computed on read from what the
+	// run keeps: the company by code and name, the provision matrix as the run applied it (its version and
+	// buckets), the run's totals, a row per bucket and rate group (customers in no group first, then by
+	// group code) with its customers, debit items, the credit set against them, the base, the rate and the
+	// allowance, the rows adding up to the run's totals; and the movement of the allowance: from the run
+	// it was posted against (`previous_*`, absent for the company's first run) to the run's own, and the
+	// change, posted (`posted` true) or, for a computed run, what posting it now would post against the
+	// company's run in force (`posted` false; a run whose key date is before the run in force's is not
+	// posted). One of a company the caller may not act in is not found (404).
+	//
+	// GET /v1/credit-loss-runs/{id}/report
+	GetCreditLossRunReport(ctx context.Context, params GetCreditLossRunReportParams) (GetCreditLossRunReportRes, error)
 	// GetCreditMemoRequest implements getCreditMemoRequest operation.
 	//
 	// One credit memo request (ADR-0067, As built T85c) with its company's code and name, its customer's
@@ -9727,6 +9741,28 @@ type Handler interface {
 	//
 	// POST /v1/billing-documents/{id}:post
 	PostBillingDocument(ctx context.Context, req OptBillingDocumentPost, params PostBillingDocumentParams) (PostBillingDocumentRes, error)
+	// PostCreditLossRun implements postCreditLossRun operation.
+	//
+	// Posts a computed expected credit loss run (ADR-0063 As built V020): only the change of the allowance
+	// is posted, from the allowance of the company's run in force (the run posted last and not reversed;
+	// none for the company's first run, an allowance of zero) to the run's own, on the run's key date, in
+	// the company's currency: an increase debits the impairment loss account
+	// (`account_determination.credit_loss_expense`) and credits the allowance account
+	// (`credit_loss_allowance`), a decrease the other way round, and a change of zero posts no entry. The
+	// run becomes the company's run in force (`posted`, with `posting`) and the run it was posted against
+	// `superseded`. The key date's period must be open in every ledger the company keeps, for a change of
+	// zero too (409 `ledger.period_not_open`). Refused: a run not computed (409
+	// `receivables.credit_loss_run_not_computed`), a key date before the run in force's (409
+	// `receivables.credit_loss_run_out_of_order`; one on the same day is posted against it), a company
+	// whose configuration names no credit loss accounts (409 `receivables.no_credit_loss_accounts`), a
+	// version the client did not read (`If-Match`, 412 `request.version_mismatch`). The company's runs are
+	// held while a run is posted or reversed, so two of one company follow one another. A run of a company
+	// the caller cannot act in is answered as missing (404). What the ledger refuses of the entry refuses
+	// the posting. Audited and published as CreditLossRunChanged, for the run and for the run it
+	// supersedes. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs/{id}:post
+	PostCreditLossRun(ctx context.Context, params PostCreditLossRunParams) (PostCreditLossRunRes, error)
 	// PostCreditMemoRequest implements postCreditMemoRequest operation.
 	//
 	// Posts an `approved` credit memo request, once (ADR-0067, As built T85d), at the version the caller
@@ -11359,6 +11395,23 @@ type Handler interface {
 	//
 	// POST /v1/asset-transfers/{id}:reverse
 	ReverseAssetTransfer(ctx context.Context, req *AssetTransferReverse, params ReverseAssetTransferParams) (ReverseAssetTransferRes, error)
+	// ReverseCreditLossRun implements reverseCreditLossRun operation.
+	//
+	// Reverses the company's expected credit loss run in force (ADR-0063 As built V020): its entry is
+	// reversed through the ledger on the run's key date, so the period must still be open in every ledger
+	// the company keeps (409 `ledger.period_not_open`); a run that posted a change of zero has no entry to
+	// reverse, and is held to the period all the same. The run is kept, `reversed`, with who reversed it,
+	// when and why (`reversal`), and the run it superseded is in force again, so the ledger's allowance is
+	// that run's and the company's next run is posted against it. Only the run in force is reversed (409
+	// `receivables.credit_loss_run_not_in_force` for a run computed, superseded or reversed: the later
+	// runs are reversed first), at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`). `reason` is a text of 1 to 200 characters, not white space alone (422
+	// `request.validation_failed`). A run of a company the caller cannot act in is answered as missing
+	// (404). What the ledger refuses of the reversal refuses it. Audited and published as
+	// CreditLossRunChanged, for the run and for the run back in force. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs/{id}:reverse
+	ReverseCreditLossRun(ctx context.Context, req *CreditLossRunReverse, params ReverseCreditLossRunParams) (ReverseCreditLossRunRes, error)
 	// ReverseCustomerDownPayment implements reverseCustomerDownPayment operation.
 	//
 	// Undoes the receipt of a down payment not cleared against an invoice (status `reversed`, final): the

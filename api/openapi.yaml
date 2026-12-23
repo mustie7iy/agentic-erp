@@ -36104,6 +36104,229 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}:post":
+    post:
+      operationId: postCreditLossRun
+      tags:
+        - receivables
+      summary: Post an expected credit loss run
+      description: "Posts a computed expected credit loss run (ADR-0063 As built V020): only the change of the allowance is posted, from the allowance of the company's run in force (the run posted last and not reversed; none for the company's first run, an allowance of zero) to the run's own, on the run's key date, in the company's currency: an increase debits the impairment loss account (`account_determination.credit_loss_expense`) and credits the allowance account (`credit_loss_allowance`), a decrease the other way round, and a change of zero posts no entry. The run becomes the company's run in force (`posted`, with `posting`) and the run it was posted against `superseded`. The key date's period must be open in every ledger the company keeps, for a change of zero too (409 `ledger.period_not_open`). Refused: a run not computed (409 `receivables.credit_loss_run_not_computed`), a key date before the run in force's (409 `receivables.credit_loss_run_out_of_order`; one on the same day is posted against it), a company whose configuration names no credit loss accounts (409 `receivables.no_credit_loss_accounts`), a version the client did not read (`If-Match`, 412 `request.version_mismatch`). The company's runs are held while a run is posted or reversed, so two of one company follow one another. A run of a company the caller cannot act in is answered as missing (404). What the ledger refuses of the entry refuses the posting. Audited and published as CreditLossRunChanged, for the run and for the run it supersedes. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.currency_mismatch
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_tax_code
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.ledger_not_kept
+        - ledger.ledger_or_group
+        - ledger.ledger_specific_reconciliation
+        - ledger.legal_entity_not_active
+        - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
+        - ledger.no_fx_account
+        - ledger.no_gr_ir_account
+        - ledger.no_tax_rate
+        - ledger.output_tax_mismatch
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.rate_not_recordable
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.tax_base_inconsistent
+        - ledger.tax_base_mismatch
+        - ledger.tax_base_not_import
+        - ledger.tax_code_components
+        - ledger.tax_code_off_leading
+        - ledger.tax_date_in_return
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unbalanced
+        - ledger.unknown_currency
+        - ledger.unknown_ledger
+        - ledger.unknown_ledger_group
+        - ledger.unknown_tax_code
+        - ledger.unknown_unit
+        - ledger.zero_amount
+        - ledger.zero_tax_base
+        - receivables.credit_loss_run_not_computed
+        - receivables.credit_loss_run_out_of_order
+        - receivables.no_credit_loss_accounts
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The run, posted."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}:reverse":
+    post:
+      operationId: reverseCreditLossRun
+      tags:
+        - receivables
+      summary: Reverse an expected credit loss run
+      description: "Reverses the company's expected credit loss run in force (ADR-0063 As built V020): its entry is reversed through the ledger on the run's key date, so the period must still be open in every ledger the company keeps (409 `ledger.period_not_open`); a run that posted a change of zero has no entry to reverse, and is held to the period all the same. The run is kept, `reversed`, with who reversed it, when and why (`reversal`), and the run it superseded is in force again, so the ledger's allowance is that run's and the company's next run is posted against it. Only the run in force is reversed (409 `receivables.credit_loss_run_not_in_force` for a run computed, superseded or reversed: the later runs are reversed first), at the version the client read (`If-Match`, 412 `request.version_mismatch`). `reason` is a text of 1 to 200 characters, not white space alone (422 `request.validation_failed`). A run of a company the caller cannot act in is answered as missing (404). What the ledger refuses of the reversal refuses it. Audited and published as CreditLossRunChanged, for the run and for the run back in force. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.already_reversed
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cannot_reverse_reversal
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_cleared
+        - ledger.entry_is_copy
+        - ledger.entry_owned_elsewhere
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.legal_entity_not_active
+        - ledger.no_fiscal_period
+        - ledger.no_price_difference_account
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_unit
+        - receivables.credit_loss_run_not_in_force
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the run is reversed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditLossRunReverse"
+            examples:
+              paid_after_key_date:
+                summary: A customer paid after the key date
+                value:
+                  reason: A large customer paid after the key date; the year end is run again.
+      responses:
+        "200":
+          description: "The run, reversed."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}/report":
+    get:
+      operationId: getCreditLossRunReport
+      tags:
+        - receivables
+      summary: Read an expected credit loss run's report
+      description: "The report of an expected credit loss run (ADR-0063 As built V020), computed on read from what the run keeps: the company by code and name, the provision matrix as the run applied it (its version and buckets), the run's totals, a row per bucket and rate group (customers in no group first, then by group code) with its customers, debit items, the credit set against them, the base, the rate and the allowance, the rows adding up to the run's totals; and the movement of the allowance: from the run it was posted against (`previous_*`, absent for the company's first run) to the run's own, and the change, posted (`posted` true) or, for a computed run, what posting it now would post against the company's run in force (`posted` false; a run whose key date is before the run in force's is not posted). One of a company the caller may not act in is not found (404)."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The run's report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRunReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/customer-account-statement:
     get:
       operationId: getCustomerAccountStatement
@@ -81095,8 +81318,8 @@ components:
             key_date: {type: string, format: date, description: "The date whose open customer items the run provides for.", readOnly: true}
             status:
               type: string
-              x-extensible-enum: [computed]
-              description: "`computed`: the allowance is computed and nothing is posted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [computed, posted, superseded, reversed]
+              description: "`computed`: the allowance is computed and nothing is posted; `posted`: the company's run in force, whose allowance the ledger holds; `superseded`: posted, and a later run posted against it; `reversed`: its posting reversed. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             matrix_version: {type: integer, format: int32, minimum: 1, description: "The version of the company's matrix the run used.", readOnly: true}
             aging_days:
@@ -81116,6 +81339,100 @@ components:
               items: {$ref: "#/components/schemas/CreditLossRunBucket"}
               description: "Every bucket of the run, in its order, with its lines' sums."
               readOnly: true
+            posting: {$ref: "#/components/schemas/CreditLossRunPosting"}
+            reversal: {$ref: "#/components/schemas/CreditLossRunReversal"}
+    CreditLossRunPosting:
+      type: object
+      description: "How a run was posted (`postCreditLossRun`); absent while it is computed."
+      readOnly: true
+      required: [previous_allowance, change, posted_at, posted_by]
+      properties:
+        previous_run_id: {type: string, format: uuid, description: "The run in force it was posted against; absent for the company's first.", readOnly: true}
+        previous_key_date: {type: string, format: date, description: "That run's key date.", readOnly: true}
+        previous_allowance: {$ref: "#/components/schemas/Money", description: "That run's allowance; zero for the company's first."}
+        change: {$ref: "#/components/schemas/Money", description: "What was posted: the run's allowance less `previous_allowance`; negative for a decrease."}
+        journal_entry_id: {type: string, format: uuid, description: "The entry posting the change, on the key date; absent for a change of zero.", readOnly: true}
+        journal_entry_number: {type: string, description: "Its document number.", readOnly: true}
+        posted_at: {type: string, format: date-time, description: "When it was posted.", readOnly: true}
+        posted_by: {type: string, format: uuid, description: "Who posted it.", readOnly: true}
+    CreditLossRunReversal:
+      type: object
+      description: "How a run was reversed (`reverseCreditLossRun`); absent unless it is."
+      readOnly: true
+      required: [reason, reversed_at, reversed_by]
+      properties:
+        journal_entry_id: {type: string, format: uuid, description: "The entry reversing the posting's, on the key date; absent when the posting posted none.", readOnly: true}
+        journal_entry_number: {type: string, description: "Its document number.", readOnly: true}
+        reason: {type: string, description: "Why it was reversed; not in the event or the audit record.", readOnly: true}
+        reversed_at: {type: string, format: date-time, description: "When it was reversed.", readOnly: true}
+        reversed_by: {type: string, format: uuid, description: "Who reversed it.", readOnly: true}
+    CreditLossRunReverse:
+      type: object
+      description: Reverse an expected credit loss run.
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why the run is reversed: a text, not white space alone (422 `request.validation_failed` naming `reason`). Kept with the run (`reversal.reason`); not in the event or the audit record."}
+      examples:
+        - reason: A large customer paid after the key date; the year end is run again.
+    CreditLossRunReport:
+      type: object
+      description: "An expected credit loss run's report: the matrix as the run applied it and the allowance's movement."
+      required: [credit_loss_run_id, legal_entity_id, company_code, company_name, key_date, status, matrix_version, aging_days, currency, customer_count, item_count, open_amount, credit_applied, base_amount, rows, allowance, change, posted]
+      properties:
+        credit_loss_run_id: {type: string, format: uuid, description: "The run.", readOnly: true}
+        legal_entity_id: {type: string, format: uuid, description: "Its company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        key_date: {type: string, format: date, description: "Its key date.", readOnly: true}
+        status:
+          type: string
+          x-extensible-enum: [computed, posted, superseded, reversed]
+          description: "The run's status, as `CreditLossRun`'s. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        matrix_version: {type: integer, format: int32, minimum: 1, description: "The version of the company's matrix the run applied.", readOnly: true}
+        aging_days:
+          type: array
+          items: {type: integer, format: int32}
+          description: "The buckets' last days the run used."
+          readOnly: true
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), of every amount.", readOnly: true}
+        customer_count: {type: integer, format: int32, minimum: 0, description: "The run's customers with debit items: the rows' customers, each counted once.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 0, description: "Their debit items: the sum of the rows'.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What the debit items were booked at: the sum of the rows'."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The credit set against them: the sum of the rows'."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is provided for: the sum of the rows'."}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRunReportRow"}
+          description: "A row per bucket and rate group holding a debit item, in the buckets' order, customers in no group first, then by group code."
+          readOnly: true
+        previous_run_id: {type: string, format: uuid, description: "The run the movement starts from: the one the run was posted against, or for a computed run the company's run in force; absent when there is none.", readOnly: true}
+        previous_key_date: {type: string, format: date, description: "That run's key date.", readOnly: true}
+        previous_allowance: {$ref: "#/components/schemas/Money", description: "That run's allowance; absent when there is none."}
+        allowance: {$ref: "#/components/schemas/Money", description: "The run's allowance: the sum of the rows'."}
+        change: {$ref: "#/components/schemas/Money", description: "`allowance` less `previous_allowance` (or less zero): what was posted, or what posting the run now would post."}
+        posted: {type: boolean, description: "Whether `change` was posted (the run is posted, superseded or reversed) or is what posting it now would post (computed).", readOnly: true}
+    CreditLossRunReportRow:
+      type: object
+      description: "A bucket's lines of one rate group."
+      required: [bucket, customer_count, item_count, open_amount, credit_applied, base_amount, rate_percent, allowance]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [not_due, overdue]
+          description: "As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        days_from: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's first day past the net due date.", readOnly: true}
+        days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date; absent on the last bucket.", readOnly: true}
+        group_code: {type: string, description: "The rate group; absent for customers in none.", readOnly: true}
+        customer_count: {type: integer, format: int32, minimum: 1, description: "The customers with debit items in the bucket.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 1, description: "Their debit items.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What they were booked at."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The customers' credit items set against them."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is provided for."}
+        rate_percent: {type: string, pattern: "^[0-9]{1,3}\\.[0-9]{3}$", description: "The group's rate for the bucket.", readOnly: true}
+        allowance: {$ref: "#/components/schemas/Money", description: "The row's allowance: the sum of its lines', each rounded on its own."}
     CreditLossRunPage:
       type: object
       description: One page of expected credit loss runs.

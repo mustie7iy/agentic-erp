@@ -2674,3 +2674,97 @@ overrule in the batch digest:
   `TestLossRunArithmetic`, `TestLossRunNetting`,
   `TestProposalAfterEarlierWriteOffs`, collections `TestWrittenOffItems`.
   Walkthrough `step_credit_loss`.
+
+### As built V020 slice 2: the run posted, reversed and reported (migration 000622)
+
+The decision above settles that only the change is posted, against
+configured accounts, repeatably, reversibly and within the period locks.
+Decided by default, for the product owner to overrule:
+
+- **The run in force.** A company's ledger holds the allowance of its run
+  in force: the run posted last and not reversed (`posted`; at most one,
+  `credit_loss_run_in_force`). `POST /v1/credit-loss-runs/{id}:post`
+  posts a computed run's allowance less the run in force's (zero for the
+  company's first run) on the run's key date, in the company's currency,
+  and the run it was posted against becomes `superseded`. An increase
+  debits the impairment loss account and credits the allowance account,
+  a decrease the other way round (an impairment gain on the same
+  account, IFRS 9 §5.5.8 as recalled, to be confirmed by the IFRS
+  specialist); a change of zero posts no entry. A run whose key date is
+  before the run in force's is refused (409
+  `receivables.credit_loss_run_out_of_order`); one on the same day is
+  posted against it, which is how a run is repeated after a change of
+  the matrix. A run is posted as computed: an item posted afterwards
+  with an earlier date is in the next run, not in this one.
+- **The accounts** are two settings of the company's account
+  determination, `credit_loss_allowance` (an asset account, a contra
+  account to trade receivables, not a reconciliation account) and
+  `credit_loss_expense` (an expense account), both or neither
+  (`validator.creditLossAccounts`), read by number as the dunning
+  accounts are (no `ledger.account_determination` key, so no migration
+  of the ledger's key check), and listed among the automatic accounts,
+  so the controlling and asset checks see them. A company naming neither
+  computes runs but posts none (409
+  `receivables.no_credit_loss_accounts`). No country pack ships them,
+  as no pack ships rates.
+- **Reversal.** `POST /v1/credit-loss-runs/{id}:reverse` reverses the
+  run in force only (409 `receivables.credit_loss_run_not_in_force`
+  otherwise: later runs first, as a recognition run's reversal, ADR-0068
+  As built V047), with a reason kept with it and not in the event; its
+  entry is reversed on its key date through the ledger, so a closed
+  period refuses it (`ledger.period_not_open`), and the run it
+  superseded is back in force (`posted`), so the next run is posted
+  against that one, as if the reversed run had not been posted.
+- **Locks:** the company's runs (`receivables.credit_loss_run` advisory
+  lock), then the run's row and the run in force's `FOR UPDATE`
+  (ADR-0008); a posting or a reversal is at the version the client read
+  (`If-Match`). A superseded run's version moves too, as its status does.
+- **The report** (`GET /v1/credit-loss-runs/{id}/report`), computed on
+  read: a row per bucket and rate group (customers in no group first)
+  with its customers, items, credit, base, rate and allowance, the rows
+  adding up to the run; and the allowance's movement from the run it
+  was posted against to its own, or, for a computed run, what posting it
+  now would post against the run in force. It is the matrix disclosure
+  an auditor asks for (IFRS 7 §35N as recalled, to be confirmed); it names
+  the company by code and name and carries the run's matrix version,
+  buckets and totals beside the rows.
+- **Permission:** posting and reversing take
+  `receivables.credit_loss.write`, as computing does: the same
+  accountant's duty; its description says so. Human-only.
+- **Events and audit:** CreditLossRunChanged for each status a run takes
+  (`receivables.credit_loss_run.post`, `.supersede`, `.reverse`,
+  `.restore`), carrying the change posted and the entries
+  (`allowance_change`, `journal_entry_id`, `reversal_journal_entry_id`).
+- **Problem codes:** `receivables.credit_loss_run_not_computed`,
+  `receivables.credit_loss_run_out_of_order`,
+  `receivables.credit_loss_run_not_in_force`,
+  `receivables.no_credit_loss_accounts` (409), with the ledger's.
+- **Migration 000622** (expand): the run's status check widened to
+  `posted`, `superseded`, `reversed`; `credit_loss_run_in_force`;
+  `credit_loss_posting` (insert-only; `credit_loss_posting_amounts`,
+  `credit_loss_posting_entry`, and the trigger's
+  `credit_loss_posting_run`: a computed run on its key date at its
+  allowance, and `credit_loss_posting_previous`: against its company's
+  run in force at its allowance, of a key date not later);
+  `credit_loss_reversal` (insert-only; `credit_loss_reversal_run`: the
+  run in force, an entry exactly when its posting has one); and
+  `credit_loss_run_status_moves` (computed → posted → superseded →
+  posted → reversed, each with its posting or reversal), and the deferred
+  `credit_loss_run_moved` (a posting or a reversal is written only with
+  its run's move). Its down is
+  refused once a run is posted. Schema test
+  `TestCreditLossPostingRules`.
+- **Questions for the IFRS specialist and the tax adviser** (in the
+  batch digest, not in code): whether a decrease of the allowance is
+  posted to the impairment loss account or to a gain account of its
+  own; whether the allowance is posted per customer group or segment
+  for the notes; whether a reversed period-end run should instead be
+  corrected by a later run alone; and the allowance's tax treatment
+  (deductibility) in each country, which this slice does not touch.
+- Tests: `TestCreditLossRunPosting`, `TestCreditLossRunReport`,
+  `TestCreditLossRunPostingRefusals`, `TestCreditLossFirstRunReversed`,
+  `TestCreditLossPostingDatabaseFailures`, config `TestCreditLossAccounts`,
+  db `TestCreditLossPostingRules`. Walkthrough `step_credit_loss`
+  (extended): Maple's first run posted, a second posting only the change,
+  reported, refused twice and reversed, and account 1290's balance read
+  back as the first run's allowance.

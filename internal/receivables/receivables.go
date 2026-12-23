@@ -108,6 +108,10 @@ type Postings interface {
 	ResetClearing(ctx context.Context, in ledger.ClearingReset) (ledger.Entry, error)
 	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
 	IsCleared(ctx context.Context, fiscalYear int16, entryID uuid.UUID) (bool, error)
+	// Postable refuses a date outside an open period of any ledger the
+	// company keeps: a credit loss run posting or reversing a change of
+	// zero, which posts no entry, is held to the period locks with it (V020).
+	Postable(ctx context.Context, legalEntity uuid.UUID, date time.Time) error
 }
 
 // Entries names journal entries by their document numbers and by their

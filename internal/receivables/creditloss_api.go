@@ -245,6 +245,15 @@ func lossRunToAPI(r LossRun, companies map[uuid.UUID]tenancy.Entity) gen.CreditL
 		out.Buckets[i] = gen.CreditLossRunBucket{Bucket: name, DaysFrom: apitypes.OptInt32(from), DaysTo: apitypes.OptInt32(to), ItemCount: b.Items,
 			OpenAmount: m(b.Open), CreditApplied: m(b.Credit), BaseAmount: m(b.Base), Allowance: m(b.Allowance)}
 	}
+	if p := r.Posting; p != nil {
+		out.Posting = gen.NewOptCreditLossRunPosting(gen.CreditLossRunPosting{PreviousRunID: apitypes.OptUUID(p.PreviousRunID),
+			PreviousKeyDate: apitypes.OptDate(p.PreviousKeyDate), PreviousAllowance: m(p.Previous), Change: m(p.Change),
+			JournalEntryID: apitypes.OptUUID(p.EntryID), JournalEntryNumber: apitypes.OptText(p.DocumentNumber), PostedAt: p.At, PostedBy: p.By})
+	}
+	if v := r.Reversal; v != nil {
+		out.Reversal = gen.NewOptCreditLossRunReversal(gen.CreditLossRunReversal{JournalEntryID: apitypes.OptUUID(v.EntryID),
+			JournalEntryNumber: apitypes.OptText(v.DocumentNumber), Reason: v.Reason, ReversedAt: v.At, ReversedBy: v.By})
+	}
 	return out
 }
 

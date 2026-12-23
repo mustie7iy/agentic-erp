@@ -117,7 +117,8 @@ func determinationKeys(ad AccountDetermination) [][2]string {
 		{"contract_liability", ad.ContractLiability},
 		{"right_of_use_asset", ad.RightOfUseAsset}, {"lease_liability", ad.LeaseLiability}, {"lease_interest", ad.LeaseInterest},
 		{"right_of_use_depreciation", ad.RightOfUseDepreciation}, {"right_of_use_accumulated_depreciation", ad.RightOfUseAccumulatedDepreciation},
-		{"payment_difference_expense", ad.PaymentDifferenceExpense}, {"payment_difference_revenue", ad.PaymentDifferenceRevenue}}
+		{"payment_difference_expense", ad.PaymentDifferenceExpense}, {"payment_difference_revenue", ad.PaymentDifferenceRevenue},
+		{"credit_loss_allowance", ad.CreditLossAllowance}, {"credit_loss_expense", ad.CreditLossExpense}}
 }
 
 // AutomaticAccounts are the accounts the company's automatic postings use

@@ -57,7 +57,7 @@ const (
 	rSalesLater      = "Planned among the Sales screens left for later (batch 119)."
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
-	rCreditLoss      = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs."
+	rCreditLoss      = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
 	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
@@ -289,6 +289,9 @@ var unscreened = map[string]noScreen{
 	"createCreditLossRun":                {catLater, rCreditLoss, lCreditLoss},
 	"getCreditLossRun":                   {catLater, rCreditLoss, lCreditLoss},
 	"listCreditLossRunCustomers":         {catLater, rCreditLoss, lCreditLoss},
+	"postCreditLossRun":                  {catLater, rCreditLoss, lCreditLoss},
+	"reverseCreditLossRun":               {catLater, rCreditLoss, lCreditLoss},
+	"getCreditLossRunReport":             {catLater, rCreditLoss, lCreditLoss},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},

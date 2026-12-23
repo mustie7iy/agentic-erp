@@ -2645,7 +2645,9 @@ PILOT_SETTINGS='
       {"number": "5126", "name": "Scrapped materials", "type": "expense"},
       {"number": "5196", "name": "Inventory price differences", "type": "expense"},
       {"number": "5197", "name": "Inventory revaluation", "type": "expense"},
-      {"number": "5198", "name": "Inventory differences", "type": "expense"}]
+      {"number": "5198", "name": "Inventory differences", "type": "expense"},
+      {"number": "1290", "name": "Allowance for expected credit losses", "type": "asset"},
+      {"number": "6860", "name": "Impairment losses on receivables", "type": "expense"}]
     | .account_determination.right_of_use_asset = "1660"
     | .account_determination.lease_liability = "2650"
     | .account_determination.lease_interest = "6720"
@@ -2653,6 +2655,8 @@ PILOT_SETTINGS='
     | .account_determination.right_of_use_accumulated_depreciation = "1669"
     | .account_determination.payment_difference_expense = "6850"
     | .account_determination.payment_difference_revenue = "4850"
+    | .account_determination.credit_loss_allowance = "1290"
+    | .account_determination.credit_loss_expense = "6860"
     | .account_determination.inventory = [{"valuation_class": "3100", "stock": "1416", "receipt": "2196", "initial_entry": "3996",
         "consumption": "5116", "scrapping": "5126", "price_difference": "5196", "revaluation": "5197", "difference": "5198",
         "cost_of_goods_sold": "5016"}]
@@ -26076,11 +26080,15 @@ step_recognition_reversal() {
 # own for Northwind, and computes the allowance on today's open items. A
 # run before the matrix, a rate above 100% and a change at a stale version
 # are refused, the matrix unchanged; the run keeps the matrix version it
-# used after the matrix changes. Nothing is posted: posting the run's
-# change in the allowance is the next slice.
+# used after the matrix changes. Slice 2: Ruth posts the run, its whole
+# allowance as Maple's first, the impairment loss 6860 against the
+# allowance 1290 (Maple's configuration names both); a second run by the
+# changed matrix reports and posts only the change, superseding the
+# first; posting it twice is refused; she reverses it and the first run
+# is back in force, the ledger's allowance its allowance again.
 step_credit_loss() {
-  heading "Step 189 — The allowance for expected credit losses computed by a provision matrix: rates proposed from the company's write-offs, the matrix set by the accountant, a run on today's open items, nothing posted"
-  local customer=$CUSTOMER cohort tag run rates risk
+  heading "Step 189 — The allowance for expected credit losses by a provision matrix: rates proposed from the company's write-offs, the matrix set by the accountant, a run on today's open items, posted, a second run posting only the change, reported and reversed"
+  local customer=$CUSTOMER cohort tag run rates risk second first_allowance
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as ruth
   cohort=$(date_add "$TODAY" -30)
@@ -26118,6 +26126,37 @@ step_credit_loss() {
   api 200 '"matrix version \(.version): \(.groups | length) groups"' updateCreditLossMatrix -p "legal_entity_id=$LE" -if-match "$tag" -body '{"groups": []}'
   api 200 '"run on \(.key_date): matrix version \(.matrix_version), allowance \(.allowance.amount) \(.currency)"' getCreditLossRun -p "id=$run"
   expect "the run's matrix version" "$(field .matrix_version)" 1
+  first_allowance=$(field .allowance.amount)
+  say "Ruth posts the run. It is Maple's first, so its whole allowance is posted, on its key date: the impairment"
+  say "loss account 6860 against the allowance account 1290, both named in Maple's configuration:"
+  api 200 '"run \(.status): change \(.posting.change.amount) \(.currency), entry \(.posting.journal_entry_number // "none")"' \
+    postCreditLossRun -p "id=$run" -if-match "$ETAG"
+  expect "the first run's change is its allowance" "$(field '"\(.status) \(.posting.change.amount)"')" "posted $first_allowance"
+  say "Without the watch list's rates, a second run on today's items provides less. Its report shows the matrix as"
+  say "the run applied it and the change posting it would post against the run in force:"
+  QUIET=1 api 201 '' createCreditLossRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$TODAY\"}"
+  second=$(field .id)
+  api 200 '"report of the run on \(.key_date): allowance \(.allowance.amount), \(.previous_allowance.amount) before, change \(.change.amount) \(.currency) (\(if .posted then "posted" else "not posted" end))", (.rows[] | "  \(.bucket) \(.days_from // "")-\(.days_to // "") \(.group_code // "-"): \(.customer_count) customers, base \(.base_amount.amount) at \(.rate_percent)% = \(.allowance.amount)")' \
+    getCreditLossRunReport -p "id=$second"
+  expect "the report's movement" "$(field '"\(.previous_run_id == "'"$run"'") \(.posted) \((.allowance.amount | tonumber) - (.previous_allowance.amount | tonumber) == (.change.amount | tonumber))"')" "true false true"
+  QUIET=1 api 200 '' getCreditLossRun -p "id=$second"
+  api 200 '"run \(.status): change \(.posting.change.amount) \(.currency) from \(.posting.previous_allowance.amount), entry \(.posting.journal_entry_number // "none")"' \
+    postCreditLossRun -p "id=$second" -if-match "$ETAG"
+  tag=$ETAG
+  say "Only a computed run is posted:"
+  refused 409 receivables.credit_loss_run_not_computed postCreditLossRun -p "id=$second" -if-match "$tag"
+  api 200 '"first run: \(.status)"' getCreditLossRun -p "id=$run"
+  expect "the first run, superseded" "$(field .status)" superseded
+  say "Ruth reverses the second run: its entry is reversed and the first run is in force again:"
+  api 200 '"run \(.status), entry \(.reversal.journal_entry_number // "none") reversing \(.posting.journal_entry_number // "none"): \(.reversal.reason)"' \
+    reverseCreditLossRun -p "id=$second" -if-match "$tag" -body '{"reason": "The watch list stays until the year end review."}'
+  refused 409 receivables.credit_loss_run_not_in_force reverseCreditLossRun -p "id=$second" -if-match "$ETAG" -body '{"reason": "Again."}'
+  api 200 '"first run: \(.status), allowance \(.allowance.amount) \(.currency)"' getCreditLossRun -p "id=$run"
+  expect "the first run back in force" "$(field .status)" posted
+  api 200 '"allowance account 1290: credit balance \([.items[] | (.credit_lc.amount | sub("\\."; "") | tonumber) - (.debit_lc.amount | sub("\\."; "") | tonumber)] | add / 100) \(.items[0].currency // "")"' \
+    listBalances -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "account_id=$(account 1290)"
+  expect "the ledger's allowance is the first run's, in cents" "$(field '[.items[] | (.credit_lc.amount | sub("\\."; "") | tonumber) - (.debit_lc.amount | sub("\\."; "") | tonumber)] | add // 0')" \
+    "$((10#${first_allowance/./}))"
   passed
 }
 

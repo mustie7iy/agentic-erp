@@ -1374,15 +1374,15 @@
        },
        {
         "s": "T",
-        "t": "V020 screens: the provision matrix set and changed, its proposed rates read beside it, and the credit loss runs computed, listed and read with their customers, in the receivables workspace (createCreditLossMatrix, getCreditLossMatrix, updateCreditLossMatrix, getCreditLossRateProposal, listCreditLossRuns, createCreditLossRun, getCreditLossRun, listCreditLossRunCustomers)",
+        "t": "V020 screens: the provision matrix set and changed, its proposed rates read beside it, and the credit loss runs computed, listed, read with their customers and report, posted and reversed, in the receivables workspace (createCreditLossMatrix, getCreditLossMatrix, updateCreditLossMatrix, getCreditLossRateProposal, listCreditLossRuns, createCreditLossRun, getCreditLossRun, listCreditLossRunCustomers, postCreditLossRun, reverseCreditLossRun, getCreditLossRunReport)",
         "r": "V020 · ADR-0063 As built V020 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
         "src": "po:2026-12-22 · adr:ADR-0063",
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "V020 slice 2: an AR accountant posts a computed credit loss run, only the change against the company's previous allowance (allowance account against impairment expense, both configured), reverses the latest posted run within the period locks, and reads the run's report",
-        "r": "V020 · ADR-0063 As built V020 (the next slice)",
+        "r": "V020 · ADR-0063 As built V020 slice 2 · migration 000622 (credit_loss_posting, credit_loss_reversal, credit_loss_run_in_force, credit_loss_run_status_moves) · account_determination.credit_loss_allowance and credit_loss_expense · POST /v1/credit-loss-runs/{id}:post, POST /v1/credit-loss-runs/{id}:reverse, GET /v1/credit-loss-runs/{id}/report · internal/receivables/creditloss_post.go, creditloss_report.go, creditloss_post_api.go · internal/config/creditloss.go · TestCreditLossRunPosting, TestCreditLossRunReport, TestCreditLossRunPostingRefusals, TestCreditLossFirstRunReversed, TestCreditLossPostingDatabaseFailures, TestCreditLossAccounts, TestCreditLossPostingRules · walkthrough step_credit_loss",
         "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0063",
         "c": []
        }

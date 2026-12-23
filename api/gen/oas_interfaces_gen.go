@@ -1093,6 +1093,10 @@ type GetCreditLossRateProposalRes interface {
 	getCreditLossRateProposalRes()
 }
 
+type GetCreditLossRunReportRes interface {
+	getCreditLossRunReportRes()
+}
+
 type GetCreditLossRunRes interface {
 	getCreditLossRunRes()
 }
@@ -2509,6 +2513,10 @@ type PostBillingDocumentRes interface {
 	postBillingDocumentRes()
 }
 
+type PostCreditLossRunRes interface {
+	postCreditLossRunRes()
+}
+
 type PostCreditMemoRequestRes interface {
 	postCreditMemoRequestRes()
 }
@@ -2843,6 +2851,10 @@ type ReverseAssetRetirementRes interface {
 
 type ReverseAssetTransferRes interface {
 	reverseAssetTransferRes()
+}
+
+type ReverseCreditLossRunRes interface {
+	reverseCreditLossRunRes()
 }
 
 type ReverseCustomerDownPaymentClearingRes interface {

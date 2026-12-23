@@ -59,11 +59,15 @@ type LossRun struct {
 	Base          money.Minor
 	Allowance     money.Minor
 	Buckets       []LossSum
-	Version       int32
-	CreatedAt     time.Time
-	CreatedBy     uuid.UUID
-	UpdatedAt     time.Time
-	UpdatedBy     uuid.UUID
+	// Posting is how the run was posted, nil while it is computed;
+	// Reversal how it was reversed, nil unless it is (V020 slice 2).
+	Posting   *LossPosting
+	Reversal  *LossReversal
+	Version   int32
+	CreatedAt time.Time
+	CreatedBy uuid.UUID
+	UpdatedAt time.Time
+	UpdatedBy uuid.UUID
 }
 
 // LossSum is what a line, a bucket or a customer adds up to: its debit
@@ -290,6 +294,14 @@ const lossRunSelect = `SELECT r.id, r.legal_entity_id, r.key_date, r.status, r.m
 				'allowance', b.allowance) ORDER BY b.bucket)
 			FROM (SELECT l.bucket, sum(l.item_count) AS items, sum(l.open_amount) AS open, sum(l.credit_applied) AS credit, sum(l.base_amount) AS base,
 				sum(l.allowance) AS allowance FROM receivables.credit_loss_run_line l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id GROUP BY l.bucket) b), '[]'),
+		(SELECT json_build_object('previous_run_id', p.previous_run_id, 'previous_key_date', to_char(pr.key_date, 'YYYY-MM-DD"T00:00:00Z"'), 'previous_allowance', p.previous_allowance,
+			'change', p.change, 'entry_id', p.journal_entry_id, 'entry_year', p.journal_entry_year, 'document_number', p.document_number,
+			'posted_at', p.posted_at, 'posted_by', p.posted_by)
+			FROM receivables.credit_loss_posting p LEFT JOIN receivables.credit_loss_run pr ON pr.tenant_id = p.tenant_id AND pr.id = p.previous_run_id
+			WHERE p.tenant_id = r.tenant_id AND p.run_id = r.id),
+		(SELECT json_build_object('entry_id', v.journal_entry_id, 'entry_year', v.journal_entry_year, 'document_number', v.document_number,
+			'reason', v.reason, 'reversed_at', v.reversed_at, 'reversed_by', v.reversed_by)
+			FROM receivables.credit_loss_reversal v WHERE v.tenant_id = r.tenant_id AND v.run_id = r.id),
 		r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
 	FROM receivables.credit_loss_run r JOIN ref.currency c ON c.code = r.currency`
 
@@ -303,7 +315,7 @@ func scanLossRun(row pgx.Row) (LossRun, error) {
 	var r LossRun
 	var sums []bucketSum
 	err := row.Scan(&r.ID, &r.LegalEntityID, &r.KeyDate, &r.Status, &r.MatrixVersion, &r.Days, &r.Currency, &r.Exponent, &r.Customers, &r.Items,
-		&r.Open, &r.Credit, &r.Base, &r.Allowance, &sums, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy)
+		&r.Open, &r.Credit, &r.Base, &r.Allowance, &sums, &r.Posting, &r.Reversal, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy)
 	if err != nil {
 		return LossRun{}, fmt.Errorf("scan credit loss run: %w", err)
 	}
@@ -356,13 +368,22 @@ func lossExponent(ctx context.Context, tx pgx.Tx, le tenancy.Entity) (int, error
 
 // recordLossRun adds the audit record of a run's change and publishes
 // CreditLossRunChanged in the same transaction (ADR-0007, ADR-0011), with
-// its totals, never its lines; before is its status before (nil when
-// computed).
+// its totals, never its lines, and, once posted, the change it posted and
+// the entries; before is its status before (nil when computed). The
+// reason a run was reversed is in neither.
 func recordLossRun(ctx context.Context, action string, r LossRun, company string, before *string) error {
 	payload := map[string]any{"credit_loss_run_id": r.ID, "legal_entity_id": r.LegalEntityID, "legal_entity_code": company,
 		"key_date": r.KeyDate.Format(time.DateOnly), "matrix_version": r.MatrixVersion, "customer_count": r.Customers, "item_count": r.Items,
 		"base_amount": money.EventAmount(r.Base, r.Currency, r.Exponent), "allowance": money.EventAmount(r.Allowance, r.Currency, r.Exponent),
-		"status": r.Status, "status_before": before, "version": r.Version}
+		"status": r.Status, "status_before": before, "version": r.Version, "allowance_change": nil, "journal_entry_id": nil,
+		"reversal_journal_entry_id": nil}
+	if r.Posting != nil {
+		payload["allowance_change"] = money.EventAmount(r.Posting.Change, r.Currency, r.Exponent)
+		payload["journal_entry_id"] = r.Posting.EntryID
+	}
+	if r.Reversal != nil {
+		payload["reversal_journal_entry_id"] = r.Reversal.EntryID
+	}
 	if err := audit.Record(ctx, action, "receivables.credit_loss_run", r.ID, payload,
 		outbox.Event{Context: "receivables", Name: "credit_loss_run_changed", AggregateType: "receivables.credit_loss_run", AggregateID: r.ID,
 			Payload: payload}); err != nil {

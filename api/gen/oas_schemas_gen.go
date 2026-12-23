@@ -31887,6 +31887,7 @@ func (*ConflictHeaders) pingWebhookSubscriptionRes()                     {}
 func (*ConflictHeaders) placeInHierarchyRes()                            {}
 func (*ConflictHeaders) postBankStatementLineRes()                       {}
 func (*ConflictHeaders) postBillingDocumentRes()                         {}
+func (*ConflictHeaders) postCreditLossRunRes()                           {}
 func (*ConflictHeaders) postCreditMemoRequestRes()                       {}
 func (*ConflictHeaders) postCustomerInvoiceRes()                         {}
 func (*ConflictHeaders) postExpenseReportRes()                           {}
@@ -31971,6 +31972,7 @@ func (*ConflictHeaders) reverseAllocationRunRes()                        {}
 func (*ConflictHeaders) reverseAssetAcquisitionRes()                     {}
 func (*ConflictHeaders) reverseAssetRetirementRes()                      {}
 func (*ConflictHeaders) reverseAssetTransferRes()                        {}
+func (*ConflictHeaders) reverseCreditLossRunRes()                        {}
 func (*ConflictHeaders) reverseCustomerDownPaymentClearingRes()          {}
 func (*ConflictHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*ConflictHeaders) reverseCustomerInvoiceRes()                      {}
@@ -43657,8 +43659,10 @@ type CreditLossRun struct {
 	CompanyName string `json:"company_name"`
 	// The date whose open customer items the run provides for.
 	KeyDate time.Time `json:"key_date"`
-	// `computed`: the allowance is computed and nothing is posted. Open enumeration: clients must accept
-	// and preserve values not listed here; values may be added within /v1.
+	// `computed`: the allowance is computed and nothing is posted; `posted`: the company's run in force,
+	// whose allowance the ledger holds; `superseded`: posted, and a later run posted against it;
+	// `reversed`: its posting reversed. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// The version of the company's matrix the run used.
 	MatrixVersion int32 `json:"matrix_version"`
@@ -43679,7 +43683,9 @@ type CreditLossRun struct {
 	// The allowance for expected credit losses on the key date.
 	Allowance Money `json:"allowance"`
 	// Every bucket of the run, in its order, with its lines' sums.
-	Buckets []CreditLossRunBucket `json:"buckets"`
+	Buckets  []CreditLossRunBucket    `json:"buckets"`
+	Posting  OptCreditLossRunPosting  `json:"posting"`
+	Reversal OptCreditLossRunReversal `json:"reversal"`
 }
 
 // GetID returns the value of ID.
@@ -43787,6 +43793,16 @@ func (s *CreditLossRun) GetBuckets() []CreditLossRunBucket {
 	return s.Buckets
 }
 
+// GetPosting returns the value of Posting.
+func (s *CreditLossRun) GetPosting() OptCreditLossRunPosting {
+	return s.Posting
+}
+
+// GetReversal returns the value of Reversal.
+func (s *CreditLossRun) GetReversal() OptCreditLossRunReversal {
+	return s.Reversal
+}
+
 // SetID sets the value of ID.
 func (s *CreditLossRun) SetID(val uuid.UUID) {
 	s.ID = val
@@ -43890,6 +43906,16 @@ func (s *CreditLossRun) SetAllowance(val Money) {
 // SetBuckets sets the value of Buckets.
 func (s *CreditLossRun) SetBuckets(val []CreditLossRunBucket) {
 	s.Buckets = val
+}
+
+// SetPosting sets the value of Posting.
+func (s *CreditLossRun) SetPosting(val OptCreditLossRunPosting) {
+	s.Posting = val
+}
+
+// SetReversal sets the value of Reversal.
+func (s *CreditLossRun) SetReversal(val OptCreditLossRunReversal) {
+	s.Reversal = val
 }
 
 // A bucket of a run: its lines' sums.
@@ -44373,6 +44399,592 @@ func (s *CreditLossRunPage) SetNextPageToken(val OptString) {
 }
 
 func (*CreditLossRunPage) listCreditLossRunsRes() {}
+
+// How a run was posted (`postCreditLossRun`); absent while it is computed.
+// Ref: #/components/schemas/CreditLossRunPosting
+type CreditLossRunPosting struct {
+	// The run in force it was posted against; absent for the company's first.
+	PreviousRunID OptUUID `json:"previous_run_id"`
+	// That run's key date.
+	PreviousKeyDate OptDate `json:"previous_key_date"`
+	// That run's allowance; zero for the company's first.
+	PreviousAllowance Money `json:"previous_allowance"`
+	// What was posted: the run's allowance less `previous_allowance`; negative for a decrease.
+	Change Money `json:"change"`
+	// The entry posting the change, on the key date; absent for a change of zero.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// Its document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// When it was posted.
+	PostedAt time.Time `json:"posted_at"`
+	// Who posted it.
+	PostedBy uuid.UUID `json:"posted_by"`
+}
+
+// GetPreviousRunID returns the value of PreviousRunID.
+func (s *CreditLossRunPosting) GetPreviousRunID() OptUUID {
+	return s.PreviousRunID
+}
+
+// GetPreviousKeyDate returns the value of PreviousKeyDate.
+func (s *CreditLossRunPosting) GetPreviousKeyDate() OptDate {
+	return s.PreviousKeyDate
+}
+
+// GetPreviousAllowance returns the value of PreviousAllowance.
+func (s *CreditLossRunPosting) GetPreviousAllowance() Money {
+	return s.PreviousAllowance
+}
+
+// GetChange returns the value of Change.
+func (s *CreditLossRunPosting) GetChange() Money {
+	return s.Change
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CreditLossRunPosting) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CreditLossRunPosting) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetPostedAt returns the value of PostedAt.
+func (s *CreditLossRunPosting) GetPostedAt() time.Time {
+	return s.PostedAt
+}
+
+// GetPostedBy returns the value of PostedBy.
+func (s *CreditLossRunPosting) GetPostedBy() uuid.UUID {
+	return s.PostedBy
+}
+
+// SetPreviousRunID sets the value of PreviousRunID.
+func (s *CreditLossRunPosting) SetPreviousRunID(val OptUUID) {
+	s.PreviousRunID = val
+}
+
+// SetPreviousKeyDate sets the value of PreviousKeyDate.
+func (s *CreditLossRunPosting) SetPreviousKeyDate(val OptDate) {
+	s.PreviousKeyDate = val
+}
+
+// SetPreviousAllowance sets the value of PreviousAllowance.
+func (s *CreditLossRunPosting) SetPreviousAllowance(val Money) {
+	s.PreviousAllowance = val
+}
+
+// SetChange sets the value of Change.
+func (s *CreditLossRunPosting) SetChange(val Money) {
+	s.Change = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CreditLossRunPosting) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CreditLossRunPosting) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetPostedAt sets the value of PostedAt.
+func (s *CreditLossRunPosting) SetPostedAt(val time.Time) {
+	s.PostedAt = val
+}
+
+// SetPostedBy sets the value of PostedBy.
+func (s *CreditLossRunPosting) SetPostedBy(val uuid.UUID) {
+	s.PostedBy = val
+}
+
+// An expected credit loss run's report: the matrix as the run applied it and the allowance's movement.
+// Ref: #/components/schemas/CreditLossRunReport
+type CreditLossRunReport struct {
+	// The run.
+	CreditLossRunID uuid.UUID `json:"credit_loss_run_id"`
+	// Its company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// Its key date.
+	KeyDate time.Time `json:"key_date"`
+	// The run's status, as `CreditLossRun`'s. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The version of the company's matrix the run applied.
+	MatrixVersion int32 `json:"matrix_version"`
+	// The buckets' last days the run used.
+	AgingDays []int32 `json:"aging_days"`
+	// The company's currency (ISO 4217), of every amount.
+	Currency string `json:"currency"`
+	// The run's customers with debit items: the rows' customers, each counted once.
+	CustomerCount int32 `json:"customer_count"`
+	// Their debit items: the sum of the rows'.
+	ItemCount int32 `json:"item_count"`
+	// What the debit items were booked at: the sum of the rows'.
+	OpenAmount Money `json:"open_amount"`
+	// The credit set against them: the sum of the rows'.
+	CreditApplied Money `json:"credit_applied"`
+	// What is provided for: the sum of the rows'.
+	BaseAmount Money `json:"base_amount"`
+	// A row per bucket and rate group holding a debit item, in the buckets' order, customers in no group
+	// first, then by group code.
+	Rows []CreditLossRunReportRow `json:"rows"`
+	// The run the movement starts from: the one the run was posted against, or for a computed run the
+	// company's run in force; absent when there is none.
+	PreviousRunID OptUUID `json:"previous_run_id"`
+	// That run's key date.
+	PreviousKeyDate OptDate `json:"previous_key_date"`
+	// That run's allowance; absent when there is none.
+	PreviousAllowance OptMoney `json:"previous_allowance"`
+	// The run's allowance: the sum of the rows'.
+	Allowance Money `json:"allowance"`
+	// `allowance` less `previous_allowance` (or less zero): what was posted, or what posting the run now
+	// would post.
+	Change Money `json:"change"`
+	// Whether `change` was posted (the run is posted, superseded or reversed) or is what posting it now
+	// would post (computed).
+	Posted bool `json:"posted"`
+}
+
+// GetCreditLossRunID returns the value of CreditLossRunID.
+func (s *CreditLossRunReport) GetCreditLossRunID() uuid.UUID {
+	return s.CreditLossRunID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossRunReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CreditLossRunReport) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CreditLossRunReport) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *CreditLossRunReport) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetStatus returns the value of Status.
+func (s *CreditLossRunReport) GetStatus() string {
+	return s.Status
+}
+
+// GetMatrixVersion returns the value of MatrixVersion.
+func (s *CreditLossRunReport) GetMatrixVersion() int32 {
+	return s.MatrixVersion
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossRunReport) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditLossRunReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetCustomerCount returns the value of CustomerCount.
+func (s *CreditLossRunReport) GetCustomerCount() int32 {
+	return s.CustomerCount
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunReport) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunReport) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunReport) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunReport) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetRows returns the value of Rows.
+func (s *CreditLossRunReport) GetRows() []CreditLossRunReportRow {
+	return s.Rows
+}
+
+// GetPreviousRunID returns the value of PreviousRunID.
+func (s *CreditLossRunReport) GetPreviousRunID() OptUUID {
+	return s.PreviousRunID
+}
+
+// GetPreviousKeyDate returns the value of PreviousKeyDate.
+func (s *CreditLossRunReport) GetPreviousKeyDate() OptDate {
+	return s.PreviousKeyDate
+}
+
+// GetPreviousAllowance returns the value of PreviousAllowance.
+func (s *CreditLossRunReport) GetPreviousAllowance() OptMoney {
+	return s.PreviousAllowance
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunReport) GetAllowance() Money {
+	return s.Allowance
+}
+
+// GetChange returns the value of Change.
+func (s *CreditLossRunReport) GetChange() Money {
+	return s.Change
+}
+
+// GetPosted returns the value of Posted.
+func (s *CreditLossRunReport) GetPosted() bool {
+	return s.Posted
+}
+
+// SetCreditLossRunID sets the value of CreditLossRunID.
+func (s *CreditLossRunReport) SetCreditLossRunID(val uuid.UUID) {
+	s.CreditLossRunID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossRunReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CreditLossRunReport) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CreditLossRunReport) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *CreditLossRunReport) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CreditLossRunReport) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetMatrixVersion sets the value of MatrixVersion.
+func (s *CreditLossRunReport) SetMatrixVersion(val int32) {
+	s.MatrixVersion = val
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossRunReport) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditLossRunReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetCustomerCount sets the value of CustomerCount.
+func (s *CreditLossRunReport) SetCustomerCount(val int32) {
+	s.CustomerCount = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunReport) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunReport) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunReport) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunReport) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetRows sets the value of Rows.
+func (s *CreditLossRunReport) SetRows(val []CreditLossRunReportRow) {
+	s.Rows = val
+}
+
+// SetPreviousRunID sets the value of PreviousRunID.
+func (s *CreditLossRunReport) SetPreviousRunID(val OptUUID) {
+	s.PreviousRunID = val
+}
+
+// SetPreviousKeyDate sets the value of PreviousKeyDate.
+func (s *CreditLossRunReport) SetPreviousKeyDate(val OptDate) {
+	s.PreviousKeyDate = val
+}
+
+// SetPreviousAllowance sets the value of PreviousAllowance.
+func (s *CreditLossRunReport) SetPreviousAllowance(val OptMoney) {
+	s.PreviousAllowance = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunReport) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// SetChange sets the value of Change.
+func (s *CreditLossRunReport) SetChange(val Money) {
+	s.Change = val
+}
+
+// SetPosted sets the value of Posted.
+func (s *CreditLossRunReport) SetPosted(val bool) {
+	s.Posted = val
+}
+
+func (*CreditLossRunReport) getCreditLossRunReportRes() {}
+
+// A bucket's lines of one rate group.
+// Ref: #/components/schemas/CreditLossRunReportRow
+type CreditLossRunReportRow struct {
+	// As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Bucket string `json:"bucket"`
+	// An overdue bucket's first day past the net due date.
+	DaysFrom OptInt32 `json:"days_from"`
+	// An overdue bucket's last day past the net due date; absent on the last bucket.
+	DaysTo OptInt32 `json:"days_to"`
+	// The rate group; absent for customers in none.
+	GroupCode OptString `json:"group_code"`
+	// The customers with debit items in the bucket.
+	CustomerCount int32 `json:"customer_count"`
+	// Their debit items.
+	ItemCount int32 `json:"item_count"`
+	// What they were booked at.
+	OpenAmount Money `json:"open_amount"`
+	// The customers' credit items set against them.
+	CreditApplied Money `json:"credit_applied"`
+	// What is provided for.
+	BaseAmount Money `json:"base_amount"`
+	// The group's rate for the bucket.
+	RatePercent string `json:"rate_percent"`
+	// The row's allowance: the sum of its lines', each rounded on its own.
+	Allowance Money `json:"allowance"`
+}
+
+// GetBucket returns the value of Bucket.
+func (s *CreditLossRunReportRow) GetBucket() string {
+	return s.Bucket
+}
+
+// GetDaysFrom returns the value of DaysFrom.
+func (s *CreditLossRunReportRow) GetDaysFrom() OptInt32 {
+	return s.DaysFrom
+}
+
+// GetDaysTo returns the value of DaysTo.
+func (s *CreditLossRunReportRow) GetDaysTo() OptInt32 {
+	return s.DaysTo
+}
+
+// GetGroupCode returns the value of GroupCode.
+func (s *CreditLossRunReportRow) GetGroupCode() OptString {
+	return s.GroupCode
+}
+
+// GetCustomerCount returns the value of CustomerCount.
+func (s *CreditLossRunReportRow) GetCustomerCount() int32 {
+	return s.CustomerCount
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunReportRow) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunReportRow) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunReportRow) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunReportRow) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetRatePercent returns the value of RatePercent.
+func (s *CreditLossRunReportRow) GetRatePercent() string {
+	return s.RatePercent
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunReportRow) GetAllowance() Money {
+	return s.Allowance
+}
+
+// SetBucket sets the value of Bucket.
+func (s *CreditLossRunReportRow) SetBucket(val string) {
+	s.Bucket = val
+}
+
+// SetDaysFrom sets the value of DaysFrom.
+func (s *CreditLossRunReportRow) SetDaysFrom(val OptInt32) {
+	s.DaysFrom = val
+}
+
+// SetDaysTo sets the value of DaysTo.
+func (s *CreditLossRunReportRow) SetDaysTo(val OptInt32) {
+	s.DaysTo = val
+}
+
+// SetGroupCode sets the value of GroupCode.
+func (s *CreditLossRunReportRow) SetGroupCode(val OptString) {
+	s.GroupCode = val
+}
+
+// SetCustomerCount sets the value of CustomerCount.
+func (s *CreditLossRunReportRow) SetCustomerCount(val int32) {
+	s.CustomerCount = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunReportRow) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunReportRow) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunReportRow) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunReportRow) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetRatePercent sets the value of RatePercent.
+func (s *CreditLossRunReportRow) SetRatePercent(val string) {
+	s.RatePercent = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunReportRow) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// How a run was reversed (`reverseCreditLossRun`); absent unless it is.
+// Ref: #/components/schemas/CreditLossRunReversal
+type CreditLossRunReversal struct {
+	// The entry reversing the posting's, on the key date; absent when the posting posted none.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// Its document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// Why it was reversed; not in the event or the audit record.
+	Reason string `json:"reason"`
+	// When it was reversed.
+	ReversedAt time.Time `json:"reversed_at"`
+	// Who reversed it.
+	ReversedBy uuid.UUID `json:"reversed_by"`
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CreditLossRunReversal) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CreditLossRunReversal) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditLossRunReversal) GetReason() string {
+	return s.Reason
+}
+
+// GetReversedAt returns the value of ReversedAt.
+func (s *CreditLossRunReversal) GetReversedAt() time.Time {
+	return s.ReversedAt
+}
+
+// GetReversedBy returns the value of ReversedBy.
+func (s *CreditLossRunReversal) GetReversedBy() uuid.UUID {
+	return s.ReversedBy
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CreditLossRunReversal) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CreditLossRunReversal) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditLossRunReversal) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetReversedAt sets the value of ReversedAt.
+func (s *CreditLossRunReversal) SetReversedAt(val time.Time) {
+	s.ReversedAt = val
+}
+
+// SetReversedBy sets the value of ReversedBy.
+func (s *CreditLossRunReversal) SetReversedBy(val uuid.UUID) {
+	s.ReversedBy = val
+}
+
+// Reverse an expected credit loss run.
+// Ref: #/components/schemas/CreditLossRunReverse
+type CreditLossRunReverse struct {
+	// Why the run is reversed: a text, not white space alone (422 `request.validation_failed` naming
+	// `reason`). Kept with the run (`reversal.reason`); not in the event or the audit record.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditLossRunReverse) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditLossRunReverse) SetReason(val string) {
+	s.Reason = val
+}
 
 // Merged schema.
 // Ref: #/components/schemas/CreditMemoRequest
@@ -63531,6 +64143,18 @@ func (s *GetCreditLossRunOKHeaders) SetResponse(val CreditLossRun) {
 }
 
 func (*GetCreditLossRunOKHeaders) getCreditLossRunRes() {}
+
+type GetCreditLossRunReportBadRequest Problem
+
+func (*GetCreditLossRunReportBadRequest) getCreditLossRunReportRes() {}
+
+type GetCreditLossRunReportForbidden Problem
+
+func (*GetCreditLossRunReportForbidden) getCreditLossRunReportRes() {}
+
+type GetCreditLossRunReportNotFound Problem
+
+func (*GetCreditLossRunReportNotFound) getCreditLossRunReportRes() {}
 
 type GetCreditMemoRequestBadRequest Problem
 
@@ -99406,6 +100030,98 @@ func (o OptCreditLimit) Or(d CreditLimit) CreditLimit {
 	return d
 }
 
+// NewOptCreditLossRunPosting returns new OptCreditLossRunPosting with value set to v.
+func NewOptCreditLossRunPosting(v CreditLossRunPosting) OptCreditLossRunPosting {
+	return OptCreditLossRunPosting{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreditLossRunPosting is optional CreditLossRunPosting.
+type OptCreditLossRunPosting struct {
+	Value CreditLossRunPosting
+	Set   bool
+}
+
+// IsSet returns true if OptCreditLossRunPosting was set.
+func (o OptCreditLossRunPosting) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreditLossRunPosting) Reset() {
+	var v CreditLossRunPosting
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreditLossRunPosting) SetTo(v CreditLossRunPosting) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreditLossRunPosting) Get() (v CreditLossRunPosting, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreditLossRunPosting) Or(d CreditLossRunPosting) CreditLossRunPosting {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCreditLossRunReversal returns new OptCreditLossRunReversal with value set to v.
+func NewOptCreditLossRunReversal(v CreditLossRunReversal) OptCreditLossRunReversal {
+	return OptCreditLossRunReversal{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreditLossRunReversal is optional CreditLossRunReversal.
+type OptCreditLossRunReversal struct {
+	Value CreditLossRunReversal
+	Set   bool
+}
+
+// IsSet returns true if OptCreditLossRunReversal was set.
+func (o OptCreditLossRunReversal) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreditLossRunReversal) Reset() {
+	var v CreditLossRunReversal
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreditLossRunReversal) SetTo(v CreditLossRunReversal) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreditLossRunReversal) Get() (v CreditLossRunReversal, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreditLossRunReversal) Or(d CreditLossRunReversal) CreditLossRunReversal {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptCreditMemoRequestPost returns new OptCreditMemoRequestPost with value set to v.
 func NewOptCreditMemoRequestPost(v CreditMemoRequestPost) OptCreditMemoRequestPost {
 	return OptCreditMemoRequestPost{
@@ -115450,6 +116166,70 @@ func (*PostBillingDocumentPreconditionRequired) postBillingDocumentRes() {}
 type PostBillingDocumentUnprocessableEntity Problem
 
 func (*PostBillingDocumentUnprocessableEntity) postBillingDocumentRes() {}
+
+type PostCreditLossRunBadRequest Problem
+
+func (*PostCreditLossRunBadRequest) postCreditLossRunRes() {}
+
+type PostCreditLossRunForbidden Problem
+
+func (*PostCreditLossRunForbidden) postCreditLossRunRes() {}
+
+type PostCreditLossRunNotFound Problem
+
+func (*PostCreditLossRunNotFound) postCreditLossRunRes() {}
+
+// PostCreditLossRunOKHeaders wraps CreditLossRun with response headers.
+type PostCreditLossRunOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CreditLossRun
+}
+
+// GetETag returns the value of ETag.
+func (s *PostCreditLossRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *PostCreditLossRunOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *PostCreditLossRunOKHeaders) GetResponse() CreditLossRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *PostCreditLossRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *PostCreditLossRunOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PostCreditLossRunOKHeaders) SetResponse(val CreditLossRun) {
+	s.Response = val
+}
+
+func (*PostCreditLossRunOKHeaders) postCreditLossRunRes()    {}
+func (*PostCreditLossRunOKHeaders) reverseCreditLossRunRes() {}
+
+type PostCreditLossRunPreconditionFailed Problem
+
+func (*PostCreditLossRunPreconditionFailed) postCreditLossRunRes() {}
+
+type PostCreditLossRunPreconditionRequired Problem
+
+func (*PostCreditLossRunPreconditionRequired) postCreditLossRunRes() {}
+
+type PostCreditLossRunUnprocessableEntity Problem
+
+func (*PostCreditLossRunUnprocessableEntity) postCreditLossRunRes() {}
 
 type PostCreditMemoRequestBadRequest Problem
 
@@ -131580,6 +132360,30 @@ func (*ReverseAssetTransferPreconditionRequired) reverseAssetTransferRes() {}
 type ReverseAssetTransferUnprocessableEntity Problem
 
 func (*ReverseAssetTransferUnprocessableEntity) reverseAssetTransferRes() {}
+
+type ReverseCreditLossRunBadRequest Problem
+
+func (*ReverseCreditLossRunBadRequest) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunForbidden Problem
+
+func (*ReverseCreditLossRunForbidden) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunNotFound Problem
+
+func (*ReverseCreditLossRunNotFound) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunPreconditionFailed Problem
+
+func (*ReverseCreditLossRunPreconditionFailed) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunPreconditionRequired Problem
+
+func (*ReverseCreditLossRunPreconditionRequired) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunUnprocessableEntity Problem
+
+func (*ReverseCreditLossRunUnprocessableEntity) reverseCreditLossRunRes() {}
 
 type ReverseCustomerDownPaymentBadRequest Problem
 
@@ -151238,6 +152042,7 @@ func (*TooManyRequestsHeaders) getCreditLimitChangeRes()                        
 func (*TooManyRequestsHeaders) getCreditLimitRes()                              {}
 func (*TooManyRequestsHeaders) getCreditLossMatrixRes()                         {}
 func (*TooManyRequestsHeaders) getCreditLossRateProposalRes()                   {}
+func (*TooManyRequestsHeaders) getCreditLossRunReportRes()                      {}
 func (*TooManyRequestsHeaders) getCreditLossRunRes()                            {}
 func (*TooManyRequestsHeaders) getCreditMemoRequestRes()                        {}
 func (*TooManyRequestsHeaders) getCurrentPrincipalRes()                         {}
@@ -151592,6 +152397,7 @@ func (*TooManyRequestsHeaders) pingWebhookSubscriptionRes()                     
 func (*TooManyRequestsHeaders) placeInHierarchyRes()                            {}
 func (*TooManyRequestsHeaders) postBankStatementLineRes()                       {}
 func (*TooManyRequestsHeaders) postBillingDocumentRes()                         {}
+func (*TooManyRequestsHeaders) postCreditLossRunRes()                           {}
 func (*TooManyRequestsHeaders) postCreditMemoRequestRes()                       {}
 func (*TooManyRequestsHeaders) postCustomerInvoiceRes()                         {}
 func (*TooManyRequestsHeaders) postExpenseReportRes()                           {}
@@ -151676,6 +152482,7 @@ func (*TooManyRequestsHeaders) reverseAllocationRunRes()                        
 func (*TooManyRequestsHeaders) reverseAssetAcquisitionRes()                     {}
 func (*TooManyRequestsHeaders) reverseAssetRetirementRes()                      {}
 func (*TooManyRequestsHeaders) reverseAssetTransferRes()                        {}
+func (*TooManyRequestsHeaders) reverseCreditLossRunRes()                        {}
 func (*TooManyRequestsHeaders) reverseCustomerDownPaymentClearingRes()          {}
 func (*TooManyRequestsHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*TooManyRequestsHeaders) reverseCustomerInvoiceRes()                      {}
@@ -152350,6 +153157,7 @@ func (*UnauthorizedHeaders) getCreditLimitChangeRes()                        {}
 func (*UnauthorizedHeaders) getCreditLimitRes()                              {}
 func (*UnauthorizedHeaders) getCreditLossMatrixRes()                         {}
 func (*UnauthorizedHeaders) getCreditLossRateProposalRes()                   {}
+func (*UnauthorizedHeaders) getCreditLossRunReportRes()                      {}
 func (*UnauthorizedHeaders) getCreditLossRunRes()                            {}
 func (*UnauthorizedHeaders) getCreditMemoRequestRes()                        {}
 func (*UnauthorizedHeaders) getCurrentPrincipalRes()                         {}
@@ -152704,6 +153512,7 @@ func (*UnauthorizedHeaders) pingWebhookSubscriptionRes()                     {}
 func (*UnauthorizedHeaders) placeInHierarchyRes()                            {}
 func (*UnauthorizedHeaders) postBankStatementLineRes()                       {}
 func (*UnauthorizedHeaders) postBillingDocumentRes()                         {}
+func (*UnauthorizedHeaders) postCreditLossRunRes()                           {}
 func (*UnauthorizedHeaders) postCreditMemoRequestRes()                       {}
 func (*UnauthorizedHeaders) postCustomerInvoiceRes()                         {}
 func (*UnauthorizedHeaders) postExpenseReportRes()                           {}
@@ -152788,6 +153597,7 @@ func (*UnauthorizedHeaders) reverseAllocationRunRes()                        {}
 func (*UnauthorizedHeaders) reverseAssetAcquisitionRes()                     {}
 func (*UnauthorizedHeaders) reverseAssetRetirementRes()                      {}
 func (*UnauthorizedHeaders) reverseAssetTransferRes()                        {}
+func (*UnauthorizedHeaders) reverseCreditLossRunRes()                        {}
 func (*UnauthorizedHeaders) reverseCustomerDownPaymentClearingRes()          {}
 func (*UnauthorizedHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*UnauthorizedHeaders) reverseCustomerInvoiceRes()                      {}

@@ -140,6 +140,7 @@ func determination(ad *config.AccountDetermination) map[string]*string {
 		"right_of_use_depreciation": &ad.RightOfUseDepreciation, "right_of_use_accumulated_depreciation": &ad.RightOfUseAccumulatedDepreciation,
 		"payment_difference_expense": &ad.PaymentDifferenceExpense, "payment_difference_revenue": &ad.PaymentDifferenceRevenue,
 		"dunning_charges": &ad.DunningCharges, "dunning_interest": &ad.DunningInterest,
+		"credit_loss_allowance": &ad.CreditLossAllowance, "credit_loss_expense": &ad.CreditLossExpense,
 	}
 }
 

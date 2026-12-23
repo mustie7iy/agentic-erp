@@ -651,6 +651,15 @@ type AccountDetermination struct {
 	// (validator.dunningAccounts).
 	DunningCharges  string `yaml:"dunning_charges,omitempty" json:"dunning_charges,omitempty"`
 	DunningInterest string `yaml:"dunning_interest,omitempty" json:"dunning_interest,omitempty"`
+	// CreditLossAllowance and CreditLossExpense are the accounts a credit
+	// loss run posts the change in the allowance for expected credit
+	// losses to (ADR-0063 As built V020): the allowance, an asset account
+	// that reconciles nothing (a contra account to trade receivables, its
+	// balance a credit), against the impairment loss, an expense. A
+	// company names both or neither; one naming neither posts no run
+	// (validator.creditLossAccounts).
+	CreditLossAllowance string `yaml:"credit_loss_allowance,omitempty" json:"credit_loss_allowance,omitempty"`
+	CreditLossExpense   string `yaml:"credit_loss_expense,omitempty" json:"credit_loss_expense,omitempty"`
 	// Inventory are the accounts goods movements and price changes of
 	// materials post to, per valuation class (ADR-0082 §8, S1d; SAP's
 	// T030 keys BSX, GBB, PRD and UMB by valuation class, from memory).

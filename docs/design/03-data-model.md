@@ -2923,13 +2923,28 @@ its customers, one group per customer and version; both are insert-only.
 `receivables.credit_loss_run` is a computation of the allowance on a key date: the
 matrix version and buckets used, the company's currency, the customers
 and items counted, the open debit amount, the credit set against it, the
-base and the allowance (`credit_loss_run_amounts`), status `computed`;
-only its status moves (`credit_loss_run_fixed`).
+base and the allowance (`credit_loss_run_amounts`), status `computed`,
+`posted` (the company's run in force, at most one:
+`credit_loss_run_in_force`), `superseded` or `reversed` (migration 000622,
+V020 slice 2); only its status moves (`credit_loss_run_fixed`), each move
+with its posting or reversal (`credit_loss_run_status_moves`).
 `receivables.credit_loss_run_line` is a run's customer in a bucket: items, open amount, credit applied,
 base, the rate applied (the customer's group's, else the matrix's; the
 group's code kept) and the allowance, the base times the rate rounded
 half away from zero (`credit_loss_run_line_amounts`); insert-only, the
 run's totals their sums (deferred `credit_loss_run_totals`).
+`receivables.credit_loss_posting` is a run's posting: on its key date, the
+run in force it was posted against (`previous_run_id`, none for the
+company's first) at that run's allowance, the run's allowance and the
+change between them (`credit_loss_posting_amounts`), the journal entry
+for a change other than zero and none for zero
+(`credit_loss_posting_entry`); the trigger holds it to a computed run
+(`credit_loss_posting_run`) and to the company's run in force
+(`credit_loss_posting_previous`). `receivables.credit_loss_reversal` is a
+posted run's reversal: the entry reversing its posting's, when it had
+one, the reason, who and when (`credit_loss_reversal_run`). Both are
+insert-only and written only with their run's move (deferred
+`credit_loss_run_moved`).
 
 `expense_report` (T87a, ADR-0074; migration 000329) is an employee's
 expense report: a document number from the company's `expense_report`
