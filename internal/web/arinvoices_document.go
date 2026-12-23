@@ -44,7 +44,7 @@ type arTyped struct {
 	typeErr                                            i18n.Key
 	cancel                                             string // a cancellation's reason
 	cancelErr                                          i18n.Key
-	more                                               *arDocTyped // lane scrcoll's: a refund's or a relief's form
+	more                                               *arDocTyped // lane scrcoll's: a relief's form
 }
 
 // arInvoice is a document's page.
