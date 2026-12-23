@@ -29,9 +29,9 @@ var arDocPerms = []string{"tenancy.org.read", "partner.supplier.read", "receivab
 	"ledger.account.read", "sales.order.read", "sales.billing.read", "sales.billing.write", "sales.billing.post", "sales.credit_memo_request.read",
 	"sales.credit_memo_request.write", "sales.credit_memo_request.approve", "collections.dispute.read"}
 
-// withArDocs is withReceivables with the entries customer documents post,
-// the customer down payments' account 260000 and the numbers down
-// payments and refunds take.
+// withArDocs is withReceivables (which gives the refunds their numbers,
+// withRefunds) with the entries customer documents post, the customer
+// down payments' account 260000 and the numbers down payments take.
 func withArDocs(doc *config.Config) {
 	withReceivables(doc)
 	de := doc.Company("2000")
@@ -43,8 +43,7 @@ func withArDocs(doc *config.Config) {
 		doc.NumberRanges = append(doc.NumberRanges,
 			config.NumberRange{Company: "2000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999},
 			config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999},
-			config.NumberRange{Company: "2000", DocumentType: "customer_down_payment", FiscalYear: y, Prefix: "AD", First: first, Last: first + 99999},
-			config.NumberRange{Company: "2000", DocumentType: "customer_refund", FiscalYear: y, Prefix: "RF", First: first, Last: first + 99999})
+			config.NumberRange{Company: "2000", DocumentType: "customer_down_payment", FiscalYear: y, Prefix: "AD", First: first, Last: first + 99999})
 	}
 }
 
