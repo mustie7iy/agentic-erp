@@ -36,6 +36,20 @@ type waiver struct {
 
 // formLedger is the rows, by route.
 var formLedger = map[string]evidence{
+	"POST /bank/statements/{id}/accept-gap":                       {accepted: "TestRoundTripsOfAStatementGap", refused: "TestRoundTripsOfAStatementGap", trip: true},
+	"POST /e-invoices/fetch":                                      {accepted: "TestRoundTripsOfReceivedEInvoices", trip: true},
+	"POST /e-invoices/{id}/dismiss":                               {accepted: "TestRoundTripsOfReceivedEInvoices", refused: "TestRoundTripsOfReceivedEInvoices", trip: true},
+	"POST /e-invoices/{id}/link":                                  {accepted: "TestRoundTripsOfReceivedEInvoices", refused: "TestRoundTripsOfReceivedEInvoices", trip: true},
+	"POST /e-invoices/{id}/retry":                                 {accepted: "TestRoundTripsOfReceivedEInvoices", trip: true},
+	"POST /expense-reports/new":                                   {accepted: "TestRoundTripsOfExpenseReports", refused: "TestRoundTripsOfExpenseReports", trip: true},
+	"POST /expense-reports/{id}/post":                             {accepted: "TestRoundTripsOfExpenseReports", refused: "TestRoundTripsOfExpenseReports", trip: true},
+	"POST /intercompany-billings/{id}/enter":                      {accepted: "TestRoundTripsOfAnIntercompanyBilling", trip: true},
+	"POST /outgoing-e-invoices/{id}/retry-tax-data":               {accepted: "TestRoundTripsOfTaxDataRequests", trip: true},
+	"POST /outgoing-e-invoices/{id}/withdraw-tax-data":            {accepted: "TestRoundTripsOfTaxDataRequests", trip: true},
+	"POST /payments/{id}/files/{file}/report":                     {accepted: "TestRoundTripsOfABankFile", refused: "TestRoundTripsOfABankFile", trip: true},
+	"POST /down-payment-requests/new":                             {accepted: "TestRoundTripsOfDownPaymentRequests", refused: "TestRoundTripsOfDownPaymentRequests", trip: true},
+	"POST /down-payment-requests/{id}/cancel":                     {accepted: "TestRoundTripsOfDownPaymentRequests", refused: "TestRoundTripsOfDownPaymentRequests", trip: true},
+	"POST /invoices/new":                                          {accepted: "TestRoundTripsOfDownPaymentRequests", refused: "TestRoundTripsOfDownPaymentRequests", trip: true},
 	"POST /accruals/{id}/reject":                                  {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
 	"POST /agent-runs/new":                                        {accepted: "TestRoundTripsOfAnAgentRun", refused: "TestRoundTripsOfAnAgentRun", trip: true},
 	"POST /agent-runs/{id}/cancel":                                {accepted: "TestRoundTripsOfAnAgentRun", trip: true},
@@ -337,6 +351,11 @@ var formLedger = map[string]evidence{
 
 // waived are the sides that cannot exist, by route.
 var waived = map[string]waiver{
+	"POST /e-invoices/fetch":                                      {refused: "a choice of the providers' connectors alone: nothing typed"},
+	"POST /e-invoices/{id}/retry":                                 {refused: "a button: nothing typed"},
+	"POST /intercompany-billings/{id}/enter":                      {refused: "a button: nothing typed"},
+	"POST /outgoing-e-invoices/{id}/retry-tax-data":               {refused: "a button: nothing typed"},
+	"POST /outgoing-e-invoices/{id}/withdraw-tax-data":            {refused: "a button: nothing typed"},
 	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
 	"POST /allocation-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
 	"POST /bank/statements/{id}/rules":                            {refused: "a button: nothing typed"},
