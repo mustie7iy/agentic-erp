@@ -43,8 +43,8 @@ type CreditCancellation struct {
 // The request's row is read FOR UPDATE and only a posted one is cancelled
 // (ADR-0008): a second cancellation waits for the first and then meets
 // another version (412) or, at the new version, another status (409
-// sales.invalid_status). The billing document's sales order is read FOR
-// UPDATE next, as PostCredit takes it, so the posted credits of one order
+// sales.invalid_status). The billing document's sales order, when the
+// request has one (V303), is read FOR UPDATE next, as PostCredit takes it, so the posted credits of one order
 // that creditTax counts do not change under a posting, then receivables
 // takes the credit memo's row and the ledger the entry's lock. The
 // reversal's own rules refuse a credit no longer open: a memo whose item
@@ -73,8 +73,10 @@ func (e *Endpoints) CancelCredit(ctx context.Context, id uuid.UUID, ifMatch func
 		return CreditMemoRequest{}, problem.Conflict("sales.invalid_status",
 			"Credit memo request "+r.DocumentNumber+" is "+r.Status+"; only a posted one is cancelled.")
 	}
-	if _, err := loadOrder(ctx, tx, r.OrderID, true); err != nil { // a request's order exists (credit_memo_request_billing_document_fkey)
-		return CreditMemoRequest{}, err
+	if r.OrderID != nil { // a request without a billing document has no order (V303)
+		if _, err := loadOrder(ctx, tx, *r.OrderID, true); err != nil { // a request's order exists (credit_memo_request_billing_document_fkey)
+			return CreditMemoRequest{}, err
+		}
 	}
 	// A posted request names its credit memo (credit_memo_request_posted), entered from the request.
 	v, err := e.Invoices.ReverseSourced(ctx, *r.InvoiceID, r.ID, in)

@@ -55,8 +55,8 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	out := gen.CreditMemoRequest{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: r.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
-		BillingDocumentID: r.BillingDocumentID, BillingDocumentNumber: r.BillingDocumentNumber, SalesOrderID: r.OrderID,
-		SalesOrderNumber: r.OrderNumber, ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
+		BillingDocumentID: apitypes.OptUUID(r.BillingDocumentID), BillingDocumentNumber: apitypes.OptString(r.BillingDocumentNumber),
+		SalesOrderID: apitypes.OptUUID(r.OrderID), SalesOrderNumber: apitypes.OptString(r.OrderNumber), ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
 		RequestDate: r.RequestDate, Reason: apitypes.OptString(r.Reason), Status: r.Status, RejectionReason: apitypes.OptString(r.RejectionReason),
 		Currency: r.Currency, NetAmount: amount(r.Net), PostingDate: apitypes.OptDate(r.PostingDate), CustomerInvoiceID: apitypes.OptUUID(r.InvoiceID),
 		CustomerInvoiceNumber: apitypes.OptString(r.InvoiceNumber), JournalEntryID: apitypes.OptUUID(r.EntryID), Items: make([]gen.CreditMemoRequestItem, len(r.Items))}
@@ -73,12 +73,15 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	}
 	for i, it := range r.Items {
 		account := refs.accounts[it.AccountID]
-		item := gen.CreditMemoRequestItem{ItemNo: it.ItemNo, BillingItemNo: it.BillingItemNo, OrderItemNo: it.OrderItemNo,
-			ItemKey: apitypes.OptString(it.ItemKey), Description: it.Description, BilledQuantity: gen.Quantity{Value: it.BilledQuantity, Unit: it.Unit},
-			BilledAmount: amount(it.Billed), NetAmount: amount(it.Net), AccountID: it.AccountID, AccountNumber: account.Number,
-			AccountName: account.Name, TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction)}
-		if it.Quantity != nil {
-			item.Quantity.SetTo(gen.Quantity{Value: *it.Quantity, Unit: it.Unit})
+		item := gen.CreditMemoRequestItem{ItemNo: it.ItemNo, BillingItemNo: apitypes.OptInt32(it.BillingItemNo), OrderItemNo: apitypes.OptInt32(it.OrderItemNo),
+			ItemKey: apitypes.OptString(it.ItemKey), Description: it.Description, NetAmount: amount(it.Net), AccountID: it.AccountID,
+			AccountNumber: account.Number, AccountName: account.Name, TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction)}
+		if it.Billed != nil { // an item of a billing document: what it billed, in the order item's unit (V303: none without one)
+			item.BilledQuantity.SetTo(gen.Quantity{Value: *it.BilledQuantity, Unit: *it.Unit})
+			item.BilledAmount.SetTo(amount(*it.Billed))
+		}
+		if it.Quantity != nil { // a returns order's item, of a billing document's item
+			item.Quantity.SetTo(gen.Quantity{Value: *it.Quantity, Unit: *it.Unit})
 		}
 		out.Items[i] = item
 	}
@@ -96,10 +99,13 @@ func (e *Endpoints) creditAnswer(ctx context.Context, r CreditMemoRequest) (gen.
 
 // CreateCreditMemoRequest implements POST /v1/credit-memo-requests.
 func (e *Endpoints) CreateCreditMemoRequest(ctx context.Context, req *gen.CreditMemoRequestCreate, _ gen.CreateCreditMemoRequestParams) (gen.CreateCreditMemoRequestRes, error) {
-	in := CreditInput{BillingDocumentID: req.BillingDocumentID, ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
-		Reason: apitypes.Ptr[string](req.Reason), Items: make([]CreditAmount, len(req.Items))}
+	in := CreditInput{BillingDocumentID: apitypes.Ptr[uuid.UUID](req.BillingDocumentID), ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
+		Reason: apitypes.Ptr[string](req.Reason), Items: make([]CreditAmount, len(req.Items)), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
+		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency)}
 	for i, it := range req.Items {
-		in.Items[i] = CreditAmount{BillingItemNo: it.BillingItemNo, Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency}
+		in.Items[i] = CreditAmount{BillingItemNo: apitypes.Ptr[int32](it.BillingItemNo), Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency,
+			Description: apitypes.Ptr[string](it.Description), AccountID: apitypes.Ptr[uuid.UUID](it.AccountID), TaxCode: apitypes.Ptr[string](it.TaxCode),
+			TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction)}
 	}
 	r, err := e.RequestCredit(ctx, in)
 	if err != nil {

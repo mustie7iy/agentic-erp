@@ -30770,7 +30770,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 								return r, true
 							case "POST":
 								r.name = CreateCreditMemoRequestOperation
-								r.summary = "Create a credit memo request against a posted billing document"
+								r.summary = "Create a credit memo request, against a posted billing document or without one"
 								r.operationID = "createCreditMemoRequest"
 								r.operationGroup = ""
 								r.pathPattern = "/v1/credit-memo-requests"

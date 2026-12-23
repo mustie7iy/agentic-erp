@@ -6105,8 +6105,9 @@ erDiagram
   billing_document_item ||--o{ credit_memo_request_item : "is credited by"
   credit_memo_request { uuid id PK
     text document_number "credit_memo_request range, unique per company"
-    uuid billing_document_id "a posted billing document"
-    uuid sales_order_id "the billing document's order"
+    uuid billing_document_id "optional: a posted billing document (V303)"
+    uuid sales_order_id "the billing document's order, with it"
+    char currency "without a billing document only (V303)"
     uuid returns_order_id "optional: a returns order of that document"
     date request_date "the company's date when created"
     text reason "required without a returns order"
@@ -6118,7 +6119,11 @@ erDiagram
   }
   credit_memo_request_item { uuid request_id PK
     int item_no PK
-    int billing_item_no "once per request"
+    int billing_item_no "once per request; none without a billing document"
+    text description "without a billing document only (V303)"
+    uuid account_id "without a billing document only: ledger"
+    text tax_code "optional, without a billing document only"
+    text tax_jurisdiction "optional, with a tax code"
     uuid returns_order_id "the request's"
     numeric quantity "with a returns order only"
     bigint net_amount "above zero, minor units"
@@ -6573,7 +6578,13 @@ erDiagram
   `reversal_entry_year` and `reversal_entry_id`, all of them when
   cancelled and none otherwise (`credit_memo_request_cancelled`;
   `credit_memo_request_posted` holds for a cancelled request too); a
-  cancelled request never changes.
+  cancelled request never changes. V303 (migrations 000597, 000598) adds
+  a request without a billing document: neither `billing_document_id`
+  nor `sales_order_id` nor a returns order, and its own `currency`
+  (`credit_memo_request_currency_fkey`), a request with a billing
+  document having none (`credit_memo_request_document`); the insert
+  trigger asks a posted billing document only of a request that names
+  one.
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,
@@ -6588,7 +6599,14 @@ erDiagram
   cancelled (V307) never
   ask for more of an item than it billed, nor credit more of a returns
   order's item than was received). Insert-only
-  (`platform.forbid_mutation`).
+  (`platform.forbid_mutation`). V303: an item of a request without a
+  billing document names no billing item but its `description` (1 to 200
+  characters, not white space alone), `account_id`, and optionally a
+  `tax_code` and, with it, a `tax_jurisdiction`; an item of a billing
+  document names none of these (`credit_memo_request_item_basis`). An
+  item names its request by id (`credit_memo_request_item_request_id_fkey`)
+  and its request's billing document or none, as its request does
+  (`credit_memo_request_item_of_document`, the trigger).
 - `sales.price` (T80a, migration 000294; ADR-0067 §10): the net price of
   an item key (`price_item_key_check`) in a company, for every customer
   (`customer_id` null) or for one, above zero (`price_positive`) per a

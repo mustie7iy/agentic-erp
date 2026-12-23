@@ -2759,3 +2759,73 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   `TestCancelledCreditFreesItsDocument`, `TestCreditMemoRequestCancelsRacing`,
   `TestCreditMemoRequestCancelFailures`; receivables' `TestReverseSourced`.
   Walkthrough step 179 (`step_credit_memo_request_cancel`).
+
+### As built V303: a credit memo request without a billing document (migrations 000597, 000598; po:2026-12-02 · po:2026-12-20)
+
+- A goodwill credit for a customer that no billing document's item
+  names: `createCreditMemoRequest` without `billing_document_id` names
+  the company (`legal_entity_id`, one the caller may act in), the
+  customer (`customer_id`, one that may be posted to as a customer in the
+  company, `customer` as quotations check it), the `currency`, the
+  `reason` and `items`, each with its own `description`, revenue
+  `account_id`, output `tax_code` and `tax_jurisdiction` and `net_amount`.
+  No new operation: the request is one resource with two kinds, as SAP's
+  credit memo request (G2) may be entered with or without reference.
+- Decided by default: the items are checked when the request is created
+  exactly as a sales order's items are (`itemCheck.account`,
+  `itemCheck.tax`): a postable account, an output code with a rate on the
+  company's date today, no reverse-charge supply code, the jurisdiction
+  the code levies, a UAE item defaulting to the seller's emirate
+  (product owner 2026-11-21). Receivables checks them again when the
+  request posts, and its refusal names the request's items (`asPosting`).
+- Decided by default: no amount limits such a request; its approval
+  does, as a manual credit memo is limited by its approver. It names no
+  returns order and no billing item, and a request against a billing
+  document names none of the fields of the other kind: each is refused
+  naming the field (422 `sales.credit_memo_request_basis`), what the kind
+  needs is required (422 `request.validation_failed`; `creditKind`).
+- Posting: the credit memo names no invoice it credits; receivables
+  calculates its tax from each item's code at its rate on the credit
+  memo's date, as for a credit memo a person enters (no billed tax to
+  share out, ADR-0063 §4), and the customer's payment term applies. No
+  sales order is locked, the request having none; the request's own row
+  lock orders its posting and cancellation. Cancelling (V307) works the
+  same, the order lock skipped.
+- Reporting: net revenue by profitability segment counts such a credit,
+  and its cancellation, in the customer's segment without an item key;
+  an order item's credits (`itemPostedMemos`) do not show it, it being of
+  no order item.
+- Contract: the request's `billing_document_id`, `billing_document_number`,
+  `sales_order_id`, `sales_order_number` and the items' `billing_item_no`,
+  `order_item_no`, `billed_quantity` and `billed_amount` became optional,
+  absent on such a request: a breaking change of the responses, accepted
+  in `api/breaking-accepted.txt` (decided by default under ADR-0053 d, for
+  the product owner to overrule). Events: CreditMemoRequestChanged and
+  CreditMemoRequestPosted `.v2`, whose billing document, sales order and
+  credited invoice are null without one, published for every request;
+  `.v1` goes on beside them for a request against a billing document
+  until 2027-12-22 (ADR-0041, as AllocationCycleChanged did in T60j).
+  CreditMemoRequestCancelled, new in V307, names them nullable from the
+  start.
+- Migration 000597 (expand): `billing_document_id` and `sales_order_id`
+  nullable with the request's own `currency`, `credit_memo_request_document`
+  holding a request to one kind; the items' `billing_document_id` and
+  `billing_item_no` nullable with `description`, `account_id`, `tax_code`
+  and `tax_jurisdiction`, `credit_memo_request_item_basis` holding an item
+  to one kind, a foreign key from an item to its request by id
+  (`credit_memo_request_item_request_id_fkey`: the composite one holds
+  nothing of a row with a null), all NOT VALID and validated by 000598;
+  the insert trigger asks a posted billing document only of a request
+  that names one, and the item trigger holds an item to its request's
+  billing document (`credit_memo_request_item_of_document`) and judges
+  billed amounts and received quantities only of a billing request. The
+  down is refused while a request without a billing document exists.
+  Schema tests `db/sales_credit_free_test.go`.
+- Tax: nothing new; the credit memo's tax is the code's, as for a credit
+  memo a person enters. Whether a goodwill credit naming no invoice
+  may reduce output tax, and whether it needs a tax credit note naming
+  the supply it corrects, are questions for the tax specialist, not
+  built.
+- Tests: sales' `TestCreditMemoRequestWithoutBillingDocument`,
+  `TestCreditMemoRequestKinds`, `TestCreditMemoRequestWithoutBillingDocumentFailures`.
+  Walkthrough step 180 (`step_credit_memo_request_goodwill`).

@@ -1082,7 +1082,7 @@ An operation without a screen is in one of four categories:
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `listCreditMemoRequests` | List credit memo requests | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `createCreditMemoRequest` | Create a credit memo request against a posted billing document | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
+| `createCreditMemoRequest` | Create a credit memo request, against a posted billing document or without one | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `cancelCreditMemoRequest` | Cancel a posted credit memo request, reversing its credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
 | `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |

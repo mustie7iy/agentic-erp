@@ -24859,6 +24859,54 @@ step_credit_memo_request_cancel() {
   passed
 }
 
+# step_credit_memo_request_goodwill is V303 (ADR-0067 As built V303): a
+# credit memo request without a billing document. Sally asks a goodwill
+# credit for Northwind that no billing item names, with its own
+# description, revenue account and GST code; Carla approves it and Ruth
+# posts it: the credit memo names no invoice and receivables calculates
+# its GST; the customer's open items gain the credit; a request mixing
+# the two kinds is refused naming the field; the request is cancelled as
+# one against a billing document is, and the customer owes again what
+# the credit took off.
+step_credit_memo_request_goodwill() {
+  heading "Step 180 — A goodwill credit without a billing document: a credit memo naming no invoice, its GST calculated, cancelled as any request"
+  local customer=$CUSTOMER doc=$BILLING_DOCUMENT request tag memo open sales
+  [ -n "$customer" ] && [ -n "$doc" ] || fail "step 47's customer and step 64's billing document are not there"
+  sales=$(account 4000)
+  as ruth
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
+  open=$(field '[.items[] | "\(.journal_entry_id) \(.line_no) \(.amount.amount)"] | sort | join(", ")')
+  as sally
+  say "A delivery reached Northwind a week late. Sally asks a goodwill credit of CAD 20.00 that no billing item names:"
+  say "the request names the company, the customer, the currency and, per item, what it is for, its account and its GST code:"
+  api 201 '"credit memo request \(.document_number): \(.status), \(.net_amount.amount) \(.net_amount.currency), billing document \(.billing_document_number // "none")", (.items[] | "  item \(.item_no) \(.description): \(.net_amount.amount) on \(.account_number) \(.tax_code // "-")")' createCreditMemoRequest \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"reason\": \"Goodwill: delivery a week late\", \"items\": [{\"description\": \"Goodwill for the late delivery\", \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"net_amount\": {\"amount\": \"20.00\", \"currency\": \"CAD\"}}]}"
+  request=$(field .id)
+  expect "no billing document, sales order or billed item" "$(field '"\(.billing_document_id // "-") \(.sales_order_id // "-") \(.items[0].billing_item_no // "-")"')" "- - -"
+  say "A request against a billing document names none of the fields of a request without one:"
+  refused 422 sales.credit_memo_request_basis createCreditMemoRequest \
+    -body "{\"billing_document_id\": \"$doc\", \"customer_id\": \"$customer\", \"reason\": \"Goodwill\", \"items\": [{\"billing_item_no\": 1, \"net_amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}}]}"
+  expect "the field named" "$(field '.errors[0].field')" customer_id
+  as carla
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  QUIET=1 api 200 '' releaseCreditMemoRequest -p "id=$request" -if-match "$ETAG"
+  tag=$ETAG
+  as ruth
+  say "Ruth posts it: the credit memo names no invoice it credits, and receivables calculates the GST from the code, 5 percent:"
+  api 200 '"credit memo request \(.document_number): \(.status) as \(.customer_invoice_number) on \(.posting_date)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
+  tag=$ETAG memo=$(field .customer_invoice_id)
+  api 200 '"customer credit memo \(.document_number): \(.status), net \(.net_amount.amount), GST \(.tax_amount.amount), gross \(.gross_amount.amount) \(.gross_amount.currency), invoice credited \(.reference_invoice_number // "none")"' getCustomerInvoice -p "id=$memo"
+  expect "the credit memo" "$(field '"\(.kind) \(.reference_invoice_id // "-") \(.tax_amount.amount) \(.gross_amount.amount)"')" "credit_memo - 1.00 21.00"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
+  expect "Northwind's open items gain the credit" "$(field '[.items[] | select(.amount.amount == "-21.00")] | length > 0')" true
+  say "The goodwill was given twice; Ruth cancels the request, which reverses its credit memo as any request's (V307):"
+  api 200 '"credit memo request \(.document_number): \(.status) on \(.cancellation_date), reversal entry \(.reversal_journal_entry_number)"' \
+    cancelCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{"reason": "Goodwill given twice"}'
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
+  expect "the customer's open items, as before the credit" "$(field '[.items[] | "\(.journal_entry_id) \(.line_no) \(.amount.amount)"] | sort | join(", ")')" "$open"
+  passed
+}
+
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
 # ADR-0086, S1): Ada asks for a run of the risk agent through the API,
 # which queues it with its Operation for the operator-run runner (S3) to
@@ -27330,7 +27378,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_memo_request_cancel step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_memo_request_cancel step_credit_memo_request_goodwill step_close'
 
 main() {
   stop_unseen

@@ -6075,8 +6075,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates; it is cancelled as any request is",
+        "r": "V303 · POST /v1/credit-memo-requests without billing_document_id · migrations 000597, 000598 · internal/sales/credit_free.go · CreditMemoRequestChanged and CreditMemoRequestPosted .v2 · TestCreditMemoRequestWithoutBillingDocument, TestCreditMemoRequestKinds, TestCreditMemoRequestWithoutDocument · walkthrough step 180 (step_credit_memo_request_goodwill) · ADR-0067 As built V303",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: credit memo request variants: debit memo requests, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []

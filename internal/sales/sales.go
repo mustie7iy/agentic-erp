@@ -245,6 +245,26 @@ func record(ctx context.Context, action, aggregate, event string, id uuid.UUID, 
 	return nil
 }
 
+// recordBeside adds the audit record of a change and publishes its event
+// at version 2 and, when v1, at version 1 beside it, with one payload, in
+// the same transaction: a .v2 whose fields may be null where its .v1
+// requires them, published for every document, while .v1 goes on for
+// those it can describe (ADR-0041; a credit memo request without a
+// billing document, V303).
+func recordBeside(ctx context.Context, action, aggregate, event string, id uuid.UUID, v1 bool, detail, payload map[string]any) error {
+	at := func(version int) outbox.Event {
+		return outbox.Event{Context: "sales", Name: event, Version: version, AggregateType: "sales." + aggregate, AggregateID: id, Payload: payload}
+	}
+	events := []outbox.Event{at(2)}
+	if v1 {
+		events = []outbox.Event{at(1), at(2)}
+	}
+	if err := audit.Record(ctx, action, "sales."+aggregate, id, detail, events...); err != nil {
+		return fmt.Errorf("sales: record %s of %s %s: %w", action, aggregate, id, err)
+	}
+	return nil
+}
+
 // stored is how a sales document of the type is read by id for a caller:
 // what it is called in a refusal, its table in the sales schema, the
 // query that reads the one with the id $1, how a row is scanned and the

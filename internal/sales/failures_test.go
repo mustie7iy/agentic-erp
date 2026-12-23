@@ -77,13 +77,13 @@ func TestDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"request a credit for a return": func(ctx context.Context) error {
-			_, err := h.CreateCreditMemoRequest(ctx, &gen.CreditMemoRequestCreate{BillingDocumentID: creditDoc, ReturnsOrderID: gen.NewOptUUID(creditFor),
+			_, err := h.CreateCreditMemoRequest(ctx, &gen.CreditMemoRequestCreate{BillingDocumentID: gen.NewOptUUID(creditDoc), ReturnsOrderID: gen.NewOptUUID(creditFor),
 				Reason: gen.NewOptString("Returned")}, gen.CreateCreditMemoRequestParams{})
 			return err
 		},
 		"request a credit by amount": func(ctx context.Context) error {
-			_, err := h.CreateCreditMemoRequest(ctx, &gen.CreditMemoRequestCreate{BillingDocumentID: creditDoc, Reason: gen.NewOptString("Goodwill"),
-				Items: []gen.CreditMemoRequestItemCreate{{BillingItemNo: 1, NetAmount: gen.Money{Amount: "1.00", Currency: "EUR"}}}}, gen.CreateCreditMemoRequestParams{})
+			_, err := h.CreateCreditMemoRequest(ctx, &gen.CreditMemoRequestCreate{BillingDocumentID: gen.NewOptUUID(creditDoc), Reason: gen.NewOptString("Goodwill"),
+				Items: []gen.CreditMemoRequestItemCreate{{BillingItemNo: gen.NewOptInt32(1), NetAmount: gen.Money{Amount: "1.00", Currency: "EUR"}}}}, gen.CreateCreditMemoRequestParams{})
 			return err
 		},
 		"post a credit memo request": func(ctx context.Context) error {

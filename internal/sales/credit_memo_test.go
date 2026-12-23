@@ -128,6 +128,9 @@ func TestCreditMemoRequestForReturns(t *testing.T) {
 		if a, b := mustJSON(t, e.events(t, "credit_memo_request_changed", "credit_memo_request_id", id)), mustJSON(t, []map[string]any{want}); a != b {
 			t.Errorf("CreditMemoRequestChanged: got %s, want %s", a, b)
 		}
+		if a, b := mustJSON(t, e.eventsAt(t, "credit_memo_request_changed", 2, "credit_memo_request_id", id)), mustJSON(t, []map[string]any{want}); a != b {
+			t.Errorf("CreditMemoRequestChanged.v2 (V303): got %s, want %s, as .v1", a, b)
+		}
 		apitest.NeverPublished(t, e.Tenant, "sales", "Northwind Traders")
 	})
 	t.Run("nothing else changes", func(t *testing.T) {

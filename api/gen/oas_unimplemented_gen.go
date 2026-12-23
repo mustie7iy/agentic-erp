@@ -684,11 +684,11 @@ func (UnimplementedHandler) CancelContract(ctx context.Context, params CancelCon
 // `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409
 // `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming
 // `reason`). The request's row is read under a lock, then its billing document's sales order's, under
-// which the credits of one order are counted, then the credit memo's. An audit record, with the
-// reason, and CreditMemoRequestCancelled are written with it, beside the credit memo's own
-// CustomerInvoiceReversed. Revenue contracts are not touched. Cancelling takes the permission that
-// posts, `sales.billing.post`. A retry with the same `Idempotency-Key` answers the cancelled request.
-// Human-only (`x-agent: false`).
+// which the credits of one order are counted (a request without a billing document has none, V303),
+// then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written
+// with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched.
+// Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
+// `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:cancel
 func (UnimplementedHandler) CancelCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCancel, params CancelCreditMemoRequestParams) (r CancelCreditMemoRequestRes, _ error) {
@@ -2447,38 +2447,58 @@ func (UnimplementedHandler) CreateCreditLimit(ctx context.Context, req *Customer
 
 // CreateCreditMemoRequest implements createCreditMemoRequest operation.
 //
-// Creates a credit memo request (ADR-0067, As built T85c): what is to be credited to the customer of a
-// posted billing document's items. The billing document is one of a company the caller may act in (422
-// `request.reference_not_found` naming `billing_document_id`) and is posted (409
-// `sales.billing_document_not_posted`). The request has one of two bases, never both and never neither
-// (422 `sales.credit_memo_request_basis`). With `returns_order_id` it credits a returns order's
-// received quantities: the returns order is one of that billing document (422
-// `request.reference_not_found` naming `returns_order_id` for one the caller cannot read,
-// `sales.returns_order_of_other_document` for another document's); each of its items takes what was
-// received of it and not yet requested by a request that is not rejected, at the billed amount of that
-// quantity in full, with no charge taken off: the billing item's amount × the quantity requested of
-// it so far, this request included, ÷ its billed quantity, rounded half away from zero, less what the
-// earlier requests for quantities took, so the requests for an item's whole billed quantity add up to
-// its billed amount to the minor unit, the last taking the remainder. A quantity whose amount would
-// round to zero is left for a later request; a returns order with nothing received that is not yet
-// requested, or only such quantities, is refused (422 `sales.nothing_to_credit` naming
-// `returns_order_id`). With `items` it credits an amount per billing item, each named once (422
-// `sales.unknown_billing_item` naming `items[i].billing_item_no`, `sales.item_repeated`), net and more
-// than zero in the billing document's currency (422 `sales.currency_mismatch` naming
-// `items[i].net_amount.currency`, `sales.amount_not_positive` naming `items[i].net_amount.amount`),
-// and `reason` says why (required with `items`, 422 `request.validation_failed` naming `reason`; never
-// white space alone). Per billing item, the requests that are not rejected never ask for more than the
-// item's billed amount: one that would is refused naming the item, what it billed and what the other
-// requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
-// `returns_order_id` for a request for a returns order). The billing document's sales order is read
-// under a row lock, so two requests against one order's billing documents are judged one after the
-// other and no amount or quantity is requested twice. The request is created `open`, dated the
-// company's date today in its time zone, with a document number from the company's
-// `credit_memo_request` number range of that date's fiscal year. Amounts are net: the tax is the
-// customer credit memo's, calculated when the request is posted. Nothing is posted, the customer's
-// open items and credit exposure do not change, and no revenue contract is touched. Audited and
-// published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the request
-// created. Human-only (`x-agent: false`).
+// Creates a credit memo request (ADR-0067, As built T85c, V303): what is to be credited to the
+// customer of a posted billing document's items, or to a customer without a billing document. The
+// billing document is one of a company the caller may act in (422 `request.reference_not_found` naming
+// `billing_document_id`) and is posted (409 `sales.billing_document_not_posted`). The request has one
+// of two bases, never both and never neither (422 `sales.credit_memo_request_basis`). With
+// `returns_order_id` it credits a returns order's received quantities: the returns order is one of
+// that billing document (422 `request.reference_not_found` naming `returns_order_id` for one the
+// caller cannot read, `sales.returns_order_of_other_document` for another document's); each of its
+// items takes what was received of it and not yet requested by a request that is not rejected, at the
+// billed amount of that quantity in full, with no charge taken off: the billing item's amount × the
+// quantity requested of it so far, this request included, ÷ its billed quantity, rounded half away
+// from zero, less what the earlier requests for quantities took, so the requests for an item's whole
+// billed quantity add up to its billed amount to the minor unit, the last taking the remainder. A
+// quantity whose amount would round to zero is left for a later request; a returns order with nothing
+// received that is not yet requested, or only such quantities, is refused (422
+// `sales.nothing_to_credit` naming `returns_order_id`). With `items` it credits an amount per billing
+// item, each named once (422 `sales.unknown_billing_item` naming `items[i].billing_item_no`,
+// `sales.item_repeated`), net and more than zero in the billing document's currency (422
+// `sales.currency_mismatch` naming `items[i].net_amount.currency`, `sales.amount_not_positive` naming
+// `items[i].net_amount.amount`), and `reason` says why (required with `items`, 422
+// `request.validation_failed` naming `reason`; never white space alone). Per billing item, the
+// requests that are not rejected never ask for more than the item's billed amount: one that would is
+// refused naming the item, what it billed and what the other requests ask for (422
+// `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or `returns_order_id` for a
+// request for a returns order). The billing document's sales order is read under a row lock, so two
+// requests against one order's billing documents are judged one after the other and no amount or
+// quantity is requested twice. The request is created `open`, dated the company's date today in its
+// time zone, with a document number from the company's `credit_memo_request` number range of that
+// date's fiscal year. Without `billing_document_id` (V303) the request credits a customer what no
+// billing document's item names, a goodwill credit: it names its company (`legal_entity_id`, one the
+// caller may act in: 422 `request.reference_not_found` naming it), its customer (`customer_id`, a
+// business partner that may be posted to as a customer in the company: 422
+// `request.reference_not_found`, `sales.customer_not_usable`, naming it), its `currency` (422
+// `sales.unknown_currency` naming it), `reason` (required) and `items`, each with its own
+// `description`, revenue `account_id` (one that can be posted in the company: 422
+// `sales.account_not_postable` naming `items[i].account_id`), output `tax_code` when it is taxed (an
+// output tax code of the company with a rate on the company's date today: 422
+// `sales.unknown_tax_code`; a supply under the reverse charge is entered as a customer credit memo:
+// 422 `sales.reverse_charge_not_supported`; both naming `items[i].tax_code`), `tax_jurisdiction` as a
+// sales order item's (422 `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`
+// naming `items[i].tax_jurisdiction`; a UAE item without one takes the seller's emirate) and
+// `net_amount`, more than zero in the request's currency (422 `sales.currency_mismatch`,
+// `sales.amount_not_positive`). Such a request has neither a returns order nor billing items, and one
+// against a billing document none of `legal_entity_id`, `customer_id`, `currency` or an item's
+// `description`, `account_id`, `tax_code` and `tax_jurisdiction`: each the other kind's is refused
+// naming the field (422 `sales.credit_memo_request_basis`), as is an item without `billing_item_no`
+// against a billing document or without `description` or `account_id` without one (422
+// `request.validation_failed`). No billed amount limits it: its approval does. Amounts are net: the
+// tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
+// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
+// request created. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests
 func (UnimplementedHandler) CreateCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (r CreateCreditMemoRequestRes, _ error) {
@@ -11452,7 +11472,13 @@ func (UnimplementedHandler) PostBillingDocument(ctx context.Context, req OptBill
 // longer an output tax code of the company with a rate on the date (422
 // `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's
 // gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
-// `config.no_number_range`). Revenue contracts are not touched. A posted request is cancelled by
+// `config.no_number_range`). Revenue contracts are not touched. A request without a billing document
+// (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its
+// items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax
+// calculated from each item's code at its rate on the credit memo's date as a credit memo a person
+// enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and
+// `receivables.account_not_postable` name the request's items when a code or account can no longer be
+// used); only its own row is locked, as it has no sales order. A posted request is cancelled by
 // `:cancel` (V307), which reverses its credit memo. Posting takes the billing clerk's permission,
 // `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
 //
