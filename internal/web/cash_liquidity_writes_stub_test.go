@@ -200,7 +200,7 @@ func TestMemoWritesStubbed(t *testing.T) {
 	status(t, "cancel down", b.do("POST", path+"/cancel", form(token)), http.StatusServiceUnavailable)
 	status(t, "verb", b.do("POST", path+"/burn", form(token)), http.StatusNotFound)
 	status(t, "id", b.do("POST", "/cash/memo-records/x/cancel", form(token)), http.StatusNotFound)
-	for _, st := range []string{"proposed", "realised"} {
+	for _, st := range []string{"proposed", "realised", "active"} {
 		ls.set("GET /v1/memo-records/", liqTagged(t, 200, ptr(ls.memoOf(st, false)), `"5"`))
 		status(t, st, b.get(path), http.StatusOK)
 	}

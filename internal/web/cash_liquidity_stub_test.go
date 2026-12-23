@@ -130,7 +130,8 @@ func (ls *liqStub) routes(perms []string) map[string]http.HandlerFunc {
 		"GET /v1/legal-entities": answer(200, `{"items":[`+companyJSON(ls.company, "3000", "Acme FZE", "AE", "AED")+`]}`),
 		"GET /v1/legal-entities/" + ls.company.String() + "/today": answer(200, today),
 		"GET /v1/house-banks": answer(200, fmt.Sprintf(`{"items":[{"id":%q,"legal_entity_id":%q,"code":"MAIN","currency":"AED",
-			"account_last4":"4321","bic":"EBILAEAD","status":"active"}]}`, ls.bank, ls.company)),
+			"account_last4":"4321","bic":"EBILAEAD","status":"active"},{"id":%q,"legal_entity_id":%q,"code":"AUX","currency":"USD",
+			"account_last4":"8765","bic":"EBILAEAD","status":"active"}]}`, ls.bank, ls.company, uuid.New(), ls.company)),
 		"GET /v1/connectors": answer(200, fmt.Sprintf(`{"items":[{"id":%q,"version":1,"created_at":"2026-10-22T10:00:00Z","created_by":%q,
 			"updated_at":"2026-10-22T10:00:00Z","kind":"treasury_export","name":"Kyriba","settings":{},"status":"active"},
 			{"id":%q,"version":1,"created_at":"2026-10-22T10:00:00Z","created_by":%q,"updated_at":"2026-10-22T10:00:00Z","kind":"treasury_export",
@@ -508,7 +509,8 @@ func TestLiquidityNoCompanyStubbed(t *testing.T) {
 	}
 	ls2, b2, _ := newLiqStub(t, permReadCashForecast)
 	ls2.set("GET /v1/legal-entities/"+ls2.company.String()+"/today", answer(503, problemJSON(503, "platform.unavailable")))
-	for _, path := range []string{"/cash/actuals?legal_entity_id=" + ls2.company.String(), "/cash/variance?legal_entity_id=" + ls2.company.String()} {
+	for _, path := range []string{"/cash/actuals?legal_entity_id=" + ls2.company.String(), "/cash/variance?legal_entity_id=" + ls2.company.String(),
+		"/cash/variance/documents?legal_entity_id=" + ls2.company.String()} {
 		t.Run("no today "+path, func(t *testing.T) { status(t, path, b2.get(path), http.StatusOK) })
 	}
 }
@@ -559,4 +561,25 @@ func TestLiquidityVarianceNoSnapshotStubbed(t *testing.T) {
 	r := b.get("/cash/variance")
 	status(t, "no snapshot", r, http.StatusOK)
 	holds(t, "no snapshot", r.page(t).mainText(), "No snapshot was taken on the day the lag names.")
+}
+
+// TestLiquidityFormKeysStubbed: a form sent with a key that is none is
+// refused before anything is read; a person who may not read the house
+// banks types the memo record's bank.
+func TestLiquidityFormKeysStubbed(t *testing.T) {
+	t.Parallel()
+	ls, b, token := newLiqStub(t, allCash...)
+	id := ls.memo.String()
+	bad := url.Values{"csrf_token": {token}, "idempotency_key": {"x"}, "if_match": {`"1"`}}
+	for _, path := range []string{"/cash/snapshots/new", "/cash/snapshots/" + id + "/export", "/cash/variance/comments/new",
+		"/cash/variance/comments/" + id + "/accept", "/cash/memo-records/new", "/cash/memo-records/" + id + "/edit", "/cash/memo-records/" + id + "/cancel"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			status(t, path, b.do("POST", path, bad), http.StatusBadRequest)
+		})
+	}
+	body, ctype := multipartOf(t, url.Values{"csrf_token": {token}, "idempotency_key": {"x"}}, []byte("x"))
+	status(t, "upload", b.raw("POST", "/cash/memo-records/upload", body, ctype), http.StatusBadRequest)
+	_, b2, _ := newLiqStub(t, permReadCashForecast, permReadMemos, permWriteMemos, permReadCompanies)
+	holds(t, "typed bank", b2.get("/cash/memo-records/new").page(t).mainText(), "New memo record")
 }
