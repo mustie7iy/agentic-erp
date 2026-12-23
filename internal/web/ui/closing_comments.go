@@ -37,6 +37,7 @@ type CommentForm struct {
 	Basis, AccountID  string
 	Account           string // the row's account number and name
 	Rows              string
+	Page              string // the report's page the row is on, kept when the form is refused
 	Text              string
 	TextError         i18n.Key
 }
@@ -299,7 +300,7 @@ func acceptCommentForm(f RejectForm) ds.ActionForm {
 func commentForm(f CommentForm) ds.Card {
 	return ds.Card{Title: ds.M(i18n.ClosingCommentWriteTitle), Body: ds.ActionForm{ID: CommentFormID, Action: f.Action, CSRF: f.CSRF,
 		Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldBasis, Value: f.Basis}, {Name: FieldAccount, Value: f.AccountID},
-			{Name: FieldRows, Value: f.Rows}},
+			{Name: FieldRows, Value: f.Rows}, {Name: FieldPage, Value: f.Page}},
 		Help: ds.M(i18n.ClosingCommentWriteHelp, f.Account),
 		Fields: []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: CommentFormID + "-text", Name: FieldComment, Label: ds.M(i18n.ClosingComment),
 			Help: ds.M(i18n.ActionReasonHint), Value: f.Text, Required: true}, f.TextError)},

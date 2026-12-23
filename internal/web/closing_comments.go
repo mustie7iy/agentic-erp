@@ -88,7 +88,7 @@ func commentFormOf(page gen.PeriodCloseVariancePage, p *person, l rowLinks, t co
 	for _, v := range page.Items {
 		if v.AccountID.String() == t.account {
 			return &ui.CommentForm{Action: commentsPath(l.id), CSRF: p.CSRF, Key: uuid.NewString(), Basis: l.vp.Basis, AccountID: t.account,
-				Account: codeName(v.AccountNumber, v.AccountName), Rows: l.vp.Rows, Text: t.text, TextError: t.textErr}
+				Account: codeName(v.AccountNumber, v.AccountName), Rows: l.vp.Rows, Page: l.page, Text: t.text, TextError: t.textErr}
 		}
 	}
 	return nil
@@ -109,7 +109,7 @@ func (s *Server) writeComment(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	t := commentTyped{basis: r.PostForm.Get(ui.FieldBasis), rows: r.PostForm.Get(ui.FieldRows), account: r.PostForm.Get(ui.FieldAccount),
-		text: r.PostForm.Get(ui.FieldComment)}
+		page: r.PostForm.Get(ui.FieldPage), text: r.PostForm.Get(ui.FieldComment)}
 	account, err := uuid.Parse(t.account)
 	if err != nil || !variancePattern.MatchString(t.basis) {
 		s.notTheForm(w, r, variancesPath(id), i18n.ClosingCloseBack)
@@ -127,6 +127,9 @@ func (s *Server) writeComment(w http.ResponseWriter, r *http.Request, p *person)
 		Text: strings.TrimSpace(t.text)}, gen.CreateVarianceCommentParams{IdempotencyKey: key})
 	if _, done := res.(*gen.ProposeVarianceCommentCreatedHeaders); done {
 		q := url.Values{ui.FieldBasis: {t.basis}, ui.FieldRows: {t.rows}, "done": {"written"}}
+		if t.page != "" {
+			q.Set(ui.FieldPage, t.page) // back to the page of the row explained
+		}
 		http.Redirect(w, r, ui.ListPath(variancesPath(id), q), http.StatusSeeOther)
 		return
 	}

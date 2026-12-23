@@ -77,6 +77,10 @@ func TestVarianceCommentsStubbed(t *testing.T) {
 		t.Errorf("sent: got %q, want the comment with its basis and text", sent)
 	}
 	holds(t, "written", b.get(r.location()).page(t).mainText(), "The comment is saved")
+	r = post(url.Values{"basis": {"plan"}, "account_id": {account.String()}, "comment": {"Furnished"}, "page": {"t2"}})
+	if want := report + "?basis=plan&done=written&page=t2"; r.location() != want {
+		t.Errorf("written on page t2: got %q, want %q", r.location(), want)
+	}
 
 	sent = nil
 	for name, tc := range map[string]struct {
@@ -98,6 +102,10 @@ func TestVarianceCommentsStubbed(t *testing.T) {
 	status(t, "refused", r, http.StatusUnprocessableEntity)
 	holds(t, "refused", r.page(t).mainText(), "The comment was not saved", "is not a row of the close's variance report", "Furnished in March")
 
+	refusedOnPage(t, post, account)
+	if q := cs.st.queries[len(cs.st.queries)-1]; q.Get("page_token") != "t2" {
+		t.Errorf("the refused form's report: asked for %v, want page_token t2", q)
+	}
 	if got := b.get(report + "?basis=plan&page=t2&explain=" + uuid.NewString()).body; strings.Contains(got, "Explain the row") {
 		t.Error("a row not on the page: got its explanation offered")
 	}
@@ -108,6 +116,20 @@ func TestVarianceCommentsStubbed(t *testing.T) {
 	if got := b.get(report + "?basis=plan&explain=" + account.String()).body; strings.Contains(got, "explain=") || strings.Contains(got, "Explain the row") {
 		t.Error("a person who may not comment: got the explanation offered")
 	}
+}
+
+// refusedOnPage: the comment form of a row on the report's second page
+// carries the page, so a text the screen refuses renders that page again
+// with the form, its error and the text, and a comment written returns
+// to it.
+func refusedOnPage(t *testing.T, post func(url.Values) response, account uuid.UUID) {
+	t.Helper()
+	long := strings.Repeat("y", 2001)
+	r := post(url.Values{"basis": {"plan"}, "account_id": {account.String()}, "comment": {long}, "page": {"t2"}})
+	status(t, "too long on page t2", r, http.StatusUnprocessableEntity)
+	page := r.page(t)
+	holds(t, "too long on page t2", page.mainText(), "Explain the row", "at most 2,000 characters")
+	holds(t, "too long on page t2", page.raw, `name="page" type="hidden" value="t2"`, long)
 }
 
 // TestCloseCommentsStubbed: the close's comments, asked for with its
