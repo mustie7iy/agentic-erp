@@ -5866,6 +5866,13 @@
         "c": []
        },
        {
+        "s": "T",
+        "t": "V231 screens: a customer's contact persons listed, added, read and changed (set inactive when the person leaves) from the customer's page, in the sales and collections workspaces (listContactPersons, createContactPerson, getContactPerson, updateContactPerson)",
+        "r": "V231 · ADR-0063 As built V231 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "src": "po:2026-12-22 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "D",
         "t": "V230 (1 of 2): a customer's sales data in a company names its ship-to parties, one the default, its bill-to party and its payer, each an active customer and a payer set up in the company; a function not named is the customer itself; the set is replaced as a whole and each version's kept; published by id and number",
         "r": "V230 · ADR-0067 As built V230 · 03-data-model §3.29 · migration 000657 (sales.customer_partner_function) · createCustomerSalesData, updateCustomerSalesData partner_functions; CustomerSalesData.partner_functions; CustomerSalesDataChanged.partner_functions · TestPartnerFunctions, TestPartnerFunctionRefusals, TestSalesDataDatabaseFailures, TestCustomerPartnerFunctionRules, TestCustomerPartnerFunctionDownRefused · walkthrough step_partner_functions (step 208)",
@@ -6594,6 +6601,13 @@
       "c": []
      },
      {
+      "s": "T",
+      "t": "V342 screens: a mass change of materials requested and the mass changes listed, in the materials workspace; its approval request's page already summarises one (createMaterialMassChange, listMaterialMassChanges)",
+      "r": "V342 · ADR-0082 As built V342 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "src": "po:2026-12-22 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "D",
       "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code refuses the migration",
       "r": "V329 · ADR-0082 As built V329 · db/migrations/000665 · TestStandardUnitsOfLength, TestStandardUnitsOfLengthDownRefused, TestStandardUnitsOfLengthRevert, TestMigratedMeasures, TestUnitsOfMeasure · walkthrough step 122 (the box's dimensions in centimetres)",
@@ -6829,6 +6843,13 @@
       "t": "V373 (2 of 2): the inventory accountant posts a computed write-down run on its key date, each valuation class's write-down debited to its write-down account and credited to its write-down allowance account (the stock's contra account), and the company's run in force reversed in the same transaction on the new run's key date (reverse and re-post); a run of a company with no stock (no lines) releases the allowance, the posted run names the run it replaced; a posted run is not posted again, a run as at a day before the run in force is refused; the ledger refuses reversing the run's entry by hand; the material's price and stock value untouched",
       "r": "V373 · ADR-0082 As built V373 slice 2 · migrations 000661, 000662 (inventory.nrv_run posted and reversed, nrv_run_posted_once, runs of no lines (slice 1's inventory.nrv_nothing_to_value withdrawn); account determination keys inventory_write_down, inventory_write_down_allowance) · config account_determination.inventory[].write_down, write_down_allowance · POST /v1/net-realizable-value-runs/{id}:post (postNetRealizableValueRun; inventory.nrv_run_not_computed, inventory.nrv_run_out_of_order, inventory.nrv_run_posted_meanwhile, inventory.no_inventory_account) · TestNetRealizableValueRunPosted, TestNetRealizableValueRunPostRefused, TestNetRealizableValuePostDatabaseFailures, TestNRVPostedMeanwhile, TestNRVPostingRules, TestNRVPostingDownRefused, TestInventoryKeys, TestDownsRevert, TestInventoryAccounts, TestReversalBelongsToTheOwner · ledger.entry_owned_elsewhere names the run · walkthrough step_nrv (step 210)",
       "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "V373 screens: net realisable values entered, loaded and listed, and the write-down runs computed, listed, read with their lines and posted, in the stock valuation workspace (loadNetRealizableValues, listNetRealizableValues, createNetRealizableValueRun, listNetRealizableValueRuns, getNetRealizableValueRun, listNetRealizableValueRunLines, postNetRealizableValueRun)",
+      "r": "V373 · ADR-0082 As built V373 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "src": "po:2026-12-22 · adr:ADR-0082",
       "c": []
      },
      {

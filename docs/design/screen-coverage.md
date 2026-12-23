@@ -30,18 +30,18 @@ An operation without a screen is in one of four categories:
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 34 | 34 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
-| inventory | 40 | 24 | 0 | 0 | 0 | 16 |
+| inventory | 47 | 24 | 0 | 0 | 7 | 16 |
 | leases | 12 | 12 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
-| materials | 12 | 8 | 1 | 0 | 0 | 3 |
+| materials | 15 | 9 | 1 | 0 | 2 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
-| partner | 14 | 8 | 0 | 0 | 4 | 2 |
+| partner | 18 | 8 | 0 | 0 | 8 | 2 |
 | payables | 31 | 17 | 2 | 0 | 1 | 11 |
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
-| receivables | 32 | 19 | 0 | 0 | 3 | 10 |
+| receivables | 43 | 19 | 0 | 0 | 14 | 10 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 56 | 31 | 2 | 0 | 0 | 23 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 826 | 622 | 22 | 5 | 18 | 159 |
+| **All** | 851 | 623 | 22 | 5 | 42 | 159 |
 
 ## agents
 
@@ -597,7 +597,7 @@ An operation without a screen is in one of four categories:
 | `getSerialNumber` | Get a serial number with its history | `GET /stock/serial-numbers/{id}` |
 | `listStock` | List stock by location | `GET /materials/{id}`, `GET /outbound-deliveries/new`, `POST /outbound-deliveries/new`, and 11 more |
 
-### Without a screen (16)
+### Without a screen (23)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -617,6 +617,13 @@ An operation without a screen is in one of four categories:
 | `getCycleCountMaterial` | Get a material's cycle counting indicator | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
 | `updateCycleCountMaterial` | Change a material's cycle counting indicator | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
 | `removeCycleCountMaterial` | Take a material's cycle counting indicator off | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
+| `listNetRealizableValueRuns` | List write-down runs | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
+| `createNetRealizableValueRun` | Compute a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
+| `getNetRealizableValueRun` | Get a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
+| `listNetRealizableValueRunLines` | List a write-down run's lines | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
+| `postNetRealizableValueRun` | Post a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
+| `listNetRealizableValues` | List net realisable values | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
+| `loadNetRealizableValues` | Enter or load net realisable values | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
 
 ## leases
 
@@ -731,23 +738,26 @@ An operation without a screen is in one of four categories:
 
 ## materials
 
-### With a screen (8)
+### With a screen (9)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listMaterialChanges` | List material changes | `GET /material-changes`, `GET /materials/{id}` |
 | `getMaterialChange` | Get a material change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `confirmMaterialChangeNotDuplicate` | Confirm a new material is no duplicate | `POST /material-changes/{id}/confirm-not-duplicate` |
+| `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `GET /materials`, and 19 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
 | `listUnitsOfMeasure` | List the units of measure | `GET /materials/new`, `POST /materials/new`, `GET /materials/{id}/edit`, and 5 more |
 
-### Without a screen (4)
+### Without a screen (6)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `listMaterialMassChanges` | List material mass changes | later | Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already. Tracker: V342 screens: a mass change of materials. |
+| `createMaterialMassChange` | Change many materials at once | later | Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already. Tracker: V342 screens: a mass change of materials. |
 | `createUnitOfMeasure` | Add a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
 | `getUnitOfMeasure` | Get a unit of measure of the tenant's own | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `updateUnitOfMeasure` | Change a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
@@ -788,13 +798,17 @@ An operation without a screen is in one of four categories:
 | `listPartnerChanges` | List partner changes | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
 | `getPartnerChange` | Get a partner change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 
-### Without a screen (6)
+### Without a screen (10)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `requestBankAccountChange` | Request a bank detail change | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
 | `getBankAccount` | Get a bank account | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
 | `requestBankAccountEnd` | Request to end a bank account | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
+| `listContactPersons` | List contact persons of a customer | later | Planned with the screens of a customer's contact persons (V231), from the customer's page. Tracker: V231 screens: a customer's contact persons. |
+| `createContactPerson` | Add a contact person to a customer | later | Planned with the screens of a customer's contact persons (V231), from the customer's page. Tracker: V231 screens: a customer's contact persons. |
+| `getContactPerson` | Get a contact person of a customer | later | Planned with the screens of a customer's contact persons (V231), from the customer's page. Tracker: V231 screens: a customer's contact persons. |
+| `updateContactPerson` | Change a contact person of a customer | later | Planned with the screens of a customer's contact persons (V231), from the customer's page. Tracker: V231 screens: a customer's contact persons. |
 | `blockPersonalData` | Block a business partner's personal data | undecided | No screen yet, and no tracker leaf plans one: blocking a business partner's personal data. |
 | `unblockPersonalData` | Unblock a business partner's personal data | undecided | No screen yet, and no tracker leaf plans one: blocking a business partner's personal data. |
 | `createPartnerChange` | Request a partner master data change | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
@@ -1007,13 +1021,24 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
 
-### Without a screen (13)
+### Without a screen (24)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `listBadDebtReliefs` | List bad debt reliefs | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
 | `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
 | `getBadDebtRelief` | Get a bad debt relief | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
+| `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `listCreditLossRuns` | List expected credit loss runs | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossRun` | Get an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `listCreditLossRunCustomers` | List an expected credit loss run's customers and their lines | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossRunReport` | Read an expected credit loss run's report | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `postCreditLossRun` | Post an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `reverseCreditLossRun` | Reverse an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
 | `listCustomerDownPayments` | List customer down payments | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `createCustomerDownPayment` | Request a down payment from a customer | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `getCustomerDownPayment` | Get a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |

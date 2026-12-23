@@ -42,6 +42,9 @@ const (
 	lPurchasing = "Purchasing screens left for later (batch 118's plan)"
 	lSales      = "Sales screens left for later (batch 119)"
 	lCreditLoss = "V020 screens: the provision matrix"
+	lContacts   = "V231 screens: a customer's contact persons"
+	lWriteDown  = "V373 screens: net realisable values"
+	lMassChange = "V342 screens: a mass change of materials"
 )
 
 // The reasons, worded for the product owner. gapOfADR ends those of the
@@ -58,6 +61,9 @@ const (
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rCreditLoss      = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
+	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
+	rWriteDown       = "Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting."
+	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
 	uCash           = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
@@ -71,7 +77,6 @@ const (
 	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
-	uContacts       = "No screen yet, and no tracker leaf plans one: a customer's contact persons (V231)."
 	uDownPayment    = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
 	uExpenses       = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany   = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
@@ -92,8 +97,6 @@ const (
 	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uCustomerRefund = "No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out)." + gapOfADR
-	uWriteDown      = "No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373)."
-	uMassChange     = "No screen yet, and no tracker leaf plans one: changing many materials at once (V342); its approval request shows it in the inbox."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -222,8 +225,8 @@ var unscreened = map[string]noScreen{
 	"updateUnitOfMeasure":      {catUndecided, uUnits, ""},
 	"getUnitOfMeasure":         {catMachine, rOneByID, ""},
 	"removeUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"createMaterialMassChange": {catUndecided, uMassChange, ""},
-	"listMaterialMassChanges":  {catUndecided, uMassChange, ""},
+	"createMaterialMassChange": {catLater, rMassChange, lMassChange},
+	"listMaterialMassChanges":  {catLater, rMassChange, lMassChange},
 	// partner
 	"requestBankAccountChange": {catLater, rMasterData, "T73k"},
 	"getBankAccount":           {catLater, rMasterData, "T73k"},
@@ -231,10 +234,10 @@ var unscreened = map[string]noScreen{
 	"blockPersonalData":        {catUndecided, uPrivacy, ""},
 	"unblockPersonalData":      {catUndecided, uPrivacy, ""},
 	"createPartnerChange":      {catLater, rMasterData, "T73k"},
-	"listContactPersons":       {catUndecided, uContacts, ""},
-	"createContactPerson":      {catUndecided, uContacts, ""},
-	"getContactPerson":         {catUndecided, uContacts, ""},
-	"updateContactPerson":      {catUndecided, uContacts, ""},
+	"listContactPersons":       {catLater, rContacts, lContacts},
+	"createContactPerson":      {catLater, rContacts, lContacts},
+	"getContactPerson":         {catLater, rContacts, lContacts},
+	"updateContactPerson":      {catLater, rContacts, lContacts},
 	// payables
 	"createDownPaymentRequest":         {catLater, rPurchasingLater, lPurchasing},
 	"getDownPaymentRequest":            {catMachine, rOneByID, ""},
@@ -342,11 +345,11 @@ var unscreened = map[string]noScreen{
 	"getTaxAuditFile":        {catUndecided, uTaxAudit, ""},
 	"getTaxAuditFileContent": {catUndecided, uTaxAudit, ""},
 	// inventory: the write-down to net realisable value (V373)
-	"loadNetRealizableValues":        {catUndecided, uWriteDown, ""},
-	"listNetRealizableValues":        {catUndecided, uWriteDown, ""},
-	"createNetRealizableValueRun":    {catUndecided, uWriteDown, ""},
-	"listNetRealizableValueRuns":     {catUndecided, uWriteDown, ""},
-	"getNetRealizableValueRun":       {catUndecided, uWriteDown, ""},
-	"listNetRealizableValueRunLines": {catUndecided, uWriteDown, ""},
-	"postNetRealizableValueRun":      {catUndecided, uWriteDown, ""},
+	"loadNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
+	"listNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
+	"createNetRealizableValueRun":    {catLater, rWriteDown, lWriteDown},
+	"listNetRealizableValueRuns":     {catLater, rWriteDown, lWriteDown},
+	"getNetRealizableValueRun":       {catLater, rWriteDown, lWriteDown},
+	"listNetRealizableValueRunLines": {catLater, rWriteDown, lWriteDown},
+	"postNetRealizableValueRun":      {catLater, rWriteDown, lWriteDown},
 }
