@@ -310,14 +310,14 @@ func TestLogicalProperties(t *testing.T) {
 // stylesheet imports one and no script or stylesheet holds an address of
 // one (ADR-0085 §2; the Content Security Policy would refuse it).
 func TestNoExternalRequests(t *testing.T) {
-	for _, file := range []string{CSSFile, ThemeFile, DesignCSSFile, DesignScriptFile} {
+	for _, file := range []string{CSSFile, ThemeFile, DesignCSSFile, DesignScriptFile, FontsFile} {
 		body, err := fs.ReadFile(static, "static/"+file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := strings.ReplaceAll(string(body), "http://www.w3.org/2000/svg", "") // an XML namespace, never fetched
 		for _, banned := range []string{"@import", "http://", "https://", "url(//"} {
-			if strings.Contains(text, banned) {
+			if strings.Contains(strings.ToLower(text), banned) {
 				t.Errorf("%s: holds %q", file, banned)
 			}
 		}
@@ -601,7 +601,8 @@ func TestLoadAssetsRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	good := fstest.MapFS{CSSFile: {Data: []byte("a{}")}, ThemeFile: {Data: []byte(":root{}")}, DesignCSSFile: {Data: []byte("b{}")},
-		DesignScriptFile: {Data: []byte("0")}, HTMXFile: {Data: htmx}}
+		DesignScriptFile: {Data: []byte("0")}, HTMXFile: {Data: htmx},
+		FontsFile: {Data: []byte(`@font-face{src:url("a.woff2")}`)}, "fonts/a.woff2": {Data: []byte("wOF2")}}
 	with := func(name string, f *fstest.MapFile) fstest.MapFS {
 		m := fstest.MapFS{}
 		for k, v := range good {
@@ -619,7 +620,10 @@ func TestLoadAssetsRefuses(t *testing.T) {
 		want string
 	}{
 		"htmx changed":       {with(HTMXFile, &fstest.MapFile{Data: []byte("alert(1)")}), "want the pinned"},
-		"another kind":       {with("img/logo.svg", &fstest.MapFile{Data: []byte("<svg/>")}), "only stylesheets and scripts"},
+		"another kind":       {with("img/logo.svg", &fstest.MapFile{Data: []byte("<svg/>")}), "only stylesheets, scripts and fonts"},
+		"not a font":         {with("fonts/b.woff2", &fstest.MapFile{Data: []byte("<svg/>")}), "fonts/b.woff2: not a WOFF2 font"},
+		"no font faces":      {with(FontsFile, nil), "want " + FontsFile},
+		"a face's font gone": {with("fonts/a.woff2", nil), `no embedded font ["a.woff2"]`},
 		"no stylesheet":      {with(CSSFile, nil), "want " + CSSFile},
 		"no tokens":          {with(ThemeFile, nil), "want " + ThemeFile},
 		"no components":      {with(DesignCSSFile, nil), "want " + DesignCSSFile},
