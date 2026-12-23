@@ -7302,7 +7302,7 @@
      },
      {
       "s": "D",
-      "t": "V445 Planned receipts in the availability check: where its company counts them (companies[].availability.planned_receipts, tier 2, off by default), an order is confirmed on the plant's stock and what its purchase orders not closed or cancelled still have to receive of the material, due on or before the requested delivery date (today for none), less what other orders promised; a receipt due later is not counted; the items counted are held against a goods receipt for the check's transaction",
+      "t": "V445 Planned receipts in the availability check: where its company counts them (companies[].availability.planned_receipts, tier 2, off by default), an order is confirmed on the plant's stock and what its purchase orders not closed or cancelled still have to receive of the material, due on or before the requested delivery date (today for none), less what other orders promised; a receipt due later, or an item set delivery completed by hand (V381; batch 144 cross check TestPlannedReceiptsCompletedByHand), is not counted; the items counted are held against a goods receipt for the check's transaction",
       "r": "V445 · docs/design/plan-supply-chain.md §S2j, Later · ADR-0082 As built V445 · config companies[].availability.planned_receipts · procurement.Orders.ReceiptsDueBy · sales.PlannedReceipts · confirmSalesOrder (description) · TestConfirmationOnPlannedReceipts, TestPlannedReceiptsOff, TestPlannedReceiptsHeld, TestRaiseCountsPlannedReceipts, TestPlannedReceiptsDatabaseFailures (shipping), TestPublishedReadsOutsideARequest (mrp) · walkthrough step_atp_receipts (step 200)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
       "c": []

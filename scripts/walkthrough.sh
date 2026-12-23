@@ -479,9 +479,6 @@ approve_credit_limit() {
   QUIET=1 api 200 '' getCreditLimit -p "id=$limit"
 }
 
-# change_credit_limit ID AMOUNT has Ruth change the credit limit's amount
-# with its version, and Carla approve the change when it waits for her (a
-# raise, T77d); the last answer is the limit as it then is.
 # release_left_blocks: Ruth releases the customer's ($1) orders still
 # blocked for credit from earlier steps, each at its version as read now.
 # Since V064 an incoming payment's check, read from the event bus a moment
@@ -490,7 +487,10 @@ approve_credit_limit() {
 # measures the customer's exposure right after a payment of it releases
 # them first, so that check finds nothing left to lift and the step's
 # figures stay its own (batch 144: step 192's payment of Northwind lifted
-# an older order in the middle of step 193).
+# an older order in the middle of step 193). The check lifts nothing
+# while the customer is over its limit, as Northwind is when a step
+# starts, so it does not race the release between reading an order and
+# releasing it.
 release_left_blocks() {
   local o
   as ruth
@@ -505,6 +505,9 @@ release_left_blocks() {
   expect "the customer's orders on the worklist" "$(field '.items | length')" 0
 }
 
+# change_credit_limit ID AMOUNT has Ruth change the credit limit's amount
+# with its version, and Carla approve the change when it waits for her (a
+# raise, T77d); the last answer is the limit as it then is.
 change_credit_limit() {
   as ruth
   QUIET=1 api 200 '' getCreditLimit -p "id=$1"
@@ -27710,7 +27713,7 @@ step_dunning_emails() {
 # puts the limit back.
 step_credit_release() {
   heading "Step 202 — Credit block released by a payment: Northwind pays its invoice, and its oldest order blocked for credit is released by itself while the customer stays within its limit; the next, over it, stays blocked"
-  local customer=$CUSTOMER limit amount exposure sales first second numbers=() payment i o
+  local customer=$CUSTOMER limit amount exposure sales first second numbers=() payment i
   [ -n "$customer" ] && [ -n "$MATERIAL" ] && [ -n "$PLANT" ] || fail "the customer, material and plant of steps 47 and 122 are not there"
   accounts
   sales=$(account 4000)
@@ -27719,11 +27722,7 @@ step_credit_release() {
   say "on her worklist from earlier steps and releases them, Northwind having paid since:"
   api 200 '.items[] | "  \(.document_number): \(.gross_amount.amount // "-") \(.gross_amount.currency // ""), blocked on \(.blocked_on)"' \
     getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer" -p page_size=100
-  for o in $(field '.items[] | "\(.sales_order_id)/\(.version)"'); do
-    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=${o%/*}" -if-match "\"${o#*/}\""
-  done
-  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
-  expect "Northwind's orders on the worklist" "$(field '.items | length')" 0
+  release_left_blocks "$customer"
   QUIET=1 api 200 '' listCreditLimits -p "legal_entity_id=$LE" -p "customer_id=$customer"
   limit=$(field '.items[0].id') amount=$(field '.items[0].limit.amount')
   [ -n "$limit" ] && [ "$limit" != null ] || fail "step 59's limit of Northwind is not there"
