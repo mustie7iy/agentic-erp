@@ -39,3 +39,11 @@ func TestScreenSearch(t *testing.T) {
 	holds(t, "none", none.page(t).mainText(), "No screen you may open is named so")
 	rec.take()
 }
+
+// TestScreenSearchWithoutThePerson: a search whose person the API does
+// not give is unavailable.
+func TestScreenSearchWithoutThePerson(t *testing.T) {
+	t.Parallel()
+	_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": answer(500, problemJSON(500, "platform.internal"))}})
+	status(t, "the person", b.get("/screens?q=cash"), http.StatusServiceUnavailable)
+}

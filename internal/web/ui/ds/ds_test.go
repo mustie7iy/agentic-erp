@@ -106,6 +106,8 @@ func parts() map[string]templ.Component {
 		"search form": searchForm("/screens"), "all screens link": allScreensLink("/screens"), "quick placeholder": quickPlaceholder(prefs),
 		"slot": slotFor(PinID), "preferences": prefs.Preferences(), "quick rows": quickRows(prefs.Pinned, prefs.Recent), "pin form": pinForm(prefs),
 		"colour form": colourForm(prefs), "shell with preferences": prefs.Page(Raw("c")),
+		"shell in an area": Shell{Title: Raw("x"), Nav: prunedTable, Current: "/asset-transfers", Search: "/screens"}.Page(Raw("c")),
+		"side bar rows":    Shell{Nav: prunedTable, Current: "/asset-transfers"}.sideBarRows(), "area nav": areaNav(prunedTable[1:4], "/asset-transfers"),
 		"button": Button{Label: Raw("Post")}, "button link": Button{Label: Raw("Open"), Href: "/x", Icon: "open", IconOnly: true}, "link": Link{Label: Raw("x"), Href: "/x"},
 		"tag": Tag{Label: Raw("Paid")}, "status": Status{Label: Raw("Matched"), Tone: Success}, "message": Message{Tone: Danger, Title: Raw("No"), Body: Raw("why")},
 		"empty": Empty{Icon: "document", Title: Raw("None"), Body: Raw("yet"), Actions: Button{Label: Raw("Add")}}, "card": Card{Title: Raw("Card"), Body: Raw("body"), Span: 3},

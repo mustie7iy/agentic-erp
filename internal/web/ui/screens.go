@@ -6,8 +6,6 @@ import (
 	"unicode"
 
 	"github.com/a-h/templ"
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -79,13 +77,12 @@ func holdsAll(text string, words []string) bool {
 // fold is s in lower case without its accents, so "ecritures" finds
 // "Écritures".
 func fold(s string) string {
-	plain, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s)
-	if err != nil {
-		// The transformers neither fail nor run short on a string held in
-		// memory; were one to, the text is searched as it is.
-		plain = s
-	}
-	return strings.ToLower(plain)
+	return strings.ToLower(norm.NFC.String(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, norm.NFD.String(s))))
 }
 
 // Screens is the search's page: the words in a plain GET form, then the
