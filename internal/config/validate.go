@@ -863,8 +863,9 @@ var valuationClassRe = regexp.MustCompile(`^[0-9A-Z]{1,4}$`)
 // inventoryAccounts checks the company's accounts by valuation class
 // (ADR-0082 §8): each class once and well formed, its stock account an
 // asset, its consumption, scrapping, price difference, revaluation,
-// inventory difference and cost of goods sold accounts expenses, its
-// receipt and initial entry accounts of any type;
+// inventory difference, cost of goods sold and write-down accounts
+// expenses, its write-down allowance an asset (the stock's contra
+// account, V373), its receipt and initial entry accounts of any type;
 // none a reconciliation account.
 func (v *validator) inventoryAccounts(p string, co *Company) {
 	seen := map[string]bool{}
@@ -875,9 +876,12 @@ func (v *validator) inventoryAccounts(p string, co *Company) {
 		}
 		seen[inv.ValuationClass] = true
 		v.account(ip+".stock", co, inv.Stock, Asset, false)
+		if inv.WriteDownAllowance != "" {
+			v.account(ip+".write_down_allowance", co, inv.WriteDownAllowance, Asset, false)
+		}
 		for _, a := range []struct{ field, number string }{{"consumption", inv.Consumption}, {"scrapping", inv.Scrapping},
 			{"price_difference", inv.PriceDifference}, {"revaluation", inv.Revaluation}, {"difference", inv.Difference},
-			{"cost_of_goods_sold", inv.CostOfGoodsSold}} {
+			{"cost_of_goods_sold", inv.CostOfGoodsSold}, {"write_down", inv.WriteDown}} {
 			if a.number != "" {
 				v.account(ip+"."+a.field, co, a.number, Expense, false)
 			}

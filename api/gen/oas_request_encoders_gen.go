@@ -1756,6 +1756,20 @@ func encodeCreateMigrationRunRequest(
 	return nil
 }
 
+func encodeCreateNetRealizableValueRunRequest(
+	req *NetRealizableValueRunCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateOrgUnitRequest(
 	req *OrgUnitCreate,
 	r *http.Request,
@@ -2711,6 +2725,20 @@ func encodeImportBankStatementsRequest(
 
 func encodeLinkEInvoiceRequest(
 	req *EInvoiceLink,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeLoadNetRealizableValuesRequest(
+	req *NetRealizableValueLoad,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

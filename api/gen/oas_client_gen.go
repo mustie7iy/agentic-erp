@@ -3380,6 +3380,31 @@ type Invoker interface {
 	//
 	// POST /v1/migration-runs
 	CreateMigrationRun(ctx context.Context, request *MigrationRunCreate, params CreateMigrationRunParams) (CreateMigrationRunRes, error)
+	// CreateNetRealizableValueRun invokes createNetRealizableValueRun operation.
+	//
+	// Computes a company's write-down of inventories to net realisable value as at a key date, item by
+	// item (V373; IAS 2 ¶9, ¶29 and ¶33; ADR-0082 As built V373; the product owner's decision of
+	// 2026-12-21): a line for each of the company's valuations (a material in a plant) with stock as at
+	// the end of the key date, its quantity and carrying value then (the valuation's quantity and value
+	// now less what its material documents' lines and revaluations posted after the key date moved, as
+	// `listMaterialRevaluations` explains), the net realisable value entered for it and that key date
+	// (`loadNetRealizableValues`), that value of its stock (its quantity at the value per price unit,
+	// rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by,
+	// nothing when it does not or when no value was entered (an item without a value is counted,
+	// `without_value`, and not written down). The run keeps the lines and their totals as computed, and
+	// changes nothing else: the material's price and stock value stay as they are, and nothing is posted
+	// until `postNetRealizableValueRun` posts it. The company is one the caller may act in (422
+	// `request.reference_not_found`), the key date not after the company's date today (422
+	// `inventory.nrv_key_date_invalid`), and a company with no stock as at the key date gets a run of no
+	// lines, which writes nothing down: posting it releases the allowance of the company's run in force.
+	// Stock at a price of zero is worth nothing and is computed; stock worth less than nothing as at the
+	// key date (an invoice's price difference posted on a day before it to stock received after it can
+	// leave one so) is kept as a line with its negative carrying value, is not written down and is counted
+	// (`negative_value`) for the person to look into. Audited. A retry with the same `Idempotency-Key`
+	// answers the run created. Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-value-runs
+	CreateNetRealizableValueRun(ctx context.Context, request *NetRealizableValueRunCreate, params CreateNetRealizableValueRunParams) (CreateNetRealizableValueRunRes, error)
 	// CreateOrgUnit invokes createOrgUnit operation.
 	//
 	// Creates an org unit in status `inactive`. A plant may name its `region`, the country subdivision of
@@ -6580,6 +6605,15 @@ type Invoker interface {
 	//
 	// GET /v1/me/preferences
 	GetMyPreferences(ctx context.Context) (GetMyPreferencesRes, error)
+	// GetNetRealizableValueRun invokes getNetRealizableValueRun operation.
+	//
+	// A write-down run (V373; ADR-0082 As built V373): its company, key date and status, the carrying
+	// value of its lines, their write-down and how many lines it has, how many have no net realisable
+	// value and how many are written down, who computed it and when; its lines are
+	// `listNetRealizableValueRunLines`. One of a company the caller cannot act in is not found.
+	//
+	// GET /v1/net-realizable-value-runs/{id}
+	GetNetRealizableValueRun(ctx context.Context, params GetNetRealizableValueRunParams) (GetNetRealizableValueRunRes, error)
 	// GetNumberRange invokes getNumberRange operation.
 	//
 	// Returns one number range.
@@ -8979,6 +9013,33 @@ type Invoker interface {
 	//
 	// GET /v1/me/expense-reports
 	ListMyExpenseReports(ctx context.Context, params ListMyExpenseReportsParams) (ListMyExpenseReportsRes, error)
+	// ListNetRealizableValueRunLines invokes listNetRealizableValueRunLines operation.
+	//
+	// A write-down run's lines in their order (V373; ADR-0082 As built V373): each valuation with stock as
+	// at the key date, its material, plant and valuation class, its quantity and carrying value then, the
+	// net realisable value per price unit entered for it, that value of its stock and its write-down; a
+	// line without a value has none of the three and no write-down. Filtered to the lines written down
+	// (`written_down=true`) or not. One of a run of a company the caller cannot act in is not found.
+	// Sortable by: `line_no`.
+	//
+	// GET /v1/net-realizable-value-runs/{id}/lines
+	ListNetRealizableValueRunLines(ctx context.Context, params ListNetRealizableValueRunLinesParams) (ListNetRealizableValueRunLinesRes, error)
+	// ListNetRealizableValueRuns invokes listNetRealizableValueRuns operation.
+	//
+	// The write-down runs of the companies the caller may act in (V373; ADR-0082 As built V373), each as
+	// `getNetRealizableValueRun` gives it, the latest first. Filtered by company and key date. Sortable
+	// by: `created_at`.
+	//
+	// GET /v1/net-realizable-value-runs
+	ListNetRealizableValueRuns(ctx context.Context, params ListNetRealizableValueRunsParams) (ListNetRealizableValueRunsRes, error)
+	// ListNetRealizableValues invokes listNetRealizableValues operation.
+	//
+	// The net realisable values entered for the valuations in the plants of the companies the caller may
+	// act in (V373; ADR-0082 As built V373), in the order they were first entered, each with its material,
+	// plant and company. Filtered by key date, company, material and plant. Sortable by: `created_at`.
+	//
+	// GET /v1/net-realizable-values
+	ListNetRealizableValues(ctx context.Context, params ListNetRealizableValuesParams) (ListNetRealizableValuesRes, error)
 	// ListNumberRanges invokes listNumberRanges operation.
 	//
 	// Document number ranges. Sortable by: `document_type`, `fiscal_year`.
@@ -9764,6 +9825,25 @@ type Invoker interface {
 	//
 	// GET /v1/year-closes
 	ListYearCloses(ctx context.Context, params ListYearClosesParams) (ListYearClosesRes, error)
+	// LoadNetRealizableValues invokes loadNetRealizableValues operation.
+	//
+	// Enters the net realisable values of items for a key date, one or many at once (V373; IAS 2 ¶6 and
+	// ¶28-¶33; ADR-0082 As built V373): an item is a material's valuation in a plant, the valuation area
+	// (SAP's, from memory), and its net realisable value the estimated selling price less the estimated
+	// costs of completion and of the sale, per the valuation's price unit of the base unit, in its
+	// company's currency, as its price is (`GET /v1/material-valuations`). A value already entered for the
+	// item and key date is replaced at a new version; one given again unchanged is left as it is. Every
+	// item is checked first; if any is wrong nothing is written and the 422 `inventory.nrv_load_invalid`
+	// names every wrong field as `items[N].field` (at most 100): the material and plant of a valuation of
+	// a company the caller may act in (`items[N].plant_id`), an amount in that company's currency
+	// (`items[N].price.currency`), not negative, with no more decimals than the currency has
+	// (`items[N].price.amount`), and an item at most once. The material's price and stock value are never
+	// changed: a write-down run (`createNetRealizableValueRun`) compares the values with the stock's
+	// carrying value. Each value written is audited. Answers the values of the request, in its order.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-values
+	LoadNetRealizableValues(ctx context.Context, request *NetRealizableValueLoad, params LoadNetRealizableValuesParams) (LoadNetRealizableValuesRes, error)
 	// LockCostCenter invokes lockCostCenter operation.
 	//
 	// Sets or clears the cost center's locks for actual primary costs, actual revenue and plan from
@@ -10389,6 +10469,25 @@ type Invoker interface {
 	//
 	// POST /v1/journal-entries
 	PostJournalEntry(ctx context.Context, request *JournalEntryCreate, params PostJournalEntryParams) (PostJournalEntryRes, error)
+	// PostNetRealizableValueRun invokes postNetRealizableValueRun operation.
+	//
+	// Posts a computed write-down run at the caller's version (`If-Match`; V373; IAS 2 ¶9 and ¶34, from
+	// memory, to be confirmed by the specialist; ADR-0082 As built V373; the product owner's decision of
+	// 2026-12-21): on its key date, one journal entry (document type SA) debiting each valuation class's
+	// write-down account (an expense) and crediting its write-down allowance account (the stock's contra
+	// account) by the class's write-down, and none when nothing is written down; the company's run in
+	// force, posted before it, is reversed in the same transaction, its entry reversed on the new run's
+	// key date, so the allowance on the books is the new run's (reverse and re-post). The material's price
+	// and stock value stay as they are. Refused once posted (409 `inventory.nrv_run_not_computed`), for a
+	// key date before the run in force's (409 `inventory.nrv_run_out_of_order`), when another run of the
+	// company was posted meanwhile (409 `inventory.nrv_run_posted_meanwhile`), while the key date's period
+	// is closed (409 `ledger.period_not_open`) and when a class lacks one of the two accounts (422
+	// `inventory.no_inventory_account`). A run of no lines (a company with no stock as at its key date)
+	// posts no entry and releases the allowance in force. Answers the run posted, naming its entry and the
+	// run it replaced (`replaced_run_id`). Audited, the reversed run too. Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-value-runs/{id}:post
+	PostNetRealizableValueRun(ctx context.Context, params PostNetRealizableValueRunParams) (PostNetRealizableValueRunRes, error)
 	// PostOutboundDeliveryGoodsIssue invokes postOutboundDeliveryGoodsIssue operation.
 	//
 	// Posts an outbound delivery's goods issue (ADR-0083 §5, S2b1; SAP VL02N's post goods issue), once,
@@ -37422,6 +37521,155 @@ func (c *Client) sendCreateMigrationRun(ctx context.Context, request *MigrationR
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateMigrationRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateNetRealizableValueRun invokes createNetRealizableValueRun operation.
+//
+// Computes a company's write-down of inventories to net realisable value as at a key date, item by
+// item (V373; IAS 2 ¶9, ¶29 and ¶33; ADR-0082 As built V373; the product owner's decision of
+// 2026-12-21): a line for each of the company's valuations (a material in a plant) with stock as at
+// the end of the key date, its quantity and carrying value then (the valuation's quantity and value
+// now less what its material documents' lines and revaluations posted after the key date moved, as
+// `listMaterialRevaluations` explains), the net realisable value entered for it and that key date
+// (`loadNetRealizableValues`), that value of its stock (its quantity at the value per price unit,
+// rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by,
+// nothing when it does not or when no value was entered (an item without a value is counted,
+// `without_value`, and not written down). The run keeps the lines and their totals as computed, and
+// changes nothing else: the material's price and stock value stay as they are, and nothing is posted
+// until `postNetRealizableValueRun` posts it. The company is one the caller may act in (422
+// `request.reference_not_found`), the key date not after the company's date today (422
+// `inventory.nrv_key_date_invalid`), and a company with no stock as at the key date gets a run of no
+// lines, which writes nothing down: posting it releases the allowance of the company's run in force.
+// Stock at a price of zero is worth nothing and is computed; stock worth less than nothing as at the
+// key date (an invoice's price difference posted on a day before it to stock received after it can
+// leave one so) is kept as a line with its negative carrying value, is not written down and is counted
+// (`negative_value`) for the person to look into. Audited. A retry with the same `Idempotency-Key`
+// answers the run created. Human-only (`x-agent: false`).
+//
+// POST /v1/net-realizable-value-runs
+func (c *Client) CreateNetRealizableValueRun(ctx context.Context, request *NetRealizableValueRunCreate, params CreateNetRealizableValueRunParams) (CreateNetRealizableValueRunRes, error) {
+	res, err := c.sendCreateNetRealizableValueRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateNetRealizableValueRun(ctx context.Context, request *NetRealizableValueRunCreate, params CreateNetRealizableValueRunParams) (res CreateNetRealizableValueRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createNetRealizableValueRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-value-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateNetRealizableValueRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/net-realizable-value-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateNetRealizableValueRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateNetRealizableValueRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateNetRealizableValueRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -67316,6 +67564,140 @@ func (c *Client) sendGetMyPreferences(ctx context.Context) (res GetMyPreferences
 
 	stage = "DecodeResponse"
 	result, err := decodeGetMyPreferencesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetNetRealizableValueRun invokes getNetRealizableValueRun operation.
+//
+// A write-down run (V373; ADR-0082 As built V373): its company, key date and status, the carrying
+// value of its lines, their write-down and how many lines it has, how many have no net realisable
+// value and how many are written down, who computed it and when; its lines are
+// `listNetRealizableValueRunLines`. One of a company the caller cannot act in is not found.
+//
+// GET /v1/net-realizable-value-runs/{id}
+func (c *Client) GetNetRealizableValueRun(ctx context.Context, params GetNetRealizableValueRunParams) (GetNetRealizableValueRunRes, error) {
+	res, err := c.sendGetNetRealizableValueRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetNetRealizableValueRun(ctx context.Context, params GetNetRealizableValueRunParams) (res GetNetRealizableValueRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getNetRealizableValueRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-value-runs/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetNetRealizableValueRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/net-realizable-value-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetNetRealizableValueRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetNetRealizableValueRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -109897,6 +110279,657 @@ func (c *Client) sendListMyExpenseReports(ctx context.Context, params ListMyExpe
 	return result, nil
 }
 
+// ListNetRealizableValueRunLines invokes listNetRealizableValueRunLines operation.
+//
+// A write-down run's lines in their order (V373; ADR-0082 As built V373): each valuation with stock as
+// at the key date, its material, plant and valuation class, its quantity and carrying value then, the
+// net realisable value per price unit entered for it, that value of its stock and its write-down; a
+// line without a value has none of the three and no write-down. Filtered to the lines written down
+// (`written_down=true`) or not. One of a run of a company the caller cannot act in is not found.
+// Sortable by: `line_no`.
+//
+// GET /v1/net-realizable-value-runs/{id}/lines
+func (c *Client) ListNetRealizableValueRunLines(ctx context.Context, params ListNetRealizableValueRunLinesParams) (ListNetRealizableValueRunLinesRes, error) {
+	res, err := c.sendListNetRealizableValueRunLines(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListNetRealizableValueRunLines(ctx context.Context, params ListNetRealizableValueRunLinesParams) (res ListNetRealizableValueRunLinesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listNetRealizableValueRunLines"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-value-runs/{id}/lines"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListNetRealizableValueRunLinesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/net-realizable-value-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/lines"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "written_down" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "written_down",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.WrittenDown.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListNetRealizableValueRunLinesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListNetRealizableValueRunLinesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListNetRealizableValueRuns invokes listNetRealizableValueRuns operation.
+//
+// The write-down runs of the companies the caller may act in (V373; ADR-0082 As built V373), each as
+// `getNetRealizableValueRun` gives it, the latest first. Filtered by company and key date. Sortable
+// by: `created_at`.
+//
+// GET /v1/net-realizable-value-runs
+func (c *Client) ListNetRealizableValueRuns(ctx context.Context, params ListNetRealizableValueRunsParams) (ListNetRealizableValueRunsRes, error) {
+	res, err := c.sendListNetRealizableValueRuns(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListNetRealizableValueRuns(ctx context.Context, params ListNetRealizableValueRunsParams) (res ListNetRealizableValueRunsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listNetRealizableValueRuns"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-value-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListNetRealizableValueRunsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/net-realizable-value-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "key_date" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "key_date",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.KeyDate.Get(); ok {
+				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListNetRealizableValueRunsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListNetRealizableValueRunsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListNetRealizableValues invokes listNetRealizableValues operation.
+//
+// The net realisable values entered for the valuations in the plants of the companies the caller may
+// act in (V373; ADR-0082 As built V373), in the order they were first entered, each with its material,
+// plant and company. Filtered by key date, company, material and plant. Sortable by: `created_at`.
+//
+// GET /v1/net-realizable-values
+func (c *Client) ListNetRealizableValues(ctx context.Context, params ListNetRealizableValuesParams) (ListNetRealizableValuesRes, error) {
+	res, err := c.sendListNetRealizableValues(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListNetRealizableValues(ctx context.Context, params ListNetRealizableValuesParams) (res ListNetRealizableValuesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listNetRealizableValues"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-values"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListNetRealizableValuesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/net-realizable-values"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "key_date" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "key_date",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.KeyDate.Get(); ok {
+				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "material_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "material_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.MaterialID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "plant_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plant_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PlantID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListNetRealizableValuesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListNetRealizableValuesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListNumberRanges invokes listNumberRanges operation.
 //
 // Document number ranges. Sortable by: `document_type`, `fiscal_year`.
@@ -127369,6 +128402,149 @@ func (c *Client) sendListYearCloses(ctx context.Context, params ListYearClosesPa
 	return result, nil
 }
 
+// LoadNetRealizableValues invokes loadNetRealizableValues operation.
+//
+// Enters the net realisable values of items for a key date, one or many at once (V373; IAS 2 ¶6 and
+// ¶28-¶33; ADR-0082 As built V373): an item is a material's valuation in a plant, the valuation area
+// (SAP's, from memory), and its net realisable value the estimated selling price less the estimated
+// costs of completion and of the sale, per the valuation's price unit of the base unit, in its
+// company's currency, as its price is (`GET /v1/material-valuations`). A value already entered for the
+// item and key date is replaced at a new version; one given again unchanged is left as it is. Every
+// item is checked first; if any is wrong nothing is written and the 422 `inventory.nrv_load_invalid`
+// names every wrong field as `items[N].field` (at most 100): the material and plant of a valuation of
+// a company the caller may act in (`items[N].plant_id`), an amount in that company's currency
+// (`items[N].price.currency`), not negative, with no more decimals than the currency has
+// (`items[N].price.amount`), and an item at most once. The material's price and stock value are never
+// changed: a write-down run (`createNetRealizableValueRun`) compares the values with the stock's
+// carrying value. Each value written is audited. Answers the values of the request, in its order.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/net-realizable-values
+func (c *Client) LoadNetRealizableValues(ctx context.Context, request *NetRealizableValueLoad, params LoadNetRealizableValuesParams) (LoadNetRealizableValuesRes, error) {
+	res, err := c.sendLoadNetRealizableValues(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendLoadNetRealizableValues(ctx context.Context, request *NetRealizableValueLoad, params LoadNetRealizableValuesParams) (res LoadNetRealizableValuesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("loadNetRealizableValues"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-values"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, LoadNetRealizableValuesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/net-realizable-values"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeLoadNetRealizableValuesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, LoadNetRealizableValuesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeLoadNetRealizableValuesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // LockCostCenter invokes lockCostCenter operation.
 //
 // Sets or clears the cost center's locks for actual primary costs, actual revenue and plan from
@@ -132058,6 +133234,176 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 
 	stage = "DecodeResponse"
 	result, err := decodePostJournalEntryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PostNetRealizableValueRun invokes postNetRealizableValueRun operation.
+//
+// Posts a computed write-down run at the caller's version (`If-Match`; V373; IAS 2 ¶9 and ¶34, from
+// memory, to be confirmed by the specialist; ADR-0082 As built V373; the product owner's decision of
+// 2026-12-21): on its key date, one journal entry (document type SA) debiting each valuation class's
+// write-down account (an expense) and crediting its write-down allowance account (the stock's contra
+// account) by the class's write-down, and none when nothing is written down; the company's run in
+// force, posted before it, is reversed in the same transaction, its entry reversed on the new run's
+// key date, so the allowance on the books is the new run's (reverse and re-post). The material's price
+// and stock value stay as they are. Refused once posted (409 `inventory.nrv_run_not_computed`), for a
+// key date before the run in force's (409 `inventory.nrv_run_out_of_order`), when another run of the
+// company was posted meanwhile (409 `inventory.nrv_run_posted_meanwhile`), while the key date's period
+// is closed (409 `ledger.period_not_open`) and when a class lacks one of the two accounts (422
+// `inventory.no_inventory_account`). A run of no lines (a company with no stock as at its key date)
+// posts no entry and releases the allowance in force. Answers the run posted, naming its entry and the
+// run it replaced (`replaced_run_id`). Audited, the reversed run too. Human-only (`x-agent: false`).
+//
+// POST /v1/net-realizable-value-runs/{id}:post
+func (c *Client) PostNetRealizableValueRun(ctx context.Context, params PostNetRealizableValueRunParams) (PostNetRealizableValueRunRes, error) {
+	res, err := c.sendPostNetRealizableValueRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendPostNetRealizableValueRun(ctx context.Context, params PostNetRealizableValueRunParams) (res PostNetRealizableValueRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("postNetRealizableValueRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/net-realizable-value-runs/{id}:post"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PostNetRealizableValueRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/net-realizable-value-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":post"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PostNetRealizableValueRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePostNetRealizableValueRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

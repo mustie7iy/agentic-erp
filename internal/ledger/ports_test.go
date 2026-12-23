@@ -358,6 +358,7 @@ func TestReversalBelongsToTheOwner(t *testing.T) {
 		{"controlling", "SA", "/v1/internal-orders/"},
 		{"inventory", "WE", "/v1/material-documents/"},
 		{"inventory", "PR", "/v1/material-valuations/"},
+		{"inventory", "SA", "/v1/net-realizable-value-runs/{id}:post"},
 	} {
 		t.Run(c.source+" "+c.docType, func(t *testing.T) {
 			entry := postAs(c.source, c.docType, &material)
@@ -371,6 +372,9 @@ func TestReversalBelongsToTheOwner(t *testing.T) {
 			}
 			if want := "/v1/material-documents/" + entry.SourceDocumentID.String() + ":reverse"; c.docType == "WE" && !strings.Contains(detail, want) {
 				t.Errorf("detail: got %q, want the material document's reversal %s", detail, want)
+			}
+			if want := "write-down run " + entry.SourceDocumentID.String(); c.source == "inventory" && c.docType == "SA" && !strings.Contains(detail, want) {
+				t.Errorf("detail: got %q, want the write-down run named (%s)", detail, want)
 			}
 			if want := "of material MA0000001"; c.docType == "PR" && !strings.Contains(detail, want) {
 				t.Errorf("detail: got %q, want the price change's material named (%s)", detail, want)

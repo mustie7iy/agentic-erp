@@ -573,6 +573,10 @@ type CreateMigrationRunRes interface {
 	createMigrationRunRes()
 }
 
+type CreateNetRealizableValueRunRes interface {
+	createNetRealizableValueRunRes()
+}
+
 type CreateOrgUnitRes interface {
 	createOrgUnitRes()
 }
@@ -1351,6 +1355,10 @@ type GetMrpRunRes interface {
 
 type GetMyPreferencesRes interface {
 	getMyPreferencesRes()
+}
+
+type GetNetRealizableValueRunRes interface {
+	getNetRealizableValueRunRes()
 }
 
 type GetNumberRangeRes interface {
@@ -2177,6 +2185,18 @@ type ListMyExpenseReportsRes interface {
 	listMyExpenseReportsRes()
 }
 
+type ListNetRealizableValueRunLinesRes interface {
+	listNetRealizableValueRunLinesRes()
+}
+
+type ListNetRealizableValueRunsRes interface {
+	listNetRealizableValueRunsRes()
+}
+
+type ListNetRealizableValuesRes interface {
+	listNetRealizableValuesRes()
+}
+
 type ListNumberRangesRes interface {
 	listNumberRangesRes()
 }
@@ -2473,6 +2493,10 @@ type ListYearClosesRes interface {
 	listYearClosesRes()
 }
 
+type LoadNetRealizableValuesRes interface {
+	loadNetRealizableValuesRes()
+}
+
 type LockCostCenterRes interface {
 	lockCostCenterRes()
 }
@@ -2579,6 +2603,10 @@ type PostIntercompanyGoodsIssueRes interface {
 
 type PostJournalEntryRes interface {
 	postJournalEntryRes()
+}
+
+type PostNetRealizableValueRunRes interface {
+	postNetRealizableValueRunRes()
 }
 
 type PostOutboundDeliveryGoodsIssueRes interface {

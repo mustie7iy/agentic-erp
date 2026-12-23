@@ -90,6 +90,7 @@ const (
 	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uCustomerRefund = "No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out)." + gapOfADR
+	uWriteDown      = "No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373)."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -324,4 +325,12 @@ var unscreened = map[string]noScreen{
 	"generateTaxAuditFile":   {catUndecided, uTaxAudit, ""},
 	"getTaxAuditFile":        {catUndecided, uTaxAudit, ""},
 	"getTaxAuditFileContent": {catUndecided, uTaxAudit, ""},
+	// inventory: the write-down to net realisable value (V373)
+	"loadNetRealizableValues":        {catUndecided, uWriteDown, ""},
+	"listNetRealizableValues":        {catUndecided, uWriteDown, ""},
+	"createNetRealizableValueRun":    {catUndecided, uWriteDown, ""},
+	"listNetRealizableValueRuns":     {catUndecided, uWriteDown, ""},
+	"getNetRealizableValueRun":       {catUndecided, uWriteDown, ""},
+	"listNetRealizableValueRunLines": {catUndecided, uWriteDown, ""},
+	"postNetRealizableValueRun":      {catUndecided, uWriteDown, ""},
 }

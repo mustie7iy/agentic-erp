@@ -8537,6 +8537,48 @@ erDiagram
   `GET /v1/material-revaluations` lists the price changes that revalued
   stock and the invoice differences by `invoice_difference_by_created_at`
   and `price_change_by_created_at`.
+- V373 (migration 000660; ADR-0082 As built V373): the write-down of
+  inventories to net realisable value (IAS 2). `inventory.net_realizable_value`,
+  an item's net realisable value for a key date: a valuation's
+  (`net_realizable_value_valuation_fkey`) value per its price unit in its
+  currency, not negative (`net_realizable_value_price_check`), once per
+  valuation and key date (`net_realizable_value_once`); its valuation and
+  key date never change (`net_realizable_value_fixed`, a trigger; the
+  application may update its price, version and `updated_by` alone) and it
+  is never deleted (`net_realizable_value_no_delete`); the list reads by
+  `net_realizable_value_by_created_at`. `inventory.nrv_run`, a company's
+  run as at a key date in its currency, `computed`, with the carrying value
+  of its lines (of any sign: stock at a price of zero is worth nothing, and
+  a line may be worth less), their write-down, how many lines (at least
+  one; none since 000661, a company with no stock as at the key date),
+  how many without a value, how many written down and how many worth
+  less than nothing (`nrv_run_counts`: none written down,
+  `nrv_run_written`); what it computed never changes. Slice 2 (migrations
+  000661, 000662): it moves from `computed` to `posted` and from `posted`
+  to `reversed` alone, one `version` at a time (`nrv_run_transition`, a
+  trigger; the application may update only the posting's columns) and is
+  never deleted (`nrv_run_no_delete`); a posted run names who posted it
+  and when (`nrv_run_posted`) and its journal entry by id, fiscal year
+  and document number exactly when it wrote something down
+  (`nrv_run_entry`); a reversed run names the company's run posted after
+  it (`reversed_by_run_id`, `nrv_run_reversed_by_fkey`; the run it
+  replaced is read back through `nrv_run_by_reversed_by`) and its entry's
+  reversal exactly when it had an entry (`nrv_run_reversed`); one run of
+  a company is posted at a time (`nrv_run_posted_once`, a partial unique
+  index); `ledger.account_determination` takes the keys
+  `inventory_write_down:<class>` and `inventory_write_down_allowance:<class>`
+  (`account_determination_key_check`). Runs are listed by
+  `nrv_run_by_created_at`.
+  `inventory.nrv_run_line`, a run's line, once per valuation
+  (`nrv_run_line_valuation_once`): its quantity as at the key date (above
+  zero), carrying value (of any sign), the value entered (its id and price, with the
+  stock's net realisable value, all three or none: `nrv_run_line_valued`),
+  that value as the quantity at the price per price unit rounded half away
+  from zero (`nrv_run_line_value`) and the write-down the carrying value
+  exceeds it by, zero without a value (`nrv_run_line_write_down`);
+  insert-only. The down refuses while a value or a run exists; 000661's
+  while a run is posted or has no lines or a company names a write-down
+  account.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
