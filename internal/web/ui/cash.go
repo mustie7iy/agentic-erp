@@ -73,7 +73,7 @@ var (
 
 // CashTabs are the cash screens a person may open, each by its address
 // with the company chosen; "" is one the person may not read.
-type CashTabs struct{ Position, Forecast string }
+type CashTabs struct{ Position, Forecast, Group, Actuals, Snapshots, Variance, Memos string }
 
 // cashTabs are the header's tabs, the current screen marked; a screen
 // alone needs none.
@@ -83,7 +83,10 @@ func cashTabs(t CashTabs, current string) ds.Tabs {
 		label i18n.Key
 		path  string
 		base  string
-	}{{i18n.CashTabPosition, t.Position, CashPath}, {i18n.CashTabForecast, t.Forecast, CashForecastPath}} {
+	}{{i18n.CashTabPosition, t.Position, CashPath}, {i18n.CashTabForecast, t.Forecast, CashForecastPath},
+		{i18n.CashTabGroup, t.Group, CashGroupPath}, {i18n.CashTabActuals, t.Actuals, CashActualsPath},
+		{i18n.CashTabSnapshots, t.Snapshots, CashSnapshotsPath}, {i18n.CashTabVariance, t.Variance, CashVariancePath},
+		{i18n.CashTabMemos, t.Memos, CashMemosPath}} {
 		if tab.path != "" {
 			tabs = append(tabs, StatusTab{Label: tab.label, Path: tab.path, Current: tab.base == current})
 		}

@@ -149,6 +149,26 @@ func seedCrawl(t *testing.T, f fixture.Env) {
 	plant, location := f.Plant(t, f.DE, "P100")
 	f.Stock(t, f.DE, plant, location, fixture.StockItem{Description: "Bracket", Unit: "EA", Group: "BRACKETS", Control: "moving_average",
 		Price: "2.50", Currency: "EUR", Quantity: "10"})
+	seedVariance(t, f)
+}
+
+// seedVariance gives each company a daily snapshot that expected a
+// supplier payment of 100.00 in its currency in the week the forecast
+// variance shows by default, so that the variance has a row whose links
+// lead to its documents and to a comment on it. The default week ends on
+// the company's date, which is a day either side of the database's near
+// midnight: the snapshots of the three days that week may compare with
+// are written.
+func seedVariance(t *testing.T, f fixture.Env) {
+	t.Helper()
+	pgtest.Exec(t, `INSERT INTO cash.snapshot (tenant_id, id, legal_entity_id, kind, snapshot_date, time_zone, horizon_end, config_version, taken_by)
+		SELECT le.tenant_id, gen_random_uuid(), le.id, 'daily', current_date - d, 'UTC', current_date - d + 365, 1, $2
+		FROM tenancy.legal_entity le, generate_series(12, 14) d WHERE le.tenant_id = $1`, f.Tenant.ID, f.Tenant.Human.ID)
+	pgtest.Exec(t, `INSERT INTO cash.snapshot_flow (tenant_id, snapshot_id, line_no, flow_no, value_date, currency, source, certainty, liquidity_item, amount,
+			flow_count)
+		SELECT s.tenant_id, s.id, 1, 1, s.snapshot_date + 9, le.local_currency, 'payable', 'expected', 'OP_SUPPLIERS', -10000, 1
+		FROM cash.snapshot s JOIN tenancy.legal_entity le ON le.tenant_id = s.tenant_id AND le.id = s.legal_entity_id WHERE s.tenant_id = $1`,
+		f.Tenant.ID)
 }
 
 // crawlWorld is the crawl's stack: a configured tenant with data and its

@@ -19,14 +19,14 @@ An operation without a screen is in one of four categories:
 | analytics | 27 | 27 | 0 | 0 | 0 | 0 |
 | assets | 30 | 30 | 0 | 0 | 0 | 0 |
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
-| cash | 31 | 3 | 2 | 0 | 0 | 26 |
+| cash | 31 | 29 | 2 | 0 | 0 | 0 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
 | collections | 33 | 11 | 0 | 0 | 1 | 21 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
 | controlling | 54 | 52 | 0 | 0 | 0 | 2 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
-| einvoicing | 15 | 15 | 0 | 0 | 0 | 0 |
+| einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 31 | 31 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
@@ -36,20 +36,20 @@ An operation without a screen is in one of four categories:
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 14 | 8 | 0 | 0 | 4 | 2 |
-| payables | 26 | 25 | 1 | 0 | 0 | 0 |
-| payments | 30 | 28 | 2 | 0 | 0 | 0 |
+| payables | 26 | 16 | 2 | 0 | 1 | 7 |
+| payments | 30 | 25 | 2 | 0 | 0 | 3 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
 | receivables | 32 | 14 | 0 | 0 | 3 | 15 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
-| sales | 56 | 32 | 2 | 0 | 0 | 22 |
+| sales | 56 | 31 | 2 | 0 | 0 | 23 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 818 | 632 | 20 | 5 | 18 | 143 |
+| **All** | 818 | 634 | 22 | 5 | 19 | 138 |
 
 ## agents
 
@@ -169,46 +169,46 @@ An operation without a screen is in one of four categories:
 
 ## cash
 
-### With a screen (3)
+### With a screen (29)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listCashActualLines` | List the bank statement lines behind a company's cash actuals | `GET /cash/actuals/lines` |
+| `getCashActuals` | Get a company's cash actuals by liquidity item and bucket | `GET /cash/actuals` |
+| `listCashExports` | List the exports of snapshots to treasury systems | `GET /cash/exports` |
+| `getCashExport` | Get an export of a snapshot to a treasury system | `GET /cash/exports/{id}` |
 | `getCashPosition` | Get a company's daily cash position | `GET /cash` |
+| `listCashSnapshots` | List snapshots of the liquidity forecast | `GET /cash/snapshots` |
+| `takeCashSnapshot` | Take a snapshot of the liquidity forecast | `POST /cash/snapshots/new` |
+| `getCashSnapshot` | Get a snapshot of the liquidity forecast | `GET /cash/snapshots/{id}`, `POST /cash/snapshots/{id}/export` |
+| `createCashExport` | Export a snapshot of the liquidity forecast to a treasury system | `POST /cash/snapshots/{id}/export` |
+| `listCashSnapshotFlows` | List the flows of a snapshot of the liquidity forecast | `GET /cash/snapshots/{id}/flows` |
+| `getGroupLiquidityForecast` | Get the liquidity forecast across companies, in group currency | `GET /cash/group` |
 | `getLiquidityForecast` | Get a company's liquidity forecast | `GET /cash/forecast` |
 | `listLiquidityForecastFlows` | List the flows and documents behind a liquidity forecast's bucket and item | `GET /cash/forecast/flows` |
+| `getLiquidityForecastVariance` | Get a company's forecast variance for a period, attributed | `GET /cash/variance` |
+| `listForecastVarianceComments` | List comments on the forecast variance | `GET /cash/variance/comments` |
+| `createForecastVarianceComment` | Comment on a row of the forecast variance | `POST /cash/variance/comments/new` |
+| `getForecastVarianceComment` | Get a comment on the forecast variance | `GET /cash/variance/comments/{id}`, `POST /cash/variance/comments/{id}/{verb}` |
+| `acceptForecastVarianceCommentProposal` | Accept the forecast agent's proposed variance comment | `POST /cash/variance/comments/{id}/{verb}` |
+| `rejectForecastVarianceCommentProposal` | Reject the forecast agent's proposed variance comment | `POST /cash/variance/comments/{id}/{verb}` |
+| `listForecastVarianceDocuments` | List the documents behind a company's attributed forecast variance | `GET /cash/variance/documents` |
+| `uploadMemoRecords` | Upload a batch of memo records | `POST /cash/memo-records/upload` |
+| `listMemoRecords` | List memo records | `GET /cash/memo-records` |
+| `createMemoRecord` | Create a memo record | `POST /cash/memo-records/new` |
+| `getMemoRecord` | Get a memo record | `GET /cash/memo-records/{id}`, `GET /cash/memo-records/{id}/edit`, `POST /cash/memo-records/{id}/edit`, and 1 more |
+| `updateMemoRecord` | Change a memo record | `POST /cash/memo-records/{id}/edit` |
+| `acceptMemoRecordProposal` | Accept an agent's proposed memo record | `POST /cash/memo-records/{id}/{verb}` |
+| `cancelMemoRecord` | Cancel a memo record or one occurrence | `POST /cash/memo-records/{id}/{verb}` |
+| `realiseMemoRecord` | Mark a memo record realised | `POST /cash/memo-records/{id}/{verb}` |
+| `rejectMemoRecordProposal` | Reject an agent's proposed memo record | `POST /cash/memo-records/{id}/{verb}` |
 
-### Without a screen (28)
+### Without a screen (2)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCashActualLines` | List the bank statement lines behind a company's cash actuals | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCashActuals` | Get a company's cash actuals by liquidity item and bucket | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCashExports` | List the exports of snapshots to treasury systems | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCashExport` | Get an export of a snapshot to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCashSnapshots` | List snapshots of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `takeCashSnapshot` | Take a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getCashSnapshot` | Get a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createCashExport` | Export a snapshot of the liquidity forecast to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listCashSnapshotFlows` | List the flows of a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getGroupLiquidityForecast` | Get the liquidity forecast across companies, in group currency | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getLiquidityForecastVariance` | Get a company's forecast variance for a period, attributed | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `proposeForecastVarianceComment` | Propose a comment on a row of the forecast variance | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
-| `listForecastVarianceComments` | List comments on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createForecastVarianceComment` | Comment on a row of the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getForecastVarianceComment` | Get a comment on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `acceptForecastVarianceCommentProposal` | Accept the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `rejectForecastVarianceCommentProposal` | Reject the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listForecastVarianceDocuments` | List the documents behind a company's attributed forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `proposeMemoRecord` | Propose a memo record | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
-| `uploadMemoRecords` | Upload a batch of memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listMemoRecords` | List memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createMemoRecord` | Create a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getMemoRecord` | Get a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateMemoRecord` | Change a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `acceptMemoRecordProposal` | Accept an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `cancelMemoRecord` | Cancel a memo record or one occurrence | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `realiseMemoRecord` | Mark a memo record realised | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `rejectMemoRecordProposal` | Reject an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## closing
 
@@ -439,25 +439,30 @@ An operation without a screen is in one of four categories:
 
 ## einvoicing
 
-### With a screen (15)
+### With a screen (4)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listEInvoiceTransmissionDeadlines` | List a UAE company's customer documents not yet transmitted, by their deadline | `GET /e-invoice-deadlines` |
-| `listEInvoices` | List e-invoices | `GET /e-invoices`, `POST /e-invoices/fetch` |
-| `getEInvoice` | Get an e-invoice | `GET /e-invoices/{id}`, `POST /e-invoices/{id}/dismiss`, `POST /e-invoices/{id}/link`, and 1 more |
-| `getEInvoiceContent` | Download an e-invoice as received | `GET /e-invoices/{id}/content` |
-| `dismissEInvoice` | Dismiss a held e-invoice that will not be entered | `POST /e-invoices/{id}/dismiss` |
-| `linkEInvoice` | Link a held e-invoice to the invoice a person entered by hand | `POST /e-invoices/{id}/link` |
-| `retryEInvoice` | Enter a held e-invoice again | `POST /e-invoices/{id}/retry` |
-| `fetchEInvoices` | Fetch e-invoices from the provider now | `POST /e-invoices/fetch` |
-| `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, `POST /customer-invoices/{id}/e-invoice`, and 5 more |
+| `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, `POST /customer-invoices/{id}/e-invoice`, and 4 more |
 | `createOutgoingEInvoice` | Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
-| `getOutgoingEInvoice` | Get an outgoing e-invoice | `GET /outgoing-e-invoices/{id}`, `POST /outgoing-e-invoices/{id}/retry-tax-data`, `POST /outgoing-e-invoices/{id}/withdraw-tax-data` |
 | `getOutgoingEInvoiceContent` | Download an outgoing e-invoice's XML | `GET /customer-invoices/{id}/e-invoice/content` |
-| `retryOutgoingEInvoiceTaxData` | Send a failed tax data document of a transmitted e-invoice again | `POST /outgoing-e-invoices/{id}/retry-tax-data` |
 | `sendOutgoingEInvoice` | Send a valid e-invoice to the company's accredited provider | `POST /customer-invoices/{id}/e-invoice/send` |
-| `withdrawOutgoingEInvoiceTaxData` | Withdraw the tax data document of a transmitted e-invoice | `POST /outgoing-e-invoices/{id}/withdraw-tax-data` |
+
+### Without a screen (11)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `listEInvoiceTransmissionDeadlines` | List a UAE company's customer documents not yet transmitted, by their deadline | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `listEInvoices` | List e-invoices | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `getEInvoice` | Get an e-invoice | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `getEInvoiceContent` | Download an e-invoice as received | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `dismissEInvoice` | Dismiss a held e-invoice that will not be entered | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `linkEInvoice` | Link a held e-invoice to the invoice a person entered by hand | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `retryEInvoice` | Enter a held e-invoice again | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `fetchEInvoices` | Fetch e-invoices from the provider now | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `getOutgoingEInvoice` | Get an outgoing e-invoice | machine | Its list's screen shows it; reading one by its id serves API consumers. |
+| `retryOutgoingEInvoiceTaxData` | Send a failed tax data document of a transmitted e-invoice again | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
+| `withdrawOutgoingEInvoiceTaxData` | Withdraw the tax data document of a transmitted e-invoice | undecided | No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data. |
 
 ## grc
 
@@ -497,8 +502,8 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 717 more |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 150 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 715 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 149 more |
 | `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -530,7 +535,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listConnectors` | List connectors | `GET /connectors`, `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/cancel`, and 7 more |
+| `listConnectors` | List connectors | `GET /cash/snapshots/{id}`, `POST /cash/snapshots/{id}/export`, `GET /connectors`, and 7 more |
 | `createConnector` | Create a connector | `POST /connectors/new` |
 | `getConnector` | Get a connector | `GET /connectors/{id}`, `POST /connectors/{id}/disable`, `GET /connectors/{id}/edit`, and 2 more |
 | `updateConnector` | Update a connector | `POST /connectors/{id}/edit` |
@@ -645,7 +650,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 76 more |
+| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 75 more |
 | `getAccount` | Get an account | `GET /accounts/{id}` |
 | `listBalanceCarryForwards` | List balance carry-forward runs | `GET /carry-forwards`, `POST /carry-forwards/run` |
 | `runBalanceCarryForward` | Carry a fiscal year's balances forward | `POST /carry-forwards/run` |
@@ -658,7 +663,7 @@ An operation without a screen is in one of four categories:
 | `createClearing` | Clear open items | `POST /clearings/new` |
 | `getClearing` | Get a clearing | `GET /clearings/{id}` |
 | `listCostCenterBalances` | List cost center balances | `GET /center-balances` |
-| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 47 more |
+| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 45 more |
 | `createCostCenter` | Request a new cost center | `POST /cost-centers/new` |
 | `getCostCenter` | Get a cost center | `GET /center-changes/{id}`, `GET /cost-centers/{id}`, `GET /cost-centers/{id}/edit`, and 7 more |
 | `updateCostCenter` | Update the texts of a cost center | `POST /cost-centers/{id}/edit` |
@@ -781,7 +786,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 52 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 43 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -803,21 +808,12 @@ An operation without a screen is in one of four categories:
 
 ## payables
 
-### With a screen (25)
+### With a screen (16)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listDownPaymentRequests` | List down payment requests | `GET /down-payment-requests`, `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, and 4 more |
-| `createDownPaymentRequest` | Request a down payment | `POST /down-payment-requests/new` |
-| `getDownPaymentRequest` | Get a down payment request | `GET /down-payment-requests/{id}`, `POST /down-payment-requests/{id}/cancel` |
-| `cancelDownPaymentRequest` | Cancel a down payment request | `POST /down-payment-requests/{id}/cancel` |
-| `listExpenseReports` | List expense reports | `GET /expense-reports` |
-| `createExpenseReport` | Enter an employee's expense report | `POST /expense-reports/new` |
-| `getExpenseReport` | Get an expense report | `GET /expense-reports/{id}`, `POST /expense-reports/{id}/post` |
-| `postExpenseReport` | Post an expense report | `POST /expense-reports/{id}/post` |
-| `enterIntercompanySupplierInvoice` | Enter the receiving company's supplier invoice from an intercompany billing | `POST /intercompany-billings/{id}/enter` |
-| `listSupplierInvoices` | List supplier invoices | `POST /e-invoices/{id}/link`, `GET /invoices`, `GET /purchasing/orders/{id}/match` |
-| `createSupplierInvoice` | Enter a supplier invoice | `POST /invoices/new` |
+| `listDownPaymentRequests` | List down payment requests | `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, `GET /purchasing/orders/{id}`, and 3 more |
+| `listSupplierInvoices` | List supplier invoices | `GET /invoices`, `GET /purchasing/orders/{id}/match` |
 | `getSupplierInvoice` | Get a supplier invoice | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 14 more |
 | `updateSupplierInvoice` | Update a parked supplier invoice | `POST /invoices/{id}/edit` |
 | `getSupplierInvoiceDocument` | Download a captured invoice document | `GET /invoices/{id}/document` |
@@ -833,37 +829,43 @@ An operation without a screen is in one of four categories:
 | `createUpload` | Start a direct upload | `POST /invoices/capture` |
 | `getUpload` | Get an upload | `POST /invoices/capture` |
 
-### Without a screen (1)
+### Without a screen (10)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `createDownPaymentRequest` | Request a down payment | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
+| `getDownPaymentRequest` | Get a down payment request | machine | Its list's screen shows it; reading one by its id serves API consumers. |
+| `cancelDownPaymentRequest` | Cancel a down payment request | undecided | No screen yet, and no tracker leaf plans one: cancelling a down payment request. |
+| `listExpenseReports` | List expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
+| `createExpenseReport` | Enter an employee's expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
+| `getExpenseReport` | Get an expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
+| `postExpenseReport` | Post an expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports. |
+| `enterIntercompanySupplierInvoice` | Enter the receiving company's supplier invoice from an intercompany billing | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `getMatchResult` | Get a match result | machine | Its list's screen shows it; reading one by its id serves API consumers. |
+| `createSupplierInvoice` | Enter a supplier invoice | undecided | No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document). |
 
 ## payments
 
-### With a screen (28)
+### With a screen (25)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBankFiles` | List bank files | `GET /payments/{id}/files`, `POST /payments/{id}/files/{file}/report` |
-| `getBankFileContent` | Download a bank file | `GET /payments/{id}/files/{file}/content` |
-| `reportBankFileStatus` | Apply the bank's status report to a bank file | `POST /payments/{id}/files/{file}/report` |
+| `listBankFiles` | List bank files | `GET /payments/{id}/files` |
 | `transmitBankFile` | Transmit a bank file | `POST /payments/{id}/transmit` |
 | `listBankStatements` | List bank statements | `GET /bank`, `POST /bank/statements`, `GET /close/checks` |
 | `importBankStatements` | Import a bank statement file | `POST /bank/statements` |
-| `getBankStatement` | Get a bank statement | `GET /bank/statements/{id}`, `POST /bank/statements/{id}/accept`, `POST /bank/statements/{id}/accept-gap`, and 6 more |
+| `getBankStatement` | Get a bank statement | `GET /bank/statements/{id}`, `POST /bank/statements/{id}/accept`, `POST /bank/statements/{id}/exclude`, and 5 more |
 | `getBankStatementFile` | Download a bank statement's file | `GET /bank/statements/{id}/file` |
 | `acceptBankStatementLineProposal` | Accept the agent's proposal for a bank statement line | `POST /bank/statements/{id}/accept` |
 | `excludeBankStatementLine` | Exclude a bank statement line | `POST /bank/statements/{id}/exclude` |
 | `matchBankStatementLine` | Match a bank statement line by hand | `POST /bank/statements/{id}/match` |
 | `postBankStatementLine` | Post a matched bank statement line | `POST /bank/statements/{id}/post` |
 | `rejectBankStatementLineProposal` | Reject the agent's proposal for a bank statement line | `POST /bank/statements/{id}/reject` |
-| `listBankStatementMatches` | List a bank statement's matches | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 9 more |
+| `listBankStatementMatches` | List a bank statement's matches | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 8 more |
 | `listBankStatementPayments` | Search the payments a statement's lines may be matched to | `GET /bank/statements/{id}/lines/{line}/payments` |
-| `getBankStatementRules` | Get the rules a bank statement is matched and posted by | `GET /bank/statements/{id}`, `POST /bank/statements/{id}/accept`, `POST /bank/statements/{id}/accept-gap`, and 5 more |
-| `acceptBankStatementGap` | Accept a bank statement's gap | `POST /bank/statements/{id}/accept-gap` |
+| `getBankStatementRules` | Get the rules a bank statement is matched and posted by | `GET /bank/statements/{id}`, `POST /bank/statements/{id}/accept`, `POST /bank/statements/{id}/exclude`, and 4 more |
 | `matchBankStatement` | Match a bank statement's lines | `POST /bank/statements/{id}/rules` |
-| `listHouseBanks` | List house banks | `GET /bank`, `GET /bank/house-banks/{id}/reconciliation`, `POST /bank/statements`, and 12 more |
+| `listHouseBanks` | List house banks | `GET /bank`, `GET /bank/house-banks/{id}/reconciliation`, `POST /bank/statements`, and 15 more |
 | `getBankReconciliation` | Reconcile a house bank's statements with the ledger | `GET /bank/house-banks/{id}/reconciliation` |
 | `listPaymentRuns` | List payment runs | `GET /payments`, `POST /payments/propose` |
 | `getPaymentRun` | Get a payment run | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 8 more |
@@ -874,12 +876,15 @@ An operation without a screen is in one of four categories:
 | `submitPaymentRun` | Ask for the approval of a payment run's release | `POST /payments/{id}/submit` |
 | `proposePaymentRun` | Propose a payment run | `POST /payments/propose` |
 
-### Without a screen (2)
+### Without a screen (5)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `getBankFile` | Get a bank file | machine | Its list's screen shows it; reading one by its id serves API consumers. |
+| `getBankFileContent` | Download a bank file | undecided | No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it. |
+| `reportBankFileStatus` | Apply the bank's status report to a bank file | undecided | No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it. |
 | `proposeBankStatementLine` | Propose a match or exclusion of a bank statement line | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
+| `acceptBankStatementGap` | Accept a bank statement's gap | undecided | No screen yet, and no tracker leaf plans one: accepting a gap between bank statements. |
 
 ## platform
 
@@ -920,9 +925,9 @@ An operation without a screen is in one of four categories:
 | `getGoodsReceipt` | Get a goods receipt | `GET /purchasing/receipts/{id}`, `POST /purchasing/receipts/{id}/reverse` |
 | `reverseGoodsReceipt` | Reverse a goods receipt | `POST /purchasing/receipts/{id}/reverse` |
 | `getGrIrClearing` | Get a GR/IR clearing | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-| `listPurchaseOrders` | List purchase orders | `POST /down-payment-requests/new`, `GET /purchasing/orders` |
+| `listPurchaseOrders` | List purchase orders | `GET /purchasing/orders` |
 | `createPurchaseOrder` | Create a purchase order | `POST /purchasing/orders/new` |
-| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 25 more |
+| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 23 more |
 | `updatePurchaseOrder` | Update a draft purchase order | `POST /purchasing/orders/{id}/edit` |
 | `listPurchaseOrderChanges` | List the changes of a purchase order | `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, `GET /purchasing/orders/{id}/changes`, and 2 more |
 | `createPurchaseOrderChange` | Draft a change of a released purchase order | `POST /purchasing/orders/{id}/changes/new` |
@@ -1068,7 +1073,7 @@ An operation without a screen is in one of four categories:
 
 ## sales
 
-### With a screen (32)
+### With a screen (31)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -1079,7 +1084,6 @@ An operation without a screen is in one of four categories:
 | `postBillingDocument` | Post a billing document as a customer invoice | `POST /billing/{id}/post` |
 | `getCreditBlockWorklist` | Get a company's credit block worklist | `GET /credit-blocks` |
 | `listCustomerSalesData` | List customers' sales data | `GET /customers/{id}` |
-| `listIntercompanyBillings` | List intercompany billings | `GET /intercompany-billings`, `POST /intercompany-billings/{id}/enter` |
 | `listQuotations` | List quotations | `GET /quotations` |
 | `createQuotation` | Create a quotation | `POST /quotations/new` |
 | `getQuotation` | Get a quotation | `GET /quotations/{id}`, `POST /quotations/{id}/accept`, `POST /quotations/{id}/decline`, and 3 more |
@@ -1105,7 +1109,7 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (24)
+### Without a screen (25)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1119,6 +1123,7 @@ An operation without a screen is in one of four categories:
 | `createCustomerSalesData` | Set up a customer's sales data in a company | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `updateCustomerSalesData` | Change a customer's sales data | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
+| `listIntercompanyBillings` | List intercompany billings | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `createIntercompanyBilling` | Bill an intercompany stock transport order's goods issue and post it as a customer invoice | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `getIntercompanyBilling` | Get an intercompany billing | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `listReturnsOrders` | List returns orders | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
@@ -1184,11 +1189,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 282 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 286 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 93 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 91 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

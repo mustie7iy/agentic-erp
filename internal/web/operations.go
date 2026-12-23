@@ -406,8 +406,8 @@ var Screens = func() map[string][]Operation {
 	// The Finance lanes of batch 117 list their routes in their own files
 	// (consolidation.go, cash.go, closing.go, suppliers.go, accounts.go,
 	// tax.go, yearend.go, clearings.go).
-	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, closingScreens, supplierScreens, masterdataScreens,
-		taxScreens, yearEndScreens, clearingScreens} {
+	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, liquidityScreens, closingScreens, supplierScreens,
+		masterdataScreens, taxScreens, yearEndScreens, clearingScreens} {
 		maps.Copy(screens, lane)
 	}
 	// So do the Purchasing lanes of batch 118 (purchaseorders.go,

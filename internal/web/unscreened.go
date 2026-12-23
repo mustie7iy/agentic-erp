@@ -58,8 +58,6 @@ const (
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
-	uCash           = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
-	uMemo           = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
 	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
 	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
 	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
@@ -97,34 +95,8 @@ var unscreened = map[string]noScreen{
 	"failAgentRun":         {catMachine, rAgentRunner, ""},
 	"renewAgentRun":        {catMachine, rAgentRunner, ""},
 	// cash
-	"listCashActualLines":                   {catUndecided, uCash, ""},
-	"getCashActuals":                        {catUndecided, uCash, ""},
-	"listCashExports":                       {catUndecided, uCash, ""},
-	"getCashExport":                         {catUndecided, uCash, ""},
-	"listCashSnapshots":                     {catUndecided, uCash, ""},
-	"takeCashSnapshot":                      {catUndecided, uCash, ""},
-	"getCashSnapshot":                       {catUndecided, uCash, ""},
-	"createCashExport":                      {catUndecided, uCash, ""},
-	"listCashSnapshotFlows":                 {catUndecided, uCash, ""},
-	"getGroupLiquidityForecast":             {catUndecided, uCash, ""},
-	"getLiquidityForecastVariance":          {catUndecided, uCash, ""},
-	"proposeForecastVarianceComment":        {catMachine, rProposal, ""},
-	"createForecastVarianceComment":         {catUndecided, uCash, ""},
-	"listForecastVarianceComments":          {catUndecided, uCash, ""},
-	"getForecastVarianceComment":            {catUndecided, uCash, ""},
-	"acceptForecastVarianceCommentProposal": {catUndecided, uCash, ""},
-	"rejectForecastVarianceCommentProposal": {catUndecided, uCash, ""},
-	"listForecastVarianceDocuments":         {catUndecided, uCash, ""},
-	"proposeMemoRecord":                     {catMachine, rProposal, ""},
-	"uploadMemoRecords":                     {catUndecided, uMemo, ""},
-	"createMemoRecord":                      {catUndecided, uMemo, ""},
-	"listMemoRecords":                       {catUndecided, uMemo, ""},
-	"getMemoRecord":                         {catUndecided, uMemo, ""},
-	"updateMemoRecord":                      {catUndecided, uMemo, ""},
-	"acceptMemoRecordProposal":              {catUndecided, uMemo, ""},
-	"cancelMemoRecord":                      {catUndecided, uMemo, ""},
-	"realiseMemoRecord":                     {catUndecided, uMemo, ""},
-	"rejectMemoRecordProposal":              {catUndecided, uMemo, ""},
+	"proposeForecastVarianceComment": {catMachine, rProposal, ""},
+	"proposeMemoRecord":              {catMachine, rProposal, ""},
 	// closing
 	"proposeAccrual":         {catMachine, rProposal, ""},
 	"getCloseCalendar":       {catUndecided, uClose, ""},

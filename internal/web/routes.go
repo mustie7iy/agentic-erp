@@ -89,6 +89,9 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.refundRoutes, s.coLevelsRoutes,
 		// The screens of lane scrpay: e-invoices, payables, payments (scrpay.go).
 		s.scrpayRoutes,
+		// The screens of every operation without one (PO 2026-12-22), each
+		// lane in its own file.
+		s.liquidityRoutes,
 	} {
 		routes(route)
 	}

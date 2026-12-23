@@ -80,7 +80,10 @@ func cashTabs(m me, company uuid.UUID, current string) ui.CashTabs {
 		}
 		return ui.CashFor(base, q)
 	}
-	return ui.CashTabs{Position: path(ui.CashPath, permReadCashPosition), Forecast: path(ui.CashForecastPath, permReadCashForecast)}
+	return ui.CashTabs{Position: path(ui.CashPath, permReadCashPosition), Forecast: path(ui.CashForecastPath, permReadCashForecast),
+		Group: path(ui.CashGroupPath, permReadCashForecast), Actuals: path(ui.CashActualsPath, permReadCashForecast),
+		Snapshots: path(ui.CashSnapshotsPath, permReadCashForecast), Variance: path(ui.CashVariancePath, permReadCashForecast),
+		Memos: path(ui.CashMemosPath, permReadMemos)}
 }
 
 // cashStatus is the status of a cash page that shows no figures of the
