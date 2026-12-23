@@ -86,10 +86,9 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.recordRoutes, s.controlRoutes, s.riskRoutes, s.oversightRoutes,
 		// The screens of what batches 140 and 141 built (lane scr141).
 		s.coSegmentRoutes, s.priceBatchRoutes, s.scheduleLineRoutes,
-		// The screens' search and the person's preferences (lane
-		// shellnav, screens_search.go, preferences.go).
-		s.screenSearchRoutes, s.prefRoutes,
-		s.refundRoutes, s.coLevelsRoutes,
+		// The screens' search and the person's preferences (lane shellnav),
+		// and batch 142's refunds and margin levels (lane scr142).
+		s.screenSearchRoutes, s.prefRoutes, s.refundRoutes, s.coLevelsRoutes,
 	} {
 		routes(route)
 	}
