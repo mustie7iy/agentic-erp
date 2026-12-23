@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
@@ -168,4 +169,31 @@ func TestStatementGapStubbed(t *testing.T) {
 func reportedFileJSON(id, run uuid.UUID) string {
 	return fmt.Sprintf(`{"id":%q,"version":6,"created_at":"2026-10-22T10:00:00Z","created_by":%q,"updated_at":"2026-10-22T10:00:00Z",
 		"payment_run_id":%q,"payment_method":"T","format":"pain.001.001.09","status":"acknowledged"}`, id, uuid.NewString(), run)
+}
+
+// TestScrpayProblemsAnswerable holds lane scrpay's problem catalogs to
+// the contract as TestScreensAgainstTheContract holds the others: every
+// code they explain is one the API answers generally or one of the
+// lane's screens' operations answer (operations_test.go is a guarded
+// file, which a screens-only change does not touch).
+func TestScrpayProblemsAnswerable(t *testing.T) {
+	ops, codes := contract(t)
+	answerable := map[string]bool{}
+	for _, c := range codes {
+		answerable[c] = true
+	}
+	for _, calls := range scrpayScreens {
+		for _, call := range calls {
+			for _, c := range ops[call.ID].ProblemCodes {
+				answerable[c] = true
+			}
+		}
+	}
+	for _, explained := range []map[string]i18n.Key{i18n.BankFileProblems, i18n.GapProblems, i18n.PayablesScrProblems, i18n.EInvoiceProblems} {
+		for code := range explained {
+			if !answerable[code] {
+				t.Errorf("problem %s: explained by the lane's catalog, but no operation its screens call answers it", code)
+			}
+		}
+	}
 }
