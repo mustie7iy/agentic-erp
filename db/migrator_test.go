@@ -136,7 +136,11 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // partner functions) and 000658 (sales orders' parties), and sapord's of
 // 000659 (an order's SAP number), and nrv's of 000660 (net realisable
 // values and write-down runs) and of 000662 and 000661 (write-down runs
-// posted and reversed) revert
+// posted and reversed), matmaster's of 000664 (mass changes of
+// materials) and 000665 (CM and MM; 000663's index is built
+// concurrently, outside a transaction), and ecl's of 000667 (credit loss
+// runs posted and reversed) and of 000667 and 000666 (the provision
+// matrix and its runs) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -288,6 +292,11 @@ func TestDownsRevert(t *testing.T) {
 		// The up's column grant on status, which the table grant would hide from has_column_privilege.
 		{names: []string{"000662_validate_nrv_posting", "000661_nrv_posting"}, check: `SELECT EXISTS (SELECT FROM pg_attribute a, aclexplode(a.attacl) x
 			WHERE a.attrelid = 'inventory.nrv_run'::regclass AND a.attname = 'status' AND x.privilege_type = 'UPDATE')`},
+		{[]string{"000664_material_mass_change"}, "materials", "material_change", "mass_change_id", ""},
+		{names: []string{"000665_standard_units_of_length"}, schema: "ref", table: "unit_of_measure", column: "CM",
+			check: `SELECT EXISTS (SELECT FROM ref.unit_of_measure WHERE code IN ('CM', 'MM'))`},
+		{[]string{"000667_credit_loss_posting", "000666_credit_loss_matrix"}, "receivables", "credit_loss_matrix", "aging_days", ""},
+		{[]string{"000667_credit_loss_posting"}, "receivables", "credit_loss_posting", "run_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

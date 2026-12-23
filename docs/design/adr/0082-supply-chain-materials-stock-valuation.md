@@ -6232,12 +6232,18 @@ warning (S1a3 above), and a request had to convert them to metres.
   so the load needs no mapping. A dimension is kept in the unit given,
   unconverted, as a request's is: the load leaves 120 CM as 120 CM.
 - **A tenant's own CM or MM.** Since V336 a tenant may have made a unit
-  of its own under either code. The migration then fails, naming the
-  code (`unit_of_measure_not_standard`: a standard unit added takes no
-  tenant's code), rather than give two units one code or recode the
-  tenant's; the operator settles it before the migration runs. No tenant
-  on the platform has one (units of its own came with V336, on
-  2026-12-19).
+  of its own under either code. The migration then fails rather than
+  give two units one code or recode the tenant's: the trigger
+  `standard_unit_fixed` (000584) raises `unit_of_measure_not_standard`,
+  "unit CM is a unit of a tenant's own". The operator finds such tenants
+  before the migration runs with `SELECT tenant_id, code FROM
+  materials.unit_of_measure WHERE code IN ('CM', 'MM')` (as the owner,
+  row security off) and settles each with the tenant: a unit no row
+  names is removed (`removeUnitOfMeasure`); one in use cannot be recoded
+  (a unit's code stays as created), so its documents keep it and the
+  migration waits until the platform renames the standard unit, a
+  decision for the product owner. No tenant on the platform has one
+  (units of its own came with V336, on 2026-12-19).
 - **Units a tenant adds (V336) beside them.** V336 let a tenant add cm
   and mm itself, which the load then keeps. Standard ones spare every
   tenant that set-up, as SAP's T006 ships them, and a tenant's own of
@@ -6315,4 +6321,11 @@ status is the platform's own until then").
   (each case of MMSTA and MMSTD, and the plant as a difference shows
   it). Walkthrough step 3 (`cutover_plant_status`, `migrated_materials`):
   SAP's status 02 of the steel sheet at Mississauga, which the go-live
-  configuration does not list yet, is left out with its warning.
+  configuration does not list yet, is left out with its warning. The
+  walkthrough shows only that path: it runs the go-live migration once,
+  at step 3, before Maple configures its plant statuses at step 122, and
+  the story has no second go-live run. A listed status taken over, with its day,
+  is proven by `TestMigratedPlantStatuses` through the public API (the
+  run started, its materials read with `getMaterial`, reconciled).
+  docs/migration.md warns the operator that a listed status refusing
+  goods movements holds back the plant's initial stock.

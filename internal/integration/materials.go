@@ -436,7 +436,7 @@ func (mp *materialPlan) plantStatus(matnr string, c sap.MARC) (string, string) {
 		return "", ""
 	}
 	switch day := strings.TrimSpace(c.MMSTD); day {
-	case "", "00000000":
+	case "", sap.NoDate:
 		return code, ""
 	default:
 		d, err := sapDate(day)

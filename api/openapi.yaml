@@ -80868,7 +80868,7 @@ components:
         partner_name: {type: string, description: "The party's name, as it is now.", readOnly: true}
         default: {type: boolean, description: "The function's default party.", readOnly: true}
     CustomerSalesData:
-      description: "A customer's sales data in a company (sales, ADR-0067 §13): its customer price group, which the price records of the group are found by, and its partial delivery rule (V260)."
+      description: "A customer's sales data in a company (sales, ADR-0067 §13): its customer price group, which the price records of the group are found by, its partial delivery rule (V260) and its partner functions: its ship-to parties, bill-to party and payer (V230)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object

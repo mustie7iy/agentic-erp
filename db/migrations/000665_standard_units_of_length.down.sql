@@ -1,8 +1,9 @@
 -- Reverts 000665: refused while a row of any tenant names CM or MM in a
--- column that names a unit (the columns materials.unit_known guards, read
--- from its triggers as materials.unit_in_use reads them), so nothing is
--- left naming a unit the list no longer has (06 §6.4: a down migration
--- loses no data). standard_unit_fixed refuses deleting a standard unit;
+-- column that names a unit, so nothing is left naming a unit the list no
+-- longer has (06 §6.4: a down migration loses no data). The columns are
+-- those materials.unit_known guards, read from its triggers as 000584's
+-- materials.unit_in_use reads them; unit_in_use itself is not called, as
+-- it reads the session's tenant only and this guard reads every tenant's. standard_unit_fixed refuses deleting a standard unit;
 -- it is set aside for the two rows alone.
 -- The two rows are locked first (FOR UPDATE, which a row naming either
 -- waits for: materials.unit_known holds the unit FOR KEY SHARE), so a
@@ -16,6 +17,8 @@ DECLARE
   t record;
   used boolean;
 BEGIN
+  -- tgargs is NUL-separated (encode(..., 'escape') renders NUL as \000);
+  -- unit_known's arguments are its constraint's name and, second, the column.
   FOR t IN SELECT DISTINCT tr.tgrelid::regclass AS tbl, (string_to_array(encode(tr.tgargs, 'escape'), '\000'))[2] AS col
     FROM pg_trigger tr JOIN pg_class c ON c.oid = tr.tgrelid
     WHERE tr.tgfoid = 'materials.unit_known'::regproc AND NOT c.relispartition

@@ -762,6 +762,16 @@ has no mapping for them yet.
   published as SalesOrderChanged. `listSalesOrders` finds an order by its
   SAP number (`source_document_number`) and lists the orders runs took
   over (`taken_over=true`).
+- **Parties, partial delivery and blocks.** SAP's partners of the order
+  (VBPA) are not taken over: as an order created on the platform naming
+  none, the order goes to the default ship-to party, bill-to party and
+  payer of the customer's sales data in the company (V251), which the
+  same run sets earlier from SAP's KNVP (the customer itself where it
+  names none, or where the run left the customer's partner functions out
+  with a warning). It takes the customer's partial delivery rule (V260)
+  and no delivery block (V259): an order SAP blocks is held back (below).
+  Check an order whose ship-to party differs from SAP's order before the
+  cutover.
 - **Held back, a warning naming the order and every reason:** SAP's
   delivery or billing block on the order (VBAK-LIFSK, FAKSK) or billing
   block on an open item (VBAP-FAKSP) or delivery block on its schedule
@@ -909,7 +919,7 @@ the run.
 | MARA-BRGEW, NTGEW, GEWEI, VOLUM, VOLEH, EAN11; the base unit's MARM-LAENG, BREIT, HOEHE, MEABM | `base_unit_measures` (S1a3): weights, volume, GTIN, length, width, height with their units |
 | MARM-BRGEW, GEWEI, VOLUM, VOLEH, LAENG, BREIT, HOEHE, MEABM, EAN11 | `alternative_units[].measures` (S1a3; MARM has no net weight) |
 | MARC-WERKS, MARD-LGORT | `plants[]` with their `storage_locations` |
-| MARC-MMSTA, MMSTD (YYYYMMDD; empty or zeros for none) | `plants[].status`, `status_valid_from` (V335): a status the configuration lists (`materials.plant_statuses`); one it does not list, or a day that is no date, is left out with a warning and the material still extended to the plant; a later run does not change the status of a plant an earlier run extended the material to |
+| MARC-MMSTA, MMSTD (YYYYMMDD; empty or zeros for none) | `plants[].status`, `status_valid_from` (V335): a status the configuration lists (`materials.plant_statuses`); one it does not list, or a day that is no date, is left out with a warning and the material still extended to the plant; a later run does not change the status of a plant an earlier run extended the material to. Configure only the statuses you mean to keep before the run: a listed status that refuses goods movements on the cutover day refuses the material's initial stock entry at that plant (ADR-0082 As built V330), so the run holds that stock back |
 | MARA/MARC/MARD-LVORM `X` | not migrated (a warning) |
 | T001W-WERKS, NAME1 | org unit `plant`, code and name |
 | T001L-LGORT, LGOBE | org unit `storage_location` under its plant, code and name |

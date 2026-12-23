@@ -20,6 +20,17 @@ func TestMigratedPlantStatuses(t *testing.T) {
 	e := materialSetup(t)
 	e.configureMaterials(t, `{"plant_statuses": [{"code": "PH", "description": "Phased out at the plant", "purchasing": "refuse"},
 		{"code": "NP", "description": "Not purchased at the plant", "purchasing": "refuse"}]}`)
+	if !t.Run("first run", func(t *testing.T) { e.firstPlantStatusRun(t) }) {
+		return // the second run builds on the first's materials
+	}
+	t.Run("second run", func(t *testing.T) { e.secondPlantStatusRun(t) })
+}
+
+// firstPlantStatusRun loads M-1's status PH at P1 from 1 January 2027, and
+// leaves out with a warning M-2's status ZZ at P1, which the configuration
+// does not list, and its PH at P2 from a day that is no date.
+func (e env) firstPlantStatusRun(t *testing.T) {
+	t.Helper()
 	x := withMaterials()
 	for i, c := range x.MARC {
 		switch c.MATNR + "/" + c.WERKS {
@@ -52,7 +63,13 @@ func TestMigratedPlantStatuses(t *testing.T) {
 	}
 	expectFields(t, "materials with differences", checkOf(t, got, "2000", "Materials: materials with differences"), map[string]any{"sap": "0",
 		"platform": "0", "pass": true})
+}
 
+// secondPlantStatusRun adds plant P3 to M-2 with its status NP, and gives
+// M-1 SAP's later status NP at P1, which the platform keeps as PH: the
+// reconciliation names M-1's status at P1 as its one difference.
+func (e env) secondPlantStatusRun(t *testing.T) {
+	t.Helper()
 	more := withMaterials()
 	more.T001W = append(more.T001W, sap.T001W{WERKS: "P3", NAME1: "Plant three", BUKRS: "2000"})
 	more.T001L = append(more.T001L, sap.T001L{WERKS: "P3", LGORT: "S4", LGOBE: "Store four"})
@@ -64,15 +81,29 @@ func TestMigratedPlantStatuses(t *testing.T) {
 		}
 	}
 	write(t, e.dir, "more.json", more)
-	_, run = e.act(t, e.run(t, e.connector(t, "more.json"), "documents", false, e.DE.String()), "start")
+	_, run := e.act(t, e.run(t, e.connector(t, "more.json"), "documents", false, e.DE.String()), "start")
 	if run["status"] != "loaded" {
 		t.Fatalf("run 2: got %v (%v), want loaded", run["status"], quality(run))
 	}
 	expectFields(t, "run 2 loaded", report(run)["loaded"].(map[string]any), map[string]any{"materials": nil, "materials_extended": 1.0})
 	e.expectPlants(t, map[string]string{"Material M-1": "P1 PH 2027-01-01", "Material M-2": "P1 - -, P2 - -, P3 NP 2027-03-01"})
-	_, got = e.act(t, run, "reconcile")
+	_, got := e.act(t, run, "reconcile")
 	expectFields(t, "run 2's materials with differences", checkOf(t, got, "2000", "Materials: materials with differences"), map[string]any{"sap": "0",
 		"platform": "1", "pass": false})
+	diffs := diffsOf(got)
+	if len(diffs) != 1 {
+		t.Fatalf("differences: got %d (%v), want M-1's alone", len(diffs), diffs)
+	}
+	sapSide, platformSide, _ := strings.Cut(diffs[0], " | ")
+	if !strings.HasPrefix(sapSide, "material M-1:") {
+		t.Errorf("the difference's key: got %s, want material M-1", sapSide)
+	}
+	if !strings.Contains(sapSide, "plant P1 (S1) status NP from 2028-01-01") {
+		t.Errorf("SAP's side: got %s, want P1's status NP from 2028-01-01", sapSide)
+	}
+	if !strings.Contains(platformSide, "plant P1 (S1) status PH from 2027-01-01") {
+		t.Errorf("the platform's side: got %s, want P1's status PH from 2027-01-01", platformSide)
+	}
 }
 
 // expectPlants checks each material's plants, named by its description,

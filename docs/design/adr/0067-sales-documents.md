@@ -3838,3 +3838,18 @@ code.
   customer's term, which the platform resolves at the take-over.
 - Contract: `MigrationRunReport.sales_orders_remaining` and
   `customer_exposures` (`MigrationCustomerExposure`).
+- **Parties, partial delivery rule and delivery block (batch 145's
+  integration, with V251, V259 and V260).** Decided by default: SAP's
+  partners of the order (VBPA) are not taken over. An order taken over is
+  created as one created through the API naming none
+  (`OrderMigration.TakeOver` passes `orderParties` an empty request): it
+  goes to the default ship-to party, bill-to party and payer of the
+  customer's sales data in the company, which the same run sets from
+  SAP's KNVP before it takes orders over (`load.go`: customerFunctions
+  before salesOrders; V230), else the customer itself; a default party
+  no longer usable refuses the order naming `ship_to_id`, `bill_to_id`
+  or `payer_id`, as `createSalesOrder` does. It takes the customer's
+  partial delivery rule (V260) and no delivery block (V259): an order SAP
+  blocks for delivery is held back (part 1), so none is taken over
+  blocked. `TestOrdersTakenOver` proves the three; docs/migration.md
+  tells the operator. Taking VBPA over is a later variant, not built.

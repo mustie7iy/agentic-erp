@@ -34,10 +34,21 @@ func (e env) migratedOrder(material, plant uuid.UUID) sales.MigratedOrder {
 // SAP number and SAP's price per its price unit, with no condition of the
 // procedure applied (the customer's 5 percent discount on the key is
 // not), checks the plant's availability; its audit record and its SAP number
-// in the API are checked through a run (TestMigratedSalesOrders).
+// in the API are checked through a run (TestMigratedSalesOrders). As an
+// order created naming none (batch 145's integration, ADR-0067 As built
+// V258), it takes the default parties of the customer's sales data (V251;
+// a run sets them from SAP's KNVP before it takes orders over), the
+// customer itself where they name none, the customer's partial delivery
+// rule (V260) and no delivery block (V259).
 func TestOrdersTakenOver(t *testing.T) {
 	e := setupFixedAmounts(t, "PR00", "K007")
 	e.Must(201, "POST", "/v1/sales-prices", e.priceBody(rec{key: "HINGE-H20", condition: "K007", percent: "5", customer: e.customer}), "")
+	halifax := e.partner(t, "BP70000011", "Northwind Halifax", "active", "customer")
+	holdings := e.partner(t, "BP70000013", "Northwind Holdings", "active", "customer")
+	e.companyData(t, holdings, e.DE, "NT30")
+	e.Must(201, "POST", "/v1/customer-sales-data", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "partial_delivery": "complete_item",
+		"partner_functions": [%s, %s, %s]}`, e.DE, e.customer, party("ship_to", e.customer, false), party("ship_to", halifax, true),
+		party("payer", holdings, false)), "")
 	plant, material := e.plant(t, "P1", ""), e.stocked(t, "HINGE-H20")
 	e.atPlant(t, material, plant, "", "")
 	m := sales.OrderMigration{Endpoints: endpoints(t, takeOverDay)}
@@ -56,6 +67,16 @@ func TestOrdersTakenOver(t *testing.T) {
 		}
 		if it.Confirmed == nil {
 			t.Error("the item's confirmed quantity: got none, want the plant's availability checked")
+		}
+		want := sales.OrderParties{ShipTo: halifax, BillTo: e.customer, Payer: holdings}
+		if o.Parties != want {
+			t.Errorf("the parties: got %v, want the sales data's default ship-to and payer and the customer as bill-to %v", o.Parties, want)
+		}
+		if o.Partial != "complete_item" {
+			t.Errorf("the partial delivery rule: got %s, want the customer's complete_item", o.Partial)
+		}
+		if o.DeliveryBlockCode != nil {
+			t.Errorf("the delivery block: got %s, want none", *o.DeliveryBlockCode)
 		}
 		return nil
 	})

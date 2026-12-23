@@ -258,7 +258,8 @@ func customerGroup(ctx context.Context, tx pgx.Tx, le, customer uuid.UUID) (*str
 // (ADR-0007, ADR-0011), both with the price group and the partial
 // delivery rule after and before and the partner functions after; before
 // is the sales data before the change, the zero SalesData for sales data
-// just set up, whose values before are null. The audit record carries the
+// just set up, whose group and rule before are null and whose functions
+// before are an empty list. The audit record carries the
 // partner functions before too, so that one record shows a change. Both
 // name the customer and the parties by id and number, never by name
 // (product owner, 2026-11-05).

@@ -145,35 +145,63 @@ func TestMaterialUnitsOfTheTenant(t *testing.T) {
 // TestPlantStatusOfSAP (V335): MARC's MMSTA and MMSTD as the plant's
 // status and its valid-from day: a status the configuration lists, with
 // its day or with none (empty or SAP's zeros), and, left out with a
-// warning, one it does not list or one whose day is no date; and the
-// plant as a difference shows it.
+// warning naming the material and plant, one it does not list or one
+// whose day is no date.
 func TestPlantStatusOfSAP(t *testing.T) {
 	mp := &materialPlan{lists: config.Materials{PlantStatuses: []config.PlantStatus{{Code: "PH", Description: "Phased out"}}}}
 	for _, c := range []struct {
-		name, status, day, want, warning string
+		name, mmsta, mmstd, status, day, warning string
 	}{
-		{"none", " ", "20270101", "", ""},
-		{"with its day", "PH", "20270101", "PH from 2027-01-01", ""},
-		{"without a day", "PH", "", "PH", ""},
-		{"zeros for a day", "PH", "00000000", "PH", ""},
-		{"not configured", "ZZ", "", "", `plant status "ZZ" (MMSTA) is not one of the configuration's`},
-		{"no date", "PH", "2027-01-01", "", `plant status PH's valid-from day "2027-01-01" (MMSTD) is no date`},
+		{"none", " ", "20270101", "", "", ""},
+		{"with its day", "PH", "20270101", "PH", "2027-01-01", ""},
+		{"without a day", "PH", "", "PH", "", ""},
+		{"zeros for a day", "PH", sap.NoDate, "PH", "", ""},
+		{"not configured", "ZZ", "", "", "", `plant status "ZZ" (MMSTA) is not one of the configuration's`},
+		{"no date", "PH", "2027-01-01", "", "", `plant status PH's valid-from day "2027-01-01" (MMSTD) is no date`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			mp.issues = nil
-			status, day := mp.plantStatus("M-1", sap.MARC{MATNR: "M-1", WERKS: "P1", MMSTA: c.status, MMSTD: c.day})
-			want := "plant P1 ()"
-			if c.want != "" {
-				want += " status " + c.want
+			status, day := mp.plantStatus("M-1", sap.MARC{MATNR: "M-1", WERKS: "P1", MMSTA: c.mmsta, MMSTD: c.mmstd})
+			if status != c.status {
+				t.Errorf("status: got %q, want %q", status, c.status)
 			}
-			if got := (materialPlantText{code: "P1", status: status, validFrom: day}).text(); got != want {
-				t.Errorf("plant: got %q, want %q", got, want)
+			if day != c.day {
+				t.Errorf("valid from: got %q, want %q", day, c.day)
 			}
-			switch {
-			case c.warning == "" && len(mp.issues) > 0:
-				t.Errorf("issues: got %v, want none", mp.issues)
-			case c.warning != "" && (len(mp.issues) != 1 || !strings.Contains(mp.issues[0].Message, c.warning) || mp.issues[0].Key != "M-1/P1"):
-				t.Errorf("issues: got %v, want one of M-1/P1 holding %s", mp.issues, c.warning)
+			if c.warning == "" {
+				if len(mp.issues) > 0 {
+					t.Errorf("issues: got %v, want none", mp.issues)
+				}
+				return
+			}
+			if len(mp.issues) != 1 {
+				t.Fatalf("issues: got %d (%v), want 1", len(mp.issues), mp.issues)
+			}
+			if got := mp.issues[0].Key; got != "M-1/P1" {
+				t.Errorf("issue's key: got %s, want M-1/P1", got)
+			}
+			if got := mp.issues[0].Message; !strings.Contains(got, c.warning) {
+				t.Errorf("issue's message: got %q, want it to hold %q", got, c.warning)
+			}
+		})
+	}
+}
+
+// TestPlantStatusText (V335): a plant as a difference shows it, with its
+// status and day when it has them.
+func TestPlantStatusText(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		p    materialPlantText
+		want string
+	}{
+		{"no status", materialPlantText{code: "P1"}, "plant P1 ()"},
+		{"a status without a day", materialPlantText{code: "P1", status: "PH"}, "plant P1 () status PH"},
+		{"a status with its day", materialPlantText{code: "P1", status: "PH", validFrom: "2027-01-01"}, "plant P1 () status PH from 2027-01-01"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.p.text(); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
 	}

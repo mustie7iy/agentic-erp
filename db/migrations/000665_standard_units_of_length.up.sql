@@ -7,9 +7,11 @@
 -- with a warning. Both join the list every tenant names
 -- (ref.unit_of_measure), of dimension length, so the load keeps them as
 -- SAP has them, unconverted, as a person's request may. A tenant that
--- made a unit of its own under either code keeps it, and the insert is
--- refused (standard_unit_fixed: one added takes no tenant's code)
--- rather than give two units one code; it names the code.
+-- made a unit of its own under either code (V336) keeps it, and this
+-- migration fails rather than give two units one code: the trigger
+-- standard_unit_fixed (000584) raises unit_of_measure_not_standard,
+-- "unit CM is a unit of a tenant's own", naming the code. ADR-0082 As
+-- built V329 says how the operator settles it before running again.
 --
 -- Expand only (06 §6.4): two rows the previous version reads as it reads
 -- any unit of the list.
