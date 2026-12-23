@@ -2062,8 +2062,9 @@ shows all of it. docs/migration.md §Customers has the mapping.
 - **Not taken over, reported**: dunning blocks (the platform's need an
   end date; taken over since A008, below), payment methods, central and
   sales-area blocks, currency, Incoterms, sales-area payment terms,
-  partner functions, contact persons, e-mail addresses, further bank
-  accounts; credit limits (not in V235; A008, below); the legal
+  partner functions (but ship-to, bill-to and payer parties naming
+  customers, taken over since V230, ADR-0067 As built V230), contact
+  persons, e-mail addresses, further bank accounts; credit limits (not in V235; A008, below); the legal
   registration (A002, `partner.legal_registration`), which KNA1 holds in
   no standard field: a UAE commercial invoice or credit note (480, 81) to
   such a customer is refused naming it
@@ -2717,3 +2718,72 @@ from memory), a receivables document of its own (migration 000627,
   countrypack's `TestDifferenceTaxPacks`;
   db's `TestIncomingPaymentCreditMemoRules`. Walkthrough
   `step_difference_tax`.
+
+
+### As built V231: contact persons on customers (po:2026-12-02, migration 000656)
+
+- **What.** A customer's contact persons: the people at the customer that
+  sales and collections speak to, each with a name and, when known, a
+  function (job title), a department, an e-mail address and a telephone
+  number, and a status (`active`, `inactive` once the person no longer
+  works with the customer, kept and settable `active` again).
+  `partner.contact_person` (03-data-model §3.6), read and kept through
+  `listContactPersons`, `createContactPerson`, `getContactPerson` and
+  `updateContactPerson` (JSON Merge Patch with `If-Match`) under
+  `/v1/business-partners/{id}/contact-persons`. Four operations.
+- **Customers only** (decided by default: the item names customers, and
+  SAP keeps KNVK per customer): the row's foreign key to `partner_role`
+  through `role_customer`, as `customer_company` has it; another partner
+  is refused 422 `partner.not_customer` (`contact_person_customer`).
+- **Kept at once, without approval** (decided by default, following the
+  customer's sales data, ADR-0067 §13, which is master data kept by its
+  own requests): a contact person is master data that nothing posts,
+  pays, prints or determines tax by, unlike the company data, bank
+  accounts and names a partner change governs (03 §3.6). The permissions
+  are the partner's own: `partner.supplier.change` to keep and
+  `partner.supplier.read` to read, as every partner operation uses them;
+  human-only (`x-agent: false`) for the writes, as the partner's writes
+  are not open to agents beyond proposing.
+- **Concurrency** (ADR-0008): adding or changing a contact person holds
+  the partner `FOR NO KEY UPDATE` first (`openForChange`, as a bank
+  change does), then the contact person `FOR UPDATE`, and compares its
+  version (`If-Match`, 412). A personal data block and a deletion run take
+  the partner `FOR UPDATE` first and the contact persons after it, so
+  each waits for the other in the same order and the later one finds the
+  earlier's result. A change that leaves the person as it is is refused
+  (422 `partner.no_changes`).
+- **Personal data** (ADR-0079; product owner 2026-11-05: no names in
+  events): the name, function, department, e-mail address and telephone
+  number are in the personal data inventory (`records.Inventory`, subject
+  the partner by `partner_id`), so `getPersonalDataSubject` counts them.
+  The audit records (`partner.contact_person.create`, `.change`) carry
+  ids, the names of the fields given or changed (and on a change the
+  status before and after), never their values; no event is published.
+  While the partner's personal data is blocked a contact person is
+  neither added nor changed (409
+  `partner.personal_data_blocked`) and its reads answer every personal
+  field `[blocked]` to a caller without `partner.privacy.read_blocked`;
+  the list is ordered by `created_at` and id, so a page token holds no
+  name. A deletion run blanks the partner's contact persons with its
+  other rows (each personal field `[deleted]`, an empty one left empty,
+  the status kept); once the partner's personal data is deleted the
+  database refuses a new contact person and any change but that blanking
+  (`contact_person_personal_data_deleted`). Erasing or blocking one
+  contact person alone, while the customer stays, is the "later"
+  leaf of personal data blocking ("blocking of contact persons"), not
+  built: a person who leaves is set `inactive`.
+- **Not built** (reported): contact persons taken over from SAP (the
+  customer takeover still warns per KNVK row; the extract carries no
+  names), a collector's contact (`createCustomerContact`) naming a
+  contact person by id instead of `contact_name`, contact persons of
+  suppliers, and a contact person on sales documents or output.
+- **Sources.** SAP's ABAP dictionary as leanx.eu shows it (secondary,
+  as V235's): KNVK "Customer Master Contact Partner" (PARNR, KUNNR,
+  NAME1, NAMEV, ABTNR "Contact person department", PAFKT "Contact
+  person function", TELF1); the field texts are from memory, flagged, to
+  confirm on the pilot's system.
+- Tests: partner's `TestContactPersons`, `TestContactPersonsMasked`,
+  `TestContactPersonsBlanked`, `TestContactPersonWaitsForBlock` and
+  `TestContactPersonDatabaseFailures`; db's
+  `TestContactPersonRules`, `TestContactPersonDownRefused` and
+  `TestDownsRevert`. Walkthrough step 207 `step_contact_persons`.

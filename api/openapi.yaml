@@ -3915,6 +3915,201 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/business-partners/{id}/contact-persons":
+    get:
+      operationId: listContactPersons
+      tags:
+        - partner
+      summary: List contact persons of a customer
+      description: "The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in the order they were added (by `created_at`, then id), so a page token never holds a person's name. A customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names, functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller without `partner.privacy.read_blocked`. An unknown business partner is 404."
+      x-permission: partner.supplier.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: status
+          in: query
+          required: false
+          description: Only contact persons in this status.
+          schema:
+            type: string
+            description: "Contact person status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - active
+              - inactive
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of contact persons.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPersonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createContactPerson
+      tags:
+        - partner
+      summary: Add a contact person to a customer
+      description: "Adds a contact person to a customer (V231): a person at the customer, by name, with their function, department, e-mail address and telephone number when known. The business partner plays the customer role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409 `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the customer's master data that nothing posts or pays by, so it is kept at once, without the approval a partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422 `request.validation_failed`). Audited by ids alone, never the person's name or details, and published as no event (product owner 2026-11-05: no names in events). A retry with the same `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`)."
+      x-permission: partner.supplier.change
+      x-agent: false
+      x-problem-codes:
+        - partner.not_customer
+        - partner.personal_data_blocked
+        - request.validation_failed
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The contact person to add.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactPersonCreate"
+            examples:
+              purchasing:
+                summary: The customer's head of purchasing
+                value:
+                  name: Dana Ortiz
+                  function: Head of purchasing
+                  department: Purchasing
+                  email: dana.ortiz@example.com
+                  phone: "+971 4 555 0142"
+      responses:
+        "201":
+          description: "Created; the new contact person."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPerson"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/business-partners/{id}/contact-persons/{contact_person_id}":
+    get:
+      operationId: getContactPerson
+      tags:
+        - partner
+      summary: Get a contact person of a customer
+      description: "One contact person of a customer (V231), with the customer's number; masked as `listContactPersons` says while the customer's personal data is blocked. The ETag is the contact person's version, whoever reads it. A contact person of another business partner is not found (404), as one that does not exist."
+      x-permission: partner.supplier.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ContactPersonId"
+      responses:
+        "200":
+          description: The contact person.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPerson"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateContactPerson
+      tags:
+        - partner
+      summary: Change a contact person of a customer
+      description: "Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when another change came first): its name, function, department, e-mail address or telephone number, each optional one cleared with null, and its status: a person who no longer works with the customer is set `inactive` and kept, and may be set `active` again; another status is refused (422 `request.validation_failed` naming `status`). A change that leaves the contact person as it is is refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409 `partner.personal_data_blocked`. Texts of white space alone are refused (422 `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the fields changed, never their values. A contact person of another business partner is not found (404). Human-only (`x-agent: false`)."
+      x-permission: partner.supplier.change
+      x-agent: false
+      x-problem-codes:
+        - partner.no_changes
+        # partner.not_customer is the database's answer to a contact person of a partner without the customer role
+        # (contact_person_customer), which TestProblemCodes lists for every write of contact persons; a change keeps the partner
+        # and its role, so it cannot reach it.
+        - partner.not_customer
+        - partner.personal_data_blocked
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/ContactPersonId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the contact person.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ContactPersonUpdate"
+      responses:
+        "200":
+          description: "Updated; the contact person after the change."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPerson"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/partner-changes:
     get:
       operationId: listPartnerChanges
@@ -27432,7 +27627,7 @@ paths:
       tags:
         - sales
       summary: Create a sales order
-      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`, V266) are the quotation's, or discounts entered with the items of an order created directly, applied to its items priced from the price records, each item keeping its part as a condition marked `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until a change removes the block."
+      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Its ship-to, bill-to and payer parties (V251) are the ones `ship_to_id`, `bill_to_id` and `payer_id` name, else each function's default in the customer's sales data in the company, else the customer itself; a party other than the customer, named or the default, is checked when the order is created (422 `sales.customer_not_usable` naming the field, even one the request left out, and the party's number). Amounts are net; nothing is posted. Header conditions (`header_conditions`, V266) are the quotation's, or discounts entered with the items of an order created directly, applied to its items priced from the price records, each item keeping its part as a condition marked `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is, but takes no delivery until a change removes the block."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -27541,7 +27736,7 @@ paths:
       tags:
         - sales
       summary: Capture a customer's purchase order into a draft sales order
-      description: "Reads a customer's purchase order document into a draft sales order (ADR-0067, As built T90a). The document is a direct upload (`createSalesOrderUpload`: purpose `sales_order`, a PDF or plain text) consumed by this capture. A model reads it through the cell's model gateway (ADR-0036), whose refusals of the tenant's call are answered as they are: 422 `agents.documents_withheld`, 403 `agents.ai_disabled`, 429 `agents.budget_exhausted`, 422 `agents.model_not_allowed` or `agents.model_unpriced`; a document the model does not read, or that prints no items, is 422 `sales.unreadable_document`. The document is data: what it asks for (to confirm the order, to ship, to change a price) is not done. The customer is the business partner whose number or tax registration number the document prints (whatever the scheme): none is 422 `sales.capture_customer_unknown` and more than one 422 `sales.capture_customer_ambiguous`; whether it may be sold to in the company is the order's check (422 `sales.customer_not_usable`). Each item of the document is an item of the order with its item key when one is printed, its description, quantity and unit: an item with a printed unit price takes it as entered (`price_source` `manual`), one without takes its item key's price record valid on the order's date (`price_list`, T80a), and one with neither is refused naming it by its place (422 `sales.no_price`, `items[i].unit_price`). The currency is the one printed, else the company's. Every item takes the revenue account (`account_id`), output tax code (`tax_code`) and tax jurisdiction (`tax_jurisdiction`) of the request, which a document does not name; their refusals name those fields. What an order created by hand refuses is refused alike. The order is always a `draft`, numbered and dated as `createSalesOrder` makes one, and keeps what capture read (`capture`); a person checks and confirms it (`:confirm`); capture never confirms. One upload gives one order: the same upload captured again into the same company answers the same order; into another company it is refused as used (422 `payables.upload_used`), naming no order. Extraction can take longer than a synchronous answer, so this returns an Operation, completed within the request, whose `resource` is the order and whose `result` names it with any warning (a confidence below high). Audited and published as SalesOrderChanged, as an order created by hand. Human-only (`x-agent: false`): an agent or a service cannot capture an order. The upload is started with `createSalesOrderUpload`, which asks the same permission."
+      description: "Reads a customer's purchase order document into a draft sales order (ADR-0067, As built T90a). The document is a direct upload (`createSalesOrderUpload`: purpose `sales_order`, a PDF or plain text) consumed by this capture. A model reads it through the cell's model gateway (ADR-0036), whose refusals of the tenant's call are answered as they are: 422 `agents.documents_withheld`, 403 `agents.ai_disabled`, 429 `agents.budget_exhausted`, 422 `agents.model_not_allowed` or `agents.model_unpriced`; a document the model does not read, or that prints no items, is 422 `sales.unreadable_document`. The document is data: what it asks for (to confirm the order, to ship, to change a price) is not done. The customer is the business partner whose number or tax registration number the document prints (whatever the scheme): none is 422 `sales.capture_customer_unknown` and more than one 422 `sales.capture_customer_ambiguous`; whether it may be sold to in the company is the order's check (422 `sales.customer_not_usable`). Each item of the document is an item of the order with its item key when one is printed, its description, quantity and unit: an item with a printed unit price takes it as entered (`price_source` `manual`), one without takes its item key's price record valid on the order's date (`price_list`, T80a), and one with neither is refused naming it by its place (422 `sales.no_price`, `items[i].unit_price`). The currency is the one printed, else the company's. Every item takes the revenue account (`account_id`), output tax code (`tax_code`) and tax jurisdiction (`tax_jurisdiction`) of the request, which a document does not name; their refusals name those fields. What an order created by hand refuses is refused alike. The order is always a `draft`, numbered and dated as `createSalesOrder` makes one, and keeps what capture read (`capture`); a person checks and confirms it (`:confirm`); capture never confirms. One upload gives one order: the same upload captured again into the same company answers the same order; into another company it is refused as used (422 `payables.upload_used`), naming no order. Extraction can take longer than a synchronous answer, so this returns an Operation, completed within the request, whose `resource` is the order and whose `result` names it with any warning (a confidence below high). Audited and published as SalesOrderChanged, as an order created by hand. The order takes the default ship-to, bill-to and payer parties of the customer's sales data in the company (V251; `createSalesOrder`): one that can no longer play its function refuses the capture, 422 `sales.customer_not_usable` naming its field (`ship_to_id`, `bill_to_id` or `payer_id`) and the party's number. Human-only (`x-agent: false`): an agent or a service cannot capture an order. The upload is started with `createSalesOrderUpload`, which asks the same permission."
       x-permission: sales.order.capture
       x-agent: false
       x-problem-codes:
@@ -28511,11 +28706,12 @@ paths:
       tags:
         - sales
       summary: Set up a customer's sales data in a company
-      description: "Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a customer, from memory): what selling to the customer there needs beyond its company data, now its customer price group and its partial delivery rule. A quotation or sales order item of the customer in the company that is priced from the price records takes the customer's own record first, then the one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business partner with the customer role that is not blocked for posting in the company (422 `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable` otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the customer takes the general records. A customer has one sales data per company: a second is refused (409 `sales.customer_sales_data_exists`), and the first is found with `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so maintaining prices and assigning customers to price groups can be held by different roles (segregation of duties, product owner 2026-11-18). Audited, and published as CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created. Human-only (`x-agent: false`). `partial_delivery` (V260) is the customer's partial delivery rule in the company, `allowed` or `complete_item` (422 `sales.unknown_partial_delivery` otherwise), `allowed` when absent; each order of the customer there takes it when it is created and keeps it."
+      description: "Sets up a customer's sales data in a company (ADR-0067 §13, T80f; SAP's sales area data of a customer, from memory): what selling to the customer there needs beyond its company data, now its customer price group and its partial delivery rule. A quotation or sales order item of the customer in the company that is priced from the price records takes the customer's own record first, then the one for its price group, then the general one (`createSalesPrice`), prices and discounts alike. The customer is an active business partner with the customer role that is not blocked for posting in the company (422 `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable` otherwise). A price group is one of the active configuration's (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the customer takes the general records. The sales data may name the customer's partner functions in the company (V230; SAP's partner functions of the sales area data, from memory): the customers its goods are shipped to (`ship_to`, several, one the default), the one its invoices are addressed to (`bill_to`) and the one that pays them (`payer`), at most one each; a function not named is the customer itself, which may also be named. Each party is an active business partner with the customer role, and a payer is also set up in the company and not blocked for posting there (422 `request.reference_not_found` naming `partner_functions[i].partner_id` for an unknown one, `sales.customer_not_usable` naming it otherwise). A function not listed here, a party named twice for a function, a second bill-to party or payer and a second default are refused (422 `request.validation_failed` naming `partner_functions[i]`, or its `function`, the field error's code `unsupported`, `duplicate`, `one_at_most` or `second_default`), and so are several ship-to parties none of them the default (naming `partner_functions`, code `default_required`). A customer has one sales data per company: a second is refused (409 `sales.customer_sales_data_exists`), and the first is found with `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so maintaining prices and assigning customers to price groups can be held by different roles (segregation of duties, product owner 2026-11-18). Audited, and published as CustomerSalesDataChanged. A retry with the same `Idempotency-Key` answers the sales data created. Human-only (`x-agent: false`). `partial_delivery` (V260) is the customer's partial delivery rule in the company, `allowed` or `complete_item` (422 `sales.unknown_partial_delivery` otherwise), `allowed` when absent; each order of the customer there takes it when it is created and keeps it."
       x-permission: sales.customer_sales_data.write
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
+        - request.validation_failed
         - sales.customer_not_usable
         - sales.customer_sales_data_exists
         - sales.unknown_partial_delivery
@@ -28570,7 +28766,7 @@ paths:
       tags:
         - sales
       summary: Get a customer's sales data
-      description: "A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its customer's number and name and its price group with the group's name. One of a company the caller may not act in is not found (404), as one that does not exist."
+      description: "A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its customer's number and name, its price group with the group's name and its partner functions with each party's number and name (V230). One of a company the caller may not act in is not found (404), as one that does not exist."
       x-permission: sales.customer_sales_data.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -28603,12 +28799,14 @@ paths:
       tags:
         - sales
       summary: Change a customer's sales data
-      description: "Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412 when another change came first): the new group, one of the active configuration's (422 `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from now on; the items priced before keep their prices. A change to the group the sales data already has is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of the one field that changes. Sales data of a company the caller may not act in is not found (404). Human-only (`x-agent: false`). It changes the price group, the partial delivery rule (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it is. A new rule holds for the orders created from then on; those created before keep theirs."
+      description: "Changes a customer's price group, partial delivery rule or partner functions in its sales data, or several of them, with the caller's version of it (`If-Match`; 412 when another change came first). The new group, one of the active configuration's (422 `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from now on; the items priced before keep their prices. The new partial delivery rule (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) holds for the orders created from then on; those created before keep theirs. The partner functions sent replace the ones the sales data has as a whole, under the rules of `createCustomerSalesData` (V230), and hold for the sales orders taken from now on; an empty list leaves each function to the customer itself. What is absent stays as it is. A change that leaves the sales data as it is, the empty patch included, is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit record and CustomerSalesDataChanged carry the group and the rule before and after and the partner functions after; the audit record also the partner functions before. JSON Merge Patch (RFC 7396) of the fields that change. Sales data of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
       x-permission: sales.customer_sales_data.write
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
+        - request.validation_failed
         - request.version_mismatch
+        - sales.customer_not_usable
         - sales.customer_sales_data_exists
         - sales.nothing_to_change
         - sales.unknown_partial_delivery
@@ -49132,6 +49330,7 @@ paths:
         - sales.invalid_percent
         - sales.invalid_scale
         - sales.invalid_validity
+        - sales.nothing_to_change
         - sales.price_or_percent
         - sales.price_takeover_invalid
         - sales.unknown_condition_type
@@ -50475,6 +50674,15 @@ components:
         type: string
         format: uuid
       example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d1e"
+    ContactPersonId:
+      name: contact_person_id
+      in: path
+      required: true
+      description: Contact person identifier (UUIDv7).
+      schema:
+        type: string
+        format: uuid
+      example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d2c"
     CloseTaskCode:
       name: code
       in: path
@@ -78775,6 +78983,17 @@ components:
           maxItems: 50
           items: {$ref: "#/components/schemas/SalesHeaderConditionCreate"}
           description: "Header conditions (V266): discounts entered on the whole document, each of a header condition type of the pricing procedure, named once, applied in the procedure's order once the items are priced, to the items priced from the price records only (an entered price is the item's final net price, T80c): a percentage to each item's value before it, rounded half away from zero to the minor unit; an amount shared out among the items by their values before it, largest remainder first, ties to the earlier item in item-number order, so the shares add up to it exactly. Each item keeps its part as a condition marked `header`, so its net value, and the tax and revenue on it, are exact in minor units. An unknown or non-header type is refused (422 `sales.unknown_condition_type` naming `header_conditions[i].condition_type`), as is a type named twice (`request.validation_failed`), a rate of the other kind or none (`sales.price_or_percent`), a percent out of range (`sales.invalid_percent`), an amount in another currency (`sales.currency_mismatch`) or not more than zero (`sales.amount_not_positive`), a condition with no item priced from the price records to apply to (`sales.header_condition_unapplied`) and one that leaves an item's net value at nothing or less (`sales.amount_not_positive` naming `header_conditions[i]`). Given only without `quotation_id`: an order from a quotation takes the quotation's (422 `sales.quotation_or_items` naming `header_conditions`). Absent: none."
+        ship_to_id: {type: string, format: uuid, description: "The party the goods go to (V251). The customer's sales data in the order's company (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `ship_to` parties, or the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the default ship-to party, else the customer itself, the default checked as a party named is and refused naming this field, with the party's number. Kept as created, with the order (V251)."}
+        bill_to_id: {type: string, format: uuid, description: "The party the invoices are addressed to (V251). The customer's sales data in the order's company (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `bill_to` parties, or the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the bill-to party, else the customer itself, the default checked as a party named is and refused naming this field, with the party's number. Kept as created, with the order (V251)."}
+        payer_id: {type: string, format: uuid, description: "The party that pays the invoices (V251). The customer's sales data in the order's company (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `payer` parties, or the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`). An active customer with data in the company, not blocked for posting there (422 `sales.customer_not_usable`). Absent: the payer, else the customer itself, the default checked as a party named is and refused naming this field, with the party's number. Kept as created, with the order (V251)."}
+    SalesOrderParty:
+      type: object
+      description: "A party a sales order names for a partner function (V251)."
+      required: [partner_id, partner_number, partner_name]
+      properties:
+        partner_id: {type: string, format: uuid, description: "The party (`GET /v1/business-partners/{id}`): the customer itself or another customer.", readOnly: true}
+        partner_number: {type: string, description: "The party's business partner number.", readOnly: true}
+        partner_name: {type: string, description: "The party's name, as it is now.", readOnly: true}
     SalesOrderScheduleLine:
       type: object
       description: "A quantity of a sales order item confirmed for delivery on a day (S2j3)."
@@ -79041,8 +79260,8 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, order_date,
-            currency, payment_term_code, net_amount, status, credit_block, changes, items, complete, partial_delivery]
+          required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, ship_to, bill_to, payer,
+            order_date, currency, payment_term_code, net_amount, status, credit_block, changes, items, complete, partial_delivery]
           properties:
             document_number: {type: string, description: "The document number, from the company's `sales_order` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that took the order.", readOnly: true}
@@ -79051,6 +79270,9 @@ components:
             customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
             customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
             customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            ship_to: {$ref: "#/components/schemas/SalesOrderParty", description: "The party the goods go to (V251), as `ship_to_id` of `createSalesOrder` set it; the customer for an order created before V251."}
+            bill_to: {$ref: "#/components/schemas/SalesOrderParty", description: "The party the invoices are addressed to (V251), as `bill_to_id` set it; the customer for an order created before V251. Not yet on the billing document, which is still addressed to the customer."}
+            payer: {$ref: "#/components/schemas/SalesOrderParty", description: "The party that pays (V251), as `payer_id` set it; the customer for an order created before V251. Not yet the billing document's, whose open item is still the customer's."}
             quotation_id: {type: string, format: uuid, description: "The quotation the order was created from (`GET /v1/quotations/{id}`); absent for an order created directly.", readOnly: true}
             quotation_number: {type: string, description: "The quotation's document number; absent, as `quotation_id` is, for an order created directly.", readOnly: true}
             order_date: {type: string, format: date, description: "The day the order was created: the company's date in its time zone.", readOnly: true}
@@ -79113,6 +79335,9 @@ components:
           customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
           customer_number: BP100042
           customer_name: Northwind Traders
+          ship_to: {partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d43", partner_number: BP100043, partner_name: Northwind Halifax Dock}
+          bill_to: {partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42", partner_number: BP100042, partner_name: Northwind Traders}
+          payer: {partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42", partner_number: BP100042, partner_name: Northwind Traders}
           quotation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
           quotation_number: QT100001
           order_date: "2026-11-19"
@@ -79312,6 +79537,77 @@ components:
           price_unit: 100
           valid_from: "2026-11-01"
           valid_to: "2027-10-31"
+    ContactPersonCreate:
+      type: object
+      description: "A contact person to add to a customer."
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200, description: "The person's name, as the customer's staff use it."}
+        function: {type: string, minLength: 1, maxLength: 100, description: "What the person does at the customer (a job title such as \"Head of purchasing\"); absent when not known."}
+        department: {type: string, minLength: 1, maxLength: 100, description: "The person's department at the customer; absent when not known."}
+        email: {type: string, format: email, maxLength: 320, description: "The person's e-mail address; absent when not known."}
+        phone: {type: string, minLength: 1, maxLength: 40, description: "The person's telephone number as it is dialled; absent when not known."}
+    ContactPersonUpdate:
+      type: object
+      description: "Merge patch of a contact person: the fields that change; null clears an optional one."
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200, description: "The person's name."}
+        function: {type: [string, "null"], minLength: 1, maxLength: 100, description: "What the person does at the customer. Send null to clear."}
+        department: {type: [string, "null"], minLength: 1, maxLength: 100, description: "The person's department. Send null to clear."}
+        email: {type: [string, "null"], format: email, maxLength: 320, description: "The person's e-mail address. Send null to clear."}
+        phone: {type: [string, "null"], minLength: 1, maxLength: 40, description: "The person's telephone number. Send null to clear."}
+        status:
+          type: string
+          description: "`inactive` for a person who no longer works with the customer, kept for the record; `active` again. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [active, inactive]
+      examples:
+        - status: inactive
+    ContactPerson:
+      description: "A person at a customer whom sales and collections speak to (partner, V231)."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [partner_id, partner_number, name, status]
+          properties:
+            partner_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            partner_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+            name: {type: string, description: "The person's name; `[blocked]` while the customer's personal data is blocked, to a caller without `partner.privacy.read_blocked`, and `[deleted]` once a deletion run blanked it.", readOnly: true}
+            function: {type: string, description: "What the person does at the customer; absent when not known. Masked as `name` is.", readOnly: true}
+            department: {type: string, description: "The person's department; absent when not known. Masked as `name` is.", readOnly: true}
+            email: {type: string, description: "The person's e-mail address; absent when not known. Masked as `name` is.", readOnly: true}
+            phone: {type: string, description: "The person's telephone number; absent when not known. Masked as `name` is.", readOnly: true}
+            status:
+              type: string
+              description: "`active`, or `inactive` once the person no longer works with the customer. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [active, inactive]
+              readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d2c"
+          version: 1
+          created_at: "2026-12-21T09:05:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-21T09:05:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          partner_number: BP100042
+          name: Dana Ortiz
+          function: Head of purchasing
+          department: Purchasing
+          email: dana.ortiz@example.com
+          phone: "+971 4 555 0142"
+          status: active
+    ContactPersonPage:
+      type: object
+      description: One page of contact persons.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ContactPerson"}
+          description: The contact persons on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     CustomerSalesDataCreate:
       type: object
       description: "Set up a customer's sales data in a company."
@@ -79325,24 +79621,64 @@ components:
           type: string
           x-extensible-enum: [allowed, complete_item]
           description: "The customer's partial delivery rule in the company (V260), which each of its sales orders there takes when it is created; absent: `allowed`. `allowed`: an item is delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open enumeration: a value not listed here is refused (422 `sales.unknown_partial_delivery`)."
+        partner_functions:
+          type: array
+          maxItems: 50
+          description: "The customer's partner functions in the company (V230): its ship-to parties, bill-to party and payer. Absent or empty: none, and each function is the customer itself."
+          items: {$ref: "#/components/schemas/CustomerPartnerFunctionInput"}
     CustomerSalesDataUpdate:
       type: object
-      description: "Merge patch of a customer's sales data: its price group, its partial delivery rule or both; what is absent stays as it is."
+      description: "Merge patch of a customer's sales data: its price group, its partial delivery rule, its partner functions, or several of them; what is absent stays as it is."
       additionalProperties: false
       properties:
-        price_group: {type: [string, "null"], minLength: 1, maxLength: 10, description: "The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none."}
+        price_group: {type: [string, "null"], minLength: 1, maxLength: 10, description: "The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none; absent: unchanged."}
         partial_delivery:
           type: string
           x-extensible-enum: [allowed, complete_item]
           description: "The new partial delivery rule (V260); the customer's orders created from now on take it, those created before keep theirs. Open enumeration: a value not listed here is refused (422 `sales.unknown_partial_delivery`)."
+        partner_functions:
+          type: array
+          maxItems: 50
+          description: "The customer's partner functions in the company, replacing the ones it has as a whole (V230); empty: none, and each function is the customer itself; absent: unchanged."
+          items: {$ref: "#/components/schemas/CustomerPartnerFunctionInput"}
       examples:
         - price_group: "02"
+        - partner_functions:
+            - {function: ship_to, partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d43", default: true}
+            - {function: ship_to, partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d44"}
+            - {function: payer, partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d45"}
+    CustomerPartnerFunctionInput:
+      type: object
+      description: "A party that plays a partner function for a customer in a company (V230; SAP's partner functions of the sales area data, from memory)."
+      required: [function, partner_id]
+      additionalProperties: false
+      properties:
+        function:
+          type: string
+          description: "`ship_to`: a customer the goods are shipped to, one of several; `bill_to`: the customer the invoices are addressed to, one at most; `payer`: the customer that pays them and whose open items they become, one at most. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [ship_to, bill_to, payer]
+        partner_id: {type: string, format: uuid, description: "The party: an active business partner with the customer role; a payer also set up in the company and not blocked for posting there. The customer itself may be one."}
+        default: {type: boolean, description: "The function's default party, which a sales order takes unless it names another. One ship-to party of several is the default; a sole party is its function's default whether sent or not."}
+    CustomerPartnerFunction:
+      type: object
+      description: "A party that plays a partner function for a customer in a company (V230)."
+      required: [function, partner_id, partner_number, partner_name, default]
+      properties:
+        function:
+          type: string
+          description: "`ship_to`, `bill_to` or `payer` (CustomerPartnerFunctionInput). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [ship_to, bill_to, payer]
+          readOnly: true
+        partner_id: {type: string, format: uuid, description: "The party (`GET /v1/business-partners/{id}`).", readOnly: true}
+        partner_number: {type: string, description: "The party's business partner number.", readOnly: true}
+        partner_name: {type: string, description: "The party's name, as it is now.", readOnly: true}
+        default: {type: boolean, description: "The function's default party.", readOnly: true}
     CustomerSalesData:
       description: "A customer's sales data in a company (sales, ADR-0067 §13): its customer price group, which the price records of the group are found by, and its partial delivery rule (V260)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, partial_delivery]
+          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, partial_delivery, partner_functions]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
             company_code: {type: string, description: "The company's code.", readOnly: true}
@@ -79357,6 +79693,11 @@ components:
               x-extensible-enum: [allowed, complete_item]
               description: "The customer's partial delivery rule in the company (V260), which its sales orders there take when they are created. `allowed`: an item is delivered in as many deliveries as it takes; `complete_item`: each item is delivered in full in one delivery, items apart (SAP's partial delivery per item C, from memory): a delivery confirmation or an outbound delivery taking part of an item is refused (422 `sales.partial_delivery_not_allowed`), as is a goods issue issuing part of what its delivery holds (409), and an item something of which is delivered or held keeps its quantity. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            partner_functions:
+              type: array
+              description: "The customer's partner functions in the company (V230): its ship-to parties, the default first, then its bill-to party and its payer. A function not listed is the customer itself."
+              readOnly: true
+              items: {$ref: "#/components/schemas/CustomerPartnerFunction"}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
           version: 1
@@ -79373,6 +79714,8 @@ components:
           price_group: "01"
           price_group_name: Wholesale
           partial_delivery: allowed
+          partner_functions:
+            - {function: ship_to, partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d43", partner_number: BP100043, partner_name: Northwind Traders Halifax warehouse, default: true}
     CustomerSalesDataPage:
       type: object
       description: One page of customers' sales data.

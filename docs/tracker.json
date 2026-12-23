@@ -5838,8 +5838,43 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V231: sales and collections keep a customer's contact persons (name, function, department, e-mail address, telephone number) and set one inactive when the person leaves; kept at once without approval, masked while the customer's personal data is blocked and blanked by its deletion run, audited by ids alone and published in no event",
+        "r": "V231 · ADR-0063 As built V231 · ADR-0079 As built V231 · 03-data-model §3.6 (contact persons) · migration 000656 (partner.contact_person, contact_person_customer, contact_person_personal_data_deleted) · listContactPersons, createContactPerson, getContactPerson, updateContactPerson (422 partner.not_customer, partner.no_changes; 409 partner.personal_data_blocked) · records.Inventory partner.contact_person · TestContactPersons, TestContactPersonsMasked, TestContactPersonsBlanked, TestContactPersonWaitsForBlock, TestContactPersonDatabaseFailures, TestContactPersonRules, TestContactPersonDownRefused · walkthrough step_contact_persons (step 207)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.6",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V230 (1 of 2): a customer's sales data in a company names its ship-to parties, one the default, its bill-to party and its payer, each an active customer and a payer set up in the company; a function not named is the customer itself; the set is replaced as a whole and each version's kept; published by id and number",
+        "r": "V230 · ADR-0067 As built V230 · 03-data-model §3.29 · migration 000657 (sales.customer_partner_function) · createCustomerSalesData, updateCustomerSalesData partner_functions; CustomerSalesData.partner_functions; CustomerSalesDataChanged.partner_functions · TestPartnerFunctions, TestPartnerFunctionRefusals, TestSalesDataDatabaseFailures, TestCustomerPartnerFunctionRules, TestCustomerPartnerFunctionDownRefused · walkthrough step_partner_functions (step 208)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V230 (2 of 2): a customer's ship-to, bill-to and payer parties taken over from SAP's KNVP with its sales data in each company, from the sales areas taken over, once every customer is loaded; a party not taken over, a payer without company data, parties differing between sales areas or a set the platform refuses is a warning; sales data whose parties were set before keep them",
+        "r": "V230 · ADR-0067 As built V230 (decisions 8-12) · ADR-0063 As built V235 · docs/migration.md · internal/integration/customerfunctions.go · sales.SalesDataMigration.TakeOverFunctions · TestTakeOverFunctions, TestMigratedPartnerFunctions, TestMigratedFunctionsOfACustomerNotLoaded, TestMigratedPayerBlockedEarlier, TestMigratedCustomers · walkthrough migrated_customers",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V251: a sales order names its ship-to, bill-to and payer parties, each function's default in the customer's sales data in the company or another of its parties the request names, the customer itself where they name none; checked when the order is created and kept as created; published by id",
+        "r": "V251 · ADR-0067 As built V251 · 03-data-model §3.29 · migration 000658 (sales.sales_order ship_to_id, bill_to_id, payer_id, sales_order_parties_check) · createSalesOrder ship_to_id, bill_to_id, payer_id; SalesOrder.ship_to, bill_to, payer; SalesOrderChanged.ship_to_id, bill_to_id, payer_id · TestOrderParties, TestOrderPartyRefusals, TestDatabaseFailures, TestSalesOrderPartyRules, TestSalesOrderPartiesDownRefused · walkthrough step_order_parties (step 209)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "V251 billing: a billing document addressed to its order's bill-to party and its open item posted to the order's payer (receivables, credit exposure and dunning follow the payer)",
+        "r": "V251 · ADR-0067 As built V251, decision 7",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: customer master variants: sales-area data beyond the price group and the partner functions, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",
         "src": "po:2026-11-10 · design:03 §3.6",
         "c": []

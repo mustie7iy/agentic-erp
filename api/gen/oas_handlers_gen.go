@@ -10790,9 +10790,12 @@ func (s *Server) handleCancelSupplierInvoiceRequest(args [1]string, argsEscaped 
 // `payables.upload_used`), naming no order. Extraction can take longer than a synchronous answer, so
 // this returns an Operation, completed within the request, whose `resource` is the order and whose
 // `result` names it with any warning (a confidence below high). Audited and published as
-// SalesOrderChanged, as an order created by hand. Human-only (`x-agent: false`): an agent or a service
-// cannot capture an order. The upload is started with `createSalesOrderUpload`, which asks the same
-// permission.
+// SalesOrderChanged, as an order created by hand. The order takes the default ship-to, bill-to and
+// payer parties of the customer's sales data in the company (V251; `createSalesOrder`): one that can
+// no longer play its function refuses the capture, 422 `sales.customer_not_usable` naming its field
+// (`ship_to_id`, `bill_to_id` or `payer_id`) and the party's number. Human-only (`x-agent: false`): an
+// agent or a service cannot capture an order. The upload is started with `createSalesOrderUpload`,
+// which asks the same permission.
 //
 // POST /v1/sales-orders:capture
 func (s *Server) handleCaptureSalesOrderRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -21337,6 +21340,220 @@ func (s *Server) handleCreateConsolidationRunRequest(args [0]string, argsEscaped
 	}
 }
 
+// handleCreateContactPersonRequest handles createContactPerson operation.
+//
+// Adds a contact person to a customer (V231): a person at the customer, by name, with their function,
+// department, e-mail address and telephone number when known. The business partner plays the customer
+// role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409
+// `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the
+// customer's master data that nothing posts or pays by, so it is kept at once, without the approval a
+// partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422
+// `request.validation_failed`). Audited by ids alone, never the person's name or details, and
+// published as no event (product owner 2026-11-05: no names in events). A retry with the same
+// `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`).
+//
+// POST /v1/business-partners/{id}/contact-persons
+func (s *Server) handleCreateContactPersonRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createContactPerson"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/business-partners/{id}/contact-persons"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CreateContactPersonOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CreateContactPersonOperation,
+			ID:   "createContactPerson",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CreateContactPersonOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCreateContactPersonParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCreateContactPersonRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CreateContactPersonRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CreateContactPersonOperation,
+			OperationSummary: "Add a contact person to a customer",
+			OperationID:      "createContactPerson",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ContactPersonCreate
+			Params   = CreateContactPersonParams
+			Response = CreateContactPersonRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCreateContactPersonParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CreateContactPerson(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CreateContactPerson(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCreateContactPersonResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCreateContractRequest handles createContract operation.
 //
 // Creates a draft contract of the `kind` given: a `contract` (the default), against which purchase
@@ -23985,9 +24202,20 @@ func (s *Server) handleCreateCustomerRefundRequest(args [0]string, argsEscaped b
 // company (422 `request.reference_not_found` naming `customer_id` for an unknown one,
 // `sales.customer_not_usable` otherwise). A price group is one of the active configuration's
 // (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the
-// customer takes the general records. A customer has one sales data per company: a second is refused
-// (409 `sales.customer_sales_data_exists`), and the first is found with
-// `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
+// customer takes the general records. The sales data may name the customer's partner functions in the
+// company (V230; SAP's partner functions of the sales area data, from memory): the customers its goods
+// are shipped to (`ship_to`, several, one the default), the one its invoices are addressed to
+// (`bill_to`) and the one that pays them (`payer`), at most one each; a function not named is the
+// customer itself, which may also be named. Each party is an active business partner with the customer
+// role, and a payer is also set up in the company and not blocked for posting there (422
+// `request.reference_not_found` naming `partner_functions[i].partner_id` for an unknown one,
+// `sales.customer_not_usable` naming it otherwise). A function not listed here, a party named twice
+// for a function, a second bill-to party or payer and a second default are refused (422
+// `request.validation_failed` naming `partner_functions[i]`, or its `function`, the field error's code
+// `unsupported`, `duplicate`, `one_at_most` or `second_default`), and so are several ship-to parties
+// none of them the default (naming `partner_functions`, code `default_required`). A customer has one
+// sales data per company: a second is refused (409 `sales.customer_sales_data_exists`), and the first
+// is found with `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 // `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
 // data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so
 // maintaining prices and assigning customers to price groups can be held by different roles
@@ -37622,14 +37850,18 @@ func (s *Server) handleCreateRoleAssignmentRequest(args [0]string, argsEscaped b
 // establishment's for a stock item even when the order has a plant (a quotation has none). It is
 // created `draft`, dated the company's date today in its time zone, with a document number from the
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
-// delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`,
-// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
-// to its items priced from the price records, each item keeping its part as a condition marked
-// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
-// answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the
-// configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that
-// field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is,
-// but takes no delivery until a change removes the block.
+// delivered or billed. Its ship-to, bill-to and payer parties (V251) are the ones `ship_to_id`,
+// `bill_to_id` and `payer_id` name, else each function's default in the customer's sales data in the
+// company, else the customer itself; a party other than the customer, named or the default, is checked
+// when the order is created (422 `sales.customer_not_usable` naming the field, even one the request
+// left out, and the party's number). Amounts are net; nothing is posted. Header conditions
+// (`header_conditions`, V266) are the quotation's, or discounts entered with the items of an order
+// created directly, applied to its items priced from the price records, each item keeping its part as
+// a condition marked `header`. Audited, and published as SalesOrderChanged. A retry with the same
+// `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). With
+// `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422
+// `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for
+// delivery: it is confirmed as any order is, but takes no delivery until a change removes the block.
 //
 // POST /v1/sales-orders
 func (s *Server) handleCreateSalesOrderRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -57371,6 +57603,200 @@ func (s *Server) handleGetConsolidationRunRequest(args [1]string, argsEscaped bo
 	}
 }
 
+// handleGetContactPersonRequest handles getContactPerson operation.
+//
+// One contact person of a customer (V231), with the customer's number; masked as `listContactPersons`
+// says while the customer's personal data is blocked. The ETag is the contact person's version,
+// whoever reads it. A contact person of another business partner is not found (404), as one that does
+// not exist.
+//
+// GET /v1/business-partners/{id}/contact-persons/{contact_person_id}
+func (s *Server) handleGetContactPersonRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getContactPerson"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/business-partners/{id}/contact-persons/{contact_person_id}"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetContactPersonOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetContactPersonOperation,
+			ID:   "getContactPerson",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetContactPersonOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetContactPersonParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetContactPersonRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetContactPersonOperation,
+			OperationSummary: "Get a contact person of a customer",
+			OperationID:      "getContactPerson",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "contact_person_id",
+					In:   "path",
+				}: params.ContactPersonID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetContactPersonParams
+			Response = GetContactPersonRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetContactPersonParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetContactPerson(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetContactPerson(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetContactPersonResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetContractRequest handles getContract operation.
 //
 // Returns one contract.
@@ -60349,8 +60775,9 @@ func (s *Server) handleGetCustomerRefundRequest(args [1]string, argsEscaped bool
 // handleGetCustomerSalesDataRequest handles getCustomerSalesData operation.
 //
 // A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
-// customer's number and name and its price group with the group's name. One of a company the caller
-// may not act in is not found (404), as one that does not exist.
+// customer's number and name, its price group with the group's name and its partner functions with
+// each party's number and name (V230). One of a company the caller may not act in is not found (404),
+// as one that does not exist.
 //
 // GET /v1/customer-sales-data/{id}
 func (s *Server) handleGetCustomerSalesDataRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -96625,6 +97052,210 @@ func (s *Server) handleListConsolidationRunsRequest(args [0]string, argsEscaped 
 	}
 
 	if err := encodeListConsolidationRunsResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleListContactPersonsRequest handles listContactPersons operation.
+//
+// The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that
+// sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in
+// the order they were added (by `created_at`, then id), so a page token never holds a person's name. A
+// customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names,
+// functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller
+// without `partner.privacy.read_blocked`. An unknown business partner is 404.
+//
+// GET /v1/business-partners/{id}/contact-persons
+func (s *Server) handleListContactPersonsRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listContactPersons"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/business-partners/{id}/contact-persons"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ListContactPersonsOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ListContactPersonsOperation,
+			ID:   "listContactPersons",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ListContactPersonsOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeListContactPersonsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ListContactPersonsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ListContactPersonsOperation,
+			OperationSummary: "List contact persons of a customer",
+			OperationID:      "listContactPersons",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "status",
+					In:   "query",
+				}: params.Status,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ListContactPersonsParams
+			Response = ListContactPersonsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackListContactPersonsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ListContactPersons(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ListContactPersons(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeListContactPersonsResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -165759,6 +166390,229 @@ func (s *Server) handleUpdateConnectorRequest(args [1]string, argsEscaped bool, 
 	}
 }
 
+// handleUpdateContactPersonRequest handles updateContactPerson operation.
+//
+// Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when
+// another change came first): its name, function, department, e-mail address or telephone number, each
+// optional one cleared with null, and its status: a person who no longer works with the customer is
+// set `inactive` and kept, and may be set `active` again; another status is refused (422
+// `request.validation_failed` naming `status`). A change that leaves the contact person as it is is
+// refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409
+// `partner.personal_data_blocked`. Texts of white space alone are refused (422
+// `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the
+// fields changed, never their values. A contact person of another business partner is not found (404).
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/business-partners/{id}/contact-persons/{contact_person_id}
+func (s *Server) handleUpdateContactPersonRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateContactPerson"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.HTTPRouteKey.String("/v1/business-partners/{id}/contact-persons/{contact_person_id}"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), UpdateContactPersonOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: UpdateContactPersonOperation,
+			ID:   "updateContactPerson",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, UpdateContactPersonOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeUpdateContactPersonParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeUpdateContactPersonRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response UpdateContactPersonRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    UpdateContactPersonOperation,
+			OperationSummary: "Change a contact person of a customer",
+			OperationID:      "updateContactPerson",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "contact_person_id",
+					In:   "path",
+				}: params.ContactPersonID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ContactPersonUpdate
+			Params   = UpdateContactPersonParams
+			Response = UpdateContactPersonRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackUpdateContactPersonParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.UpdateContactPerson(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.UpdateContactPerson(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeUpdateContactPersonResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleUpdateContractRequest handles updateContract operation.
 //
 // Changes a contract in status `draft`. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -166856,16 +167710,21 @@ func (s *Server) handleUpdateCustomerInvoiceRequest(args [1]string, argsEscaped 
 
 // handleUpdateCustomerSalesDataRequest handles updateCustomerSalesData operation.
 //
-// Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412
-// when another change came first): the new group, one of the active configuration's (422
-// `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from
-// now on; the items priced before keep their prices. A change to the group the sales data already has
-// is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit
-// record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of
-// the one field that changes. Sales data of a company the caller may not act in is not found (404).
-// Human-only (`x-agent: false`). It changes the price group, the partial delivery rule
-// (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it
-// is. A new rule holds for the orders created from then on; those created before keep theirs.
+// Changes a customer's price group, partial delivery rule or partner functions in its sales data, or
+// several of them, with the caller's version of it (`If-Match`; 412 when another change came first).
+// The new group, one of the active configuration's (422 `sales.unknown_price_group` naming
+// `price_group`), or null for none, holds for the items priced from now on; the items priced before
+// keep their prices. The new partial delivery rule (`partial_delivery`, V260; 422
+// `sales.unknown_partial_delivery`) holds for the orders created from then on; those created before
+// keep theirs. The partner functions sent replace the ones the sales data has as a whole, under the
+// rules of `createCustomerSalesData` (V230), and hold for the sales orders taken from now on; an empty
+// list leaves each function to the customer itself. What is absent stays as it is. A change that
+// leaves the sales data as it is, the empty patch included, is refused (422
+// `sales.nothing_to_change`). The customer and the company do not change. The audit record and
+// CustomerSalesDataChanged carry the group and the rule before and after and the partner functions
+// after; the audit record also the partner functions before. JSON Merge Patch (RFC 7396) of the fields
+// that change. Sales data of a company the caller may not act in is not found (404). Human-only
+// (`x-agent: false`).
 //
 // PATCH /v1/customer-sales-data/{id}
 func (s *Server) handleUpdateCustomerSalesDataRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

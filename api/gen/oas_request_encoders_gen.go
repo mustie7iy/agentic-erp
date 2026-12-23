@@ -1112,6 +1112,20 @@ func encodeCreateConsolidationRunRequest(
 	return nil
 }
 
+func encodeCreateContactPersonRequest(
+	req *ContactPersonCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateContractRequest(
 	req *ContractCreate,
 	r *http.Request,
@@ -4374,6 +4388,20 @@ func encodeUpdateCloseTaskRequest(
 
 func encodeUpdateConnectorRequest(
 	req *ConnectorUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateContactPersonRequest(
+	req *ContactPersonUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"

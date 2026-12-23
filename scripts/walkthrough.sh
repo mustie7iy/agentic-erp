@@ -1674,10 +1674,11 @@ migrated_centers() {
 # Marine, whose company data names the vendor reconciliation account, was
 # held back with its reason while the rest loaded; Klondike Traders,
 # flagged for deletion, was left out; and each value the platform does not
-# hold was reported against its record. The reconciliation compared the
+# hold was reported against its record; Fundy Retail's ship-to party came
+# over with its sales data (V230). The reconciliation compared the
 # customers per company by SAP number, and the delta run loaded none again.
 migrated_customers() {
-  local bluenose
+  local bluenose fundy
   say "SAP's customer master came over too (KNA1, KNB1 and the sales areas of KNVV, by TVKO's company code; V235):"
   jq -r --arg cc "$CC" '([.KNB1[] | select(.BUKRS == $cc) | .KUNNR]) as $own | .KNA1[] | select(.KUNNR | IN($own[]))
     | "     KNA1 \(.KUNNR) \(.NAME1)\(if (.LIFNR // "") != "" then ", vendor \(.LIFNR)" else "" end)\(if .LOEVM == "X" then ", flagged for deletion" else "" end)"' \
@@ -1700,6 +1701,12 @@ migrated_customers() {
   say "which sales sets up only for a customer it may sell to; the others have theirs, without a price group, as in SAP:"
   api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code): price group \(.price_group // "none")"' listCustomerSalesData -p "legal_entity_id=$LE"
   expect "the customers with sales data" "$(field '[.items[].customer_name] | sort | join(", ")')" "Fundy Retail, Laurentian Paper, Élise Tremblay"
+  say "Fundy Retail's goods go to Hudson Outfitters, its ship-to party in SAP (KNVP WE): it came over with Fundy's sales"
+  say "data, as their ship-to party (V230); SAP's extract does not mark a default, so the first is, a warning above:"
+  fundy='.items[] | select(.customer_name == "Fundy Retail")'
+  api 200 "$fundy"' | "sales data of \(.customer_name) in \(.company_code):", (.partner_functions[] | "  \(.function): \(.partner_number) \(.partner_name)\(if .default then ", the default" else "" end)")' \
+    listCustomerSalesData -p "legal_entity_id=$LE"
+  expect "Fundy's partner functions" "$(field "[$fundy"' | .partner_functions[] | "\(.function) \(.partner_name) \(.default)"] | join(", ")')" "ship_to Hudson Outfitters true"
   say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
   grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
   if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi
@@ -30101,7 +30108,149 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_close'
+# step_contact_persons is V231 (ADR-0063 As built V231): Ruth keeps
+# Lakeshore's contact persons: its accounts payable clerk, whom collections
+# calls, and its buyer; she corrects the clerk's number at its version, a
+# stale version and a change to nothing are refused, and when the buyer
+# leaves she sets him inactive and the list of active contacts names the
+# clerk alone. A supplier is no customer: a contact person for it is
+# refused. The step names the people only in the story: audit records name
+# fields, never values, and no event is published.
+step_contact_persons() {
+  heading "Step 207 — Contact persons on a customer: Lakeshore's accounts payable clerk and its buyer added, the clerk's number corrected at its version, the buyer set inactive when he leaves; a supplier's contact refused"
+  local customer=$LAKESHORE clerk buyer tag
+  [ -n "$customer" ] || fail "step 118's customer Lakeshore is not there"
+  as ruth
+  say "Collections calls Lakeshore's accounts payable clerk about overdue items, and sales speaks to its buyer. Ruth"
+  say "keeps both as Lakeshore's contact persons (V231):"
+  api 201 '"\(.partner_number): \(.name), \(.function), \(.department), \(.email), \(.phone): \(.status)"' createContactPerson -p "id=$customer" \
+    -body '{"name": "Dana Ortiz", "function": "Accounts payable clerk", "department": "Finance", "email": "dana.ortiz@lakeshore.example", "phone": "+1 416 555 0142"}'
+  clerk=$(field .id)
+  expect "the clerk" "$(field '"\(.status) \(.version)"')" "active 1"
+  api 201 '"\(.partner_number): \(.name), \(.function): \(.status)"' createContactPerson -p "id=$customer" \
+    -body '{"name": "Marc Leblanc", "function": "Buyer", "department": "Purchasing"}'
+  buyer=$(field .id)
+  say "Dana's direct line changed; Ruth corrects it at the version she read:"
+  QUIET=1 api 200 '' getContactPerson -p "id=$customer" -p "contact_person_id=$clerk"
+  tag=$ETAG
+  api 200 '"\(.name): \(.phone), version \(.version)"' updateContactPerson -p "id=$customer" -p "contact_person_id=$clerk" -if-match "$tag" \
+    -body '{"phone": "+1 416 555 0199"}'
+  expect "the clerk's number" "$(field '"\(.phone) \(.version)"')" "+1 416 555 0199 2"
+  say "A change at the version before is refused, and so is one that changes nothing:"
+  refused 412 request.version_mismatch updateContactPerson -p "id=$customer" -p "contact_person_id=$clerk" -if-match "$tag" -body '{"department": "Accounts"}'
+  QUIET=1 api 200 '' getContactPerson -p "id=$customer" -p "contact_person_id=$clerk"
+  refused 422 partner.no_changes updateContactPerson -p "id=$customer" -p "contact_person_id=$clerk" -if-match "$ETAG" -body '{"phone": "+1 416 555 0199"}'
+  say "Marc leaves Lakeshore. Ruth sets him inactive; he is kept, and the active contacts name Dana alone:"
+  QUIET=1 api 200 '' getContactPerson -p "id=$customer" -p "contact_person_id=$buyer"
+  api 200 '"\(.name): \(.status)"' updateContactPerson -p "id=$customer" -p "contact_person_id=$buyer" -if-match "$ETAG" -body '{"status": "inactive"}'
+  api 200 '.items[] | "  \(.name), \(.function // "-"): \(.email // "no e-mail"), \(.phone // "no phone")"' listContactPersons -p "id=$customer" -p status=active
+  expect "Lakeshore's active contacts" "$(field '[.items[].name] | join(", ")')" "Dana Ortiz"
+  QUIET=1 api 200 '' listContactPersons -p "id=$customer"
+  expect "all of Lakeshore's contacts, in the order added" "$(field '[.items[] | "\(.name) \(.status)"] | join(", ")')" "Dana Ortiz active, Marc Leblanc inactive"
+  say "Tyrell Office Products is a supplier, not a customer: a contact person for it is refused:"
+  refused 422 partner.not_customer createContactPerson -p "id=$SUPPLIER" -body '{"name": "Someone at Tyrell"}'
+  passed
+}
+
+# step_partner_functions is V230 (ADR-0067 As built V230): Northwind
+# Traders has its goods shipped to its own dock and, for one of its
+# projects, straight to Contoso; Sally names both ship-to parties in
+# Northwind's sales data for Maple, its own dock the default, and
+# Northwind as its payer. Several ship-to parties need a default, and a
+# supplier pays no invoice: both refused. When the project ends she
+# replaces the set with Northwind's dock alone, at her version, and then
+# empties it: each function is Northwind again. The event names the
+# parties by id and number.
+step_partner_functions() {
+  heading "Step 208 — Ship-to, bill-to and payer parties on a customer: Northwind's own dock and Contoso as ship-to parties, Northwind its payer; ship-to parties without a default and a supplier as payer refused; the set replaced at its version"
+  local customer=$CUSTOMER contoso data tag stale functions
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Contoso
+  contoso=$(field '.items[0].id')
+  as paula
+  QUIET=1 api 200 '' listCustomerSalesData -p "customer_id=$customer" -p "legal_entity_id=$LE"
+  data=$(field '.items[0].id')
+  [ -n "$data" ] && [ "$data" != null ] || fail "step 129's sales data of Northwind is not there"
+  functions='"sales data of \(.customer_number) \(.customer_name), version \(.version)", (.partner_functions[] | "  \(.function): \(.partner_number) \(.partner_name)\(if .default then ", the default" else "" end)")'
+  as sally
+  QUIET=1 api 200 '' getCustomerSalesData -p "id=$data"
+  tag=$ETAG
+  say "Northwind's goods go to its own dock, and for one project straight to Contoso. Two ship-to parties need a"
+  say "default, so Sally's first set is refused, the field named:"
+  refused 422 request.validation_failed updateCustomerSalesData -p "id=$data" -if-match "$tag" \
+    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$customer\"}, {\"function\": \"ship_to\", \"partner_id\": \"$contoso\"}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "partner_functions"
+  say "A supplier pays no invoice of Maple's: Tyrell as Northwind's payer is refused:"
+  refused 422 sales.customer_not_usable updateCustomerSalesData -p "id=$data" -if-match "$tag" \
+    -body "{\"partner_functions\": [{\"function\": \"payer\", \"partner_id\": \"$SUPPLIER\"}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "partner_functions[0].partner_id"
+  say "Sally names Northwind's dock the default ship-to party, Contoso the other, and Northwind its payer:"
+  api 200 "$functions" updateCustomerSalesData -p "id=$data" -if-match "$tag" \
+    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$customer\", \"default\": true}, {\"function\": \"ship_to\", \"partner_id\": \"$contoso\"}, {\"function\": \"payer\", \"partner_id\": \"$customer\"}]}"
+  expect "Northwind's partner functions" "$(field '[.partner_functions[] | "\(.function) \(.partner_name) \(.default)"] | join(", ")')" \
+    "ship_to Northwind Traders true, ship_to Contoso Ltd false, payer Northwind Traders true"
+  say "The price group stays as it was: a change names what it changes."
+  expect "the price group kept" "$(field .price_group)" "01"
+  stale=$tag
+  tag=$ETAG
+  refused 412 request.version_mismatch updateCustomerSalesData -p "id=$data" -if-match "$stale" -body '{"partner_functions": []}'
+  say "The project ends: Sally replaces the set with Northwind's dock alone, which is then the default; the same set"
+  say "again changes nothing:"
+  api 200 "$functions" updateCustomerSalesData -p "id=$data" -if-match "$tag" \
+    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$customer\"}]}"
+  expect "Northwind's ship-to party" "$(field '[.partner_functions[] | "\(.function) \(.partner_name) \(.default)"] | join(", ")')" "ship_to Northwind Traders true"
+  tag=$ETAG
+  refused 422 sales.nothing_to_change updateCustomerSalesData -p "id=$data" -if-match "$tag" \
+    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$customer\", \"default\": true}]}"
+  say "An empty set leaves each function to Northwind itself:"
+  api 200 '"sales data of \(.customer_number), version \(.version): \(.partner_functions | length) partner functions"' \
+    updateCustomerSalesData -p "id=$data" -if-match "$tag" -body '{"partner_functions": []}'
+  expect "Northwind's partner functions" "$(field '.partner_functions | length')" 0
+  passed
+}
+
+# step_order_parties: V251. A sales order takes its ship-to, bill-to and
+# payer parties from the customer's sales data in the company: each
+# function's default, the customer itself where they name none; an order
+# names another of the sales data's parties, and one they do not name is
+# refused, the field named.
+step_order_parties() {
+  heading "Step 209 — Ship-to, bill-to and payer parties on a sales order: Northwind's order goes to Contoso by default and to its own dock when Sally names it; a party Northwind's sales data do not name refused"
+  local customer=$CUSTOMER contoso data sales body parties
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Contoso
+  contoso=$(field '.items[0].id')
+  sales=$(account 4000)
+  as paula
+  QUIET=1 api 200 '' listCustomerSalesData -p "customer_id=$customer" -p "legal_entity_id=$LE"
+  data=$(field '.items[0].id')
+  as sally
+  QUIET=1 api 200 '' getCustomerSalesData -p "id=$data"
+  say "Northwind's goods go to Contoso for the season, so Sally makes Contoso the default ship-to party and Northwind's"
+  say "own dock the other:"
+  api 200 '"sales data of \(.customer_name): " + ([.partner_functions[] | "\(.function) \(.partner_name)\(if .default then " (default)" else "" end)"] | join(", "))' \
+    updateCustomerSalesData -p "id=$data" -if-match "$ETAG" \
+    -body "{\"partner_functions\": [{\"function\": \"ship_to\", \"partner_id\": \"$contoso\", \"default\": true}, {\"function\": \"ship_to\", \"partner_id\": \"$customer\"}]}"
+  body="\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]"
+  parties='"sales order \(.document_number) of \(.customer_name): ship to \(.ship_to.partner_name), bill to \(.bill_to.partner_name), paid by \(.payer.partner_name)"'
+  say "An order that names no party takes the defaults: Contoso, and Northwind itself as bill-to party and payer,"
+  say "which its sales data do not name:"
+  api 201 "$parties" createSalesOrder -body "{$body}"
+  expect "the order's parties" "$(field '"\(.ship_to.partner_name), \(.bill_to.partner_name), \(.payer.partner_name)"')" \
+    "Contoso Ltd, Northwind Traders, Northwind Traders"
+  say "For an order to its own dock Sally names Northwind, one of its ship-to parties:"
+  api 201 "$parties" createSalesOrder -body "{$body, \"ship_to_id\": \"$customer\"}"
+  expect "the order's ship-to party" "$(field .ship_to.partner_name)" "Northwind Traders"
+  say "Contoso is no bill-to party of Northwind's, so an order naming it so is refused, the field named:"
+  refused 422 request.validation_failed createSalesOrder -body "{$body, \"bill_to_id\": \"$contoso\"}"
+  expect "the field refused" "$(field '"\(.errors[0].field) \(.errors[0].code)"')" "bill_to_id not_a_party"
+  say "The parties are the order's as created; billing still addresses and posts to Northwind (V251's billing is later)."
+  passed
+}
+
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_close'
 
 main() {
   stop_unseen

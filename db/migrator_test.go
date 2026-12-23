@@ -131,7 +131,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // receipt reversed) and of 000626 (an order item set delivery completed
 // by hand), expenses' of 000649 and 000648 (reports employees submit) and
 // of 000651 and 000650 (their approval), and taxdate's of 000654 and
-// 000653 (a billing document's and a customer invoice's tax date) revert
+// 000653 (a billing document's and a customer invoice's tax date), and
+// partners' of 000656 (customers' contact persons), 000657 (customers'
+// partner functions) and 000658 (sales orders' parties) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -272,6 +274,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000651_validate_expense_approval", "000650_expense_approval"}, "payables", "expense_report", "workflow_request_id", ""},
 		{[]string{"000654_validate_billing_tax_date", "000653_billing_tax_date"}, "sales", "billing_document", "tax_date", ""},
 		{[]string{"000654_validate_billing_tax_date", "000653_billing_tax_date"}, "receivables", "customer_invoice", "tax_date", ""},
+		{[]string{"000656_partner_contact_person"}, "partner", "contact_person", "name", ""},
+		{[]string{"000657_sales_customer_partner_function"}, "sales", "customer_partner_function", "partner_id", ""},
+		{[]string{"000658_sales_order_parties"}, "sales", "sales_order", "ship_to_id", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

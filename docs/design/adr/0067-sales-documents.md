@@ -3495,3 +3495,201 @@ date (As built V287 (10); ADR-0063 §4).
   date of supply's rate (the ledger converts at the posting date's, as
   for every entry with its own tax date; review:taxdate). Default (1) is
   listed for the product owner to overrule.
+
+### V230 A customer's ship-to, bill-to and payer parties (migration 000657)
+
+Approved list V230 (product owner 2026-12-02, functional work resumed
+2026-12-20), first of its two slices: the partner functions kept on a
+customer's sales data in a company (§13). SAP's partner functions of the
+sales area data (KNVP: WE ship-to, RE bill-to, RG payer, with the sold-to
+AG the customer itself) are the reference, from memory, for the
+specialist. The second slice takes them over from SAP's KNVP.
+
+- `internal/sales/partner_functions.go` (`partnerFunctions`,
+  `functionShape`, `functionParty`, `readFunctions`, `writeFunctions`,
+  `sameFunctions`, `functionsPayload`); `sales_data.go`'s
+  `SetUpSalesData` takes the set and `ChangeSalesData` a
+  `SalesDataChanges` merge patch (`salesDataChange`);
+  `SalesDataMigration.SetUp` sets up none.
+- Migration 000657: `sales.customer_partner_function` with its rules
+  (03-data-model §3.29); schema tests in
+  `db/sales_partner_function_test.go`.
+- Contract: `partner_functions` on `CustomerSalesDataCreate` and
+  `CustomerSalesDataUpdate` (a list of `function`, `partner_id` and
+  `default`), and on `CustomerSalesData` with each party's number and
+  current name; `CustomerSalesDataUpdate.price_group` is now optional, so
+  a change may name the functions alone (non-breaking: a request property
+  no longer required). `CustomerSalesDataChanged.partner_functions`
+  (additive, not required) carries the set after the change by id and
+  number. No new operation.
+
+Decisions by default (for the product owner's digest):
+
+1. The functions are held by the sales data (per customer and company),
+   as SAP holds them per sales area, not by the business partner: a
+   customer's delivery sites differ between the group's companies.
+2. A function the sales data does not name is the customer itself, as
+   SAP proposes the sold-to for each mandatory function; the customer may
+   also be named, e.g. as one of several ship-to parties.
+3. Several ship-to parties, one of them the default (sent, or the sole
+   one); one bill-to party and one payer at most, each its function's
+   default. A set with several ship-to parties and no default, or two
+   defaults, is refused rather than defaulted, so that a sales order
+   never takes an arbitrary one (V251).
+4. Each party is an active business partner with the customer role. A
+   payer must also be set up in the company and not blocked for posting
+   there (`partner.Customer.Usable`), since the invoices become its open
+   items; goods are shipped and invoices addressed to customers the
+   company does not post to, so a ship-to or bill-to party needs no
+   company data, as in SAP (from memory).
+5. A change sends the whole set (a list in a merge patch replaces, RFC
+   7396); an empty list returns every function to the customer. The
+   rows replaced are ended at the sales data's new version
+   (`until_version`) and kept, never deleted, so each version's set can
+   be read back.
+6. The response names each party by its current name, masked as the
+   customer's is (`partner.Payees.Names`, ADR-0079 §11); the audit record
+   and the event name the parties by id and number alone (product owner,
+   2026-11-05). The event carries the set after the change, not before
+   (the version before is the previous event); the audit record carries
+   both, so that one record shows a change. A refused set's field error
+   says why in its code (`unsupported`, `duplicate`, `one_at_most`,
+   `second_default`, `default_required`; 04 §4.6).
+7. A party's status is checked when the set is named, not afterwards: a
+   party blocked later stays named, and a sales order checks the parties
+   it takes when it is created (V251).
+
+Not built: the parties on sales orders (since built: V251, below) and on
+billing; further
+functions (contact person, sales employee, forwarding agent); functions
+by division or distribution channel, which the model does not have.
+
+Tests: `TestPartnerFunctions`, `TestPartnerFunctionRefusals`, the two
+partner function calls of `TestSalesDataDatabaseFailures`,
+`TestCustomerPartnerFunctionRules`,
+`TestCustomerPartnerFunctionDownRefused` and `TestDownsRevert`.
+Walkthrough: `step_partner_functions` (step 208).
+
+Second slice (V230, 2 of 2): the parties taken over from SAP. The
+customer migration (ADR-0063 As built V235) reads SAP's partner
+functions of the sales areas (KNVP) and gives each customer's sales data
+in a company the ship-to (WE), bill-to (RE) and payer (RG) parties its
+sales areas there name, once every customer of the run is loaded and
+before the customers are blocked (`load.go`).
+
+- `internal/integration/customerfunctions.go` (`planFunctions`,
+  `functionsIn`, `functionParty`, `singleParty`, `customerFunctions`,
+  `functionParties`); `customers.go`'s `partnerFunctions` now warns only
+  of the functions not held; `sales.SalesDataMigration.TakeOverFunctions`
+  locks the sales data and sets the parties through `ChangeSalesData`,
+  so its rules, audit record and event apply. No migration, contract or
+  operation change.
+
+Decisions by default (for the product owner's digest):
+
+8. A function naming a customer is taken over when the party is a
+   customer this run or an earlier one takes over; one naming a vendor,
+   an employee or a contact person, or another function than WE, RE and
+   RG, stays a warning, as before. A function naming the customer itself
+   needs no row (decision 2).
+9. The sales areas of a company are one sales data (decision 1): the
+   functions of the sales areas it keeps are taken over (one flagged for
+   deletion, or with no sales area data, is a warning), their ship-to
+   parties merged, and a bill-to party or payer that differs
+   between them is a warning and none is taken over, so the function is
+   the customer itself rather than an arbitrary one.
+10. The default ship-to party is the customer itself when SAP lists it
+    among the ship-to parties, else the first by sales area and counter
+    (PARZA), with a warning: the extract carries no default flag (SAP's
+    KNVP-DEFPA, from memory, for the specialist).
+11. A payer this run takes over must have company data in the company
+    (KNB1), else a warning and the customer pays its own invoices. A set
+    the platform refuses (a payer an earlier run blocked for posting, a
+    party no longer an active customer) is a KNVP warning of the load,
+    not a failure: the customer loads without its parties, which a user
+    sets.
+12. Parties are taken over only into sales data whose partner functions
+    were never set, so a later run never overwrites what was kept on the
+    platform since, an emptied set included.
+
+Not built: the reconciliation of the parties taken over (it compares
+customers, their company data and credit, not partner functions).
+
+The sales data is locked in a statement of its own and its functions
+read in the next, whose snapshot sees a change that held the lock first.
+
+Tests: `TestTakeOverFunctions` (with a change kept while it waits),
+`TestMigratedPartnerFunctions`, `TestMigratedFunctionsOfACustomerNotLoaded`,
+`TestMigratedPayerBlockedEarlier`, `TestMigratedCustomers`.
+Walkthrough: `migrated_customers` (Fundy's ship-to party Hudson
+Outfitters).
+
+### V251 Ship-to, bill-to and payer parties on sales orders (migration 000658)
+
+Approved list V251 (product owner 2026-12-02, functional work resumed
+2026-12-20), following V230: a sales order names the party its goods go
+to, the party its invoices are addressed to and the party that pays them,
+as SAP's order partners take them from the customer's partner functions
+of the sales area (from memory, for the specialist).
+
+- `internal/sales/order_parties.go` (`orderParties`, `choose`,
+  `customerFunctions`); `MakeOrder` takes them after the customer and the
+  payment term; `functionParty` takes the request's field, which the
+  sales data's set and the order both name.
+- Migration 000658: `ship_to_id`, `bill_to_id` and `payer_id` on
+  `sales.sales_order` (03-data-model §3.29); schema tests in
+  `db/sales_order_parties_test.go`.
+- Contract: `ship_to_id`, `bill_to_id` and `payer_id` on
+  `SalesOrderCreate`; `ship_to`, `bill_to` and `payer`
+  (`SalesOrderParty`: id, number, current name) on `SalesOrder`;
+  `SalesOrderChanged.ship_to_id`, `bill_to_id` and `payer_id` (additive,
+  not required). No new operation, no new problem code.
+
+Decisions by default (for the product owner's digest):
+
+1. The parties are taken when the order is created and kept as created,
+   as the order's payment term is: a later change of the customer's
+   sales data does not move an order's goods or invoices. A change of an
+   order's parties (`changeSalesOrder`) is not built.
+2. A party the request does not name is its function's default in the
+   customer's sales data in the order's company: the default ship-to
+   party, the bill-to party, the payer; the customer itself where the
+   sales data name none or the customer has none there (V230 decision 2).
+3. A party the request names must be one of the sales data's parties of
+   the function, or the customer itself when they name none: any other,
+   the customer itself among them when the sales data name others, is
+   refused (422 `request.validation_failed`, field code `not_a_party`,
+   naming `ship_to_id`, `bill_to_id` or `payer_id`), so an order never
+   goes to a party the customer's master data do not hold.
+4. A party other than the customer, named or the default, is checked
+   when the order is created, as the sales data check it (V230 decision
+   4): an active customer, a payer also set up in the company and not
+   blocked for posting there (422 `sales.customer_not_usable` naming the
+   field, even one the request left out, and the party's number, a
+   default called so). An order, or its capture, waits for the sales data
+   to be put right rather than going to another party than the master
+   data say. The customer itself is checked as before.
+5. An order created before V251 has no parties stored; each of its
+   parties is its customer, which is what it was billed to. The columns
+   are all three set or none (`sales_order_parties_check`); the down
+   refuses an order whose parties are not its customer.
+6. The response names each party by number and current name, as it
+   names the customer; the audit record and the event name them by id
+   alone (product owner 2026-11-05: no names in events), a consumer
+   reading the order's numbers from `getSalesOrder` as it reads its
+   items, so that every SalesOrderChanged of the order (confirm, change,
+   cancel) carries them without reading the partners again.
+7. Billing is unchanged: the billing document is addressed to the
+   order's customer and its open item is the customer's. Billing the
+   bill-to party and posting the open item to the payer change
+   receivables, the credit exposure and dunning, so they are a slice of
+   their own (tracker), which the credit lane's work touches.
+
+The customer's sales data are read without a lock: an order created
+while the set changes takes the set before or after the change, and its
+parties are checked as they are then.
+
+Tests: `TestOrderParties`, `TestOrderPartyRefusals`, the order calls of
+`TestDatabaseFailures`, `TestSalesOrderPartyRules`,
+`TestSalesOrderPartiesDownRefused` and `TestDownsRevert`.
+Walkthrough: `step_order_parties` (step 209).

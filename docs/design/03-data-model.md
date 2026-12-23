@@ -656,6 +656,7 @@ erDiagram
   business_partner ||--o{ bank_account : has
   business_partner ||--o{ tax_identifier : has
   business_partner ||--o| legal_registration : "registered by"
+  business_partner ||--o{ contact_person : "customer's contacts"
   business_partner ||--o{ partner_change : "changed by"
   payment_term ||--o{ supplier_company : used_by
   payment_term ||--o{ customer_company : used_by
@@ -705,6 +706,14 @@ erDiagram
     text identifier_last4
     text authority "a trade licence's"
     text passport_country "a passport's" }
+  contact_person { uuid id PK
+    uuid partner_id "a customer; V231"
+    text name
+    text function
+    text department
+    text email
+    text phone
+    text status "active | inactive" }
   partner_change { uuid id PK
     text kind "create | update | bank_change | block | unblock"
     jsonb payload
@@ -865,9 +874,25 @@ receivables accounts must be flagged by the reviewer before the first
 activation, because an activated account's kind cannot change.
 
 Not built in the first version (plan-breadth-week1, "Later"): sales-area
-data and partner functions, contact persons, customer payment methods and
-direct debit mandates, a planning group, custom fields on the company
-data, and taking customers over from SAP.
+data and partner functions, customer payment methods and direct debit
+mandates, a planning group, custom fields on the company data, and taking
+customers over from SAP (since built: V235; contact persons, V231 below).
+
+**Contact persons (V231, migration 000656; ADR-0063 As built V231; as
+built).** `partner.contact_person` holds a customer's contact persons: a
+name of 1 to 200 characters, a function and a department of 1 to 100, an
+e-mail address of 1 to 320 and a telephone number of 1 to 40, each but
+the name optional, and a status `active` or `inactive`
+(`contact_person_*_check`). The row requires the customer role (the
+foreign key `contact_person_customer` to `partner_role` through
+`role_customer`). Its customer and role never change and it is never
+deleted (column grants). Rows are changed in place by
+`updateContactPerson`, with the version as the ETag; they are listed by
+`created_at` and id (`contact_person_by_partner`). The personal columns
+are in the personal data inventory; once the partner's personal data is
+deleted, no row is added and a row changes only to its blanked form
+(`contact_person_personal_data_deleted`, a trigger), which the deletion
+run writes.
 
 **Duplicate check when a partner is created (T89a, migration 000330; as
 built).** Creating a business partner, of any role, checks the existing
@@ -6506,6 +6531,12 @@ erDiagram
   `complete_item`, `sales_order_partial_delivery_check`,
   `allowed` by default): the customer's sales data's rule in the company
   when the order was created. The application does not update it.
+  V251 (migration 000658; ADR-0067 As built V251) adds the order's
+  ship-to, bill-to and payer parties, `ship_to_id`, `bill_to_id` and
+  `payer_id` (the partner context's, no foreign key, as `customer_id`
+  has none): all three or, on an order created before V251, none, each
+  of whose parties is then its customer (`sales_order_parties_check`).
+  They are set when the order is created and never updated.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
@@ -6949,6 +6980,22 @@ erDiagram
   delivery rule in the company (`allowed` or `complete_item`,
   `customer_sales_data_partial_delivery_check`,
   `allowed` by default), which the application may change too.
+- `sales.customer_partner_function` (V230, migration 000657; ADR-0067 As
+  built V230): the customer's partner functions in the company its sales
+  data holds (`customer_partner_function_sales_data`): `ship_to`,
+  `bill_to` or `payer` (`customer_partner_function_function_check`), the
+  party by id (the partner context's, no foreign key) and its number when
+  named (`customer_partner_function_partner_number_check`), whether it is
+  the function's default, and the sales data's versions it holds from
+  (`customer_partner_function_from_version_check`) and until, null while
+  current (`customer_partner_function_until_check`). Of the current rows
+  a party is named once per function (`customer_partner_function_once`)
+  and each function has one default
+  (`customer_partner_function_one_default`), a bill-to party and a payer
+  always being their function's (`customer_partner_function_single_default`),
+  so there is one of each at most. A change replaces the set as a whole:
+  the application ends the current rows (`until_version`, the one column
+  it may update) and inserts the new set; nothing is deleted.
 - `conditions` on `sales.quotation_item` and `sales.sales_order_item`
   (T80b): a JSON array (`quotation_item_conditions_array`,
   `sales_order_item_conditions_array`), empty by default, of the

@@ -389,6 +389,10 @@ type CreateConsolidationRunRes interface {
 	createConsolidationRunRes()
 }
 
+type CreateContactPersonRes interface {
+	createContactPersonRes()
+}
+
 type CreateContractRes interface {
 	createContractRes()
 }
@@ -1063,6 +1067,10 @@ type GetConsolidationGroupRes interface {
 
 type GetConsolidationRunRes interface {
 	getConsolidationRunRes()
+}
+
+type GetContactPersonRes interface {
+	getContactPersonRes()
 }
 
 type GetContractRes interface {
@@ -1839,6 +1847,10 @@ type ListConsolidationGroupsRes interface {
 
 type ListConsolidationRunsRes interface {
 	listConsolidationRunsRes()
+}
+
+type ListContactPersonsRes interface {
+	listContactPersonsRes()
 }
 
 type ListContractsRes interface {
@@ -3115,6 +3127,10 @@ type UpdateCloseTaskRes interface {
 
 type UpdateConnectorRes interface {
 	updateConnectorRes()
+}
+
+type UpdateContactPersonRes interface {
+	updateContactPersonRes()
 }
 
 type UpdateContractRes interface {
