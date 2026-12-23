@@ -145,13 +145,13 @@ func actualsPage(ap ActualsPage) ds.DashboardPage {
 // actualsChart is the net flow of each period, which may be below zero:
 // a bar per period at its whole units, the exact amount beside it.
 func actualsChart(c ActualsCurrency, from time.Time) ds.SignedChart {
-	chart := ds.SignedChart{Title: ds.M(i18n.CashActualsChartTitle, c.Currency), Sub: ds.M(i18n.CashChartSub, from.Format(time.DateOnly)),
-		Category: ds.M(i18n.CashPeriod), Series: ds.M(i18n.CashNet), Span: 12}
+	points := make([]ds.SignedPoint, 0, len(c.Periods))
 	for _, p := range c.Periods {
-		chart.Points = append(chart.Points, ds.SignedPoint{Label: p.Start.Format(time.DateOnly), Axis: p.Start.Format("01-02"),
+		points = append(points, ds.SignedPoint{Label: p.Start.Format(time.DateOnly), Axis: p.Start.Format("01-02"),
 			Value: wholeUnits(p.Total.Amount), Exact: money(p.Total)})
 	}
-	return chart
+	return ds.SignedChart{Title: ds.M(i18n.CashActualsChartTitle, c.Currency), Sub: ds.M(i18n.CashChartSub, from.Format(time.DateOnly)),
+		Category: ds.M(i18n.CashPeriod), Series: ds.M(i18n.CashNet), Span: 12, Points: points}
 }
 
 // actualsUnclassified is what of the currency's lines has no decided

@@ -47,8 +47,9 @@ func commentTone(l Label) string {
 		return ds.Danger
 	case i18n.CashCommentProposed:
 		return ds.Warning
+	default:
+		return ds.Neutral
 	}
-	return ds.Neutral
 }
 
 // CommentList is the comments' page: the statuses as tabs, the company
@@ -256,10 +257,11 @@ func commentCitations(refs []VarianceDocRef) ds.Table {
 // is the person's own in place of the agent's, left empty to accept it
 // as it stands.
 func acceptCommentForm(f AcceptCommentForm) ds.ActionForm {
+	text := msgError(ds.Field{Kind: ds.TextAreaField, ID: "comment-accept-text", Name: FieldComment, Label: ds.M(i18n.CashCommentOwnText),
+		Help: ds.M(i18n.CashCommentOwnTextHelp), Value: f.Text, Optional: true}, f.TextError)
+	accept := ds.Button{Label: ds.M(i18n.CashCommentAccept), Kind: ds.Primary, Attrs: templ.Attributes{"id": "comment-accept-button"}}
 	return ds.ActionForm{ID: "comment-accept", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(i18n.CashCommentAcceptHelp),
-		Fields: []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: "comment-accept-text", Name: FieldComment, Label: ds.M(i18n.CashCommentOwnText),
-			Help: ds.M(i18n.CashCommentOwnTextHelp), Value: f.Text, Optional: true}, f.TextError)},
-		Submit: ds.Button{Label: ds.M(i18n.CashCommentAccept), Kind: ds.Primary, Attrs: templ.Attributes{"id": "comment-accept-button"}}}
+		Fields: []ds.Field{text}, Submit: accept}
 }
 
 // rejectCommentForm rejects the proposal with the reason it needs.

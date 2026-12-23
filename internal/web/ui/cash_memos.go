@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/a-h/templ"
@@ -76,8 +77,9 @@ func memoTone(l Label) string {
 		return ds.Warning
 	case i18n.CashMemoRejected:
 		return ds.Danger
+	default:
+		return ds.Neutral
 	}
-	return ds.Neutral
 }
 
 // MemoList is the memo records' page: the statuses as tabs, the filters
@@ -182,7 +184,7 @@ func memoFormPage(f MemoForm) templ.Component {
 	form := ds.Form{ID: "memo-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Title: ds.M(i18n.CashMemoWhat), Fields: what}, {Title: ds.M(i18n.CashMemoWhen), Help: ds.M(i18n.CashMemoWhenHelp), Fields: when}},
 		Actions:  formActions(i18n.CashMemoSave, "memo-save", i18n.CashBack, f.Back)}
-	if wrong := append(wrongWhat, wrongWhen...); len(wrong) > 0 {
+	if wrong := slices.Concat(wrongWhat, wrongWhen); len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "memo-errors", Title: ds.M(i18n.CashFormErrors), Items: wrong}
 	}
 	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}

@@ -185,11 +185,15 @@ func lvPercent(p string) templ.Component {
 // variance's causes, and beyond them where the API compared any.
 func lvTotals(c VarianceCurrency) ds.Facts {
 	t := c.Total
-	f := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.CashForecastFigure), Value: money(t.Forecast)}, {Label: ds.M(i18n.CashActualFigure), Value: money(t.Actual)},
-		{Label: ds.M(i18n.CashVarianceFigure), Value: money(t.Variance)}, {Label: ds.M(i18n.CashVariancePercent), Value: lvPercent(t.Percent)},
-		{Label: ds.M(i18n.CashAttrTiming), Value: money(t.Timing)}, {Label: ds.M(i18n.CashAttrAmount), Value: money(t.Amount)},
-		{Label: ds.M(i18n.CashAttrNew), Value: money(t.New)}, {Label: ds.M(i18n.CashAttrMissing), Value: money(t.Missing)},
-		{Label: ds.M(i18n.CashAttrUnclassified), Value: money(t.Unclassified)}}}
+	var f ds.Facts
+	for _, x := range []struct {
+		label i18n.Key
+		value templ.Component
+	}{{i18n.CashForecastFigure, money(t.Forecast)}, {i18n.CashActualFigure, money(t.Actual)}, {i18n.CashVarianceFigure, money(t.Variance)},
+		{i18n.CashVariancePercent, lvPercent(t.Percent)}, {i18n.CashAttrTiming, money(t.Timing)}, {i18n.CashAttrAmount, money(t.Amount)},
+		{i18n.CashAttrNew, money(t.New)}, {i18n.CashAttrMissing, money(t.Missing)}, {i18n.CashAttrUnclassified, money(t.Unclassified)}} {
+		f.Items = append(f.Items, ds.Fact{Label: ds.M(x.label), Value: x.value})
+	}
 	if b := c.Beyond; b != nil {
 		f.Items = append(f.Items, ds.Fact{Label: ds.M(i18n.CashVarianceBeyondFigure), Value: ds.Group(money(b.Variance), ds.Value(" "), lvPercent(b.Percent))})
 	}

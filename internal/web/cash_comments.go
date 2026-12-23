@@ -151,7 +151,7 @@ func (s *Server) createCashComment(w http.ResponseWriter, r *http.Request, p *pe
 	body.Text = f.Text
 	res, err := s.API.CreateForecastVarianceComment(r.Context(), &body, gen.CreateForecastVarianceCommentParams{IdempotencyKey: key})
 	if got, ok := res.(*gen.CreateForecastVarianceCommentCreatedHeaders); ok {
-		http.Redirect(w, r, commentPath(got.Response.ID)+"?done=saved", http.StatusSeeOther)
+		http.Redirect(w, r, commentPath(got.Response.ID)+"?done=saved", http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createForecastVarianceComment", res, err); show {

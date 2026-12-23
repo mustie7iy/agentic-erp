@@ -35,8 +35,9 @@ func exportTone(l Label) string {
 		return ds.Danger
 	case i18n.CashExportPending:
 		return ds.Info
+	default:
+		return ds.Neutral
 	}
-	return ds.Neutral
 }
 
 // ExportList is the exports' page: the statuses as tabs, the company
@@ -86,7 +87,7 @@ func exportsPage(l ExportList) ds.ListPage {
 		reportNum(i18n.CashExportAttempts), reportCol(i18n.CashExportDeliveredAt))
 	t.Empty = ds.Empty{Icon: "arrow-export", Title: ds.M(i18n.CashExportsEmpty), Body: ds.M(i18n.CashExportsEmptyBody)}
 	for _, r := range l.Rows {
-		var delivered templ.Component = none
+		delivered := none
 		if r.Delivered != nil {
 			delivered = ds.DateTime(*r.Delivered)
 		}
