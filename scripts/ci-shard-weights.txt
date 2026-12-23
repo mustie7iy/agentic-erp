@@ -74,7 +74,16 @@
 # 51261669908). One race run of the package alone took 4380 s on the
 # loaded 10-core laptop (batch 143's integration). At 6000 the plan runs
 # the tests outside the six named below in eight parts.
+# 2026-12-23, second fix forward: on main's run 51418789210 (8a39c952a)
+# race (15), part 6/8, ran into go test's 45 minutes with no test failed,
+# where the other seven parts took 10 to 16 minutes (it took 34 on PR
+# #246's run). The part holds TestPriceDatabaseFailures (batch 142's
+# V277), which nothing named: one race run of it took 713 s on the loaded
+# laptop, where the whole of the part's other 37 tests took 233 s, so its
+# three runs alone are the part. At 750 it runs as three pieces on three
+# shards, like TestCustomerCreditDatabaseFailures.
 6000 internal/integration
+750 internal/integration TestPriceDatabaseFailures
 700 internal/integration TestCustomerCreditDatabaseFailures
 492 internal/integration TestCustomerItemDatabaseFailures
 444 internal/integration TestCustomerDatabaseFailures
