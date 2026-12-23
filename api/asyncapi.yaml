@@ -5049,8 +5049,9 @@ components:
       description: |
         Emitted when a customer's sales data in a company is set up
         (`price_group_before` null and `version` 1) and at each change of
-        its price group (ADR-0067 §13, T80f), with the group after the
-        change and the one before; null is no group. It names the
+        its price group (ADR-0067 §13, T80f) or of its partial delivery
+        rule (V260), with the group and the rule after the change and the
+        ones before; null is no group. It names the
         customer by id and number, never by name.
         `GET /v1/customer-sales-data/{id}` returns the sales data at
         `version` or later. Subject is the sales data's id.
@@ -5064,10 +5065,10 @@ components:
       examples:
         - name: set_up
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001025, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:20:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, version: 1}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, partial_delivery: allowed, partial_delivery_before: null, version: 1}
         - name: group_changed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001026, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:25:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', version: 2}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', partial_delivery: allowed, partial_delivery_before: allowed, version: 2}
     SalesOrderDelivered:
       name: SalesOrderDelivered
       x-webhook: true
@@ -5140,7 +5141,12 @@ components:
         released (SalesOrderCreditReleased). It is emitted too when a
         change raises a confirmed order's value beyond the limit (T78d):
         the order is blocked again, and the amount checked is the
-        increase of its gross value.
+        increase of its gross value; and when the creation of an outbound
+        delivery checks a confirmed order not blocked or released again
+        and finds the customer over the limit (V063): the order is
+        blocked, and the amount checked is what is open of it, not yet
+        billed. `occasion` says which. An order a change checks again
+        while it is blocked stays blocked without a second event.
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -5153,7 +5159,7 @@ components:
       examples:
         - name: blocked
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001104, source: /erp/eu-1/sales, type: com.example.erp.sales.sales_order_credit_blocked.v1, subject: 0192a000-0000-7000-8000-000000001112, time: '2026-11-21T09:12:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {sales_order_id: 0192a000-0000-7000-8000-000000001112, document_number: SO100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, gross_amount: {amount: '5250.00', currency: CAD}, checked_amount: {amount: '5250.00', currency: CAD}, limit: {amount: '5000.00', currency: CAD}, exposure: {amount: '3045.00', currency: CAD}, version: 2}
+          payload: {sales_order_id: 0192a000-0000-7000-8000-000000001112, document_number: SO100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, occasion: confirmation, gross_amount: {amount: '5250.00', currency: CAD}, checked_amount: {amount: '5250.00', currency: CAD}, limit: {amount: '5000.00', currency: CAD}, exposure: {amount: '3045.00', currency: CAD}, version: 2}
     SalesOrderCreditReleased:
       name: SalesOrderCreditReleased
       x-webhook: true
@@ -6987,6 +6993,7 @@ components:
         version: {type: integer, description: "The order's version after the change."}
         changes: {type: integer, description: "How many changes the order has had (`changeSalesOrder`, T78d); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
         requested_delivery_date: {type: [string, 'null'], format: date, description: "The day the customer asks to be delivered on; null when none is asked for (T78d)."}
+        delivery_block_code: {type: [string, 'null'], description: "The order's delivery block after the change (V259), a code of the configuration's `sales.delivery_blocks`: while it stands the order takes no delivery; null when it has none. Not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
     SalesOrderCreditBlockedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, gross_amount, checked_amount, limit, exposure, version]
@@ -6997,11 +7004,12 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
-        checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked: `gross_amount` in the company's currency, converted at the average rate valid on the order's date when the order is in another."}
+        checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
         limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
-        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order: its open items and its other confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
-        version: {type: integer, description: "The order's version after the confirmation."}
+        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
+        version: {type: integer, description: "The order's version after what checked it."}
     SalesOrderCreditReleasedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, released_by, released_at, version]
@@ -7060,6 +7068,8 @@ components:
         customer_number: {type: string, description: "The customer's business partner number."}
         price_group: {type: [string, 'null'], description: "The customer's price group after the change (`pricing.price_groups`); null: none."}
         price_group_before: {type: [string, 'null'], description: 'The price group before the change; null when there was none or the sales data was just set up.'}
+        partial_delivery: {type: string, description: "The customer's partial delivery rule after the change (V260): allowed or complete_item; absent from events published before V260. Open enumeration: consumers accept values not listed."}
+        partial_delivery_before: {type: [string, 'null'], description: 'The partial delivery rule before the change (V260); null when the sales data was just set up.'}
         version: {type: integer, description: "The sales data's version after the change."}
     SalesOrderDeliveredV1:
       type: object
@@ -7549,6 +7559,27 @@ components:
                     quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity it issued, in the item's unit."}
                     batch_id:
                       description: '`inventory.batch.id`; null for a material without batches.'
+                      oneOf:
+                        - $ref: '#/components/schemas/Uuid'
+                        - type: 'null'
+                    batch_number: {type: [string, 'null'], description: "That batch's number; null with it."}
+                    serial_numbers:
+                      description: 'The serial numbers of its units, sorted; null for a material without them.'
+                      oneOf:
+                        - type: array
+                          items: {type: string}
+                        - type: 'null'
+              picked_lines:
+                type: array
+                description: "For an item whose latest pick named its batches or serial numbers (V400, V415; ADR-0083 As built V400, V415): what is picked and not issued, by line: `line_no` (from 1 in the pick), `quantity` in the item's unit, the batch (`batch_id`, `batch_number`; null for a material without batches) and the units' `serial_numbers` (sorted; null for a material without them, not required, ADR-0041). Absent on another item and after a partial goods issue of the item. Not required (ADR-0041)."
+                items:
+                  type: object
+                  required: [line_no, quantity, batch_id, batch_number]
+                  properties:
+                    line_no: {type: integer, description: "The line's number in the pick, from 1."}
+                    quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity picked from it, in the item's unit."}
+                    batch_id:
+                      description: '`inventory.batch.id`; null for a line naming no batch.'
                       oneOf:
                         - $ref: '#/components/schemas/Uuid'
                         - type: 'null'
@@ -9187,6 +9218,7 @@ components:
         initial_entries: {type: integer, minimum: 1, description: 'Initial entries of stock (561) posting SAP''s unrestricted stock at its value (MARD, MBEW; S2p).'}
         batch_stocks: {type: integer, minimum: 1, description: 'Items of those initial entries taking over a batch''s unrestricted stock at a storage location (MCHB), the batch created with SAP''s dates when new (S2f5).'}
         serial_numbers: {type: integer, minimum: 1, description: 'Units of those initial entries taken over by serial number (EQUI, EQBS), each in stock at its storage location with its history starting there (S2g4).'}
+        prices: {type: integer, minimum: 1, description: "Price records taken over from SAP's sales condition records (A004, A005, A305 with KONP), recorded in price batches of origin sap (V277). Added within v1."}
 
     # --------------------------------------------------------------- agents
     RecommendationMadeV1:

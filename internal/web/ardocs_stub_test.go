@@ -106,7 +106,6 @@ func TestArDocListsStubbed(t *testing.T) {
 	_, b, _ := stubStack(t, st)
 	for kind, want := range map[string][]string{
 		ui.ArDownPayments: {"Customer down payments", "DP-1", "Southwind", "500.00 EUR", "200.00 EUR", "2026-07-15"},
-		ui.ArRefunds:      {"Customer refunds", "RF-1", "75.00 EUR", "Refund a credit memo request"},
 		ui.ArReliefs:      {"Bad debt reliefs", "CI-9", "105.00 EUR", "5.00 EUR"},
 	} {
 		t.Run(kind, func(t *testing.T) {
@@ -127,10 +126,13 @@ func TestArDocListsStubbed(t *testing.T) {
 		t.Error("the reliefs of one invoice: not asked, or the filter not kept")
 	}
 	status(t, "invoice no id", b.get(ui.ArDocListPath(ui.ArReliefs, url.Values{ui.FieldArInvoiceID: {"x"}})), http.StatusBadRequest)
-	st.routes["GET /v1/customer-refunds"] = answer(403, problemJSON(403, "auth.permission_denied"))
-	status(t, "refused", b.get(ui.CustomerRefundsPath), http.StatusForbidden)
-	st.routes["GET /v1/customer-refunds"] = answer(503, problemJSON(503, "platform.unavailable"))
-	status(t, "the API down", b.get(ui.CustomerRefundsPath), http.StatusServiceUnavailable)
+	if !strings.Contains(b.get(ui.CustomerDownPaymentsPath).body, `href="`+ui.CustomerRefundsPath+`"`) {
+		t.Error("the down payments: the customer refunds not linked")
+	}
+	st.routes["GET /v1/customer-down-payments"] = answer(403, problemJSON(403, "auth.permission_denied"))
+	status(t, "refused", b.get(ui.CustomerDownPaymentsPath), http.StatusForbidden)
+	st.routes["GET /v1/customer-down-payments"] = answer(503, problemJSON(503, "platform.unavailable"))
+	status(t, "the API down", b.get(ui.CustomerDownPaymentsPath), http.StatusServiceUnavailable)
 	_, rb, _ := stubStack(t, arDocsStub(t, "requested", permReadReceivables, permReadCompanies))
 	if strings.Contains(rb.get(ui.CustomerDownPaymentsPath).body, `href="/customer-down-payments/new`) {
 		t.Error("a person who may only read: offered the request's form")
@@ -138,8 +140,8 @@ func TestArDocListsStubbed(t *testing.T) {
 }
 
 // TestArDocPagesStubbed: each kind's page; a down payment's decisions in
-// each status, with the receipts and invoices to choose; a refund's
-// cancellation; a page not found or no id; a person who may only read
+// each status, with the receipts and invoices to choose; a relief's; a
+// page not found or no id; a person who may only read
 // is offered none.
 func TestArDocPagesStubbed(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -153,7 +155,6 @@ func TestArDocPagesStubbed(t *testing.T) {
 			[]string{"Reverse the clearing"}},
 		"cleared": {ui.ArDownPayments, "cleared", arDocIDs.downPayment, []string{"Reverse the clearing", "1400000002", "1400000004", "300.00 EUR"},
 			[]string{"Clear the down payment"}},
-		"refund": {ui.ArRefunds, "", arDocIDs.refund, []string{"Cancel the refund", "CM-7", "1800000007", "Southwind"}, nil},
 		"relief": {ui.ArReliefs, "", arDocIDs.relief, []string{"CI-9", "1900000005", "1900000006", "S5", "105.00 EUR"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -171,7 +172,7 @@ func TestArDocPagesStubbed(t *testing.T) {
 	st.routes["GET /v1/unapplied-receipts"] = answer(503, problemJSON(503, "platform.unavailable"))
 	_, b, _ := stubStack(t, st)
 	status(t, "receipts unread", b.get(ui.ArDocPath(ui.ArDownPayments, arDocIDs.downPayment.String())), http.StatusOK)
-	status(t, "no id", b.get(ui.ArDocPath(ui.ArRefunds, "x")), http.StatusNotFound)
+	status(t, "no id", b.get(ui.ArDocPath(ui.ArReliefs, "x")), http.StatusNotFound)
 	st.routes["GET /v1/bad-debt-reliefs/"] = answer(404, problemJSON(404, "request.not_found"))
 	status(t, "gone", b.get(ui.ArDocPath(ui.ArReliefs, arDocIDs.relief.String())), http.StatusNotFound)
 	st2 := arDocsStub(t, "received", arDocPerms...)
@@ -194,15 +195,11 @@ func TestArDocActionsStubbed(t *testing.T) {
 	ok := func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body) // a test's own stub: a short body
 		sent = r.URL.Path + " " + r.Header.Get("If-Match") + " " + string(body)
-		if strings.HasPrefix(r.URL.Path, "/v1/customer-refunds/") {
-			taggedOf(t, `"3"`, arRefundOf("cancelled"))(w, r)
-			return
-		}
 		taggedOf(t, `"3"`, arDownPaymentOf("received"))(w, r)
 	}
-	st.routes["POST /v1/customer-down-payments/"], st.routes["POST /v1/customer-refunds/"] = ok, ok
+	st.routes["POST /v1/customer-down-payments/"] = ok
 	_, b, token := stubStack(t, st)
-	dp, refund := ui.ArDocPath(ui.ArDownPayments, arDocIDs.downPayment.String()), ui.ArDocPath(ui.ArRefunds, arDocIDs.refund.String())
+	dp := ui.ArDocPath(ui.ArDownPayments, arDocIDs.downPayment.String())
 	for name, c := range map[string]struct {
 		path   string
 		fields url.Values
@@ -221,8 +218,6 @@ func TestArDocActionsStubbed(t *testing.T) {
 		"reverse":          {dp + "/reverse", url.Values{"reason": {"Paid twice"}}, http.StatusSeeOther, "", []string{":reverse", `"reason":"Paid twice"`}},
 		"cancel":           {dp + "/cancel", url.Values{"reason": {"Not needed"}}, http.StatusSeeOther, "", []string{":cancel"}},
 		"cancel no reason": {dp + "/cancel", url.Values{"reason": {" "}}, 422, "Enter the reason.", nil},
-		"refund cancel": {refund + "/cancel", url.Values{"reason": {"Paid by cheque"}}, http.StatusSeeOther, "",
-			[]string{"/v1/customer-refunds/" + arDocIDs.refund.String() + ":cancel"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sent = ""

@@ -16,23 +16,19 @@ import (
 )
 
 // A customer document's page's decisions added by lane scrcoll: a posted
-// credit memo's refund (refundCustomerCreditMemo), a posted invoice's bad
-// debt relief once a dispute case wrote it off (createBadDebtRelief), the
-// way to change a draft (arinvoice_edit.go) and to the invoice's reliefs.
+// invoice's bad debt relief once a dispute case wrote it off
+// (createBadDebtRelief), the way to change a draft (arinvoice_edit.go) and
+// to the invoice's reliefs. A posted credit memo's refund is refunds.go's.
 
-// The verbs of the decisions' routes under the document's page.
-const (
-	arInvoiceRefund = "refund"
-	arInvoiceRelief = "bad-debt-relief"
-)
+// arInvoiceRelief is the verb of the relief's route under the document's
+// page.
+const arInvoiceRelief = "bad-debt-relief"
 
-// The fields of the decisions' forms.
+// The fields of the relief's form.
 const (
-	fieldArMethod    = "payment_method"
-	fieldArReference = "reference"
-	fieldArWriteOff  = "write_off"
-	fieldArTaxCode   = "tax_code"
-	fieldArNotified  = "notified_on"
+	fieldArWriteOff = "write_off"
+	fieldArTaxCode  = "tax_code"
+	fieldArNotified = "notified_on"
 )
 
 // arInvoiceMore fills the page's decisions, fresh or, for the one sent
@@ -55,11 +51,6 @@ func (s *Server) arInvoiceMore(r *http.Request, ip *ui.ArInvoicePage, inv gen.Cu
 	}
 	if inv.Status != "posted" {
 		return
-	}
-	if inv.Kind == "credit_memo" && m.may(permRequestRefunds) {
-		ip.More = append(ip.More, action(arInvoiceRefund, i18n.ArDocMemoRefundTitle, i18n.ArDocMemoRefundHint, i18n.ArDocMemoRefundButton,
-			field(ds.TextField, fieldArMethod, i18n.ArDocPaymentMethod, i18n.ArDocPaymentMethodHint, true),
-			field(ds.TextField, fieldArReference, i18n.ArDocReference, i18n.ArDocMemoReferenceHint, true)))
 	}
 	if inv.Kind != "invoice" {
 		return
@@ -102,68 +93,47 @@ func (s *Server) writeOffChoices(ctx context.Context, inv gen.CustomerInvoice) [
 	return out
 }
 
-// arInvoiceAct takes one of the decisions: done, the person goes to the
-// refund or the relief it made; what was typed wrong, or refused, the
-// document's page shows the form again with it and says why.
-func (s *Server) arInvoiceAct(verb string) func(http.ResponseWriter, *http.Request, *person) {
-	return func(w http.ResponseWriter, r *http.Request, p *person) {
-		id, err := uuid.Parse(r.PathValue("id"))
-		if err != nil {
-			s.notFound(w, r)
-			return
-		}
-		ifMatch, key, ok := s.formFields(w, r, arInvoicePath(id), i18n.ArInvoiceBack)
-		if !ok {
-			return
-		}
-		m, ok := s.whoami(w, r, p)
-		if !ok {
-			return
-		}
-		t := &arDocTyped{verb: verb, values: map[string]string{}}
-		for _, name := range []string{fieldArMethod, fieldArReference, fieldArWriteOff, fieldArTaxCode, fieldArNotified, ui.FieldPostingDate} {
-			t.values[name] = strings.TrimSpace(r.PostForm.Get(name))
-		}
-		op, res, err, sent := s.arInvoiceSend(r, verb, id, ifMatch, key, t)
-		if !sent {
-			s.showArInvoice(w, r, p, m, id, http.StatusUnprocessableEntity, arTyped{more: t}, nil)
-			return
-		}
-		switch got := res.(type) {
-		case *gen.CustomerRefundHeaders:
-			http.Redirect(w, r, ui.ArDocPath(ui.ArRefunds, got.Response.ID.String())+"?done=requested", http.StatusSeeOther)
-			return
-		case *gen.BadDebtReliefHeaders:
-			http.Redirect(w, r, ui.ArDocPath(ui.ArReliefs, got.Response.ID.String())+"?done=posted", http.StatusSeeOther)
-			return
-		}
-		if prob, show := s.refusal(w, r, p, op, res, err); show {
-			s.showArInvoice(w, r, p, m, id, int(prob.Status), arTyped{more: t}, explainIn(i18n.ArDocProblems, i18n.CollRecActRefused, prob, m))
-		}
+// postArRelief posts the invoice's bad debt relief: done, the person goes
+// to the relief it made; what was typed wrong, or refused, the document's
+// page shows the form again with it and says why. The relief takes no
+// If-Match: the API checks the invoice and its write-off itself.
+func (s *Server) postArRelief(w http.ResponseWriter, r *http.Request, p *person) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	_, key, ok := s.formFields(w, r, arInvoicePath(id), i18n.ArInvoiceBack) // the page's version: the relief's operation takes none
+	if !ok {
+		return
+	}
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	t := &arDocTyped{verb: arInvoiceRelief, values: map[string]string{}}
+	for _, name := range []string{fieldArWriteOff, fieldArTaxCode, fieldArNotified, ui.FieldPostingDate} {
+		t.values[name] = strings.TrimSpace(r.PostForm.Get(name))
+	}
+	res, err, sent := s.arReliefSend(r, id, key, t)
+	if !sent {
+		s.showArInvoice(w, r, p, m, id, http.StatusUnprocessableEntity, arTyped{more: t}, nil)
+		return
+	}
+	if got, ok := res.(*gen.BadDebtReliefHeaders); ok {
+		http.Redirect(w, r, ui.ArDocPath(ui.ArReliefs, got.Response.ID.String())+"?done=posted", http.StatusSeeOther)
+		return
+	}
+	if prob, show := s.refusal(w, r, p, "createBadDebtRelief", res, err); show {
+		s.showArInvoice(w, r, p, m, id, int(prob.Status), arTyped{more: t}, explainIn(i18n.ArDocProblems, i18n.CollRecActRefused, prob, m))
 	}
 }
 
-// arInvoiceSend checks what was typed and sends the decision: its
-// operation, the answer, and whether it was sent (false: something typed
-// is wrong, said at its field).
-func (s *Server) arInvoiceSend(r *http.Request, verb string, id uuid.UUID, ifMatch, key string, t *arDocTyped) (string, any, error, bool) {
+// arReliefSend checks what was typed and sends the relief: the answer,
+// and whether it was sent (false: something typed is wrong, said at its
+// field).
+func (s *Server) arReliefSend(r *http.Request, id uuid.UUID, key string, t *arDocTyped) (any, error, bool) {
 	ctx, v := r.Context(), t.values
-	var reference gen.OptString
-	if v[fieldArReference] != "" {
-		if why := textError(v[fieldArReference], maxArReference); why != "" {
-			t.fail(fieldArReference, why)
-		}
-		reference = gen.NewOptString(v[fieldArReference])
-	}
-	if verb == arInvoiceRefund {
-		if t.errs != nil {
-			return "", nil, nil, false
-		}
-		body := gen.CustomerCreditMemoRefund{Reference: reference}
-		setString(&body.PaymentMethod, v[fieldArMethod])
-		res, err := s.API.RefundCustomerCreditMemo(ctx, &body, gen.RefundCustomerCreditMemoParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
-		return "refundCustomerCreditMemo", res, err, true
-	}
 	body := gen.BadDebtReliefCreate{CustomerInvoiceID: id, TaxCode: v[fieldArTaxCode]}
 	writeOff, err := uuid.Parse(v[fieldArWriteOff])
 	if err != nil {
@@ -181,8 +151,8 @@ func (s *Server) arInvoiceSend(r *http.Request, verb string, id uuid.UUID, ifMat
 		*to = day
 	}
 	if t.errs != nil {
-		return "", nil, nil, false
+		return nil, nil, false
 	}
 	res, err := s.API.CreateBadDebtRelief(ctx, &body, gen.CreateBadDebtReliefParams{IdempotencyKey: key})
-	return "createBadDebtRelief", res, err, true
+	return res, err, true
 }

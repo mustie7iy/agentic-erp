@@ -1125,3 +1125,129 @@ reversal" of S2b4's Later.
 - **Later:** a reversal of part of a receipt; a reversal dated other than
   today; a warehouse system's reversal.
 
+
+**V400** (lane picking, 2026-12-21; migration 000639; walkthrough step
+196, `step_picking_tracked`): batches named at picking, the item
+"batches named at picking" of the leaf "later: batch variants" (approved
+list V400, product owner 2026-12-02 and 2026-12-20). S2f2 named a
+delivery's batches at its goods issue only, saying picking records
+quantities alone so that no pick could leave delivery state stale; this
+adds the naming at picking as an option and keeps that property by
+numbering each pick. Decided by default while building (listed for the
+product owner):
+
+- **An option of the pick, not a requirement.** `pickOutboundDelivery`'s
+  item takes optional `lines`: for an item of a batch-managed material,
+  one line per batch (SAP's batch split items of a delivery, from
+  memory), each a quantity in the item's unit and the batch by number.
+  An item picked without lines is named at the goods issue as before
+  (S2f2), so no client changes. Lines on an item of another material are
+  refused (422 `shipping.item_not_tracked`, the code the goods issue uses
+  for the same fault), and so are lines on an item of a material with a
+  serial number profile as well as batches (review round 1): its goods
+  issue names its units' serial numbers too, which a line does not carry
+  until V415, so the pick stores nothing its goods issue could not use.
+  A warehouse system's reported goods issue re-picks each item it reports
+  without lines, dropping any a person named, so such an item is refused
+  there as before (S2q).
+- **What the lines name.** What the pick leaves to issue: the item's
+  picked quantity less what its partial goods issues took (S2b5), which
+  is what the goods issue issues of it; they add up to that exactly (422
+  `shipping.pick_quantity_mismatch`). Each line is more than zero in the
+  item's unit (`shipping.invalid_quantity`, `shipping.unit_mismatch`),
+  an exact quantity of the base unit (`shipping.inexact_quantity`), of
+  a batch of the material (`shipping.unknown_batch`), each batch once per
+  item (`shipping.batch_repeated`).
+- **Checked as a pick is, reserving nothing.** With the delivery's other
+  items' lines naming the batch, a line is at most what the storage
+  location holds of the batch now, unrestricted
+  (`inventory.Endpoints.HeldBatches`, a read without locks; 422
+  `shipping.insufficient_batch_stock`), as a pick's quantities are held
+  against the location's stock (§5). Quality inspection and blocked
+  stock are not picked (S1c3). The goods issue checks each batch again
+  under inventory's locks, so a batch emptied since is refused there (409
+  `inventory.insufficient_stock`, naming no field of the request, which
+  does not name the item; `TestPickBatchesGoneAtIssue`). An expired batch
+  is not refused at picking: the expiry check (S2f3) is a posting rule,
+  applied at the goods issue where the company checks expiry.
+- **The goods issue issues them.** An item whose latest pick named its
+  batches and that the goods issue's body does not name issues them, each
+  line an entry of the 601 checked as a named entry is (`pickedEntries`).
+  The body may still name the item, and then issues what it names: the
+  person at the goods issue has the last word, as SAP lets a delivery's
+  batch split be changed until the goods issue (from memory). No new code
+  is added to the goods issue.
+- **Picks numbered, nothing deleted.** The application deletes no row
+  (000001's `secure_table`), so the lines are insert-only and each pick
+  of an item numbers them anew (`outbound_delivery_item.pick_no`): the
+  item's lines are its current pick's. A pick of the item without lines
+  drops them (the batches are named at the goods issue again); a partial
+  goods issue of the item drops them too (`dropPicked`), since it issued
+  part of what they named, and they no longer add up to the rest: the
+  rest is named again by a pick or at the goods issue. A partial goods
+  issue of another item, and a partial goods issue's reversal, leave them
+  (the reversal changes neither the picked quantity nor what the partial
+  goods issues took, S2b5). The goods issue keeps them: `picked_lines`
+  then says what the pick named, `issue_lines` what was issued.
+- **Read and event.** The delivery's item gains `picked_lines` (line,
+  quantity in the item's unit, batch by id and number), absent when its
+  current pick named none; OutboundDeliveryChanged carries them (not
+  required, ADR-0041) and so the pick's audit record. No operation is
+  added; the pick stays human-only, and the agents' never lists, which
+  name it, are unchanged.
+- **Locks.** Unchanged: the pick holds the delivery's row lock and reads
+  the stock without locks; the goods issue's order (delivery, valuations,
+  stock, batch stock, serial numbers, then order) is unchanged, and a
+  partial goods issue moves its items' pick numbers under the delivery's
+  lock it already holds.
+- **Later:** batch determination (FEFO) proposing the lines; serial
+  numbers named at picking (built as V415, below).
+
+**V415** (lane picking, 2026-12-21; migrations 000640 and 000641;
+walkthrough step 196, `step_picking_tracked`, extended; approved list
+V415, product owner 2026-12-02 and 2026-12-20). V400's lines extend to
+serial numbers, as SAP assigns serial numbers to a delivery item at
+picking (from memory). Decided by default:
+
+- **One line shape.** A pick line names its quantity, its batch for a
+  batch-managed material (422 `shipping.batch_required`; refused for
+  another, `shipping.batch_not_allowed`) and its units' serial numbers
+  for a serial-managed one (refused for another,
+  `shipping.serial_not_allowed`), as a goods issue entry does (S2f2,
+  S2g2). A material without batches may take one or more lines without a
+  batch. V400's refusal of a batch- and serial-managed material
+  (`shipping.item_not_tracked`) is lifted: such an item's lines name both.
+- **Whole units, one serial number each.** A line of a serial-managed
+  material picks a whole number of units of the base unit and names one
+  serial number for each (422 `shipping.serial_count_mismatch`, at the
+  quantity for a part of a unit and at the serial numbers otherwise), as
+  inventory's posting checks (`inventory.serial_quantity`,
+  `inventory.serial_required`); the pick gives one code, as the request
+  names both on one line.
+- **Checked as a pick is, reserving nothing.** Each serial number is in
+  stock at the delivery's storage location now (422
+  `shipping.serial_not_in_stock`; inventory's `HeldSerials`, a read
+  without locks: one in transit, issued or elsewhere is not) and is named
+  once in the delivery's picks: twice in the request, or by the current
+  lines of an item the request does not name, is refused (422
+  `shipping.serial_repeated`); an item picked anew frees its own. A unit
+  issued since the pick, by another document, is refused at the goods
+  issue under inventory's lock (409 `inventory.serial_not_in_stock`, no
+  field of the request), as a batch emptied since is (V400). Serial
+  numbers carry no batch (S2g2), so a line's serial numbers are not
+  checked against its batch, as the goods issue does not.
+- **Stored sorted.** The line's serial numbers are kept sorted
+  (`serial_numbers`, 1 to 1000, a text array as the issue lines'); the
+  batch columns become nullable, by id and number together, and a line
+  names at least one of the two (checks added NOT VALID in 000640,
+  validated in 000641; 000640's down refuses while any line names serial
+  numbers). V400's code reads every line's batch, so V400 and V415 ship
+  together, never V400 alone on 000640's schema.
+- **Unchanged.** The goods issue issues the lines with their serial
+  numbers unless its body names the item (`pickedEntries`); a pick
+  without lines, or a partial goods issue of the item, drops them; locks,
+  the never lists and the operation count are unchanged (no operation
+  added). `picked_lines` and OutboundDeliveryChanged gain
+  `serial_numbers` (not required, ADR-0041).
+- **Later:** serial numbers proposed at picking (oldest first, or by a
+  WMS); a WMS-reported pick still names no lines (V400).

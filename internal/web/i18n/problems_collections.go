@@ -22,4 +22,8 @@ var CollectionProblems = map[string]Key{
 	"collections.no_invoice":               CollectionProblemNoInvoice,
 	"collections.no_write_off_account":     CollectionProblemNoWriteOff,
 	"collections.unknown_item":             CollectionProblemUnknownItem,
+	// A case opened from a short payment (V078, batch 142's screens).
+	"collections.no_short_payment":     ShortDisputeProblemNone,
+	"collections.too_many_short_items": ShortDisputeProblemMany,
+	"collections.dispute_exists":       ShortDisputeProblemExists,
 }

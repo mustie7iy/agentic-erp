@@ -59,6 +59,7 @@ const (
 	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
 	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
 	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
+	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
 	uConsolidation = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uEInvoices     = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
@@ -82,8 +83,6 @@ const (
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
-	uMarginLayouts = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
-	uLeaseChange   = "No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -137,11 +136,16 @@ var unscreened = map[string]noScreen{
 	"acceptVarianceComment":  {catUndecided, uClose, ""},
 	"rejectVarianceComment":  {catUndecided, uClose, ""},
 	"updateYearCloseTask":    {catUndecided, uClose, ""},
+	// collections
+	"getDunningLetter":       {catUndecided, uCollections, ""},
+	"sendDunningRun":         {catUndecided, uCollections, ""},
+	"listDunningEmails":      {catUndecided, uCollections, ""},
+	"listDunningRecipients":  {catUndecided, uCollections, ""},
+	"createDunningRecipient": {catUndecided, uCollections, ""},
+	"updateDunningRecipient": {catUndecided, uCollections, ""},
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling
-	"getSegmentMarginLevelReport":   {catUndecided, uMarginLayouts, ""},
-	"getHierarchyMarginLevelReport": {catUndecided, uMarginLayouts, ""},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
@@ -183,9 +187,6 @@ var unscreened = map[string]noScreen{
 	"updateCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
-	// leases
-	"createLeaseModification": {catUndecided, uLeaseChange, ""},
-	"listLeaseModifications":  {catUndecided, uLeaseChange, ""},
 	// ledger
 	"createEntryTemplate": {catUndecided, uTemplates, ""},
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},

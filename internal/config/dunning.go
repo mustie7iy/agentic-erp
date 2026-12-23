@@ -32,6 +32,9 @@ type Dunning struct {
 	InterestRatePercent string               `yaml:"interest_rate_percent,omitempty" json:"interest_rate_percent,omitempty"`
 	Levels              []DunningLevel       `yaml:"levels,omitempty" json:"levels,omitempty"`
 	BlockReasons        []DunningBlockReason `yaml:"block_reasons,omitempty" json:"block_reasons,omitempty"`
+	// Letters are the company's texts of its dunning notices, one per
+	// level and language (V071, dunning_letters.go).
+	Letters []DunningLetter `yaml:"letters,omitempty" json:"letters,omitempty"`
 }
 
 // DunningBlockReason is what a dunning block key of the company's former
@@ -133,6 +136,7 @@ func (v *validator) dunning(cp string, co *Company) {
 	}
 	v.dunningLevels(p+".levels", d, exp, known)
 	v.blockReasons(p, d)
+	v.dunningLetters(p, d)
 	v.dunningAccounts(cp, co, exp)
 }
 

@@ -3,6 +3,7 @@ package shipping
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,7 +40,9 @@ import (
 // item of a batch-managed or serial-managed material issues what in
 // names of it: the batches it leaves from, each a line of the 601, and
 // its units' serial numbers, which the delivery's item keeps by line
-// (wholePlan; S2f2, S2g2, ADR-0083 As built S2f2). After partial goods
+// (wholePlan; S2f2, S2g2, ADR-0083 As built S2f2); such an item in does
+// not name issues the batches its latest pick named (pickedEntries, V400;
+// ADR-0083 As built V400). After partial goods
 // issues (S2b5) it issues what is picked and they did not take, and gives
 // back what the delivery still holds.
 func (e *Endpoints) PostGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in []IssueInput) (Delivery, error) {
@@ -54,11 +57,13 @@ func (e *Endpoints) PostGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch fu
 	if err := tradeHeld(d); err != nil {
 		return Delivery{}, err
 	}
-	r, err := e.entries(ctx, d, in)
+	all := append(slices.Clip(in), pickedEntries(d, in)...)
+	r, err := e.entries(ctx, d, all)
 	if err != nil {
 		return Delivery{}, err
 	}
-	plan, err := r.wholePlan(d, in)
+	r.named = len(in)
+	plan, err := r.wholePlan(d, all)
 	if err != nil {
 		return Delivery{}, err
 	}

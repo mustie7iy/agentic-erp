@@ -21,17 +21,17 @@ An operation without a screen is in one of four categories:
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 3 | 2 | 0 | 0 | 26 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
-| collections | 27 | 27 | 0 | 0 | 0 | 0 |
+| collections | 33 | 27 | 0 | 0 | 0 | 6 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
-| controlling | 54 | 52 | 0 | 0 | 0 | 2 |
+| controlling | 54 | 54 | 0 | 0 | 0 | 0 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 31 | 31 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
-| leases | 12 | 10 | 0 | 0 | 0 | 2 |
+| leases | 12 | 12 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 812 | 644 | 22 | 5 | 15 | 126 |
+| **All** | 818 | 648 | 22 | 5 | 15 | 128 |
 
 ## agents
 
@@ -266,7 +266,7 @@ An operation without a screen is in one of four categories:
 | `createCustomerContact` | Record a contact with a customer | `POST /customer-contacts/new` |
 | `getCustomerContact` | Get a contact with a customer | `GET /customer-contacts/{id}` |
 | `listDisputeCases` | List dispute cases | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/bad-debt-relief`, `POST /customer-invoices/{id}/cancel`, and 6 more |
-| `createDisputeCase` | Open a dispute case on a customer's open items | `POST /disputes/new` |
+| `createDisputeCase` | Open a dispute case on a customer's open items | `POST /disputes/new`, `POST /receipts/{id}/dispute` |
 | `getDisputeCase` | Get a dispute case | `GET /disputes/{id}`, `POST /disputes/{id}/close`, `POST /disputes/{id}/resolve`, and 1 more |
 | `updateDisputeCase` | Assign a dispute case or note on it | `POST /disputes/{id}/update` |
 | `closeDisputeCase` | Close a dispute case as accepted or rejected | `POST /disputes/{id}/close` |
@@ -284,6 +284,17 @@ An operation without a screen is in one of four categories:
 | `listPromisesToPay` | List promises to pay | `GET /promises-to-pay` |
 | `createPromiseToPay` | Record a customer's promise to pay | `POST /promises-to-pay/new` |
 | `getPromiseToPay` | Get a promise to pay | `GET /promises-to-pay/{id}` |
+
+### Without a screen (6)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `listDunningRecipients` | List dunning e-mail addresses | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createDunningRecipient` | Add a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateDunningRecipient` | Change a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listDunningEmails` | List a dunning run's e-mails | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getDunningLetter` | Read a dunning notice written out as its letter | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `sendDunningRun` | E-mail a confirmed dunning run's notices | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## configuration
 
@@ -343,7 +354,7 @@ An operation without a screen is in one of four categories:
 
 ## controlling
 
-### With a screen (52)
+### With a screen (54)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -357,6 +368,7 @@ An operation without a screen is in one of four categories:
 | `reverseAllocationRun` | Reverse an allocation run | `POST /allocation-runs/{id}/reverse` |
 | `listCostCenterPlanActual` | List plan against actual by cost center | `GET /plan-actual` |
 | `listCostCenterPlanComparison` | Compare two planning versions by cost center | `GET /plan-comparison` |
+| `getHierarchyMarginLevelReport` | Read a company's margin levels by profit center hierarchy node | `GET /margin-report/nodes` |
 | `listInternalOrderBalances` | List an internal order's actual costs | `GET /internal-orders/{id}`, `POST /internal-orders/{id}/close`, `POST /internal-orders/{id}/release` |
 | `listInternalOrderSettlementRuns` | List settlement runs | `GET /settlement-runs` |
 | `startInternalOrderSettlementRun` | Start a settlement run | `POST /settlement-runs/new` |
@@ -393,19 +405,13 @@ An operation without a screen is in one of four categories:
 | `listProfitCenterPlanActual` | List plan against actual by profit center | `GET /plan-actual/profit-centers` |
 | `listProfitCenterPlanComparison` | Compare two planning versions by profit center | `GET /plan-comparison/profit-centers` |
 | `getProfitabilityReport` | Read a company's net revenue by profitability segment | `GET /profitability` |
+| `getSegmentMarginLevelReport` | Read a company's margin levels by profitability segment | `GET /margin-report/segments` |
 | `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | `GET /segment-margin` |
 | `listStatisticalKeyFigures` | List statistical key figures | `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, `GET /key-figures` |
 | `createStatisticalKeyFigure` | Create a statistical key figure | `POST /key-figures/new` |
 | `getStatisticalKeyFigure` | Get a statistical key figure | `GET /key-figures/{id}`, `GET /key-figures/{id}/post`, `POST /key-figures/{id}/post` |
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
-
-### Without a screen (2)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `getHierarchyMarginLevelReport` | Read a company's margin levels by profit center hierarchy node | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
-| `getSegmentMarginLevelReport` | Read a company's margin levels by profitability segment | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
 
 ## credit
 
@@ -491,7 +497,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 732 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 739 more |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 157 more |
 | `listPrincipals` | List principals | `GET /collector-assignments/new`, `POST /collector-assignments/new`, `GET /controls/new`, and 16 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
@@ -611,27 +617,22 @@ An operation without a screen is in one of four categories:
 
 ## leases
 
-### With a screen (10)
+### With a screen (12)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listLeaseContracts` | List lease contracts | `GET /leases` |
 | `createLeaseContract` | Create a lease contract as lessee | `POST /leases/new` |
-| `getLeaseContract` | Get a lease contract with its payments | `GET /leases/{id}`, `POST /leases/{id}/activate`, `GET /leases/{id}/edit`, and 1 more |
+| `getLeaseContract` | Get a lease contract with its payments | `GET /leases/{id}`, `POST /leases/{id}/activate`, `GET /leases/{id}/edit`, and 4 more |
 | `updateLeaseContract` | Correct a lease contract entered wrong | `POST /leases/{id}/edit` |
+| `listLeaseModifications` | List a lease contract's modifications and reassessments | `GET /leases/{id}/modifications` |
+| `createLeaseModification` | Modify or reassess a lease contract and remeasure it | `POST /leases/{id}/modify` |
 | `getLeaseSchedule` | Get a lease contract's schedule | `GET /leases/{id}`, `POST /leases/{id}/activate` |
 | `activateLeaseContract` | Activate a lease contract | `POST /leases/{id}/activate` |
 | `getLeaseLiabilitySplit` | Split the lease liability into current and non-current at a key date | `GET /lease-liability-split` |
 | `listLeaseRuns` | List lease runs | `GET /lease-runs` |
 | `createLeaseRun` | Run lease accounting for a company and a fiscal period | `POST /lease-runs/new` |
 | `getLeaseRun` | Get a lease run | `GET /lease-runs/{id}` |
-
-### Without a screen (2)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listLeaseModifications` | List a lease contract's modifications and reassessments | undecided | No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January. |
-| `createLeaseModification` | Modify or reassess a lease contract and remeasure it | undecided | No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January. |
 
 ## ledger
 
@@ -673,7 +674,7 @@ An operation without a screen is in one of four categories:
 | `openFiscalPeriod` | Open a fiscal period | `POST /close/periods/{id}/open` |
 | `unlockFiscalPeriod` | Request the unlock of a fiscal period | `POST /close/periods/{id}/unlock` |
 | `listGrIrBalances` | List GR/IR balances | `GET /close/checks`, `GET /purchasing/orders/{id}/match`, `GET /reports/gr-ir`, and 1 more |
-| `listHierarchies` | List hierarchies | `GET /center-balances`, `GET /center-balances/profit-centers`, `GET /center-changes`, and 7 more |
+| `listHierarchies` | List hierarchies | `GET /center-balances`, `GET /center-balances/profit-centers`, `GET /center-changes`, and 8 more |
 | `createHierarchy` | Create a hierarchy | `POST /hierarchies/new` |
 | `getHierarchy` | Get a hierarchy | `GET /center-changes/{id}`, `GET /cost-centers/new`, `POST /cost-centers/new`, and 11 more |
 | `getHierarchyNode` | Get a hierarchy node | `GET /hierarchies/{id}/nodes/{node}` |
@@ -775,7 +776,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 55 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 56 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -999,12 +1000,12 @@ An operation without a screen is in one of four categories:
 | `refundCustomerCreditMemo` | Pay a posted customer credit memo out to the customer | `POST /customer-invoices/{id}/refund` |
 | `reverseCustomerInvoice` | Reverse a customer invoice, credit memo or debit memo | `POST /customer-invoices/{id}/reverse` |
 | `listCustomerRefunds` | List customer refunds | `GET /customer-refunds` |
-| `createCustomerRefund` | Request a refund of a customer's credit balance | `POST /customer-refunds/new` |
+| `createCustomerRefund` | Request a refund of a customer's credit balance | `POST /customer-refunds/new`, `POST /receipts/{id}/refund` |
 | `getCustomerRefund` | Get a customer refund | `GET /customer-refunds/{id}`, `POST /customer-refunds/{id}/cancel` |
 | `cancelCustomerRefund` | Cancel a customer refund | `POST /customer-refunds/{id}/cancel` |
 | `listIncomingPayments` | List incoming payments applied | `GET /receipts` |
 | `createIncomingPayment` | Apply an incoming payment to a customer's open items | `POST /receipts/new` |
-| `getIncomingPayment` | Get an incoming payment applied | `GET /receipts/{id}`, `POST /receipts/{id}/applications/{no}/reset`, `GET /receipts/{id}/apply`, and 2 more |
+| `getIncomingPayment` | Get an incoming payment applied | `GET /receipts/{id}`, `POST /receipts/{id}/applications/{no}/reset`, `GET /receipts/{id}/apply`, and 4 more |
 | `applyIncomingPaymentOnAccount` | Apply an incoming payment's credit on account to open items | `POST /receipts/{id}/apply` |
 | `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | `POST /receipts/{id}/applications/{no}/reset` |
 | `resetIncomingPayment` | Undo an incoming payment applied to the wrong items | `POST /receipts/{id}/reset` |
@@ -1173,11 +1174,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 293 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 295 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 96 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 98 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

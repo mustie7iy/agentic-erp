@@ -33,10 +33,10 @@ func TestScrcollWhoAmIUnavailable(t *testing.T) {
 		status(t, name, b.get(path), http.StatusServiceUnavailable)
 	}
 	for name, path := range map[string]string{
-		"contact sent":  ui.CollNewPath(ui.CollContacts, nil),
-		"removal":       ui.CollRecordPath(ui.CollCollectors, ids.assignment.String()) + "/" + ui.CollRemove,
-		"case changed":  ui.DisputePath(uuid.NewString()) + "/" + ui.DisputeUpdate,
-		"memo refunded": ui.ArInvoicePath(uuid.NewString()) + "/refund",
+		"contact sent":   ui.CollNewPath(ui.CollContacts, nil),
+		"removal":        ui.CollRecordPath(ui.CollCollectors, ids.assignment.String()) + "/" + ui.CollRemove,
+		"case changed":   ui.DisputePath(uuid.NewString()) + "/" + ui.DisputeUpdate,
+		"relief claimed": ui.ArInvoicePath(uuid.NewString()) + "/bad-debt-relief",
 	} {
 		status(t, name, arPost(b, token, path, url.Values{}), http.StatusServiceUnavailable)
 	}
@@ -44,8 +44,9 @@ func TestScrcollWhoAmIUnavailable(t *testing.T) {
 
 // TestScrcollFormEdges: a contact's company that is no id, a collector's
 // customer not named, a dispute case's reason missing with its assignee
-// chosen and its customer not found again; a promise no longer there; the refunds' list offers a credit
-// memo request's refund only to a person who may ask for one.
+// chosen and its customer not found again; a promise no longer there; the
+// refunds' list (scr142's) offers a refund's request and a credit memo
+// request's refund only to a person who may ask for one.
 func TestScrcollFormEdges(t *testing.T) {
 	st := collRecStub(t, collRecPerms...)
 	// No customer is found again by its id: the case goes on with the id
@@ -74,11 +75,17 @@ func TestScrcollFormEdges(t *testing.T) {
 	status(t, "promise gone", b.get(ui.CollRecordPath(ui.CollPromises, collRecIDs.promise.String())), http.StatusNotFound)
 
 	_, mb, _ := stubStack(t, arDocsStub(t, "requested", arDocPerms...))
-	if !strings.Contains(mb.get(ui.CustomerRefundsPath).body, `href="`+ui.MemoRequestRefundsPath+`/new`) {
-		t.Error("a person who may ask for refunds: not offered a credit memo request's refund")
+	body := mb.get(ui.CustomerRefundsPath).body
+	for _, form := range []string{ui.MemoRequestRefundsPath + "/new", ui.CustomerRefundsPath + "/new"} {
+		if !strings.Contains(body, `href="`+form) {
+			t.Errorf("a person who may ask for refunds: got %s not offered", form)
+		}
 	}
 	_, rb, _ := stubStack(t, arDocsStub(t, "requested", permReadReceivables, permReadCompanies))
-	if strings.Contains(rb.get(ui.CustomerRefundsPath).body, ui.MemoRequestRefundsPath) {
-		t.Error("a person who may only read: offered a credit memo request's refund")
+	body = rb.get(ui.CustomerRefundsPath).body
+	for _, form := range []string{ui.MemoRequestRefundsPath + "/new", ui.CustomerRefundsPath + "/new"} {
+		if strings.Contains(body, form) {
+			t.Errorf("a person who may only read: got %s offered", form)
+		}
 	}
 }

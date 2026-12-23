@@ -81,28 +81,6 @@ func downPaymentPage(d gen.CustomerDownPayment, m me) *ui.ArDocPage {
 // arClearingStatuses are a down payment's clearing's statuses.
 var arClearingStatuses = map[string]i18n.Key{"active": i18n.ArDocInForce, "reset": i18n.ArDocReversed}
 
-// refundPage is a refund's page: how and when it is paid, the credit memo
-// it pays out, and its items.
-func refundPage(d gen.CustomerRefund, m me) *ui.ArDocPage {
-	dp := arPageOf(ui.ArRefunds, d.DocumentNumber, d.Status, d.CompanyCode, d.CompanyName, d.CustomerID, d.CustomerNumber, d.CustomerName,
-		d.Amount)
-	memo := ui.ArCell{}
-	if id, ok := d.CustomerInvoiceID.Get(); ok {
-		memo = invoiceCell(m, id, d.CustomerInvoiceNumber.Or(""))
-	}
-	dp.Facts = []ui.ArFact{{Label: i18n.ArDocRequestedOn, Cell: dayCell(d.RequestedOn)}, {Label: i18n.ArDocPaymentMethod, Cell: textCell(d.PaymentMethod)},
-		{Label: i18n.ArDocReference, Cell: textCell(d.Reference)}, {Label: i18n.ArDocMemoRefunded, Cell: memo},
-		{Label: i18n.ArDocPaymentRun, Cell: textCell(d.PaymentRunNumber)}, {Label: i18n.ArDocEntry, Cell: entryCell(m, d.JournalEntryID, d.JournalEntryNumber)},
-		{Label: i18n.ArDocPaidOn, Cell: ui.ArCell{Date: optionalDay(d.PaidOn)}}, {Label: i18n.ArDocCancelReason, Cell: textCell(d.CancelReason)}}
-	lines := &ui.ArLines{Caption: i18n.ArDocRefundItems, Columns: []i18n.Key{i18n.ArDocEntry, i18n.ArDocPostingDate, i18n.ArDocAmount}}
-	for _, it := range d.Items {
-		lines.Rows = append(lines.Rows, []ui.ArCell{entryCell(m, gen.NewOptUUID(it.JournalEntryID), gen.NewOptString(it.JournalEntryNumber)),
-			dayCell(it.PostingDate), moneyCell(it.Amount)})
-	}
-	dp.Lines = lines
-	return dp
-}
-
 // reliefPage is a bad debt relief's page: the invoice and the write-off
 // it relieves, the tax it recovered, in the invoice's currency and the
 // company's, and its entry.

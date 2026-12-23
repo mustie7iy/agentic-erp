@@ -53,7 +53,7 @@ type arDocs struct {
 	stack
 	f                                         fixture.Env
 	customer                                  uuid.UUID
-	invoice, draft, memo, refundMemo          string // posted invoice, draft, credit memos (one for the request, one for the memo's refund)
+	invoice, draft, memo                      string // posted invoice, draft, the credit memo whose item a refund's form pays
 	memoItem                                  string // the first credit memo's item, as the refund's form values it
 	requested, cancelled, received, reversing string // down payments
 	refund                                    string // requested
@@ -121,7 +121,6 @@ func (s *arDocs) documents(t *testing.T) {
 	r, _ := s.f.Must(201, "POST", "/v1/customer-refunds", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q,
 		"items": [{"fiscal_year": %s, "journal_entry_id": %q, "line_no": %s}]}`, s.f.DE, s.customer, ref[0], ref[1], ref[2]), "")
 	s.refund = r["id"].(string)
-	s.refundMemo = s.enter(t, "credit_memo", "10.00", true)["id"].(string)
 }
 
 // receipts imports n statements of a line of EUR 40.00 each, posted as
@@ -295,9 +294,10 @@ func downPaymentHeld(t *testing.T, s arDocs, id string) string {
 // amount that is none), received (a posting date that is none), cleared
 // against the invoice (an amount that is none), its clearing reversed,
 // another reversed and another cancelled (no reason); a refund of the
-// credit memo requested (a reference too long), another cancelled (no
-// reason); a credit memo refunded from its page (a reference too long)
-// and a credit memo request's (a number that names none); the draft
+// credit memo requested (a reference too long) and a credit memo
+// request's (a number that names none), each to the refund's page
+// (scr142's, whose roundtrips_refunds_test.go cancels one and refunds a
+// credit memo from its page); the draft
 // changed (an amount that is none); the payment's application undone (no
 // reason).
 func TestRoundTripsOfArDocs(t *testing.T) {
@@ -345,11 +345,6 @@ func TestRoundTripsOfArDocs(t *testing.T) {
 		read: reason(s.cancelled, dp(s.cancelled), "cancel_reason"), want: "cancelled Not needed any more", done: "It is cancelled.",
 		shown: []string{"Not needed any more"}, list: "/customer-down-payments?status=cancelled", listed: []string{"Cancelled"}})
 
-	refund := "/customer-refunds/" + s.refund
-	roundTrip(t, v, trip{route: "POST /customer-refunds/{id}/cancel", page: refund, form: "ar-cancel",
-		wrong: map[string]string{"reason": ""}, field: "reason", right: map[string]string{"reason": "The customer buys again"},
-		read: reason(s.refund, refund, "cancel_reason"), want: "cancelled The customer buys again", done: "It is cancelled.",
-		shown: []string{"The customer buys again"}, list: "/customer-refunds?status=cancelled", listed: []string{"Cancelled"}})
 	refunds := func(field, value string) func(t *testing.T) string {
 		return func(t *testing.T) string {
 			t.Helper()
@@ -359,15 +354,11 @@ func TestRoundTripsOfArDocs(t *testing.T) {
 	long := strings.Repeat("x", 41)
 	roundTrip(t, v, trip{route: "POST /customer-refunds/new", page: "/customer-refunds/new?legal_entity_id=" + de + "&customer=C4711", form: "coll-form",
 		wrong: map[string]string{"item": s.memoItem, "reference": long}, field: "reference", right: map[string]string{"reference": "Overpaid"},
-		read: refunds("reference", "Overpaid"), want: "requested 10.00 Overpaid", done: "It is requested.", shown: []string{"Overpaid", "10.00"},
-		list: "/customer-refunds?status=requested", listed: []string{"10.00"}})
-	roundTrip(t, v, trip{route: "POST /customer-invoices/{id}/refund", page: "/customer-invoices/" + s.refundMemo, form: "ar-refund",
-		wrong: map[string]string{"reference": long}, field: "reference", right: map[string]string{"reference": "Memo refund"},
-		read: refunds("reference", "Memo refund"), want: "requested 10.00 Memo refund", done: "It is requested.", shown: []string{"Memo refund"},
+		read: refunds("reference", "Overpaid"), want: "requested 10.00 Overpaid", done: "The refund is requested", shown: []string{"Overpaid", "10.00"},
 		list: "/customer-refunds?status=requested", listed: []string{"10.00"}})
 	roundTrip(t, v, trip{route: "POST /credit-memo-refunds/new", page: "/credit-memo-refunds/new?legal_entity_id=" + de, form: "coll-form",
 		wrong: map[string]string{"request": "CMR-NONE"}, field: "request", right: map[string]string{"request": s.creditRequest},
-		read: refunds("amount", "5.00"), want: "requested 5.00 " + s.creditMemoNumber, done: "It is requested.", shown: []string{"5.00"},
+		read: refunds("amount", "5.00"), want: "requested 5.00 " + s.creditMemoNumber, done: "The refund is requested", shown: []string{"5.00"},
 		list: "/customer-refunds?status=requested", listed: []string{"5.00"}})
 
 	roundTrip(t, v, trip{route: "POST /customer-invoices/{id}/edit", page: "/customer-invoices/" + s.draft + "/edit", form: "arinvoice-form",

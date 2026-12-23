@@ -34,7 +34,7 @@ type arReceipts struct {
 // withReceivables gives company 2000 a customer reconciliation account,
 // house bank MAIN's main and incoming payments accounts, statement lines
 // of up to 50.00 posted without approval, and the numbers incoming
-// payments and their clearing entries take.
+// payments and their clearing entries take, and the customer refunds' (withRefunds).
 func withReceivables(doc *config.Config) {
 	de := doc.Company("2000")
 	de.ChartOfAccounts = append(de.ChartOfAccounts,
@@ -57,6 +57,7 @@ func withReceivables(doc *config.Config) {
 			config.NumberRange{Company: "2000", DocumentType: "journal_dz", FiscalYear: y, First: 100000, Last: 999999},
 			config.NumberRange{Company: "2000", DocumentType: "incoming_payment", FiscalYear: y, Prefix: "IP", First: first, Last: first + 899999})
 	}
+	withRefunds(doc)
 }
 
 func newArReceipts(t *testing.T) arReceipts {
@@ -121,7 +122,8 @@ func checkArReceiptPages(t *testing.T, s arReceipts, langs []lang) {
 	browserCtx := browse(t)
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
-	paths := []string{"/receipts", "/receipts/unapplied?legal_entity_id=" + s.f.DE.String(), s.formPath(true), "/receipts/" + s.payment.String()}
+	paths := []string{"/receipts", "/receipts/unapplied?legal_entity_id=" + s.f.DE.String(), s.formPath(true), "/receipts/" + s.payment.String(),
+		"/customer-refunds"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

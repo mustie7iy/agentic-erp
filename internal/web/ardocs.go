@@ -15,20 +15,18 @@ import (
 
 // Receivables' documents without a screen until lane scrcoll (ADR-0063
 // As built V005, V011; ADR-0049 As built, bad debt relief; ADR-0085):
-// customer down payments and refunds, a list by company and a document's
-// page each, with the person's decisions on it (ardocs_actions.go), and
-// the bad debt reliefs' list and pages. A down payment and a refund are
-// requested on the records' forms (collforms.go); a relief is posted from
-// its invoice's page. The customer invoices' list links to the three
+// customer down payments, a list by company and a document's page each,
+// with the person's decisions on it (ardocs_actions.go), and the bad debt
+// reliefs' list and pages. A down payment, and a refund of a customer's
+// credit items or of a credit memo request, are requested on the records'
+// forms (collforms.go; the refunds' list and page are refunds.go's); a
+// relief is posted from its invoice's page. The customer invoices' list links to the three
 // lists. Who may do what is the API's to decide: the pages hide only what
 // the person's permissions do not hold (advisory, ADR-0052 §7).
 
-// The permissions the documents' writes hide by, their operations'
-// x-permissions.
-const (
-	permRequestDownPayments = "receivables.down_payment.request"
-	permRequestRefunds      = "receivables.refund.request"
-)
+// The permission a down payment's request hides by, its operation's
+// x-permission (a refund's is refunds.go's permRequestRefunds).
+const permRequestDownPayments = "receivables.down_payment.request"
 
 // arKind is what differs between the kinds: the list's and the page's
 // operations, the statuses the list has as tabs, and the permission that
@@ -40,19 +38,16 @@ type arKind struct {
 	request   string
 }
 
-// arKinds are the three kinds.
+// arKinds are the two kinds.
 var arKinds = map[string]arKind{
 	ui.ArDownPayments: {list: "listCustomerDownPayments", get: "getCustomerDownPayment", tabs: []string{"", "requested", "received", "cleared",
 		"cancelled", "reversed"}, statuses: map[string]i18n.Key{"requested": i18n.ArDocRequested, "received": i18n.ArDocReceived,
 		"cleared": i18n.ArDocCleared, "cancelled": i18n.ArDocCancelled, "reversed": i18n.ArDocReversed}, request: permRequestDownPayments},
-	ui.ArRefunds: {list: "listCustomerRefunds", get: "getCustomerRefund", tabs: []string{"", "requested", "paid", "cancelled"},
-		statuses: map[string]i18n.Key{"requested": i18n.ArDocRequested, "paid": i18n.ArDocPaid, "cancelled": i18n.ArDocCancelled},
-		request:  permRequestRefunds},
 	ui.ArReliefs: {list: "listBadDebtReliefs", get: "getBadDebtRelief"},
 }
 
 // arOrder is the kinds in the order they are routed.
-var arOrder = []string{ui.ArDownPayments, ui.ArRefunds, ui.ArReliefs}
+var arOrder = []string{ui.ArDownPayments, ui.ArReliefs}
 
 // arDocRoutes routes the documents' pages; routes.go's screenRoutes calls
 // it.
@@ -67,9 +62,7 @@ func (s *Server) arDocRoutes(route func(string, http.HandlerFunc)) {
 	doc := "GET " + ui.ArInvoicesPath + "/{id}/"
 	route(doc+ui.ArInvoiceEdit, s.signedIn(s.editArInvoice))
 	route("POST "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoiceEdit, s.signedIn(s.csrf(s.updateArInvoice)))
-	for _, verb := range []string{arInvoiceRefund, arInvoiceRelief} {
-		route("POST "+ui.ArInvoicesPath+"/{id}/"+verb, s.signedIn(s.csrf(s.arInvoiceAct(verb))))
-	}
+	route("POST "+ui.ArInvoicesPath+"/{id}/"+arInvoiceRelief, s.signedIn(s.csrf(s.postArRelief)))
 }
 
 // arDocScreens are the operations each of the documents' routes calls;
@@ -89,8 +82,6 @@ var arDocScreens = func() map[string][]Operation {
 	out["GET "+doc+ui.ArInvoiceEdit] = draft
 	out["POST "+doc+ui.ArInvoiceEdit] = append(append([]Operation{{ID: "updateCustomerInvoice", HiddenBy: permWriteArInvoices, HumanOnly: true}},
 		opArInvoiceLookups...), draft...)
-	out["POST "+doc+arInvoiceRefund] = append([]Operation{{ID: "refundCustomerCreditMemo", HiddenBy: permRequestRefunds, HumanOnly: true}},
-		opArInvoicePage...)
 	out["POST "+doc+arInvoiceRelief] = append([]Operation{{ID: "createBadDebtRelief", HiddenBy: permPostArInvoices, HumanOnly: true}},
 		opArInvoicePage...)
 	return out
@@ -118,12 +109,12 @@ func (s *Server) arDocList(kind string) func(http.ResponseWriter, *http.Request,
 		k, q := arKinds[kind], r.URL.Query()
 		listOf := func(v url.Values) string { return ui.ArDocListPath(kind, v) }
 		l := ui.ArDocList{Kind: kind, Status: q.Get(ui.FieldStatus), Companies: companyOptions(s.companies(r.Context(), m), q.Get(ui.FieldCompany)),
-			Links: arDocLinks(kind, m.may(permRequestRefunds))}
+			Links: arDocLinks(kind)}
 		if k.tabs != nil {
 			l.Tabs = statusTabsOf(listOf, q, k.tabs, k.statuses, i18n.InvoicesStatusAll)
 		}
 		if k.request != "" && m.may(k.request) {
-			l.New = ui.CollNewPath(arFormKind(kind), url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
+			l.New = ui.CollNewPath(ui.CollDownPayments, url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
 		}
 		status := http.StatusOK
 		company, token, valid := companyAndPage(q)
@@ -149,28 +140,16 @@ func (s *Server) arDocList(kind string) func(http.ResponseWriter, *http.Request,
 	}
 }
 
-// arFormKind is the records' form that requests a kind's document.
-func arFormKind(kind string) string {
-	if kind == ui.ArDownPayments {
-		return ui.CollDownPayments
-	}
-	return ui.CollRefunds
-}
-
-// arDocLinks are a list's links to the area's other lists, and the
-// refunds' to a credit memo request's refund when the person may ask for
-// one.
-func arDocLinks(kind string, mayRefund bool) []ui.ArLink {
+// arDocLinks are a list's links to the area's other lists, the customer
+// refunds' (refunds.go's) among them.
+func arDocLinks(kind string) []ui.ArLink {
 	var out []ui.ArLink
 	for _, other := range arOrder {
 		if other != kind {
 			out = append(out, ui.ArLink{Kind: other})
 		}
 	}
-	if kind == ui.ArRefunds && mayRefund {
-		out = append(out, ui.ArLink{Kind: ui.ArRequestRefund})
-	}
-	return out
+	return append(out, ui.ArLink{Kind: ui.ArRefunds})
 }
 
 // arTitle are a kind's list's title, refusal's title and document's
@@ -181,7 +160,6 @@ type arTitle struct{ title, refused, record i18n.Key }
 func arTitles(kind string) arTitle {
 	return map[string]arTitle{
 		ui.ArDownPayments: {i18n.ArDocDownPaymentsTitle, i18n.ArDocDownPaymentsRefused, i18n.ArDocDownPaymentTitle},
-		ui.ArRefunds:      {i18n.ArDocRefundsTitle, i18n.ArDocRefundsRefused, i18n.ArDocRefundTitle},
 		ui.ArReliefs:      {i18n.ArDocReliefsTitle, i18n.ArDocReliefsRefused, i18n.ArDocReliefTitle},
 	}[kind]
 }
@@ -195,8 +173,6 @@ func (s *Server) arPage(r *http.Request, kind string, company, invoice gen.OptUU
 	case ui.ArDownPayments:
 		return s.API.ListCustomerDownPayments(ctx, gen.ListCustomerDownPaymentsParams{LegalEntityID: company, Status: st, PageSize: size,
 			PageToken: token})
-	case ui.ArRefunds:
-		return s.API.ListCustomerRefunds(ctx, gen.ListCustomerRefundsParams{LegalEntityID: company, Status: st, PageSize: size, PageToken: token})
 	default:
 		return s.API.ListBadDebtReliefs(ctx, gen.ListBadDebtReliefsParams{LegalEntityID: company, CustomerInvoiceID: invoice, PageSize: size,
 			PageToken: token})
@@ -212,12 +188,6 @@ func arRows(kind string, res any) (rows []ui.ArDocRow, next gen.OptString, isPag
 			left := optionalAmount(d.LeftAmount)
 			rows = append(rows, ui.ArDocRow{Path: ui.ArDocPath(kind, d.ID.String()), Cells: []ui.ArCell{{Code: d.DocumentNumber},
 				partyOf(d.CustomerNumber, d.CustomerName), dayCell(d.DueDate), statusCell(kind, d.Status), moneyCell(d.Amount), {Money: left}}})
-		}
-		return rows, page.NextPageToken, true
-	case *gen.CustomerRefundPage:
-		for _, d := range page.Items {
-			rows = append(rows, ui.ArDocRow{Path: ui.ArDocPath(kind, d.ID.String()), Cells: []ui.ArCell{{Code: d.DocumentNumber},
-				partyOf(d.CustomerNumber, d.CustomerName), dayCell(d.RequestedOn), statusCell(kind, d.Status), moneyCell(d.Amount)}})
 		}
 		return rows, page.NextPageToken, true
 	case *gen.BadDebtReliefPage:
@@ -290,11 +260,6 @@ func (s *Server) arDoc(r *http.Request, m me, kind string, id uuid.UUID) (dp *ui
 		res, err = s.API.GetCustomerDownPayment(ctx, gen.GetCustomerDownPaymentParams{ID: id})
 		if got, ok := res.(*gen.GetCustomerDownPaymentOKHeaders); ok {
 			return downPaymentPage(got.Response, m), got.Response, got.ETag.Or(etag.Format(got.Response.Version)), res, err
-		}
-	case ui.ArRefunds:
-		res, err = s.API.GetCustomerRefund(ctx, gen.GetCustomerRefundParams{ID: id})
-		if got, ok := res.(*gen.GetCustomerRefundOKHeaders); ok {
-			return refundPage(got.Response, m), got.Response, got.ETag.Or(etag.Format(got.Response.Version)), res, err
 		}
 	default:
 		res, err = s.API.GetBadDebtRelief(ctx, gen.GetBadDebtReliefParams{ID: id})

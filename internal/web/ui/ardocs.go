@@ -13,8 +13,8 @@ import (
 
 // Receivables' documents without a screen until lane scrcoll (ADR-0063
 // As built V005, V011; ADR-0049 As built, bad debt relief; ADR-0085):
-// customer down payments, customer refunds and bad debt reliefs. Each is
-// a list by company, the latest first as the API orders it, and a
+// customer down payments and bad debt reliefs (the customer refunds'
+// list and page are refunds.go's). Each is a list by company, the latest first as the API orders it, and a
 // document's page with its facts, its lines and the person's decisions on
 // it, each an action form; the handlers say which cell holds what, and
 // the views draw them. Every amount is the API's, none added up here.
@@ -22,20 +22,17 @@ import (
 // The kinds of receivables document.
 const (
 	ArDownPayments = "down-payments"
-	ArRefunds      = "refunds"
 	ArReliefs      = "reliefs"
+	// ArRefunds is a list's link to the customer refunds' list
+	// (refunds.go's screen).
+	ArRefunds = "refunds"
 )
 
 // The lists' addresses; a document's page is under its list.
 const (
 	CustomerDownPaymentsPath = "/customer-down-payments"
-	CustomerRefundsPath      = "/customer-refunds"
 	BadDebtReliefsPath       = "/bad-debt-reliefs"
 )
-
-// ArRequestRefund is the form that refunds a credit memo request's
-// credit memo (refundCreditMemoRequest), linked from the refunds' list.
-const ArRequestRefund = "request-refund"
 
 // ArInvoiceEdit is the verb of a draft customer document's change, under
 // its page (updateCustomerInvoice).
@@ -52,14 +49,14 @@ type ArLink struct{ Kind string }
 
 // arLinkOf is the link.
 func arLinkOf(l ArLink) ds.Link {
-	if l.Kind == ArRequestRefund {
-		return ds.Link{Label: ds.M(i18n.ArDocRequestRefundLink), Href: CollNewPath(CollRequestRefund, nil), Standalone: true}
+	if l.Kind == ArRefunds {
+		return ds.Link{Label: ds.M(i18n.RefundTitle), Href: CustomerRefundsPath, Standalone: true}
 	}
 	return ds.Link{Label: ds.M(arTextsOf[l.Kind].title), Href: arPaths[l.Kind], Standalone: true}
 }
 
 // arPaths are the kinds' lists.
-var arPaths = map[string]string{ArDownPayments: CustomerDownPaymentsPath, ArRefunds: CustomerRefundsPath, ArReliefs: BadDebtReliefsPath}
+var arPaths = map[string]string{ArDownPayments: CustomerDownPaymentsPath, ArReliefs: BadDebtReliefsPath}
 
 // ArDocListPath is the kind's list with the query.
 func ArDocListPath(kind string, q url.Values) string { return listPath(arPaths[kind], q) }
@@ -79,9 +76,6 @@ var arTextsOf = map[string]arTexts{
 	ArDownPayments: {i18n.ArDocDownPaymentsTitle, i18n.ArDocDownPaymentsLead, i18n.ArDocDownPaymentsRefused, i18n.ArDocDownPaymentsEmpty,
 		i18n.ArDocDownPaymentsEmptyBody, i18n.ArDocDownPaymentsNew, i18n.ArDocDownPaymentTitle, "money-hand",
 		[]i18n.Key{i18n.ArDocNumber, i18n.CollectionCustomer, i18n.ArDocDueDate, i18n.CollectionStatus, i18n.ArDocAmount, i18n.ArDocLeft}},
-	ArRefunds: {i18n.ArDocRefundsTitle, i18n.ArDocRefundsLead, i18n.ArDocRefundsRefused, i18n.ArDocRefundsEmpty, i18n.ArDocRefundsEmptyBody,
-		i18n.ArDocRefundsNew, i18n.ArDocRefundTitle, "receipt-money",
-		[]i18n.Key{i18n.ArDocNumber, i18n.CollectionCustomer, i18n.ArDocRequestedOn, i18n.CollectionStatus, i18n.ArDocAmount}},
 	ArReliefs: {i18n.ArDocReliefsTitle, i18n.ArDocReliefsLead, i18n.ArDocReliefsRefused, i18n.ArDocReliefsEmpty, i18n.ArDocReliefsEmptyBody, "",
 		i18n.ArDocReliefTitle, "scales",
 		[]i18n.Key{i18n.ArDocInvoice, i18n.CollectionCustomer, i18n.ArDocPostingDate, i18n.ArDocWrittenOff, i18n.ArDocTaxRecovered}},
@@ -129,7 +123,7 @@ func arTone(raw string) string {
 		return ds.Warning
 	case "received", "posted":
 		return ds.Info
-	case "cleared", "paid":
+	case "cleared":
 		return ds.Success
 	default:
 		return ds.Neutral

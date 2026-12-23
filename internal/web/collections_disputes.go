@@ -146,6 +146,12 @@ func disputeView(c gen.DisputeCase, m me) ui.DisputeCaseView {
 	if m.may(permReadSuppliers) {
 		v.CustomerPath = ui.CustomerPath(c.CustomerID.String())
 	}
+	if payment, ok := c.IncomingPaymentID.Get(); ok {
+		v.Payment = c.IncomingPaymentNumber.Or("")
+		if m.may(permReadReceivables) {
+			v.PaymentPath = arReceiptPath(payment)
+		}
+	}
 	for _, it := range c.Items {
 		item := ui.DisputeItem{No: it.ItemNo, Document: it.DocumentNumber, Reference: it.Reference.Or(""), Disputed: moneyOf(it.DisputedAmount),
 			LocalDisputed: moneyOf(it.LocalDisputedAmount), Accepted: optionalAmount(it.AcceptedAmount), MemoNumber: it.CreditMemoNumber.Or("")}

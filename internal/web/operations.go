@@ -421,7 +421,7 @@ var Screens = func() map[string][]Operation {
 	// salesorders.go, orderentry.go, billing.go, arinvoices.go,
 	// arreceipts.go, receivables.go, collections.go).
 	for _, lane := range []map[string][]Operation{customerScreens, quotationScreens, salesOrderScreens, orderEntryScreens, billingScreens,
-		arInvoiceScreens, arReceiptScreens, receivableScreens, collectionScreens} {
+		arInvoiceScreens, arReceiptScreens, receivableScreens, collectionScreens, refundScreens} {
 		maps.Copy(screens, lane)
 	}
 	// And the Stock and supply lanes of batch 120 (outbound.go, stock.go,
@@ -435,13 +435,13 @@ var Screens = func() map[string][]Operation {
 	// profitcenters.go, hierarchies.go, costplans.go, coreports.go,
 	// intorders.go, settlements.go, allocations.go).
 	for _, lane := range []map[string][]Operation{centerScreens, profitCtrScreens, hierScreens, costPlanScreens, coReportScreens,
-		intOrderScreens, settleScreens, allocScreens} {
+		intOrderScreens, settleScreens, allocScreens, coLevelsScreens} {
 		maps.Copy(screens, lane)
 	}
 	// And the lanes of batch 122 (fixedassets.go, assetpostings.go,
 	// deprruns.go, leases.go, savedreports.go, revrec.go, assetretire.go,
 	// metrics.go, explore.go).
-	for _, lane := range []map[string][]Operation{fixedAssetScreens, assetPostScreens, deprRunScreens, leaseScreens, savedRepScreens,
+	for _, lane := range []map[string][]Operation{fixedAssetScreens, assetPostScreens, deprRunScreens, leaseScreens, leaseModScreens, savedRepScreens,
 		revRecScreens, assetRetScreens, metricScreens, exploreScreens} {
 		maps.Copy(screens, lane)
 	}

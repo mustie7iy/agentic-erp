@@ -46,6 +46,8 @@ var testSupport = map[string]bool{
 	"platform/authn/authntest": true, "platform/natsbus/natstest": true, "platform/tlsconf/tlstest": true,
 	"platform/blobstore/blobstoretest": true, "platform/fieldcrypt/kmstest": true, "platform/sftpclient/sftptest": true,
 	"platform/sftpclient/sftptest/sftpstub":    true, // the walkthrough's stand-in SFTP server, built from the test double
+	"platform/smtpclient/smtptest":             true,
+	"platform/smtpclient/smtptest/smtpstub":    true, // the walkthrough's stand-in mail server, built from the test double
 	"platform/natsbus/natstest/natsstub":       true, // the walkthrough's event bus, the tests' embedded JetStream
 	"platform/webhook/webhooktest/webhookstub": true, // the walkthrough's webhook subscriber
 	"platform/authn/authntest/signinstub":      true, // the try-out's sign-in service, built from the tests' identity provider

@@ -17,7 +17,7 @@ import (
 // The decisions on a receivables document (lane scrcoll): a down
 // payment received as a receipt waiting on the house bank's account,
 // cleared against a posted invoice, its latest clearing reversed, its
-// receipt reversed, or the request cancelled; a refund cancelled. Each is
+// receipt reversed, or the request cancelled. Each is
 // offered in the statuses the API takes it in, to a person whose
 // permissions hold its operation's, at the document's ETag with the
 // form's own key; the API decides.
@@ -54,8 +54,6 @@ var arActions = []arAction{
 		danger: true, title: i18n.ArDocReverseTitle, help: i18n.ArDocReverseHint, button: i18n.ArDocReverseButton, done: "reversed"},
 	{kind: ui.ArDownPayments, verb: "cancel", op: "cancelCustomerDownPayment", perm: permRequestDownPayments, statuses: []string{"requested"},
 		danger: true, title: i18n.ArDocCancelTitle, help: i18n.ArDocCancelHint, button: i18n.ArDocCancelButton, done: "cancelled"},
-	{kind: ui.ArRefunds, verb: "cancel", op: "cancelCustomerRefund", perm: permRequestRefunds, statuses: []string{"requested"},
-		danger: true, title: i18n.ArDocRefundCancelTitle, help: i18n.ArDocRefundCancelHint, button: i18n.ArDocRefundCancelButton, done: "cancelled"},
 }
 
 // arDocDone are the notices of what was just done to a document.
@@ -225,13 +223,10 @@ func (s *Server) arAct(a arAction) func(http.ResponseWriter, *http.Request, *per
 }
 
 // arDoneAnswer says whether the answer is the decision taken: the down
-// payment's decisions all answer with one type, the refund's with its own.
+// payment's decisions all answer with one type.
 func arDoneAnswer(res any) bool {
-	switch res.(type) {
-	case *gen.CancelCustomerDownPaymentOKHeaders, *gen.CancelCustomerRefundOKHeaders:
-		return true
-	}
-	return false
+	_, ok := res.(*gen.CancelCustomerDownPaymentOKHeaders)
+	return ok
 }
 
 // arSend checks what was typed and sends the decision; sent is false,
@@ -291,7 +286,7 @@ func arClearBody(r *http.Request, t *arDocTyped, posting gen.OptDate) gen.Custom
 }
 
 // arSendReason sends a decision taken with a reason: a down payment's
-// cancellation or reversal, a refund's cancellation.
+// cancellation or reversal.
 func (s *Server) arSendReason(r *http.Request, a arAction, id uuid.UUID, ifMatch, key string, t *arDocTyped) (any, error, bool) {
 	reason := t.values[fieldArReason]
 	why := reasonError(reason, true)
@@ -307,11 +302,8 @@ func (s *Server) arSendReason(r *http.Request, a arAction, id uuid.UUID, ifMatch
 	case ui.ArDownPayments + " reverse":
 		res, err := s.API.ReverseCustomerDownPayment(ctx, body, gen.ReverseCustomerDownPaymentParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
 		return res, err, true
-	case ui.ArDownPayments + " cancel":
+	default: // the down payment's cancellation
 		res, err := s.API.CancelCustomerDownPayment(ctx, body, gen.CancelCustomerDownPaymentParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
-		return res, err, true
-	default:
-		res, err := s.API.CancelCustomerRefund(ctx, body, gen.CancelCustomerRefundParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
 		return res, err, true
 	}
 }

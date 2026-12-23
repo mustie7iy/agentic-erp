@@ -72,7 +72,7 @@ func (s *Server) arReceiptUndo(w http.ResponseWriter, r *http.Request, p *person
 	}
 	if why != "" {
 		t.fail(ui.FieldComment, why)
-		s.showArReceipt(w, r, p, m, id, http.StatusUnprocessableEntity, ui.ArReceiptResetForm{}, nil, t)
+		s.showArReceipt(w, r, p, m, id, http.StatusUnprocessableEntity, arReceiptTyped{undo: t}, nil)
 		return
 	}
 	res, err := s.API.ResetIncomingPaymentApplication(r.Context(), &gen.IncomingPaymentReset{Reason: reason},
@@ -82,6 +82,6 @@ func (s *Server) arReceiptUndo(w http.ResponseWriter, r *http.Request, p *person
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "resetIncomingPaymentApplication", res, err); show {
-		s.showArReceipt(w, r, p, m, id, int(prob.Status), ui.ArReceiptResetForm{}, explainIn(arReceiptProblems, i18n.ArDocUndoRefused, prob, m), t)
+		s.showArReceipt(w, r, p, m, id, int(prob.Status), arReceiptTyped{undo: t}, explainIn(arReceiptProblems, i18n.ArDocUndoRefused, prob, m))
 	}
 }

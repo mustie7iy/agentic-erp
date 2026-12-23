@@ -32,35 +32,15 @@ func writtenOff(entry, writeOff uuid.UUID) *gen.DisputeCasePage {
 	return &gen.DisputeCasePage{Items: []gen.DisputeCase{*c, *other}}
 }
 
-// TestArInvoiceMoreStubbed: a posted credit memo offers its refund, a
-// posted invoice written off its relief and its reliefs' list, a draft
-// its change; each sent with what was typed, done to the document made;
-// what is wrong stays on the page; the API's refusal; the cases unread
-// leave no relief to offer.
+// TestArInvoiceMoreStubbed: a posted invoice written off offers its
+// relief and its reliefs' list, sent with what was typed, done to the
+// relief made; what is wrong stays on the page; the API's refusal; a
+// form that is not the page's, or no id; the cases unread leave no relief
+// to offer. A posted credit memo's refund is refunds.go's (scr142).
 func TestArInvoiceMoreStubbed(t *testing.T) {
 	id, company, entry, writeOff := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	perms := append([]string{permRequestRefunds, permReadDisputes}, arEverything...)
-	memo := arDocStub(perms, arInvoiceJSON(id, company, "credit_memo", "posted", arPostedWith(entry)), `{"items":[]}`, `{"items":[]}`, company)
-	var sent string
-	memo.routes["POST /v1/customer-invoices/"] = func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body) // a test's own stub: a short body
-		sent = r.URL.Path + " " + r.Header.Get("If-Match") + " " + string(body)
-		answer(http.StatusCreated, mustJSON(t, arRefundOf("requested")))(w, r)
-	}
-	_, b, token := stubStack(t, memo)
 	path := ui.ArInvoicePath(id.String())
-	holds(t, "the memo", b.get(path).page(t).mainText(), "Refund the credit memo", "Request the refund")
-	done := arPost(b, token, path+"/refund", url.Values{"payment_method": {"T"}, "reference": {"Ref 1"}})
-	if done.status != http.StatusSeeOther || !strings.HasSuffix(done.location(), arDocIDs.refund.String()+"?done=requested") {
-		t.Errorf("refund: got %d to %q, want the refund's page", done.status, done.location())
-	}
-	holds(t, "the refund sent", sent, ":refund", `"2"`, `"payment_method":"T"`, `"reference":"Ref 1"`)
-	status(t, "reference too long", arPost(b, token, path+"/refund", url.Values{"reference": {strings.Repeat("x", 41)}}), http.StatusUnprocessableEntity)
-	memo.routes["POST /v1/customer-invoices/"] = answer(409, problemJSON(409, "receivables.not_refundable"))
-	status(t, "refund refused", arPost(b, token, path+"/refund", url.Values{}), http.StatusConflict)
-	status(t, "no id", arPost(b, token, "/customer-invoices/x/refund", url.Values{}), http.StatusNotFound)
-	status(t, "not the page's form", arPost(b, token, path+"/refund", url.Values{"if_match": {""}}), http.StatusBadRequest)
-
 	inv := arDocStub(perms, arInvoiceJSON(id, company, "invoice", "posted", arPostedWith(entry)), `{"items":[]}`, `{"items":[]}`, company)
 	inv.routes["GET /v1/dispute-cases"] = answerOf(t, writtenOff(entry, writeOff))
 	reliefs := &bodies{}
@@ -91,6 +71,8 @@ func TestArInvoiceMoreStubbed(t *testing.T) {
 	inv.routes["POST /v1/bad-debt-reliefs"] = answer(409, problemJSON(409, "ledger.period_not_open"))
 	status(t, "relief refused", arPost(ib, itoken, path+"/bad-debt-relief", url.Values{"write_off": {writeOff.String()}, "tax_code": {"S5"}}),
 		http.StatusConflict)
+	status(t, "no id", arPost(ib, itoken, "/customer-invoices/x/bad-debt-relief", url.Values{}), http.StatusNotFound)
+	status(t, "not the page's form", arPost(ib, itoken, path+"/bad-debt-relief", url.Values{"if_match": {""}}), http.StatusBadRequest)
 	inv.routes["GET /v1/dispute-cases"] = answer(503, problemJSON(503, "platform.unavailable"))
 	if body := ib.get(path).body; strings.Contains(body, "/bad-debt-relief\"") {
 		t.Error("the cases unread: got the relief offered")

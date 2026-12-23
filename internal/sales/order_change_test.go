@@ -184,7 +184,10 @@ func TestOrderChangePricedAgain(t *testing.T) {
 
 // TestOrderChangeCreditCheck: a change that raises a confirmed order's
 // value beyond the customer's limit blocks it again, even after a
-// release; a lower one leaves the block as it is (T78d acceptance).
+// release (T78d acceptance); a change that moves a blocked order's value
+// checks it again whole (V063): still over the limit it stays blocked,
+// published once, its block keeping its day and taking the value checked;
+// within it, the block is lifted and the change says so.
 func TestOrderChangeCreditCheck(t *testing.T) {
 	e := setup(t)
 	buyer := e.buyer(t, "BP70000050", "100.00")
@@ -194,21 +197,73 @@ func TestOrderChangeCreditCheck(t *testing.T) {
 	fields(t, within, map[string]any{"credit_block": "none"})
 	over, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 11 EA", "")), `"3"`)
 	fields(t, over, map[string]any{"credit_block": "blocked"})
-	if ev := e.events(t, "sales_order_credit_blocked", "sales_order_id", id); len(ev) != 1 {
-		t.Errorf("SalesOrderCreditBlocked: got %d, want 1", len(ev))
+	record := func() (at time.Time, gross string) {
+		pgtest.Scan(t, `SELECT coalesce(credit_blocked_at, 'epoch'), coalesce(credit_block_gross::text, '') FROM sales.sales_order WHERE id = $1`,
+			[]any{id}, &at, &gross)
+		return at, gross
 	}
-	lower, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 9 EA", "")), `"4"`)
-	fields(t, lower, map[string]any{"credit_block": "blocked"})
-	e.Must(200, "POST", "/v1/sales-orders/"+id+":releaseCreditBlock", "", `"5"`)
-	again, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 12 EA", "")), `"6"`)
+	blockedAt, grossAt11 := record()
+	higher, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 12 EA", "")), `"4"`)
+	fields(t, higher, map[string]any{"credit_block": "blocked"})
+	if at, gross := record(); !at.Equal(blockedAt) || gross == grossAt11 {
+		t.Errorf("the block's record after a raise while blocked: got %v and %s, want the day kept (%v) and a value above %s", at, gross, blockedAt, grossAt11)
+	}
+	if ev := e.events(t, "sales_order_credit_blocked", "sales_order_id", id); len(ev) != 1 {
+		t.Errorf("SalesOrderCreditBlocked: got %d, want 1, an order blocked already is not announced again", len(ev))
+	}
+	lower, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 9 EA", "")), `"5"`)
+	fields(t, lower, map[string]any{"credit_block": "none"})
+	if at, gross := record(); !at.Equal(time.Unix(0, 0)) || gross != "" {
+		t.Errorf("the block's record once lifted: got %v and %q, want none", at, gross)
+	}
+	lifted, _ := e.Must(200, "GET", "/v1/sales-orders/"+id+"/changes?order_by=change_no%20desc&page_size=1", "", "")
+	fields(t, items(t, lifted)[0], map[string]any{"change_no": float64(4), "credit_block_before": "blocked", "credit_block_after": "none"})
+	e.Must(200, "POST", changing(id), changeBody("", itemChange("1 11 EA", "")), `"6"`)
+	e.Must(200, "POST", "/v1/sales-orders/"+id+":releaseCreditBlock", "", `"7"`)
+	again, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 12 EA", "")), `"8"`)
 	fields(t, again, map[string]any{"credit_block": "blocked"})
 	if _, ok := again["credit_released_by"]; ok {
 		t.Errorf("credit_released_by: got %v, want none once blocked again", again["credit_released_by"])
 	}
+	if ev := e.events(t, "sales_order_credit_blocked", "sales_order_id", id); len(ev) != 3 {
+		t.Errorf("SalesOrderCreditBlocked: got %d, want 3: at 11, at 11 again after the lift, at 12 after the release", len(ev))
+	} else if ev[2]["occasion"] != "change" {
+		t.Errorf("occasion: got %v, want change", ev[2]["occasion"])
+	}
 	page, _ := e.Must(200, "GET", "/v1/sales-orders/"+id+"/changes?order_by=change_no%20desc&page_size=1", "", "")
-	fields(t, items(t, page)[0], map[string]any{"change_no": float64(4), "credit_block_before": "released", "credit_block_after": "blocked"})
+	fields(t, items(t, page)[0], map[string]any{"change_no": float64(6), "credit_block_before": "released", "credit_block_after": "blocked"})
 	next, _ := e.Must(200, "GET", "/v1/sales-orders/"+id+"/changes?order_by=change_no%20desc&page_size=1&page_token="+page["next_page_token"].(string), "", "")
-	fields(t, items(t, next)[0], map[string]any{"change_no": float64(3)})
+	fields(t, items(t, next)[0], map[string]any{"change_no": float64(5)})
+}
+
+// TestBlockedOrderBilledInPart: a change of an order blocked for credit
+// checks again only what is open of it, its billed part being the
+// customer's open item already (V063): a cut that brings the open part
+// within the limit lifts the block, though the whole order with its open
+// item is over it.
+func TestBlockedOrderBilledInPart(t *testing.T) {
+	e := setup(t)
+	buyer := e.buyer(t, "BP70000054", "100.00")
+	placed := e.placed(t, buyer, e.item(line{quantity: "5"}), e.item(line{quantity: "5"}))
+	id := placed["id"].(string)
+	e.Must(201, "POST", deliveries(id), delivered(placed["order_date"].(string), "1 5 EA"), "")
+	doc, _ := e.Must(201, "POST", billings, bill(id, ""), "")
+	e.Must(200, "POST", posting(doc["id"].(string)), "", `"1"`)
+	if x := e.exposed(t, buyer); x != "50.00 EUR + 1 order(s) 50.00 EUR = 100.00 EUR, within true" {
+		t.Fatalf("exposure once item 1 is billed: got %s, want its open item and item 2 open", x)
+	}
+	_, tag := e.Must(200, "GET", "/v1/sales-orders/"+id, "", "")
+	over, tag := e.Must(200, "POST", changing(id), changeBody("", itemChange("2 6 EA", "")), tag)
+	fields(t, over, map[string]any{"credit_block": "blocked"})
+	cut, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("2 5 EA", "")), tag)
+	fields(t, cut, map[string]any{"credit_block": "none"})
+	var amount, exposure string
+	pgtest.Scan(t, `SELECT detail->'credit_check'->'amount'->>'amount', detail->'credit_check'->'exposure'->>'amount' FROM audit.audit_event
+		WHERE tenant_id = $1 AND object_id = $2 AND action = 'sales.sales_order.change' ORDER BY seq DESC LIMIT 1`,
+		[]any{e.Tenant.ID, id}, &amount, &exposure)
+	if amount+" "+exposure != "50.00 50.00" {
+		t.Errorf("the check of the cut: got %s %s, want 50.00 open of the order with the open item's 50.00", amount, exposure)
+	}
 }
 
 // TestOrderChangeTooLarge: a change whose items add up to more than an

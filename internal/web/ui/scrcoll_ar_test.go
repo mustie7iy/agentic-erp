@@ -17,7 +17,7 @@ import (
 func scrcollArComponents() map[string]templ.Component {
 	r := refusal()
 	out := map[string]templ.Component{}
-	for _, kind := range []string{ArDownPayments, ArRefunds, ArReliefs} {
+	for _, kind := range []string{ArDownPayments, ArReliefs} {
 		out["ArDocs "+kind] = ArDocs(signedIn(), arDocListOf(kind))
 		out["ArDocs refused "+kind] = ArDocs(signedIn(), ArDocList{Kind: kind, Refusal: &r})
 		out["ArDocs invalid "+kind] = ArDocs(signedIn(), ArDocList{Kind: kind, Invalid: true})
@@ -36,7 +36,7 @@ func scrcollArComponents() map[string]templ.Component {
 	}
 	ip := arInvoicePage(true)
 	ip.Edit, ip.Reliefs = "/customer-invoices/1/edit", "/bad-debt-reliefs?customer_invoice_id=1"
-	ip.More = []ArAction{arActionOf("ar-refund", false)}
+	ip.More = []ArAction{arActionOf("ar-bad-debt-relief", false)}
 	out["ArInvoice more"] = ArInvoice(signedIn(), ip)
 	f := arInvoiceForm(true)
 	f.Edit = &ArInvoiceDraft{Number: "D-1", ETag: `"3"`, Company: "c1", CompanyName: "Acme GmbH", Kind: Label{Key: i18n.ArInvoiceKindInvoice}}
@@ -48,6 +48,8 @@ func scrcollArComponents() map[string]templ.Component {
 	undo := arActionOf("arreceipt-undo", true)
 	rp.Undo = &undo
 	out["ArReceipt undo"] = ArReceipt(signedIn(), rp)
+	out["CustomerRefunds forms"] = CustomerRefunds(signedIn(), CustomerRefundList{New: CollNewPath(CollRefunds, nil),
+		RequestRefund: CollNewPath(CollRequestRefund, nil)})
 	return out
 }
 
@@ -57,7 +59,7 @@ func arDocListOf(kind string) ArDocList {
 	amount := Money{"100.00", "EUR"}
 	return ArDocList{Kind: kind, Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: "/x", Current: true}}, Companies: []Option{{"c1", "Acme", true}},
 		Hidden: []ds.Hidden{ArHidden(FieldArInvoiceID, "i1")}, New: CollNewPath(kind, nil),
-		Links: []ArLink{{Kind: ArRefunds}, {Kind: ArRequestRefund}},
+		Links: []ArLink{{Kind: ArRefunds}, {Kind: ArReliefs}},
 		Rows: []ArDocRow{{Path: "/x/1", Cells: []ArCell{{Code: "200001", Href: "/x/1"}, {Party: &PartyName{"BP1", "Southwind"}}, {Date: &collDay},
 			{Status: &Label{Key: i18n.CollRecActive, Raw: "requested"}}, {Money: &amount}, {Text: "note"}, {}}}},
 		More: "/x?page=2"}
@@ -87,7 +89,7 @@ func arActionOf(id string, danger bool) ArAction {
 	return ArAction{ID: id, Action: "/x/1/" + id, CSRF: "c", ETag: `"2"`, Key: "k", Title: i18n.ArDocUndoTitle, Help: i18n.ArDocUndoHint,
 		Button: i18n.ArDocUndoButton, Danger: danger, Currency: "EUR", Fields: []ArField{
 			{Kind: ds.SelectField, Name: "receipt", Label: i18n.ArDocWriteOff, Options: []Option{{"o1", "Receipt 1", false}}, Value: "o1"},
-			{Kind: ds.TextField, Name: "reason", Label: i18n.ArDocReference, Help: i18n.ArDocMemoReferenceHint, Error: i18n.CollRecTooLong},
+			{Kind: ds.TextField, Name: "reason", Label: i18n.ArDocReference, Help: i18n.ArDocPaymentMethodHint, Error: i18n.CollRecTooLong},
 			{Kind: ds.TextField, Name: "amount", Label: i18n.ArDocAmount, Unit: "EUR", Optional: true}}}
 }
 
@@ -101,15 +103,16 @@ func TestScrcollArViews(t *testing.T) {
 		want []string
 	}{
 		"down payments": {c["ArDocs down-payments"], []string{"Customer down payments", `href="/customer-down-payments/new"`, `name="customer_invoice_id"`,
-			`href="/credit-memo-refunds/new"`, "100.00", "200001"}},
+			`href="/customer-refunds"`, `href="/bad-debt-reliefs"`, "100.00", "200001"}},
 		"reliefs":  {c["ArDocs reliefs"], []string{"Bad debt reliefs"}},
 		"document": {c["ArDoc down-payments"], []string{`action="/x/1/ar-receive"`, `name="if_match"`, `name="currency" type="hidden" value="EUR"`, "This is too long."}},
-		"refusal":  {c["ArDoc bare refunds"], []string{"200001"}},
-		"invoice":  {c["ArInvoice more"], []string{`href="/customer-invoices/1/edit"`, `href="/bad-debt-reliefs?customer_invoice_id=1"`, `action="/x/1/ar-refund"`}},
+		"refusal":  {c["ArDoc bare reliefs"], []string{"200001"}},
+		"invoice":  {c["ArInvoice more"], []string{`href="/customer-invoices/1/edit"`, `href="/bad-debt-reliefs?customer_invoice_id=1"`, `action="/x/1/ar-bad-debt-relief"`}},
 		"draft": {c["NewArInvoice draft"], []string{"Change the draft", "D-1", `name="if_match" type="hidden" value="&#34;3&#34;"`, `name="legal_entity_id" type="hidden" value="c1"`,
 			"Acme GmbH"}},
-		"receipt":      {c["ArReceipt undo"], []string{"Applications of the credit on account", "In force", "1400002", `action="/x/1/arreceipt-undo"`}},
-		"request form": {c["NewCollRecord request-refund fresh"], []string{`href="/customer-refunds"`}},
+		"receipt":        {c["ArReceipt undo"], []string{"Applications of the credit on account", "In force", "1400002", `action="/x/1/arreceipt-undo"`}},
+		"request form":   {c["NewCollRecord request-refund fresh"], []string{`href="/customer-refunds"`}},
+		"refunds' forms": {c["CustomerRefunds forms"], []string{`href="/customer-refunds/new"`, `href="/credit-memo-refunds/new"`}},
 	} {
 		var b strings.Builder
 		if err := tc.c.Render(ctx, &b); err != nil {

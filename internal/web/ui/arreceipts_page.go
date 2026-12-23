@@ -29,8 +29,8 @@ func arReceiptDocument(rp ArReceiptPage) ds.DocumentPage {
 		notices = append(notices, ds.Message{Tone: ds.Warning, ID: "arreceipt-reset", Title: ds.M(i18n.ArReceiptStatusReset), Body: ds.M(i18n.ArReceiptResetNote)})
 	}
 	var body []templ.Component
-	if rp.Reset != nil { // the decision first, as one row (polish 2)
-		body = append(body, ds.Decisions{Label: ds.M(i18n.ArReceiptResetTitle), Forms: []ds.ActionForm{arReceiptResetForm(*rp.Reset)}})
+	if forms := arReceiptDecisions(rp); len(forms) > 0 { // the decisions first, as one row (polish 2)
+		body = append(body, ds.Decisions{Label: ds.M(i18n.ArReceiptResetTitle), Forms: forms})
 	}
 	if rp.Undo != nil {
 		body = append(body, ds.Decisions{Label: ds.M(i18n.ArDocUndoTitle), Forms: []ds.ActionForm{arActionForm(*rp.Undo)}})
@@ -55,6 +55,27 @@ func arReceiptDocument(rp ArReceiptPage) ds.DocumentPage {
 		Notice: ds.Group(notices...),
 		Body:   ds.Group(body...),
 	}
+}
+
+// arReceiptDecisions are the person's decisions on the payment: a dispute
+// case on what it paid short and a refund of its credit on account
+// (batch 142's screens), then its reset.
+func arReceiptDecisions(rp ArReceiptPage) []ds.ActionForm {
+	var forms []ds.ActionForm
+	if d := rp.Dispute; d != nil {
+		field := commentField("arreceipt-dispute-text", i18n.ShortDisputeReason, i18n.ShortDisputeReasonHint, d.Reason, d.ReasonError)
+		field.Required = true
+		forms = append(forms, ds.ActionForm{ID: "arreceipt-dispute", Action: d.Action, CSRF: d.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: d.Key}},
+			Help: ds.M(i18n.ShortDisputeHelp), Fields: []ds.Field{field},
+			Submit: ds.Button{Label: ds.M(i18n.ShortDisputeButton), Icon: "scales", Attrs: templ.Attributes{"id": "arreceipt-dispute-button"}}})
+	}
+	if rp.Refund != nil {
+		forms = append(forms, refundOfferForm("arreceipt-refund", *rp.Refund, i18n.RefundOnAccountHelp))
+	}
+	if rp.Reset != nil {
+		forms = append(forms, arReceiptResetForm(*rp.Reset))
+	}
+	return forms
 }
 
 // arReceiptTone is the tone of a payment's status; the word says it.

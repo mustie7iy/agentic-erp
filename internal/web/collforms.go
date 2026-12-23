@@ -321,7 +321,7 @@ func (s *Server) collCreate(kind string) func(http.ResponseWriter, *http.Request
 // credit memo request's refund is a refund.
 func collCreatedPath(kind string, id uuid.UUID) string {
 	if kind == ui.CollRequestRefund {
-		return ui.ArDocPath(ui.ArRefunds, id.String())
+		return ui.CustomerRefundPath(id.String())
 	}
 	return ui.CollRecordPath(kind, id.String())
 }

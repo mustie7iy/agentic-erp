@@ -131,10 +131,8 @@ var formLedger = map[string]evidence{
 	"POST /customer-invoices/{id}/cancel":                         {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customer-invoices/{id}/edit":                           {accepted: "TestRoundTripsOfArDocs", refused: "TestRoundTripsOfArDocs", trip: true},
 	"POST /customer-invoices/{id}/post":                           {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
-	"POST /customer-invoices/{id}/refund":                         {accepted: "TestRoundTripsOfArDocs", refused: "TestRoundTripsOfArDocs", trip: true},
 	"POST /customer-invoices/{id}/reverse":                        {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customer-refunds/new":                                  {accepted: "TestRoundTripsOfArDocs", refused: "TestRoundTripsOfArDocs", trip: true},
-	"POST /customer-refunds/{id}/cancel":                          {accepted: "TestRoundTripsOfArDocs", refused: "TestRoundTripsOfArDocs", trip: true},
 	"POST /customers/new":                                         {accepted: "TestRoundTripsOfCustomers", refused: "TestRoundTripsOfCustomers", trip: true},
 	"POST /customers/{id}/credit-limit":                           {accepted: "TestRoundTripsOfCustomers", refused: "TestRoundTripsOfCustomers", trip: true},
 	"POST /depreciation-runs/new":                                 {accepted: "TestRoundTripsOfADepreciationRun", trip: true},
@@ -354,6 +352,11 @@ var formLedger = map[string]evidence{
 	"POST /year-end/{id}/complete":                                {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/reopen":                                  {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/sign-off":                                {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
+	"POST /customer-invoices/{id}/refund":                         {accepted: "TestRoundTripsOfCustomerRefunds", trip: true},
+	"POST /customer-refunds/{id}/cancel":                          {accepted: "TestRoundTripsOfCustomerRefunds", refused: "TestRoundTripsOfCustomerRefunds", trip: true},
+	"POST /leases/{id}/modify":                                    {accepted: "TestRoundTripsOfALeaseModification", refused: "TestRoundTripsOfALeaseModification", trip: true},
+	"POST /receipts/{id}/dispute":                                 {accepted: "TestRoundTripsOfAPaymentsCredit", refused: "TestRoundTripsOfAPaymentsCredit", trip: true},
+	"POST /receipts/{id}/refund":                                  {accepted: "TestRoundTripsOfAPaymentsCredit", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
@@ -444,6 +447,8 @@ var waived = map[string]waiver{
 	"POST /webhooks/{id}/resume":                                  {refused: "a button: nothing typed"},
 	"POST /webhooks/{id}/rotate":                                  {refused: "a button: nothing typed"},
 	"POST /year-end/{id}/check":                                   {refused: "a button: nothing typed"},
+	"POST /customer-invoices/{id}/refund":                         {refused: "a button: nothing typed"},
+	"POST /receipts/{id}/refund":                                  {refused: "a button: nothing typed"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
