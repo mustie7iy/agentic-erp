@@ -44,10 +44,13 @@ func TestScrcollWhoAmIUnavailable(t *testing.T) {
 
 // TestScrcollFormEdges: a contact's company that is no id, a collector's
 // customer not named, a dispute case's reason missing with its assignee
-// chosen; a promise no longer there; the refunds' list offers a credit
+// chosen and its customer not found again; a promise no longer there; the refunds' list offers a credit
 // memo request's refund only to a person who may ask for one.
 func TestScrcollFormEdges(t *testing.T) {
 	st := collRecStub(t, collRecPerms...)
+	// No customer is found again by its id: the case goes on with the id
+	// chosen, shown as its number, until the API says otherwise.
+	st.routes["GET /v1/business-partners"] = answer(200, `{"items":[]}`)
 	_, b, token := stubStack(t, st)
 	for name, c := range map[string]struct {
 		kind   string
