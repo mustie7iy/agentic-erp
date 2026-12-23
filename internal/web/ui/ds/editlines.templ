@@ -33,6 +33,16 @@ templ (l EditLines) view() {
 											<input { l.check(n, i)... }/>
 										</label>
 									</td>
+								} else if len(cell.Options) > 0 {
+									<td class="erp-cell-edit">
+										<select { l.choose(n, i)... }>
+											for _, o := range cell.Options {
+												<option { o.attrs()... }>
+													@o.Label
+												</option>
+											}
+										</select>
+									</td>
 								} else {
 									<td class="erp-cell-edit">
 										<input { l.input(n, i)... }/>
