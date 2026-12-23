@@ -39,7 +39,7 @@ func scrcollArComponents() map[string]templ.Component {
 	ip.More = []ArAction{arActionOf("ar-refund", false)}
 	out["ArInvoice more"] = ArInvoice(signedIn(), ip)
 	f := arInvoiceForm(true)
-	f.Edit = &ArInvoiceDraft{Number: "D-1", ETag: `"3"`, CompanyName: "Acme GmbH", Kind: Label{Key: i18n.ArInvoiceKindInvoice}}
+	f.Edit = &ArInvoiceDraft{Number: "D-1", ETag: `"3"`, Company: "c1", CompanyName: "Acme GmbH", Kind: Label{Key: i18n.ArInvoiceKindInvoice}}
 	f.Companies = []Option{{"c1", "Acme", true}}
 	out["NewArInvoice draft"] = NewArInvoice(signedIn(), f)
 	rp := arReceiptPageOf(true)

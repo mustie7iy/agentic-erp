@@ -71,6 +71,9 @@ func collRecordOf(kind string, active bool) CollRecordPage {
 		Items: []CollPromiseItem{{Document: "100000001", Due: collDay, Amount: amount, Local: amount, Open: true}, {Document: "100000002", Due: collDay,
 			Amount: amount, Local: amount}}}
 	rp := CollRecordPage{Kind: kind, Record: v, Done: i18n.CollRecDoneRecorded}
+	if !active {
+		rp.Record.Note = "" // an ended record without a note shows the dash
+	}
 	if active {
 		rp.Act = &CollAction{Action: "/x/1/remove", CSRF: "c", ETag: `"1"`, Key: "k"}
 	} else {
@@ -104,10 +107,13 @@ func collFormsOf(kind string) map[string]CollForm {
 	chosen.ChooseError = i18n.CollRecItemsNeeded
 	both := chosen
 	both.Errors = wrong.Errors
+	lastPage := chosen
+	lastPage.More = ""
 	refusedItems := base()
 	refusedItems.Customer, refusedItems.ItemsRefusal = &PartyName{"BP1", "Southwind"}, &r
 	return map[string]CollForm{"fresh": base(), "wrong": wrong, "chosen": chosen, "wrong and unchosen": both, "items refused": refusedItems,
-		"barred": {Kind: kind, Barred: true}, "no company": {Kind: kind, Refusal: &r}}
+		"last page": lastPage,
+		"barred":    {Kind: kind, Barred: true}, "no company": {Kind: kind, Refusal: &r}}
 }
 
 // TestScrcollViews: the records' lists, pages and forms say what they
@@ -131,6 +137,7 @@ func TestScrcollViews(t *testing.T) {
 		"choose":       {c["NewCollRecord promises fresh"], []string{`method="get"`, "Show the open items"}},
 		"promise form": {c["NewCollRecord promises chosen"], []string{`name="customer_id" type="hidden" value="u1"`, `name="currency" type="hidden" value="EUR"`, "100000001"}},
 		"block form":   {c["NewCollRecord blocks chosen"], []string{`name="block_item"`, "The whole customer", "More open items"}},
+		"last page":    {c["NewCollRecord blocks last page"], []string{`name="block_item"`, "100000001"}},
 		"barred":       {c["NewCollRecord blocks barred"], []string{"You may not place dunning blocks"}},
 		"wrong":        {c["NewCollRecord collectors wrong"], []string{"Some fields need your attention", "Avery Lee"}},
 		"dispute form": {c["NewCollRecord disputes chosen"], []string{`name="disputed_2026:e:1"`, `name="currency_of_2026:e:2" type="hidden" value="USD"`,

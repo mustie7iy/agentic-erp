@@ -70,7 +70,7 @@ func (s *Server) editArInvoice(w http.ResponseWriter, r *http.Request, p *person
 // and the API's refusal.
 func (s *Server) showArDraftForm(w http.ResponseWriter, r *http.Request, p *person, m me, inv gen.CustomerInvoice, tag string, status int, t arSent,
 	refused *ui.Refusal) {
-	edit := &ui.ArInvoiceDraft{Number: inv.DocumentNumber, ETag: tag, CompanyName: inv.CompanyName, Kind: labelOf(arInvoiceKinds, inv.Kind)}
+	edit := &ui.ArInvoiceDraft{Number: inv.DocumentNumber, ETag: tag, Company: inv.LegalEntityID.String(), CompanyName: inv.CompanyName, Kind: labelOf(arInvoiceKinds, inv.Kind)}
 	s.showArInvoiceFormOf(w, r, p, m, status, t, refused, false, edit, ui.ArInvoiceActionPath(inv.ID.String(), ui.ArInvoiceEdit))
 }
 

@@ -91,7 +91,7 @@ func refundPage(d gen.CustomerRefund, m me) *ui.ArDocPage {
 		memo = invoiceCell(m, id, d.CustomerInvoiceNumber.Or(""))
 	}
 	dp.Facts = []ui.ArFact{{Label: i18n.ArDocRequestedOn, Cell: dayCell(d.RequestedOn)}, {Label: i18n.ArDocPaymentMethod, Cell: textCell(d.PaymentMethod)},
-		{Label: i18n.ArDocReference, Cell: textCell(d.Reference)}, {Label: i18n.ArDocCreditMemo, Cell: memo},
+		{Label: i18n.ArDocReference, Cell: textCell(d.Reference)}, {Label: i18n.ArDocMemoRefunded, Cell: memo},
 		{Label: i18n.ArDocPaymentRun, Cell: textCell(d.PaymentRunNumber)}, {Label: i18n.ArDocEntry, Cell: entryCell(m, d.JournalEntryID, d.JournalEntryNumber)},
 		{Label: i18n.ArDocPaidOn, Cell: ui.ArCell{Date: optionalDay(d.PaidOn)}}, {Label: i18n.ArDocCancelReason, Cell: textCell(d.CancelReason)}}
 	lines := &ui.ArLines{Caption: i18n.ArDocRefundItems, Columns: []i18n.Key{i18n.ArDocEntry, i18n.ArDocPostingDate, i18n.ArDocAmount}}

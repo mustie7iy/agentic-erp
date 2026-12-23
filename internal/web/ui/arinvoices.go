@@ -253,8 +253,8 @@ type ArInvoiceForm struct {
 // ArInvoiceDraft is the draft a form changes: its number, its ETag, and
 // its company, kind and customer, which do not change, shown and sent.
 type ArInvoiceDraft struct {
-	Number, ETag, CompanyName string
-	Kind                      Label
+	Number, ETag, Company, CompanyName string // Company: its id
+	Kind                               Label
 }
 
 // ArInvoiceLine is a line as typed, each field's error by its name, and

@@ -307,7 +307,7 @@ func (s *Server) collCreate(kind string) func(http.ResponseWriter, *http.Request
 			return
 		}
 		if id, done := collCreated(res); done {
-			http.Redirect(w, r, collCreatedPath(kind, id)+"?done="+collKinds[kind].created, http.StatusSeeOther)
+			http.Redirect(w, r, collCreatedPath(kind, id)+"?done="+collKinds[kind].created, http.StatusSeeOther) // #nosec G710 -- a fixed path, a UUID and a fixed word
 			return
 		}
 		if prob, show := s.refusal(w, r, p, collKinds[kind].create, res, err); show {

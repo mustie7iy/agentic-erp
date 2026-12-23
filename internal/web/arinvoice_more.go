@@ -83,10 +83,7 @@ func (s *Server) arInvoiceMore(r *http.Request, ip *ui.ArInvoicePage, inv gen.Cu
 // document and its entry's number; none when they cannot be read
 // (logged).
 func (s *Server) writeOffChoices(ctx context.Context, inv gen.CustomerInvoice) []ui.Option {
-	entry, posted := inv.JournalEntryID.Get()
-	if !posted {
-		return nil
-	}
+	entry := inv.JournalEntryID.Value // a posted invoice holds its entry
 	res, err := s.API.ListDisputeCases(ctx, gen.ListDisputeCasesParams{LegalEntityID: gen.NewOptUUID(inv.LegalEntityID),
 		CustomerID: gen.NewOptUUID(inv.CustomerID), Status: gen.NewOptString("accepted"), PageSize: gen.NewOptInt32(maxCollPeople)})
 	page, ok := res.(*gen.DisputeCasePage)

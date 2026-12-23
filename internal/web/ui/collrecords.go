@@ -83,11 +83,11 @@ const (
 // collPaths are the kinds' lists.
 var collPaths = map[string]string{CollCollectors: CollectorsPath, CollContacts: ContactsPath, CollPromises: PromisesPath, CollBlocks: BlocksPath,
 	CollDisputes:     DisputesPath,
-	CollDownPayments: CustomerDownPaymentsPath, CollRefunds: CustomerRefundsPath, CollRequestRefund: CreditMemoRefundsPath}
+	CollDownPayments: CustomerDownPaymentsPath, CollRefunds: CustomerRefundsPath, CollRequestRefund: MemoRequestRefundsPath}
 
-// CreditMemoRefundsPath is where a credit memo request's refund is asked
+// MemoRequestRefundsPath is where a credit memo request's refund is asked
 // for, at its "new"; it has no list of its own (the refunds' is its).
-const CreditMemoRefundsPath = "/credit-memo-refunds"
+const MemoRequestRefundsPath = "/credit-memo-refunds"
 
 // collBackPath is the list a kind's form goes back to.
 func collBackPath(kind string) string {

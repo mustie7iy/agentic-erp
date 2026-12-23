@@ -133,6 +133,11 @@ func TestArInvoiceEditStubbed(t *testing.T) {
 	}
 	holds(t, "what was sent", sent, `"2"`, `"posting_date":null`, `"currency":"EUR"`, `"items":[`, `"payment_term_code":"NT30"`)
 	holds(t, "the page says so", b.get(path+"?done=changed").page(t).mainText(), "The draft is changed.")
+	dated := arForm(company)
+	dated.Set("posting_date", "2026-10-24")
+	status(t, "dated", arPost(b, token, edit, dated), http.StatusSeeOther)
+	holds(t, "dated sent", sent, `"posting_date":"2026-10-24"`)
+	status(t, "not the draft's form", arPost(b, token, edit, url.Values{"if_match": {""}}), http.StatusBadRequest)
 	add := arForm(company)
 	add.Set("op", "add")
 	if r := arPost(b, token, edit, add); r.status != http.StatusOK || strings.Count(r.body, `name="line_account"`) != 3 {

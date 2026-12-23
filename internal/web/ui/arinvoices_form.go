@@ -64,7 +64,7 @@ func arInvoiceFormOf(f ArInvoiceForm) ds.Form {
 	if e := f.Edit; e != nil {
 		// The draft's company, kind and customer do not change: sent as
 		// they are, with the draft's ETag, and shown in the header.
-		hidden = append(hidden, ds.Hidden{Name: FieldIfMatch, Value: e.ETag}, ds.Hidden{Name: FieldCompany, Value: selectedOf(f.Companies)},
+		hidden = append(hidden, ds.Hidden{Name: FieldIfMatch, Value: e.ETag}, ds.Hidden{Name: FieldCompany, Value: e.Company},
 			ds.Hidden{Name: FieldArInvoiceKind, Value: f.Kind}, ds.Hidden{Name: FieldArInvoiceCustomerNumber, Value: f.Customer})
 		fields = fields[3:]
 	}
@@ -146,14 +146,4 @@ func arInvoiceLine(l ArInvoiceLine) ds.EditLine {
 		line.Notes = append(line.Notes, ds.M(i18n.EntryLineRefused, r))
 	}
 	return line
-}
-
-// selectedOf is the value of the option selected, "" for none.
-func selectedOf(options []Option) string {
-	for _, o := range options {
-		if o.Selected {
-			return o.Value
-		}
-	}
-	return ""
 }

@@ -43,7 +43,7 @@ func (s *Server) arRequestSend(r *http.Request, m me, kind string, t *collTyped,
 			}
 		}
 		if len(body.Items) == 0 {
-			t.fail(ui.FieldClearingItem, i18n.ArDocCreditsNeeded)
+			t.fail(ui.FieldClearingItem, i18n.ArDocMemoItemsNeeded)
 		}
 		if t.errs != nil {
 			return nil, nil, false

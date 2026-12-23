@@ -118,7 +118,7 @@ func (s *Server) arDocList(kind string) func(http.ResponseWriter, *http.Request,
 		k, q := arKinds[kind], r.URL.Query()
 		listOf := func(v url.Values) string { return ui.ArDocListPath(kind, v) }
 		l := ui.ArDocList{Kind: kind, Status: q.Get(ui.FieldStatus), Companies: companyOptions(s.companies(r.Context(), m), q.Get(ui.FieldCompany)),
-			Links: arDocLinks(kind)}
+			Links: arDocLinks(kind, m.may(permRequestRefunds))}
 		if k.tabs != nil {
 			l.Tabs = statusTabsOf(listOf, q, k.tabs, k.statuses, i18n.InvoicesStatusAll)
 		}
@@ -157,15 +157,17 @@ func arFormKind(kind string) string {
 	return ui.CollRefunds
 }
 
-// arDocLinks are a list's links to the area's other lists.
-func arDocLinks(kind string) []ui.ArLink {
+// arDocLinks are a list's links to the area's other lists, and the
+// refunds' to a credit memo request's refund when the person may ask for
+// one.
+func arDocLinks(kind string, mayRefund bool) []ui.ArLink {
 	var out []ui.ArLink
 	for _, other := range arOrder {
 		if other != kind {
 			out = append(out, ui.ArLink{Kind: other})
 		}
 	}
-	if kind == ui.ArRefunds {
+	if kind == ui.ArRefunds && mayRefund {
 		out = append(out, ui.ArLink{Kind: ui.ArRequestRefund})
 	}
 	return out
