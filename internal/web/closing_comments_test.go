@@ -101,6 +101,9 @@ func TestVarianceCommentsStubbed(t *testing.T) {
 	if got := b.get(report + "?basis=plan&page=t2&explain=" + uuid.NewString()).body; strings.Contains(got, "Explain the row") {
 		t.Error("a row not on the page: got its explanation offered")
 	}
+	if q := cs.st.queries[len(cs.st.queries)-1]; q.Get("page_token") != "t2" {
+		t.Errorf("the report's next page: asked for %v, want page_token t2", q)
+	}
 	cs.st.routes["GET /v1/me"] = answer(200, meJSON(permReadCloses, permReadEntries))
 	if got := b.get(report + "?basis=plan&explain=" + account.String()).body; strings.Contains(got, "explain=") || strings.Contains(got, "Explain the row") {
 		t.Error("a person who may not comment: got the explanation offered")

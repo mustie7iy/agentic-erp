@@ -390,7 +390,7 @@ func (s *Server) closeVariances(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	q := r.URL.Query()
 	s.showVariances(w, r, p, m, id, http.StatusOK, commentTyped{basis: q.Get(ui.FieldBasis), rows: q.Get(ui.FieldRows), account: q.Get(ui.FieldExplain),
-		done: q.Get("done")}, nil)
+		done: q.Get("done"), page: q.Get("page")}, nil)
 }
 
 // showVariances reads the close and its report and renders the report
