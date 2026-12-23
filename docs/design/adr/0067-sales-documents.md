@@ -3230,3 +3230,57 @@ references (docs/migration.md, Open sales orders).
   `listSalesOrders` `source_document_number` and `taken_over`.
   No new operation and no new problem code: a refusal names the field of
   `createSalesOrder`'s request, reported per order in the run's load.
+
+### V258 Open sales orders taken over from SAP at cutover, part 2 (batches, exposure, reconciliation)
+The rest of the product owner's decision of 2026-12-21 (PO 2026-12-21,
+part 1 above): loads in batches of at most 5,000 orders, the customer's
+credit exposure recalculated after the load, and the reconciliation of
+the orders taken over. No migration, no new operation, no new problem
+code.
+- **Batches.** A run takes at most 5,000 open orders over
+  (`orderBatch`, `internal/integration/salesordersload.go`), the lowest
+  SAP numbers first, as each order loads in a savepoint of the run's one
+  transaction; the rest wait for the next run of the extract, which
+  takes over only what no run took over (`VBAK/<VBELN>`). The run's
+  report counts them (`sales_orders_remaining`) and a load `warning`
+  names the first one left. Decided by default: the batch is a run, not
+  a commit inside one run: a run is one transaction, all or nothing, and
+  a run of 5,000 orders is what the decision bounds.
+- **Exposure.** After its orders, the load reads each of their
+  customers' credit exposure in the order's company again through the
+  `CreditLimits` port's `Exposure` (credit's `ExposureOf` with no amount,
+  adapted in `internal/app/salesorders.go`): the report lists it
+  (`customer_exposures`: exposure, the limit in effect, within), by
+  company code and customer number. Credit stores no exposure, it
+  computes one on every read, so "recalculated" is this read and the
+  report. Decided by default: a customer over its limit after the orders
+  is a load `warning` for a person to decide on, the orders kept
+  confirmed and not blocked for credit afterwards: the product owner's
+  decision takes the orders over as SAP agreed them, and a block added at
+  the cutover would stop deliveries SAP had released. An exposure credit
+  cannot compute (an order in a currency with no average rate to the
+  company's on its date, an amount out of range) is a load `warning`
+  naming why, read in a savepoint, the orders kept (review round 1). A
+  rehearsal reads and reports them before its rollback.
+- **Reconciliation.** "Open sales orders" and "Open sales orders: orders
+  with differences" per company (`salesordersreconcile.go`, as the
+  prices' `priceControls`): SAP's open orders taken over (held-back and
+  left-out ones not) against the orders runs took over (`SalesOrders`
+  port's `Orders`, read back by `sales.OrderMigration.Orders`), each by
+  customer number, currency, plant and its standing items' material,
+  open quantity and unit, price per pricing unit and tax code. Decided by
+  default (review rounds 1 and 2): SAP's open orders no run took over are
+  counted apart, "Open sales orders: waiting for the next run", and are
+  not differences. The check passes only in a rehearsal's reconciliation,
+  and only for as many as its load left for the next run in the company:
+  a rehearsal of more than 5,000 orders reconciles what its batch loaded,
+  which it could not otherwise (a rehearsal keeps no batch), and
+  `sales_orders_remaining` and the load's warning say the rest wait. A
+  go-live's reconciliation (`ReconcileRun`) fails on any waiting order,
+  so it passes, and the run completes, only once runs took every open
+  order over: an order left for the next run, opened in SAP since the
+  last run, or never taken over is not a false pass. The payment term
+  and requested delivery date are not compared: SAP's blank ZTERM is the
+  customer's term, which the platform resolves at the take-over.
+- Contract: `MigrationRunReport.sales_orders_remaining` and
+  `customer_exposures` (`MigrationCustomerExposure`).

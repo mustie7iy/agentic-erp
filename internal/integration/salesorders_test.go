@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/integration"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
@@ -180,6 +182,20 @@ func (e env) orderRun(t *testing.T, connector string) map[string]any {
 	return e.revenueRun(t, connector, e.Account(t, "2000", "400000"))
 }
 
+// orderScopeRun defines a run, a rehearsal or not, of the legal
+// entities naming company 2000's revenue account 400000.
+func (e env) orderScopeRun(t *testing.T, connector string, rehearsal bool, les ...uuid.UUID) map[string]any {
+	t.Helper()
+	ids := make([]string, len(les))
+	for i, le := range les {
+		ids[i] = strconv.Quote(le.String())
+	}
+	r, _ := e.Must(201, "POST", "/v1/migration-runs", fmt.Sprintf(`{"connector_id": %q, "mode": "documents", "is_rehearsal": %t,
+		"scope": {"legal_entity_ids": [%s], "fiscal_year": 2026, "revenue_accounts": [{"legal_entity_id": %q, "account_id": %q}]}}`,
+		connector, rehearsal, strings.Join(ids, ", "), e.DE, e.Account(t, "2000", "400000")), "")
+	return r
+}
+
 // revenueRun defines a run of company 2000 naming the account as its
 // revenue account.
 func (e env) revenueRun(t *testing.T, connector string, account uuid.UUID) map[string]any {
@@ -231,6 +247,13 @@ func TestMigratedSalesOrders(t *testing.T) {
 	}
 	checkOrderFindings(t, quality(got))
 	expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"sales_orders": 2.0})
+	wantExposures := []string{"2000 500001 EUR 927.84 <nil> true", "2000 500002 EUR 32.73 <nil> true"}
+	if got := exposures(got); !slices.Equal(got, wantExposures) {
+		t.Errorf("customer exposures: got %q, want %q", got, wantExposures)
+	}
+	if remaining := report(got)["sales_orders_remaining"]; remaining != nil {
+		t.Errorf("orders remaining: got %v, want none", remaining)
+	}
 	expectFields(t, "extract", report(got)["extract"].(map[string]any), map[string]any{"vbak": 16.0, "vbap": 21.0, "vbup": 5.0, "lips": 3.0,
 		"vbkd": 2.0, "vbep": 3.0, "konv": 40.0})
 	m2 := e.numberOf(t, "M-2")
@@ -270,9 +293,210 @@ func TestMigratedSalesOrders(t *testing.T) {
 			}
 		})
 	}
+	if _, rec := e.act(t, got, "reconcile"); rec["status"] != "reconciled" {
+		t.Errorf("reconciled: got %v (%v %v)", rec["status"], diffsOf(rec), report(rec)["issues"])
+	} else {
+		for name, want := range map[string]string{"Open sales orders": "2", "Open sales orders: orders with differences": "0"} {
+			expectFields(t, "check "+name, checkOf(t, rec, "2000", name), map[string]any{"sap": want, "platform": want, "pass": true})
+		}
+	}
 	_, again := e.act(t, e.orderRun(t, conn), "start")
-	if loaded := report(again)["loaded"].(map[string]any); loaded["sales_orders"] != nil {
-		t.Errorf("loaded again: got %v, want no sales order", loaded)
+	if loaded := report(again)["loaded"].(map[string]any); loaded["sales_orders"] != nil || report(again)["customer_exposures"] != nil {
+		t.Errorf("loaded again: got %v and exposures %v, want no sales order", loaded, report(again)["customer_exposures"])
+	}
+	e.orderDifferences(t, again)
+}
+
+// exposures are a run's customer exposures as "<company> <customer>
+// <currency> <exposure> <limit> <within>".
+func exposures(got map[string]any) []string {
+	var out []string
+	list, _ := report(got)["customer_exposures"].([]any) // absent: none
+	for _, x := range list {
+		m := x.(map[string]any)
+		out = append(out, fmt.Sprintf("%v %v %v %v %v %v", m["company_code"], m["customer_number"], m["currency"], m["exposure"], m["limit"], m["within"]))
+	}
+	return out
+}
+
+// orderDifferences reconciles the loaded run against an extract whose
+// orders changed since: 10001 ordered 10 KG more, 10012 no longer there,
+// and a new order no run took over, which fails the go-live's
+// reconciliation as waiting for the next run.
+func (e env) orderDifferences(t *testing.T, run map[string]any) {
+	t.Helper()
+	x := withOrders()
+	x.VBAP[0].KWMENG = "110"
+	x.VBAK = slices.DeleteFunc(x.VBAK, func(h sap.VBAK) bool { return h.VBELN == "0000010012" })
+	sapOrderRow{head("0000010020", tinyKunde), []sap.VBAP{line("000010", "M-1", "3", "KG", "11.00")}, []string{"A1"}}.add(x)
+	undated := head("0000010021", tinyKunde)
+	undated.AUDAT = "2026XX01"
+	sapOrderRow{undated, []sap.VBAP{line("000010", "M-1", "1", "KG", "11.00")}, []string{"A1"}}.add(x)
+	write(t, e.dir, "orders.json", x)
+	_, got := e.act(t, run, "reconcile")
+	if got["status"] != "failed" {
+		t.Fatalf("status: got %v, want failed", got["status"])
+	}
+	want := []string{
+		"sales order 10001: customer 500001 in EUR from plant P1: M-1 70 KG at 12.50 per 1, tax A1; M-2 3 EA at 99.00 per 10, tax A1 | " +
+			"customer 500001 in EUR from plant P1: M-1 60 KG at 12.50 per 1, tax A1; M-2 3 EA at 99.00 per 10, tax A1",
+		"sales order 10012: none | customer 500002 in EUR from plant P1: M-1 2.5 KG at 11.00 per 1, tax A1",
+	}
+	var diffs []string
+	for _, d := range diffsOf(got) {
+		if strings.HasPrefix(d, "sales order ") {
+			diffs = append(diffs, d)
+		}
+	}
+	if !slices.Equal(diffs, want) {
+		t.Errorf("diffs: got\n%s\nwant\n%s", strings.Join(diffs, "\n"), strings.Join(want, "\n"))
+	}
+	if issues := fmt.Sprint(report(got)["issues"]); !strings.Contains(issues, `the document date "2026XX01" (AUDAT) is not a date`) {
+		t.Errorf("reconciliation issues: got %s, want order 10021's date refused", issues)
+	}
+	for name, want := range map[string]map[string]any{
+		"Open sales orders":                           {"sap": "1", "platform": "2", "pass": false},
+		"Open sales orders: orders with differences":  {"sap": "0", "platform": "2", "pass": false},
+		"Open sales orders: waiting for the next run": {"sap": "1", "platform": "0", "pass": false},
+	} {
+		expectFields(t, "check "+name, checkOf(t, got, "2000", name), want)
+	}
+}
+
+// TestSalesOrderBatches (V258): a run takes at most a batch of open
+// orders over, the lowest SAP numbers first, and counts the rest with a
+// warning naming the first. A rehearsal's reconciliation passes, counting
+// the rest as waiting for the next run; a go-live's fails on them until
+// the next run takes them over.
+func TestSalesOrderBatches(t *testing.T) {
+	was := *integration.OrderBatch
+	*integration.OrderBatch = 1
+	t.Cleanup(func() { *integration.OrderBatch = was })
+	e := orderSetup(t)
+	write(t, e.dir, "orders.json", withOrders())
+	conn := e.connector(t, "orders.json")
+	_, rehearsal := e.act(t, e.orderScopeRun(t, conn, true, e.DE), "start")
+	if rehearsal["status"] != "reconciled" {
+		t.Errorf("rehearsal: got %v (%v %v), want reconciled", rehearsal["status"], diffsOf(rehearsal), loadIssues(rehearsal))
+	}
+	expectFields(t, "rehearsal's orders waiting", checkOf(t, rehearsal, "2000", "Open sales orders: waiting for the next run"),
+		map[string]any{"sap": "1", "platform": "0", "pass": true})
+	_, got := e.act(t, e.orderRun(t, conn), "start")
+	if got["status"] != "loaded" {
+		t.Fatalf("status: got %v (%s %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	expectFields(t, "first run", report(got), map[string]any{"sales_orders_remaining": 1.0})
+	expectFields(t, "loaded by the first run", report(got)["loaded"].(map[string]any), map[string]any{"sales_orders": 1.0})
+	wantWarning := "VBAK 0000010012: 1 open sales orders, from this one on, wait for the next run: a run takes at most 1 over; run the extract again to take them over"
+	if issues := loadIssues(got); !slices.Contains(issues, wantWarning) {
+		t.Errorf("load issues: got %q, want %q among them", issues, wantWarning)
+	}
+	if got := exposures(got); len(got) != 1 || !strings.HasPrefix(got[0], "2000 500001 ") {
+		t.Errorf("customer exposures: got %q, want Kunde Eins's alone", got)
+	}
+	_, rec := e.act(t, got, "reconcile")
+	if rec["status"] != "failed" {
+		t.Errorf("go-live reconciled after the first batch: got %v (%v), want failed", rec["status"], diffsOf(rec))
+	}
+	expectFields(t, "check of the first batch", checkOf(t, rec, "2000", "Open sales orders"), map[string]any{"sap": "1", "platform": "1", "pass": true})
+	expectFields(t, "orders waiting", checkOf(t, rec, "2000", "Open sales orders: waiting for the next run"),
+		map[string]any{"sap": "1", "platform": "0", "pass": false})
+	_, next := e.act(t, e.orderRun(t, conn), "start")
+	expectFields(t, "loaded by the next run", report(next)["loaded"].(map[string]any), map[string]any{"sales_orders": 1.0})
+	if remaining := report(next)["sales_orders_remaining"]; remaining != nil {
+		t.Errorf("orders remaining after the next run: got %v, want none", remaining)
+	}
+	if got := e.takenOrders(t); len(got) != 2 {
+		t.Errorf("orders taken over: got %v, want 10001 and 10012", got)
+	}
+}
+
+// TestSalesOrderExposureUnread (V258): an order in US dollars of company
+// 2000, in euros, is taken over at its agreed price, and Kunde Eins's
+// exposure, which values it at an average rate there is none of, cannot
+// be read again: the run warns, naming why, and keeps the orders.
+func TestSalesOrderExposureUnread(t *testing.T) {
+	e := orderSetup(t)
+	write(t, e.dir, "orders.json", withDollarOrder())
+	_, got := e.act(t, e.orderRun(t, e.connector(t, "orders.json")), "start")
+	if got["status"] != "loaded" {
+		t.Fatalf("status: got %v (%s %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"sales_orders": 3.0})
+	if got := exposures(got); !slices.Equal(got, []string{"2000 500002 EUR 32.73 <nil> true"}) {
+		t.Errorf("customer exposures: got %q, want Tiny GmbH's alone", got)
+	}
+	want := "KNA1 0000500001: the customer's credit exposure in company 2000 could not be read again after its open sales orders were taken over (ledger.no_exchange_rate"
+	if issues := loadIssues(got); !slices.ContainsFunc(issues, func(i string) bool { return strings.HasPrefix(i, want) }) {
+		t.Errorf("load issues: got %q, want one starting %q", issues, want)
+	}
+}
+
+// withDollarOrder is withOrders with Kunde Eins's order 10040 in US
+// dollars, which company 2000 has no average rate to value at.
+func withDollarOrder() *sap.Extract {
+	x := withOrders()
+	h := head("0000010040", kundeEins)
+	h.WAERK = "USD"
+	sapOrderRow{h, []sap.VBAP{line("000010", "M-1", "2", "KG", "10.00")}, []string{"A1"}}.add(x)
+	return x
+}
+
+// TestSalesOrdersOfOneOfTwoCompanies (V258): a run of companies 1000 and
+// 2000 takes over company 2000's open orders and reconciles each company's
+// orders alone, company 1000 having none.
+func TestSalesOrdersOfOneOfTwoCompanies(t *testing.T) {
+	e := orderSetup(t)
+	x := withOrders()
+	x.T001 = append(x.T001, sap.T001{BUKRS: "1000", BUTXT: "Acme Corp US", WAERS: "USD", LAND1: "US"})
+	x.SKB1 = append(x.SKB1, sap.SKB1{BUKRS: "1000", SAKNR: "0000120000", TXT50: "Receivables", XBILK: "X", MITKZ: "D"})
+	write(t, e.dir, "two.json", x)
+	_, got := e.act(t, e.orderScopeRun(t, e.connector(t, "two.json"), false, e.US, e.DE), "start")
+	if got["status"] != "loaded" {
+		t.Fatalf("status: got %v (%s %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	_, rec := e.act(t, got, "reconcile")
+	expectFields(t, "check Open sales orders of 2000", checkOf(t, rec, "2000", "Open sales orders"), map[string]any{"sap": "2", "platform": "2", "pass": true})
+	for _, c := range report(rec)["checks"].([]any) {
+		if m := c.(map[string]any); m["company_code"] == "1000" && strings.HasPrefix(m["name"].(string), "Open sales orders") {
+			t.Errorf("company 1000's checks: got %v, want no order check of a company without orders", m)
+		}
+	}
+	if rec["status"] != "reconciled" {
+		t.Errorf("reconciled: got %v (%v %v)", rec["status"], diffsOf(rec), report(rec)["issues"])
+	}
+}
+
+// TestSalesOrderOverCreditLimit (V258): the orders a run takes over
+// without a credit check take Kunde Eins over its credit limit of 100.00:
+// the run reports its exposure beside the limit and warns, the orders
+// staying confirmed.
+func TestSalesOrderOverCreditLimit(t *testing.T) {
+	e := orderSetup(t)
+	x := withOrders()
+	for i := range x.T001 {
+		if x.T001[i].BUKRS == "2000" {
+			x.T001[i].KKBER = "2000"
+		}
+	}
+	x.T014 = []sap.T014{{KKBER: "2000", WAERS: "EUR"}}
+	x.KNKK = []sap.KNKK{{KUNNR: kundeEins, KKBER: "2000", KLIMK: "100.00"}}
+	write(t, e.dir, "orders.json", x)
+	_, got := e.act(t, e.orderRun(t, e.connector(t, "orders.json")), "start")
+	if got["status"] != "loaded" {
+		t.Fatalf("status: got %v (%s %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	wantExposures := []string{"2000 500001 EUR 927.84 100.00 false", "2000 500002 EUR 32.73 <nil> true"}
+	if got := exposures(got); !slices.Equal(got, wantExposures) {
+		t.Errorf("customer exposures: got %q, want %q", got, wantExposures)
+	}
+	wantWarning := "KNA1 0000500001: after its open sales orders were taken over without a credit check, the customer's credit exposure in company 2000, " +
+		"927.84 EUR, is over its credit limit, 100.00 EUR: a person decides on its orders"
+	if issues := loadIssues(got); !slices.Contains(issues, wantWarning) {
+		t.Errorf("load issues: got %q, want %q among them", issues, wantWarning)
+	}
+	if got := e.takenOrders(t); !strings.HasPrefix(got["10001"], "confirmed ") {
+		t.Errorf("order 10001: got %q, want it confirmed", got["10001"])
 	}
 }
 
@@ -431,6 +655,26 @@ func TestSalesOrderDatabaseFailures(t *testing.T) {
 	e := orderSetup(t)
 	h := endpoints(e.dir)
 	write(t, e.dir, "orders.json", withOrders())
+	run := e.orderRun(t, e.connector(t, "orders.json"))
+	yes := func(int32) error { return nil }
+	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "load", func(ctx context.Context) error {
+		_, err := h.StartRun(ctx, uuid.MustParse(run["id"].(string)), yes)
+		return err
+	})
+	e.act(t, run, "start")
+	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "reconcile", func(ctx context.Context) error {
+		_, err := h.ReconcileRun(ctx, uuid.MustParse(run["id"].(string)), yes)
+		return err
+	})
+}
+
+// TestSalesOrderExposureDatabaseFailures (V258): every database failure
+// of a load whose exposure read is refused, and rolled back to its
+// savepoint, fails the load.
+func TestSalesOrderExposureDatabaseFailures(t *testing.T) {
+	e := orderSetup(t)
+	h := endpoints(e.dir)
+	write(t, e.dir, "orders.json", withDollarOrder())
 	run := e.orderRun(t, e.connector(t, "orders.json"))
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "load", func(ctx context.Context) error {
 		_, err := h.StartRun(ctx, uuid.MustParse(run["id"].(string)), func(int32) error { return nil })

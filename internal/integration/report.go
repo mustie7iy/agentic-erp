@@ -1,6 +1,11 @@
 package integration
 
-import "github.com/mustie7iy/agentic-erp/api/gen"
+import (
+	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
+)
 
 // Report is a migration run's report as it is stored with the run, and as
 // the contract's MigrationRunReport declares it (reportToAPI;
@@ -25,6 +30,26 @@ type LoadResult struct {
 	// PriceBatches are the price batches the load recorded of SAP's
 	// condition records (V277), by which its records are listed.
 	PriceBatches []PriceBatchRef `json:"price_batches,omitempty"`
+	// SalesOrdersRemaining are the open sales orders the load left for the
+	// next run, beyond the most one run takes over (V258).
+	SalesOrdersRemaining int `json:"sales_orders_remaining,omitempty"`
+	// CustomerExposures are the credit exposures of the customers whose
+	// open sales orders the load took over, read again after them (V258).
+	CustomerExposures []CustomerExposure `json:"customer_exposures,omitempty"`
+}
+
+// CustomerExposure is a customer's credit exposure in a company after a
+// run took its open sales orders over (V258): plain amounts of the
+// company's currency, Limit nil when no limit is in effect.
+type CustomerExposure struct {
+	CompanyCode    string    `json:"company_code"`
+	LegalEntityID  uuid.UUID `json:"legal_entity_id"`
+	CustomerID     uuid.UUID `json:"customer_id"`
+	CustomerNumber string    `json:"customer_number"`
+	Currency       string    `json:"currency"`
+	Exposure       string    `json:"exposure"`
+	Limit          *string   `json:"limit,omitempty"`
+	Within         bool      `json:"within"`
 }
 
 // LoadedCounts counts what a run's load created, by kind. A kind it created none
@@ -79,6 +104,14 @@ func reportToAPI(r Report) gen.MigrationRunReport {
 		for _, b := range r.PriceBatches {
 			out.PriceBatches = append(out.PriceBatches, gen.MigrationPriceBatch{CompanyCode: b.CompanyCode, LegalEntityID: b.LegalEntityID,
 				BatchID: b.BatchID, Records: b.Records})
+		}
+		if r.SalesOrdersRemaining > 0 {
+			out.SalesOrdersRemaining.SetTo(r.SalesOrdersRemaining)
+		}
+		for _, x := range r.CustomerExposures {
+			out.CustomerExposures = append(out.CustomerExposures, gen.MigrationCustomerExposure{CompanyCode: x.CompanyCode,
+				LegalEntityID: x.LegalEntityID, CustomerID: x.CustomerID, CustomerNumber: x.CustomerNumber, Currency: x.Currency,
+				Exposure: x.Exposure, Limit: apitypes.OptString(x.Limit), Within: x.Within})
 		}
 	}
 	if r.Reconciliation != nil {

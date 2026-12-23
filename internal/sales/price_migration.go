@@ -67,18 +67,26 @@ func (m PriceMigration) TakeOver(ctx context.Context, legalEntity uuid.UUID, rea
 // Prices are the records with the ids, by id, whatever their company;
 // an id of none is absent.
 func (PriceMigration) Prices(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Price, error) {
+	return byIDs(ctx, priceSelect+` WHERE p.id = ANY($1) ORDER BY p.id`, ids, scanPrice, func(p Price) uuid.UUID { return p.ID }, "prices")
+}
+
+// byIDs reads what the query selects for the ids ($1), whatever its
+// company, by id, for a migration run's reconciliation (V277, V258):
+// what is listed as what in the error.
+func byIDs[T any](ctx context.Context, query string, ids []uuid.UUID, scan func(pgx.Row) (T, error), id func(T) uuid.UUID,
+	what string) (map[uuid.UUID]T, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, priceSelect+` WHERE p.id = ANY($1) ORDER BY p.id`, ids)
-	prices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Price, error) { return scanPrice(r) })
+	rows, _ := tx.Query(ctx, query, ids)
+	read, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (T, error) { return scan(r) })
 	if err != nil {
-		return nil, fmt.Errorf("sales: read %d prices taken over: %w", len(ids), err)
+		return nil, fmt.Errorf("sales: read %d %s taken over: %w", len(ids), what, err)
 	}
-	out := make(map[uuid.UUID]Price, len(prices))
-	for _, p := range prices {
-		out[p.ID] = p
+	out := make(map[uuid.UUID]T, len(read))
+	for _, v := range read {
+		out[id(v)] = v
 	}
 	return out, nil
 }

@@ -91354,6 +91354,109 @@ func (s *MigrationCheck) SetPass(val bool) {
 	s.Pass = val
 }
 
+// A customer's credit exposure in a company after a migration run took its open sales orders over
+// (V258): what it owes and its confirmed orders not yet billed come to, in the company's currency.
+// Ref: #/components/schemas/MigrationCustomerExposure
+type MigrationCustomerExposure struct {
+	// The SAP company code, the company's code.
+	CompanyCode string `json:"company_code"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer's business partner.
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's SAP number (KNA1-KUNNR), without leading zeros.
+	CustomerNumber string `json:"customer_number"`
+	// The company's currency, which the amounts are in.
+	Currency string `json:"currency"`
+	// The exposure, a decimal string with the currency's minor-unit digits.
+	Exposure string `json:"exposure"`
+	// The customer's credit limit in effect in the company, a decimal string like `exposure`; absent when
+	// none is in effect, which restricts nothing.
+	Limit OptString `json:"limit"`
+	// Whether the exposure is no more than the limit; true without a limit in effect.
+	Within bool `json:"within"`
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MigrationCustomerExposure) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MigrationCustomerExposure) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *MigrationCustomerExposure) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *MigrationCustomerExposure) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCurrency returns the value of Currency.
+func (s *MigrationCustomerExposure) GetCurrency() string {
+	return s.Currency
+}
+
+// GetExposure returns the value of Exposure.
+func (s *MigrationCustomerExposure) GetExposure() string {
+	return s.Exposure
+}
+
+// GetLimit returns the value of Limit.
+func (s *MigrationCustomerExposure) GetLimit() OptString {
+	return s.Limit
+}
+
+// GetWithin returns the value of Within.
+func (s *MigrationCustomerExposure) GetWithin() bool {
+	return s.Within
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MigrationCustomerExposure) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MigrationCustomerExposure) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *MigrationCustomerExposure) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *MigrationCustomerExposure) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *MigrationCustomerExposure) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetExposure sets the value of Exposure.
+func (s *MigrationCustomerExposure) SetExposure(val string) {
+	s.Exposure = val
+}
+
+// SetLimit sets the value of Limit.
+func (s *MigrationCustomerExposure) SetLimit(val OptString) {
+	s.Limit = val
+}
+
+// SetWithin sets the value of Within.
+func (s *MigrationCustomerExposure) SetWithin(val bool) {
+	s.Within = val
+}
+
 // A difference behind a failed check.
 // Ref: #/components/schemas/MigrationDiff
 type MigrationDiff struct {
@@ -93303,6 +93406,17 @@ type MigrationRunReport struct {
 	// took records over (more for one of over 5,000 records), in company code order (V277); absent when it
 	// recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it.
 	PriceBatches []MigrationPriceBatch `json:"price_batches"`
+	// SAP's open sales orders the load left for the next run (V258): a run takes at most 5,000 over, the
+	// lowest SAP numbers first, and a `warning` of the load names the first one left. Another run of the
+	// same extract takes them over, as it takes nothing over twice. Absent when none is left.
+	SalesOrdersRemaining OptInt `json:"sales_orders_remaining"`
+	// The credit exposure of each customer whose open sales orders the load took over, read again after
+	// them (V258; `getCreditExposure` computes the same), by company code and customer number; absent when
+	// the load took none over. The orders are confirmed without a credit check, so a customer over its
+	// limit after them is also a `warning` of the load, as is one whose exposure cannot be computed (it is
+	// then not listed). A rehearsal's, and a load's with an `error` refusal, were read before they were
+	// rolled back.
+	CustomerExposures []MigrationCustomerExposure `json:"customer_exposures"`
 	// The reconciliation controls, each figure computed from the raw SAP extract and from the platform
 	// (docs/migration.md, Reconciliation controls).
 	Checks []MigrationCheck `json:"checks"`
@@ -93342,6 +93456,16 @@ func (s *MigrationRunReport) GetLoaded() OptMigrationLoadedCounts {
 // GetPriceBatches returns the value of PriceBatches.
 func (s *MigrationRunReport) GetPriceBatches() []MigrationPriceBatch {
 	return s.PriceBatches
+}
+
+// GetSalesOrdersRemaining returns the value of SalesOrdersRemaining.
+func (s *MigrationRunReport) GetSalesOrdersRemaining() OptInt {
+	return s.SalesOrdersRemaining
+}
+
+// GetCustomerExposures returns the value of CustomerExposures.
+func (s *MigrationRunReport) GetCustomerExposures() []MigrationCustomerExposure {
+	return s.CustomerExposures
 }
 
 // GetChecks returns the value of Checks.
@@ -93392,6 +93516,16 @@ func (s *MigrationRunReport) SetLoaded(val OptMigrationLoadedCounts) {
 // SetPriceBatches sets the value of PriceBatches.
 func (s *MigrationRunReport) SetPriceBatches(val []MigrationPriceBatch) {
 	s.PriceBatches = val
+}
+
+// SetSalesOrdersRemaining sets the value of SalesOrdersRemaining.
+func (s *MigrationRunReport) SetSalesOrdersRemaining(val OptInt) {
+	s.SalesOrdersRemaining = val
+}
+
+// SetCustomerExposures sets the value of CustomerExposures.
+func (s *MigrationRunReport) SetCustomerExposures(val []MigrationCustomerExposure) {
+	s.CustomerExposures = val
 }
 
 // SetChecks sets the value of Checks.

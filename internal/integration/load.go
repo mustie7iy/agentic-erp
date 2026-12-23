@@ -155,6 +155,12 @@ type loader struct {
 	lines lineCenterIndex
 	// priceBatches are the price batches the load recorded (V277).
 	priceBatches []PriceBatchRef
+	// ordersRemaining are the open sales orders left for the next run,
+	// waiting them by company code, and exposures the credit exposures read
+	// after the orders (V258).
+	ordersRemaining int
+	waiting         map[string]int
+	exposures       []CustomerExposure
 }
 
 type loadedEntry struct {

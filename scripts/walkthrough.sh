@@ -2390,7 +2390,8 @@ golive_migration() {
   for check in 'Trial balance: accounts with differences' 'Total debits posted' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
     'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences' \
-    'Serial numbers' 'Serial numbers: serial numbers with differences' 'Prices' 'Prices: records with differences'; do
+    'Serial numbers' 'Serial numbers: serial numbers with differences' 'Prices' 'Prices: records with differences' \
+    'Open sales orders' 'Open sales orders: orders with differences'; do
     grep "$check" "$WORK/golive.out" | grep -q 'PASS$' || fail "the go-live run's check '$check' did not pass"
   done
   expect "the go-live run's journal, none of SAP's but the take-over it leaves out" \
@@ -2521,7 +2522,9 @@ cutover_orders() {
 }
 # migrated_orders shows the open orders the go-live run took over (V258;
 # product owner 2026-12-21): only what is open, as confirmed orders keeping
-# their SAP numbers and SAP's prices, and the orders it held back.
+# their SAP numbers and SAP's prices, and the orders it held back; the
+# credit exposure of their customers read again after them, and the run's
+# reconciliation of each order (V258 part 2).
 migrated_orders() {
   expect "the open orders loaded" "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '.sales_orders')" 2
   say "SAP's open orders came over as confirmed orders of Maple, each keeping its SAP number, for what is open of"
@@ -2539,6 +2542,12 @@ migrated_orders() {
   QUIET=1 api 200 '' getMigrationRun -p "id=$(sed -n 's/^Migration run \([0-9a-f-]*\): .*/\1/p' "$WORK/golive.out")"
   jq -r '.report.quality[] | select(.table == "VBAK") | "     [\(.severity)] \(.table) \(.key): \(.message)"' "$WORK/last.json"
   expect "the orders held back" "$(field '[.report.quality[] | select(.table == "VBAK") | .key] | sort | join(" ")')" "0000020003 0000020004"
+  say "The run took the orders over in one batch (at most 5,000 a run; none left for the next), and read each customer's credit"
+  say "exposure again after them, as the orders were not credit-checked; and the run reconciled each order with SAP's:"
+  jq -r '.report.customer_exposures[] | "     company \(.company_code) customer \(.customer_number): exposure \(.exposure) \(.currency), limit \(.limit // "none"), within it: \(.within)"' \
+    "$WORK/last.json"
+  expect "the orders left for the next run" "$(field '.report.sales_orders_remaining // 0')" 0
+  expect "the customers whose exposure was read again" "$(field '[.report.customer_exposures[] | .customer_number] | join(", ")')" "400002, 400003"
 }
 # migrated_prices shows the prices the go-live run took over (V277): one
 # price batch of origin sap, whose records listSalesPrices lists by batch,

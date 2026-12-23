@@ -19,6 +19,14 @@ import (
 // and keeps the number it had in SAP.
 type OrderMigration struct{ Endpoints *Endpoints }
 
+// Orders are the orders of the ids, whatever their company, by id, for a
+// migration run's reconciliation (V258), which reads the orders runs took
+// over back; an id of no order is left out. Company access is the
+// caller's to check.
+func (OrderMigration) Orders(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Order, error) {
+	return byIDs(ctx, orderSelect+` WHERE o.id = ANY($1)`, ids, scanOrder, func(o Order) uuid.UUID { return o.ID }, "sales orders")
+}
+
 // MigratedOrder is an open order as a run takes it over: its company,
 // customer and currency, its payment term (nil: the customer's), its
 // requested delivery date (nil: none), the plant it delivers from (nil:

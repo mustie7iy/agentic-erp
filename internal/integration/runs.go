@@ -649,10 +649,11 @@ func (e *Endpoints) load(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r R
 	if err := l.load(ctx); err != nil {
 		return operations.Operation{}, err
 	}
-	report.LoadResult = &LoadResult{Refusals: asList(l.issues), Loaded: l.counts, PriceBatches: l.priceBatches}
+	report.LoadResult = &LoadResult{Refusals: asList(l.issues), Loaded: l.counts, PriceBatches: l.priceBatches,
+		SalesOrdersRemaining: l.ordersRemaining, CustomerExposures: l.exposures}
 	status := Loaded
 	if !hasErrors(l.issues) && r.IsRehearsal {
-		rec, err := e.reconcile(ctx, ext, t, l.refs)
+		rec, err := e.reconcile(ctx, ext, t, l.refs, l.waiting)
 		if err != nil {
 			return operations.Operation{}, err
 		}
@@ -698,7 +699,7 @@ func (e *Endpoints) reconcileRun(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 	if err := e.earlier(ctx, existing, &t); err != nil {
 		return operations.Operation{}, err
 	}
-	rec, err := e.reconcile(ctx, ext, t, existing)
+	rec, err := e.reconcile(ctx, ext, t, existing, nil) // a go-live's orders all taken over, none waiting
 	if err != nil {
 		return operations.Operation{}, err
 	}

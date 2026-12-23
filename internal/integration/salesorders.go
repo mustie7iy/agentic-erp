@@ -42,9 +42,14 @@ import (
 
 // SalesOrders takes SAP's open sales orders over as confirmed sales
 // orders (sales.OrderMigration, wired in the composition root:
-// integration does not import sales).
+// integration does not import sales), and reads the orders runs took
+// over back, by id, for the reconciliation: each as MigratedOrder holds
+// it, its items those not removed, PlantID uuid.Nil for none and
+// MaterialID for an item without a material, the unit price a plain
+// amount of the order's currency. An id of no order is left out.
 type SalesOrders interface {
 	TakeOver(ctx context.Context, order MigratedOrder) (uuid.UUID, error)
+	Orders(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]MigratedOrder, error)
 }
 
 // MigratedOrder is an open order as a run takes it over: its company,

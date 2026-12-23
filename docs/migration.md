@@ -779,6 +779,29 @@ has no mapping for them yet.
   date that is no date, each of an order with an open item. An order sales refuses at the load (its customer
   blocked on the platform since an earlier run) is a refusal of the load
   naming `VBAK/<VBELN>`; the others are taken over.
+- **Batches of 5,000.** A run takes at most 5,000 open orders over, the
+  lowest SAP numbers first; the report counts the rest
+  (`sales_orders_remaining`) and a load warning names the first of them.
+  Run the same extract again until none is left: each run takes over
+  only what no run took over.
+- **Credit exposure.** After its orders, the load reads the credit
+  exposure of each of their customers in the company again and lists it
+  (`customer_exposures`: exposure, the limit in effect, within). The
+  orders are confirmed without a credit check, so a customer over its
+  limit after them is a load warning: decide on its orders on the
+  platform.
+  One whose exposure cannot be computed (an order in a currency with no
+  average rate to the company's) is a warning naming why.
+- **Reconciled** as "Open sales orders" and "Open sales orders: orders
+  with differences" per company: each order SAP has open (held back and
+  left out ones not) against the one runs took over, by customer,
+  currency, plant and each item's material, open quantity and unit,
+  price per pricing unit and tax code. SAP's open orders no run took over
+  are counted apart ("Open sales orders: waiting for the next run"), not
+  as differences. In a rehearsal the check passes for as many as its load
+  left for the next run in the company, so a rehearsal of more than one
+  batch reconciles what it loaded; a go-live's reconciliation fails on
+  any of them, so reconcile the last run, once no order is left.
 
 ## Customers' open items
 
