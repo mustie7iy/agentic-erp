@@ -783,8 +783,8 @@ it does not list, unless an earlier run loaded the material. The reconciliation 
 held-back materials out on SAP's side. **Measures left out, not held
 back** (S1a3): a unit's weights, volume or dimensions whose value is no
 quantity of up to ten digits and three decimals, or whose unit is no unit
-of the platform of its kind (SAP's `CM`, `MM`, `G`… pass only where the
-platform has the unit), weights whose net is above the gross, an EAN that
+of the platform of its kind (SAP's `CM` and `MM`, standard since V329,
+and `G` pass; others only where the platform has the unit), weights whose net is above the gross, an EAN that
 is no GTIN, and a GTIN two units of the extract share (left out of both)
 are each a warning, and the material loads without them; a value of zero
 is SAP's none. A GTIN another material of the tenant already carries

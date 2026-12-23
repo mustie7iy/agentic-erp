@@ -13,7 +13,7 @@ import (
 // volume and the base unit's own MARM row's dimensions, and its tonne's
 // weight, volume and EAN-14; the shelving's MARA gives the steel sheet's
 // EAN too, a net weight above its gross and a volume in a unit of length,
-// and its box dimensions in centimetres, which the platform has not, and
+// and its box a length in centimetres (a standard unit since V329) and
 // an EAN with a wrong check digit.
 func withMeasures() *sap.Extract {
 	x := withMaterials()
@@ -42,8 +42,9 @@ func withMeasures() *sap.Extract {
 // MARA's weights, volume and GTIN with its own MARM row's dimensions,
 // zeros SAP writes left out; measures the platform cannot hold are left
 // out with a warning and hold no material back; a GTIN two units share
-// is left out of both; a second run creates nothing; the reconciliation
-// compares the measures and finds no difference.
+// is left out of both; a length in centimetres is kept as SAP has it
+// (V329); a second run creates nothing; the reconciliation compares the
+// measures and finds no difference.
 func TestMigratedMeasures(t *testing.T) {
 	e := materialSetup(t)
 	write(t, e.dir, "materials.json", withMeasures())
@@ -58,7 +59,6 @@ func TestMigratedMeasures(t *testing.T) {
 		`warning MARA M-2/EA: the net weight 19 KG is more than the gross weight 18; the weights are left out`,
 		`warning MARA M-2/EA: the volume is left out: unit "M" is no unit of volume of the platform nor of the tenant's own`,
 		`warning MARM M-2/BOX: EAN/UPC "10036000291458" is no GTIN (8, 12, 13 or 14 digits ending in their GS1 check digit); it is left out`,
-		`warning MARM M-2/BOX: the dimensions are left out: unit "CM" is no unit of length of the platform nor of the tenant's own`,
 		`warning MARA M-1/KG: EAN/UPC 4006381333931 is another unit's too; it is left out of both`,
 		`warning MARA M-2/EA: EAN/UPC 4006381333931 is another unit's too; it is left out of both`,
 	} {
@@ -80,6 +80,13 @@ func TestMigratedMeasures(t *testing.T) {
 	shelving, _ := e.Must(200, "GET", "/v1/materials/"+e.materialID(t, "Material M-2"), "", "")
 	if got := fmt.Sprint(shelving["base_unit_measures"]); got != "map[]" {
 		t.Errorf("the shelving's base unit: got %s, want no measures", got)
+	}
+	box := shelving["alternative_units"].([]any)[0].(map[string]any)
+	if got, want := fmt.Sprint(box["measures"]), "map[dimension_unit:CM dimension_unit_name:Centimetre length:120]"; got != want {
+		t.Errorf("the shelving's box (V329: centimetres kept): got %s, want %s", got, want)
+	}
+	if strings.Contains(q, `unit "CM"`) {
+		t.Errorf("quality: got\n%s\nwant no warning on the box's centimetres", q)
 	}
 	run := got
 	_, again := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start")

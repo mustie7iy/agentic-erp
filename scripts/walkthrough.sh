@@ -16449,16 +16449,17 @@ material_request() {
 # the zinc-plated change carries the new Arabic text and a French one; a
 # further description in the default's language is refused. Dimensions,
 # weights and GTINs (S1a3): Mira's change gives each bracket its GTIN and
-# weights and the box its GTIN, weight, volume and size, approved by
-# Priya; a list finds the bracket by its GTIN written in 13 digits; the
-# box's GTIN on another material, a net weight above the gross and a GTIN
-# whose check digit is wrong are refused. Material types and groups from
-# configuration (S1a4): Ada configures the types Maple uses and its
+# weights and the box its GTIN, weight, volume and size in centimetres
+# (V329: a standard unit of length), approved by Priya; a list finds the
+# bracket by its GTIN written in 13 digits; the box's GTIN on another
+# material, a net weight above the gross and a GTIN whose check digit is
+# wrong are refused. Material types and groups from configuration
+# (S1a4): Ada configures the types Maple uses and its
 # material groups through a governed change, tier 2, which Priya approves;
 # a service, a type left out, and the group WIDGETS, which the list does
 # not have, are refused naming their fields.
 step_material() {
-  heading "Step 122 — The material master: Maple's material types and groups configured, a type and a group it leaves out refused; a plant with two storage locations; a bracket numbered from the company's material range, kept in one, bought by the box of 20, described in Arabic too, active once the process owner approves it; read in Arabic and in French; the base unit as an alternative unit, another plant's storage location and a second English description refused; a change approved, a stale version refused; the bracket's and the box's GTINs, weights and size approved, the bracket found by its GTIN, a GTIN taken, a net weight above the gross and a wrong check digit refused; blocked at once"
+  heading "Step 122 — The material master: Maple's material types and groups configured, a type and a group it leaves out refused; a plant with two storage locations; a bracket numbered from the company's material range, kept in one, bought by the box of 20, described in Arabic too, active once the process owner approves it; read in Arabic and in French; the base unit as an alternative unit, another plant's storage location and a second English description refused; a change approved, a stale version refused; the bracket's and the box's GTINs, weights and size (in centimetres, V329) approved, the bracket found by its GTIN, a GTIN taken, a net weight above the gross and a wrong check digit refused; blocked at once"
   local plant main spares other far material number base cr
   local arabic="دعامة مشغولة M10" zinc="دعامة مشغولة M10، مطلية بالزنك"
   as ada
@@ -16567,21 +16568,22 @@ step_material() {
   QUIET=1 api 200 '' getMaterial -p "id=$material" -p language=fr-CA
   expect "the bracket in fr-CA" "$(field '"\(.description_language) \(.description)"')" "fr Équerre usinée M10, zinguée"
   say "Mira records how the bracket is packed (S1a3): each bracket's GTIN, weighing 120 g gross and 110 g net, and the"
-  say "box's GTIN, 2.5 kg, 0.012 m³ and 30 by 20 by 20 cm, given as decimals in kilograms, cubic metres and metres; the"
-  say "change waits for Priya as the material's other fields do:"
+  say "box's GTIN, 2.5 kg, 0.012 m³ and 30 by 20 by 20 cm, given as decimals in kilograms and cubic metres and in"
+  say "centimetres, a standard unit of length as the supplier's sheet gives it (V329); the change waits for Priya as the"
+  say "material's other fields do:"
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   api 200 '"material \(.number): version \(.version), change \(.pending_change_number) pending"' updateMaterial -p "id=$material" -if-match "$ETAG" \
     -body '{"base_unit_measures": {"gtin": "036000291452", "gross_weight": "0.120", "net_weight": "0.11", "weight_unit": "KG"},
       "alternative_units": [{"unit": "BOX", "numerator": 20, "denominator": 1, "measures": {"gtin": "10036000291459", "gross_weight": "2.5", "weight_unit": "KG",
-        "volume": "0.012", "volume_unit": "M3", "length": "0.3", "width": "0.2", "height": "0.2", "dimension_unit": "M"}}], "reason": "Packaging data from the supplier"}'
+        "volume": "0.012", "volume_unit": "M3", "length": "30", "width": "20", "height": "20", "dimension_unit": "CM"}}], "reason": "Packaging data from the supplier"}'
   approve priya "$(material_request "$material")" "Matches the supplier's data sheet."
   as mira
   say "A scanner reads the bracket's GTIN in its 13-digit form, which finds the same GTIN (GS1 compares them in 14 digits):"
   api 200 '.items[] | "material \(.number) \(.description): each GTIN \(.base_unit_measures.gtin), \(.base_unit_measures.gross_weight) \(.base_unit_measures.weight_unit_name) gross, \(.base_unit_measures.net_weight) net", (.alternative_units[] | "  \(.unit) GTIN \(.measures.gtin): \(.measures.gross_weight) \(.measures.weight_unit), \(.measures.volume) \(.measures.volume_unit), \(.measures.length) x \(.measures.width) x \(.measures.height) \(.measures.dimension_unit_name)")' \
     listMaterials -p gtin=0036000291452
   expect "the bracket by its GTIN" "$(field '[.items[] | .id] | join(" ")')" "$material"
-  expect "the bracket's measures" "$(field '.items[0] | "\(.base_unit_measures.gross_weight) \(.base_unit_measures.net_weight) \(.alternative_units[0].measures.gtin) \(.alternative_units[0].measures.height)"')" \
-    "0.12 0.11 10036000291459 0.2"
+  expect "the bracket's measures" "$(field '.items[0] | "\(.base_unit_measures.gross_weight) \(.base_unit_measures.net_weight) \(.alternative_units[0].measures.gtin) \(.alternative_units[0].measures.height) \(.alternative_units[0].measures.dimension_unit_name)"')" \
+    "0.12 0.11 10036000291459 20 Centimetre"
   say "The box's GTIN names the bracket's box, so no other material may carry it; a net weight above the gross and a"
   say "GTIN whose check digit is wrong are refused:"
   refused 409 materials.gtin_taken createMaterial -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Machined bracket M12\", \"base_unit\": \"EA\",

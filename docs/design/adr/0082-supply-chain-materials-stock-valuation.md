@@ -4826,7 +4826,8 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   weight). Measures are optional master data, so what the platform
   cannot hold is left out with a warning and never holds the material
   back: a quantity of more than three decimals or ten digits, a unit that
-  is none of the platform's of its kind (SAP's CM or MM, say), weights
+  is none of the platform's of its kind (SAP's CM and MM were, until
+  V329 made them standard), weights
   whose net is above the gross, an EAN that is no GTIN, a GTIN two units
   of the extract share (left out of both: which is right is SAP's to
   settle). Zero is SAP's none. A GTIN another material of the tenant
@@ -4851,7 +4852,7 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   remainder; `TestMeasuredBatchIssued`).
 
 **Later for dimensions, weights and GTINs:** units the tenant adds (cm,
-mm, lb; As built V336 since 2026-12-05) and conversion between units of one
+mm, lb; As built V336 since 2026-12-05; cm and mm standard since V329) and conversion between units of one
 kind; a delivery's or shipment's gross weight and volume computed from
 its items' units (shipping); GTINs on documents and e-invoice lines and
 the purchase order's or the sales order's item found by GTIN; GTIN types
@@ -5769,3 +5770,53 @@ each with its own approval request.
   `TestMassChangesConcurrent`, `TestMassChangeFailures` (materials);
   `TestMaterialMassChangeRules`, `TestMaterialMassChangeDownRefused` (db). Walkthrough step 123
   (`material_mass_change`).
+
+### V329 Dimensions in centimetres and millimetres (2026-12-23)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V329, lane matmaster). SAP
+keeps a unit's length, width and height (MARM's LAENG, BREIT and HOEHE)
+in the unit of dimension MEABM, very often CM or MM (T006's commercial
+codes; ISO CMT and MMT; from memory). The standard list had the metre
+alone as a unit of length, so S2o's load left such dimensions out with a
+warning (S1a3 above), and a request had to convert them to metres.
+
+- **Two standard units (decided by default).** `CM` (Centimetre) and
+  `MM` (Millimetre) join `ref.unit_of_measure`, of dimension `length`
+  (migration 000601). Every tenant names them as it names the metre,
+  without a unit of its own; T006's codes are kept as SAP writes them,
+  so the load needs no mapping. A dimension is kept in the unit given,
+  unconverted, as a request's is: the load leaves 120 CM as 120 CM.
+- **A tenant's own CM or MM.** Since V336 a tenant may have made a unit
+  of its own under either code. The migration then fails, naming the
+  code (`unit_of_measure_not_standard`: a standard unit added takes no
+  tenant's code), rather than give two units one code or recode the
+  tenant's; the operator settles it before the migration runs. No tenant
+  on the platform has one (units of its own came with V336, on
+  2026-12-19).
+- **Units a tenant adds (V336) beside them.** V336 let a tenant add cm
+  and mm itself, which the load then keeps. Standard ones spare every
+  tenant that set-up, as SAP's T006 ships them, and a tenant's own of
+  either code stops the migration as above rather than be recoded.
+- **Down.** Refused (`standard_units_of_length_down`, `object_in_use`)
+  while any column that names a unit (those `materials.unit_known`
+  guards, read from its triggers) names CM or MM in any tenant's row, so
+  nothing is left naming a unit the list no longer has (06 §6.4); it
+  reads with row-level security off, so a migrating role held to it
+  fails rather than finding none. Otherwise it deletes the two rows with
+  `standard_unit_fixed` set aside for that delete alone.
+- **Locks (ADR-0008, as 000585 locks what its guard reads).** The up
+  holds the tenants' own units `SHARE` from the guard to the insert, so
+  a tenant's CM or MM written meanwhile cannot slip past both triggers;
+  the down locks the two rows `FOR UPDATE` before its guard, so a
+  request naming either (which holds it `FOR KEY SHARE`) commits first
+  and is seen, and one after fails on the unit gone. Both wait at most
+  5 s (`lock_timeout`).
+- **Contract.** No change: units are named by code, read from
+  `listUnitsOfMeasure`, and both are units of the list a client reads.
+- Tests: `TestStandardUnitsOfLength`,
+  `TestStandardUnitsOfLengthDownRefused`,
+  `TestStandardUnitsOfLengthRevert` (db); `TestUnitsOfMeasure`
+  (materials); `TestMigratedMeasures` (integration: the box's 120 CM
+  kept). Walkthrough step 122 (the bracket box's dimensions given as
+  30 by 20 by 20 CM).
