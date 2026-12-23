@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 65 | 43 | 0 | 0 | 10 | 12 |
-| receivables | 27 | 13 | 0 | 0 | 3 | 11 |
+| receivables | 35 | 13 | 0 | 0 | 11 | 11 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 9 | 0 | 0 | 0 | 1 |
 | sales | 54 | 27 | 2 | 0 | 0 | 25 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 800 | 598 | 22 | 5 | 20 | 155 |
+| **All** | 808 | 598 | 22 | 5 | 28 | 155 |
 
 ## agents
 
@@ -987,13 +987,21 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /receipts/new`, `POST /receipts/new`, `GET /receipts/unapplied` |
 
-### Without a screen (14)
+### Without a screen (22)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `listBadDebtReliefs` | List bad debt reliefs | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
 | `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
 | `getBadDebtRelief` | Get a bad debt relief | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
+| `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `listCreditLossRuns` | List expected credit loss runs | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `getCreditLossRun` | Get an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
+| `listCreditLossRunCustomers` | List an expected credit loss run's customers and their lines | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs. Tracker: V020 screens: the provision matrix. |
 | `listCustomerDownPayments` | List customer down payments | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `createCustomerDownPayment` | Request a down payment from a customer | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `getCustomerDownPayment` | Get a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |

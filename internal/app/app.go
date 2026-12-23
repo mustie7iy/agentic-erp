@@ -595,15 +595,16 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 // through its ports, as payables reads them. The payment terms are the
 // tenant's, for customers as for suppliers: partner.Suppliers is their one
 // reader. Bad debt relief reads a dispute case's write-off through
-// collections (ADR-0049 As built), which imports receivables, so the port
-// is wired here, as is whether a document's e-invoice was issued
-// (einvoicing, a leaf, ADR-0063 As built V001).
+// collections (ADR-0049 As built), and the loss rates a provision matrix
+// is proposed read its write-offs (V020), collections importing
+// receivables, so the ports are wired here, as is whether a document's
+// e-invoice was issued (einvoicing, a leaf, ADR-0063 As built V001).
 func Receivables(cfg Config) *receivables.Endpoints {
 	return &receivables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
 		Postings: postings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
-		TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Now: cfg.Now}
+		LossHistory: collections.WriteOffs{}, TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Now: cfg.Now}
 }
 
 // Sales is the sales context as the API wires it (ADR-0067 §1): the

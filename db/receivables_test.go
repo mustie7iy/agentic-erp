@@ -10,9 +10,11 @@ import (
 )
 
 // TestReceivablesPermissions (T75a, migration 000265; T75c, migration
-// 000272; V005, migration 000562; ADR-0063 §8): the customer invoice
-// permissions, the one to apply incoming payments and the one to request
-// customer down payments are seeded and are no approval permissions.
+// 000272; V005, migration 000562; V020, migration 000621; ADR-0063 §8):
+// the customer invoice permissions, the one to apply incoming payments,
+// the one to request customer down payments and the one to set the
+// provision matrix and compute credit loss runs are seeded and are no
+// approval permissions.
 func TestReceivablesPermissions(t *testing.T) {
 	need(t)
 	rows, err := testDB.Query(context.Background(), `SELECT code FROM ref.permission WHERE code LIKE 'receivables.%' AND NOT is_approval ORDER BY code`)
@@ -23,7 +25,7 @@ func TestReceivablesPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply"; got != want {
+	if got, want := strings.Join(codes, " "), "receivables.credit_loss.write receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }

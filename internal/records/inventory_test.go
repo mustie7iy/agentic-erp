@@ -35,6 +35,7 @@ var notPersonal = map[string]string{
 	"payments.statement_fetch.file_name":                      "a file's name",
 	"cash.liquidity_item.name":                                "a liquidity item's name",
 	"cash.planning_group.name":                                "a planning group's name",
+	"receivables.credit_loss_group.name":                      "a group of customers' name in a provision matrix, a label the accountant gives it",
 	"cash.snapshot.name":                                      "a snapshot's name",
 	"closing.accrual_proposal.account_name":                   "an account's name",
 	"closing.accrual_proposal.accrual_account_name":           "an account's name",

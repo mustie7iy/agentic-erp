@@ -2909,6 +2909,28 @@ than the down payment or its tax, nor more than the invoice's gross
 (`down_payment_clearing_exceeds`; `down_payment_clearing_invoice` for an
 invoice that is not the down payment's).
 
+`receivables.credit_loss_matrix` (V020, ADR-0063 As built V020; migration
+000621) is a company's provision matrix for expected credit losses, one
+per company: its buckets' last days (`aging_days`, one to six ascending,
+as the aging's) and a loss rate per bucket in percent with three places,
+0 to 100 (`rates numeric(6,3)[]`: not due, each overdue bucket, past the
+last day; `credit_loss_matrix_buckets`), the tenant's own, none shipped.
+It changes one version at a time and is never deleted
+(`credit_loss_matrix_versioned`). `receivables.credit_loss_group` holds a
+group of customers with rates of its own at a version of the matrix
+(`credit_loss_group_current`) and `receivables.credit_loss_group_customer`
+its customers, one group per customer and version; both are insert-only.
+`receivables.credit_loss_run` is a computation of the allowance on a key date: the
+matrix version and buckets used, the company's currency, the customers
+and items counted, the open debit amount, the credit set against it, the
+base and the allowance (`credit_loss_run_amounts`), status `computed`;
+only its status moves (`credit_loss_run_fixed`).
+`receivables.credit_loss_run_line` is a run's customer in a bucket: items, open amount, credit applied,
+base, the rate applied (the customer's group's, else the matrix's; the
+group's code kept) and the allowance, the base times the rate rounded
+half away from zero (`credit_loss_run_line_amounts`); insert-only, the
+run's totals their sums (deferred `credit_loss_run_totals`).
+
 `expense_report` (T87a, ADR-0074; migration 000329) is an employee's
 expense report: a document number from the company's `expense_report`
 number range of the fiscal year of its `report_date`, the company's date

@@ -871,8 +871,8 @@ job_roles() {
     ledger.cost_center.read inventory.valuation.read receivables.invoice.read sales.billing.read collections.worklist.read \
     collections.worklist.write config.change.read config.version.read audit.event.read agents.session.read agents.recommendation.decide
   job ar_accountant "Accounts receivable accountant" receivables.invoice.read receivables.invoice.write receivables.invoice.post \
-    receivables.payment.apply receivables.down_payment.request collections.worklist.read collections.worklist.write \
-    collections.dunning.read collections.dunning.run collections.dunning.block collections.dispute.read collections.dispute.write \
+    receivables.payment.apply receivables.down_payment.request receivables.credit_loss.write collections.worklist.read \
+    collections.worklist.write collections.dunning.read collections.dunning.run collections.dunning.block collections.dispute.read collections.dispute.write \
     collections.dispute.resolve credit.limit.read credit.limit.write sales.order.read sales.customer_sales_data.read \
     sales.billing.read sales.billing.write \
     sales.billing.post sales.credit_memo_request.read einvoicing.outgoing.read einvoicing.outgoing.render einvoicing.outgoing.send \
@@ -26069,6 +26069,58 @@ step_recognition_reversal() {
   passed
 }
 
+# step_credit_loss is V020's first slice (ADR-0063 As built V020; product
+# owner 2026-12-21): Ruth reads the loss rates Maple's own write-offs
+# propose for the items open 30 days ago, sets Maple's provision matrix
+# with rates she chose (none ships with the product) and a group of its
+# own for Northwind, and computes the allowance on today's open items. A
+# run before the matrix, a rate above 100% and a change at a stale version
+# are refused, the matrix unchanged; the run keeps the matrix version it
+# used after the matrix changes. Nothing is posted: posting the run's
+# change in the allowance is the next slice.
+step_credit_loss() {
+  heading "Step 189 — The allowance for expected credit losses computed by a provision matrix: rates proposed from the company's write-offs, the matrix set by the accountant, a run on today's open items, nothing posted"
+  local customer=$CUSTOMER cohort tag run rates risk
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ruth
+  cohort=$(date_add "$TODAY" -30)
+  say "Ruth reads the loss rates Maple's write-offs propose for the customer items open on $cohort, by days past due"
+  say "that day (V020). The proposal is hers to accept or change; the product ships no rates:"
+  api 200 '"proposal for \(.company_code), items open on \(.cohort_date), write-offs to \(.observed_until):", (.rows[] | "  \(.group_code // "all customers"): " + ([.buckets[] | "\(.bucket) \(.days_from // "")-\(.days_to // "") \(.open_amount.amount) written off \(.written_off_amount.amount) → \(.proposed_rate_percent // "none")%"] | join("; ")))' \
+    getCreditLossRateProposal -p "legal_entity_id=$LE" -p "cohort_date=$cohort"
+  expect "the proposal's buckets" "$(field '.rows[0].buckets | length')" 5
+  say "No run without a matrix:"
+  refused 422 receivables.no_credit_loss_matrix createCreditLossRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$TODAY\"}"
+  rates='["0.5", "2", "6", "15", "40"]'
+  risk='["1", "4", "12", "30", "80"]'
+  say "A rate above 100% is refused, the rate named:"
+  refused 422 receivables.invalid_loss_rate createCreditLossMatrix -body "{\"legal_entity_id\": \"$LE\", \"rates\": [\"0.5\", \"2\", \"6\", \"15\", \"140\"]}"
+  expect "the refused field" "$(field '.errors[0].field')" "rates[4]"
+  say "Ruth sets Maple's matrix: the aging's buckets, a rate for each, and Northwind in a group of its own with higher rates:"
+  api 201 '"matrix of \(.company_code), version \(.version): " + ([.rates[] | "\(.bucket) \(.days_from // "")-\(.days_to // "") \(.rate_percent)%"] | join("; ")), (.groups[] | "  group \(.code): " + ([.rates[].rate_percent] | join("%, ")) + "% for " + ([.customers[].customer_name] | join(", ")))' \
+    createCreditLossMatrix -body "{\"legal_entity_id\": \"$LE\", \"aging_days\": [30, 60, 90], \"rates\": $rates, \"groups\": [{\"code\": \"WATCH\", \"name\": \"Watch list\", \"rates\": $risk, \"customer_ids\": [\"$customer\"]}]}"
+  tag=$ETAG
+  expect "the matrix's rates" "$(field '[.rates[].rate_percent] | join(" ")')" "0.500 2.000 6.000 15.000 40.000"
+  say "She computes the allowance on today's open items; nothing is posted:"
+  api 201 '"credit loss run of \(.company_code) on \(.key_date): \(.status), \(.customer_count) customers, \(.item_count) items, open \(.open_amount.amount) less credits \(.credit_applied.amount), allowance \(.allowance.amount) \(.currency)"' \
+    createCreditLossRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$TODAY\"}"
+  run=$(field .id)
+  expect "the run" "$(field '"\(.status) \(.matrix_version)"')" "computed 1"
+  expect "the allowance is its buckets' sum, in cents" "$(field '([.buckets[].allowance.amount | sub("\\."; "") | tonumber] | add) == (.allowance.amount | sub("\\."; "") | tonumber)')" true
+  api 200 '.items[] | "  \(.customer_number) \(.customer_name) \(.group_code // "-"): base \(.base_amount.amount), allowance \(.allowance.amount)"' \
+    listCreditLossRunCustomers -p "id=$run" -p page_size=100
+  expect "the watch list's rates on Northwind" "$(field "[.items[] | select(.customer_id == \"$customer\") | .lines[] | .rate_percent] - [\"1.000\", \"4.000\", \"12.000\", \"30.000\", \"80.000\"] | length")" 0
+  say "A change at a stale version is refused and the matrix stays as it was:"
+  refused 412 request.version_mismatch updateCreditLossMatrix -p "legal_entity_id=$LE" -if-match '"9"' -body '{"groups": []}'
+  QUIET=1 api 200 '' getCreditLossMatrix -p "legal_entity_id=$LE"
+  expect "the matrix after the refusal" "$ETAG $(field '.groups | length')" "$tag 1"
+  say "Ruth drops the watch list; the run keeps the matrix version it was computed with:"
+  api 200 '"matrix version \(.version): \(.groups | length) groups"' updateCreditLossMatrix -p "legal_entity_id=$LE" -if-match "$tag" -body '{"groups": []}'
+  api 200 '"run on \(.key_date): matrix version \(.matrix_version), allowance \(.allowance.amount) \(.currency)"' getCreditLossRun -p "id=$run"
+  expect "the run's matrix version" "$(field .matrix_version)" 1
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -28280,7 +28332,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_credit_loss step_close'
 
 main() {
   stop_unseen

@@ -2166,6 +2166,50 @@ type Invoker interface {
 	//
 	// POST /v1/credit-limits
 	CreateCreditLimit(ctx context.Context, request *CustomerCreditLimitCreate, params CreateCreditLimitParams) (CreateCreditLimitRes, error)
+	// CreateCreditLossMatrix invokes createCreditLossMatrix operation.
+	//
+	// Sets up a company's provision matrix for the allowance for expected credit losses on its trade
+	// receivables (ADR-0063 As built V020; IFRS 9's simplified approach, product owner 2026-12-21): the
+	// aging buckets (`aging_days`, as `getReceivablesAging` takes them; 30, 60 and 90 by default) and a
+	// loss rate per bucket, for every customer in no group (`rates`), and optionally groups of customers
+	// with rates of their own (`groups`). No rate is shipped: the company sets every one, from its own
+	// judgement or from the proposal its write-offs give (`getCreditLossRateProposal`). A bucket's rate
+	// applies to what its customers owe in that bucket on a run's key date (`createCreditLossRun`). One
+	// matrix per company: a second is refused (409 `receivables.credit_loss_matrix_exists`; change it with
+	// `updateCreditLossMatrix`). Buckets' days that do not ascend are refused (422
+	// `receivables.invalid_aging_days` naming `aging_days`); a rate above 100, or a rate list without
+	// exactly one rate per bucket (`aging_days` and two more: not due and past the last day), is refused
+	// (422 `receivables.invalid_loss_rate` naming the list or the rate); a group code or a customer given
+	// twice is refused (422 `receivables.duplicate_loss_group` naming it); a customer id that names no
+	// business partner is refused (422 `request.reference_not_found` naming it), as is a company the
+	// caller may not act in (naming `legal_entity_id`). An audit record and CreditLossMatrixChanged are
+	// written with it. A retry with the same `Idempotency-Key` answers the matrix set up. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-matrices
+	CreateCreditLossMatrix(ctx context.Context, request *CreditLossMatrixCreate, params CreateCreditLossMatrixParams) (CreateCreditLossMatrixRes, error)
+	// CreateCreditLossRun invokes createCreditLossRun operation.
+	//
+	// Computes a company's allowance for expected credit losses on a key date by its provision matrix
+	// (ADR-0063 As built V020) and keeps it as a run in status `computed`; nothing is posted. The items
+	// are the customer items open on the key date (as `getReceivablesAging` with `open_on=key_date` reads
+	// them, in the company's currency as booked), customer down payments left out. Per customer, each
+	// debit item falls in the bucket of its days past its net due date on the key date (one due that day
+	// is not due); the customer's credit items (credit memos, payments on account, write-offs not cleared)
+	// are set against its debit items from the oldest bucket to the newest, and a customer whose credits
+	// exceed its debits leaves the excess aside. What is left in a bucket times the rate of the customer's
+	// group, or of the matrix for a customer in none, is the bucket's allowance, rounded half away from
+	// zero to the minor unit. The run keeps the matrix version and buckets it used and a line per customer
+	// and bucket (`listCreditLossRunCustomers`); a later change of the matrix does not change it. Runs are
+	// repeatable: every call computes a new run. A company without a matrix is refused (422
+	// `receivables.no_credit_loss_matrix`), as is a key date outside the years 1900 to 2999 (422
+	// `receivables.key_date_out_of_range` naming `key_date`), amounts out of range (422
+	// `receivables.amount_too_large`) and a company the caller may not act in (422
+	// `request.reference_not_found`). An audit record and CreditLossRunChanged are written with it. A
+	// retry with the same `Idempotency-Key` answers the run computed. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs
+	CreateCreditLossRun(ctx context.Context, request *CreditLossRunCreate, params CreateCreditLossRunParams) (CreateCreditLossRunRes, error)
 	// CreateCreditMemoRequest invokes createCreditMemoRequest operation.
 	//
 	// Creates a credit memo request (ADR-0067, As built T85c): what is to be credited to the customer of a
@@ -5424,6 +5468,44 @@ type Invoker interface {
 	//
 	// GET /v1/credit-limit-changes/{id}
 	GetCreditLimitChange(ctx context.Context, params GetCreditLimitChangeParams) (GetCreditLimitChangeRes, error)
+	// GetCreditLossMatrix invokes getCreditLossMatrix operation.
+	//
+	// A company's provision matrix (ADR-0063 As built V020) at its current version: its buckets, the rate
+	// of each for customers in no group, and its groups with their rates and customers by number and name.
+	// A company without one, or one the caller may not act in, is not found (404).
+	//
+	// GET /v1/credit-loss-matrices/{legal_entity_id}
+	GetCreditLossMatrix(ctx context.Context, params GetCreditLossMatrixParams) (GetCreditLossMatrixRes, error)
+	// GetCreditLossRateProposal invokes getCreditLossRateProposal operation.
+	//
+	// Historical loss rates per aging bucket from the company's own write-offs (ADR-0063 As built V020),
+	// for a person to accept or change in the matrix (`updateCreditLossMatrix`); nothing is written. The
+	// customer items open on `cohort_date` (as `getReceivablesAging` with `open_on=key_date` reads them; a
+	// credit item and a customer down payment are left out) are put in the matrix's buckets by their days
+	// past the net due date that day, and per bucket the rate proposed is what dispute cases resolved by a
+	// write-off (`resolveDisputeCase`, posted after `cohort_date` and on or before `observed_until`) wrote
+	// off of those items, in percent of what was left of them on the cohort date, rounded half away from
+	// zero to three places: an item counts at what it was booked at less what write-offs posted on or
+	// before the cohort date took of it (one written off whole is not in the cohort), and a later
+	// write-off counts at most that. A row per group of the matrix, its customers as the matrix has them
+	// now, and a row for every other customer; a bucket that held nothing proposes no rate. Without a
+	// matrix the buckets are 30, 60 and 90 days and there is one row. A cohort date outside the years 1900
+	// to 2999 is refused (422 `receivables.key_date_out_of_range` naming `cohort_date`), as is an
+	// `observed_until` not after it (422 `receivables.invalid_observation`), a company the caller may not
+	// act in (422 `request.reference_not_found`), and without `observed_until` before the configuration is
+	// set up (409 `config.not_bootstrapped`).
+	//
+	// GET /v1/credit-loss-rate-proposal
+	GetCreditLossRateProposal(ctx context.Context, params GetCreditLossRateProposalParams) (GetCreditLossRateProposalRes, error)
+	// GetCreditLossRun invokes getCreditLossRun operation.
+	//
+	// One expected credit loss run (ADR-0063 As built V020) with its company's code and name, its key
+	// date, its status, the matrix version and buckets it used, its totals and its totals per bucket. Its
+	// customers' lines are read with `listCreditLossRunCustomers`. One of a company the caller may not act
+	// in is not found (404), as one that does not exist.
+	//
+	// GET /v1/credit-loss-runs/{id}
+	GetCreditLossRun(ctx context.Context, params GetCreditLossRunParams) (GetCreditLossRunRes, error)
 	// GetCreditMemoRequest invokes getCreditMemoRequest operation.
 	//
 	// One credit memo request (ADR-0067, As built T85c) with its company's code and name, its customer's
@@ -7815,6 +7897,22 @@ type Invoker interface {
 	//
 	// GET /v1/credit-limits
 	ListCreditLimits(ctx context.Context, params ListCreditLimitsParams) (ListCreditLimitsRes, error)
+	// ListCreditLossRunCustomers invokes listCreditLossRunCustomers operation.
+	//
+	// The customers of an expected credit loss run (ADR-0063 As built V020), by customer id, each with its
+	// group, its totals and its lines: per bucket its debit items, the credit set against them, what is
+	// left, the rate and the allowance. One of a company the caller may not act in is not found (404).
+	//
+	// GET /v1/credit-loss-runs/{id}/customers
+	ListCreditLossRunCustomers(ctx context.Context, params ListCreditLossRunCustomersParams) (ListCreditLossRunCustomersRes, error)
+	// ListCreditLossRuns invokes listCreditLossRuns operation.
+	//
+	// The expected credit loss runs of the companies the caller may act in (ADR-0063 As built V020), each
+	// as `getCreditLossRun` gives it. Filtered by company. Sortable by: `key_date` (default, the latest
+	// first).
+	//
+	// GET /v1/credit-loss-runs
+	ListCreditLossRuns(ctx context.Context, params ListCreditLossRunsParams) (ListCreditLossRunsRes, error)
 	// ListCreditMemoRequests invokes listCreditMemoRequests operation.
 	//
 	// The credit memo requests of the companies the caller may act in (ADR-0067, As built T85c), each as
@@ -12506,6 +12604,20 @@ type Invoker interface {
 	//
 	// PATCH /v1/credit-limits/{id}
 	UpdateCreditLimit(ctx context.Context, request *CustomerCreditLimitUpdate, params UpdateCreditLimitParams) (UpdateCreditLimitRes, error)
+	// UpdateCreditLossMatrix invokes updateCreditLossMatrix operation.
+	//
+	// Changes a company's provision matrix (ADR-0063 As built V020), as a person accepts or changes a
+	// proposal (`getCreditLossRateProposal`). JSON Merge Patch (RFC 7396): absent fields are unchanged;
+	// `aging_days`, `rates` and `groups` each replace the matrix's as a whole (`groups: []` leaves every
+	// customer to `rates`). The matrix that results is validated as `createCreditLossMatrix` validates
+	// one, with the same refusals: changing `aging_days` needs `rates`, and every group's, for the new
+	// buckets. The matrix is written again at the next version; runs computed before keep the rates they
+	// used. It is read under its row lock at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`); an audit record and CreditLossMatrixChanged are written with it. A
+	// retry with the same `Idempotency-Key` answers the changed matrix. Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/credit-loss-matrices/{legal_entity_id}
+	UpdateCreditLossMatrix(ctx context.Context, request *CreditLossMatrixUpdate, params UpdateCreditLossMatrixParams) (UpdateCreditLossMatrixRes, error)
 	// UpdateCustomerInvoice invokes updateCustomerInvoice operation.
 	//
 	// Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice`
@@ -30397,6 +30509,298 @@ func (c *Client) sendCreateCreditLimit(ctx context.Context, request *CustomerCre
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateCreditLimitResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateCreditLossMatrix invokes createCreditLossMatrix operation.
+//
+// Sets up a company's provision matrix for the allowance for expected credit losses on its trade
+// receivables (ADR-0063 As built V020; IFRS 9's simplified approach, product owner 2026-12-21): the
+// aging buckets (`aging_days`, as `getReceivablesAging` takes them; 30, 60 and 90 by default) and a
+// loss rate per bucket, for every customer in no group (`rates`), and optionally groups of customers
+// with rates of their own (`groups`). No rate is shipped: the company sets every one, from its own
+// judgement or from the proposal its write-offs give (`getCreditLossRateProposal`). A bucket's rate
+// applies to what its customers owe in that bucket on a run's key date (`createCreditLossRun`). One
+// matrix per company: a second is refused (409 `receivables.credit_loss_matrix_exists`; change it with
+// `updateCreditLossMatrix`). Buckets' days that do not ascend are refused (422
+// `receivables.invalid_aging_days` naming `aging_days`); a rate above 100, or a rate list without
+// exactly one rate per bucket (`aging_days` and two more: not due and past the last day), is refused
+// (422 `receivables.invalid_loss_rate` naming the list or the rate); a group code or a customer given
+// twice is refused (422 `receivables.duplicate_loss_group` naming it); a customer id that names no
+// business partner is refused (422 `request.reference_not_found` naming it), as is a company the
+// caller may not act in (naming `legal_entity_id`). An audit record and CreditLossMatrixChanged are
+// written with it. A retry with the same `Idempotency-Key` answers the matrix set up. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/credit-loss-matrices
+func (c *Client) CreateCreditLossMatrix(ctx context.Context, request *CreditLossMatrixCreate, params CreateCreditLossMatrixParams) (CreateCreditLossMatrixRes, error) {
+	res, err := c.sendCreateCreditLossMatrix(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateCreditLossMatrix(ctx context.Context, request *CreditLossMatrixCreate, params CreateCreditLossMatrixParams) (res CreateCreditLossMatrixRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createCreditLossMatrix"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-matrices"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateCreditLossMatrixOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/credit-loss-matrices"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateCreditLossMatrixRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateCreditLossMatrixOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateCreditLossMatrixResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateCreditLossRun invokes createCreditLossRun operation.
+//
+// Computes a company's allowance for expected credit losses on a key date by its provision matrix
+// (ADR-0063 As built V020) and keeps it as a run in status `computed`; nothing is posted. The items
+// are the customer items open on the key date (as `getReceivablesAging` with `open_on=key_date` reads
+// them, in the company's currency as booked), customer down payments left out. Per customer, each
+// debit item falls in the bucket of its days past its net due date on the key date (one due that day
+// is not due); the customer's credit items (credit memos, payments on account, write-offs not cleared)
+// are set against its debit items from the oldest bucket to the newest, and a customer whose credits
+// exceed its debits leaves the excess aside. What is left in a bucket times the rate of the customer's
+// group, or of the matrix for a customer in none, is the bucket's allowance, rounded half away from
+// zero to the minor unit. The run keeps the matrix version and buckets it used and a line per customer
+// and bucket (`listCreditLossRunCustomers`); a later change of the matrix does not change it. Runs are
+// repeatable: every call computes a new run. A company without a matrix is refused (422
+// `receivables.no_credit_loss_matrix`), as is a key date outside the years 1900 to 2999 (422
+// `receivables.key_date_out_of_range` naming `key_date`), amounts out of range (422
+// `receivables.amount_too_large`) and a company the caller may not act in (422
+// `request.reference_not_found`). An audit record and CreditLossRunChanged are written with it. A
+// retry with the same `Idempotency-Key` answers the run computed. Human-only (`x-agent: false`).
+//
+// POST /v1/credit-loss-runs
+func (c *Client) CreateCreditLossRun(ctx context.Context, request *CreditLossRunCreate, params CreateCreditLossRunParams) (CreateCreditLossRunRes, error) {
+	res, err := c.sendCreateCreditLossRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateCreditLossRun(ctx context.Context, request *CreditLossRunCreate, params CreateCreditLossRunParams) (res CreateCreditLossRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createCreditLossRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateCreditLossRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/credit-loss-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateCreditLossRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateCreditLossRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateCreditLossRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -56061,6 +56465,450 @@ func (c *Client) sendGetCreditLimitChange(ctx context.Context, params GetCreditL
 
 	stage = "DecodeResponse"
 	result, err := decodeGetCreditLimitChangeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCreditLossMatrix invokes getCreditLossMatrix operation.
+//
+// A company's provision matrix (ADR-0063 As built V020) at its current version: its buckets, the rate
+// of each for customers in no group, and its groups with their rates and customers by number and name.
+// A company without one, or one the caller may not act in, is not found (404).
+//
+// GET /v1/credit-loss-matrices/{legal_entity_id}
+func (c *Client) GetCreditLossMatrix(ctx context.Context, params GetCreditLossMatrixParams) (GetCreditLossMatrixRes, error) {
+	res, err := c.sendGetCreditLossMatrix(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCreditLossMatrix(ctx context.Context, params GetCreditLossMatrixParams) (res GetCreditLossMatrixRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCreditLossMatrix"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-matrices/{legal_entity_id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCreditLossMatrixOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/credit-loss-matrices/"
+	{
+		// Encode "legal_entity_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "legal_entity_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCreditLossMatrixOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCreditLossMatrixResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCreditLossRateProposal invokes getCreditLossRateProposal operation.
+//
+// Historical loss rates per aging bucket from the company's own write-offs (ADR-0063 As built V020),
+// for a person to accept or change in the matrix (`updateCreditLossMatrix`); nothing is written. The
+// customer items open on `cohort_date` (as `getReceivablesAging` with `open_on=key_date` reads them; a
+// credit item and a customer down payment are left out) are put in the matrix's buckets by their days
+// past the net due date that day, and per bucket the rate proposed is what dispute cases resolved by a
+// write-off (`resolveDisputeCase`, posted after `cohort_date` and on or before `observed_until`) wrote
+// off of those items, in percent of what was left of them on the cohort date, rounded half away from
+// zero to three places: an item counts at what it was booked at less what write-offs posted on or
+// before the cohort date took of it (one written off whole is not in the cohort), and a later
+// write-off counts at most that. A row per group of the matrix, its customers as the matrix has them
+// now, and a row for every other customer; a bucket that held nothing proposes no rate. Without a
+// matrix the buckets are 30, 60 and 90 days and there is one row. A cohort date outside the years 1900
+// to 2999 is refused (422 `receivables.key_date_out_of_range` naming `cohort_date`), as is an
+// `observed_until` not after it (422 `receivables.invalid_observation`), a company the caller may not
+// act in (422 `request.reference_not_found`), and without `observed_until` before the configuration is
+// set up (409 `config.not_bootstrapped`).
+//
+// GET /v1/credit-loss-rate-proposal
+func (c *Client) GetCreditLossRateProposal(ctx context.Context, params GetCreditLossRateProposalParams) (GetCreditLossRateProposalRes, error) {
+	res, err := c.sendGetCreditLossRateProposal(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCreditLossRateProposal(ctx context.Context, params GetCreditLossRateProposalParams) (res GetCreditLossRateProposalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCreditLossRateProposal"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-rate-proposal"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCreditLossRateProposalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/credit-loss-rate-proposal"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "cohort_date" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "cohort_date",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.CohortDate))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "observed_until" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "observed_until",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ObservedUntil.Get(); ok {
+				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCreditLossRateProposalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCreditLossRateProposalResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCreditLossRun invokes getCreditLossRun operation.
+//
+// One expected credit loss run (ADR-0063 As built V020) with its company's code and name, its key
+// date, its status, the matrix version and buckets it used, its totals and its totals per bucket. Its
+// customers' lines are read with `listCreditLossRunCustomers`. One of a company the caller may not act
+// in is not found (404), as one that does not exist.
+//
+// GET /v1/credit-loss-runs/{id}
+func (c *Client) GetCreditLossRun(ctx context.Context, params GetCreditLossRunParams) (GetCreditLossRunRes, error) {
+	res, err := c.sendGetCreditLossRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCreditLossRun(ctx context.Context, params GetCreditLossRunParams) (res GetCreditLossRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCreditLossRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-runs/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCreditLossRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/credit-loss-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCreditLossRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCreditLossRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -90510,6 +91358,365 @@ func (c *Client) sendListCreditLimits(ctx context.Context, params ListCreditLimi
 
 	stage = "DecodeResponse"
 	result, err := decodeListCreditLimitsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListCreditLossRunCustomers invokes listCreditLossRunCustomers operation.
+//
+// The customers of an expected credit loss run (ADR-0063 As built V020), by customer id, each with its
+// group, its totals and its lines: per bucket its debit items, the credit set against them, what is
+// left, the rate and the allowance. One of a company the caller may not act in is not found (404).
+//
+// GET /v1/credit-loss-runs/{id}/customers
+func (c *Client) ListCreditLossRunCustomers(ctx context.Context, params ListCreditLossRunCustomersParams) (ListCreditLossRunCustomersRes, error) {
+	res, err := c.sendListCreditLossRunCustomers(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCreditLossRunCustomers(ctx context.Context, params ListCreditLossRunCustomersParams) (res ListCreditLossRunCustomersRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCreditLossRunCustomers"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-runs/{id}/customers"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCreditLossRunCustomersOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/credit-loss-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/customers"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCreditLossRunCustomersOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCreditLossRunCustomersResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListCreditLossRuns invokes listCreditLossRuns operation.
+//
+// The expected credit loss runs of the companies the caller may act in (ADR-0063 As built V020), each
+// as `getCreditLossRun` gives it. Filtered by company. Sortable by: `key_date` (default, the latest
+// first).
+//
+// GET /v1/credit-loss-runs
+func (c *Client) ListCreditLossRuns(ctx context.Context, params ListCreditLossRunsParams) (ListCreditLossRunsRes, error) {
+	res, err := c.sendListCreditLossRuns(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCreditLossRuns(ctx context.Context, params ListCreditLossRunsParams) (res ListCreditLossRunsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCreditLossRuns"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCreditLossRunsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/credit-loss-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCreditLossRunsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCreditLossRunsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -150128,6 +151335,173 @@ func (c *Client) sendUpdateCreditLimit(ctx context.Context, request *CustomerCre
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateCreditLimitResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateCreditLossMatrix invokes updateCreditLossMatrix operation.
+//
+// Changes a company's provision matrix (ADR-0063 As built V020), as a person accepts or changes a
+// proposal (`getCreditLossRateProposal`). JSON Merge Patch (RFC 7396): absent fields are unchanged;
+// `aging_days`, `rates` and `groups` each replace the matrix's as a whole (`groups: []` leaves every
+// customer to `rates`). The matrix that results is validated as `createCreditLossMatrix` validates
+// one, with the same refusals: changing `aging_days` needs `rates`, and every group's, for the new
+// buckets. The matrix is written again at the next version; runs computed before keep the rates they
+// used. It is read under its row lock at the version the client read (`If-Match`, 412
+// `request.version_mismatch`); an audit record and CreditLossMatrixChanged are written with it. A
+// retry with the same `Idempotency-Key` answers the changed matrix. Human-only (`x-agent: false`).
+//
+// PATCH /v1/credit-loss-matrices/{legal_entity_id}
+func (c *Client) UpdateCreditLossMatrix(ctx context.Context, request *CreditLossMatrixUpdate, params UpdateCreditLossMatrixParams) (UpdateCreditLossMatrixRes, error) {
+	res, err := c.sendUpdateCreditLossMatrix(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateCreditLossMatrix(ctx context.Context, request *CreditLossMatrixUpdate, params UpdateCreditLossMatrixParams) (res UpdateCreditLossMatrixRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateCreditLossMatrix"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/credit-loss-matrices/{legal_entity_id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateCreditLossMatrixOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/credit-loss-matrices/"
+	{
+		// Encode "legal_entity_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "legal_entity_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateCreditLossMatrixRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateCreditLossMatrixOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateCreditLossMatrixResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

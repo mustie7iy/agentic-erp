@@ -452,6 +452,8 @@ channels:
       IncomingPaymentApplied: {$ref: '#/components/messages/IncomingPaymentApplied'}
       IncomingPaymentOnAccountApplied: {$ref: '#/components/messages/IncomingPaymentOnAccountApplied'}
       IncomingPaymentReset: {$ref: '#/components/messages/IncomingPaymentReset'}
+      CreditLossMatrixChanged: {$ref: '#/components/messages/CreditLossMatrixChanged'}
+      CreditLossRunChanged: {$ref: '#/components/messages/CreditLossRunChanged'}
   collections:
     address: 'erp.{cell}.collections.{tenant}.{event}'
     title: Dunning and collections events
@@ -859,6 +861,8 @@ operations:
       - $ref: '#/channels/receivables/messages/IncomingPaymentApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentOnAccountApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentReset'
+      - $ref: '#/channels/receivables/messages/CreditLossMatrixChanged'
+      - $ref: '#/channels/receivables/messages/CreditLossRunChanged'
   publishCollectionsEvents:
     action: send
     title: Collections publishes
@@ -4564,6 +4568,49 @@ components:
         - name: completed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f02, source: /erp/eu-1/einvoicing, type: com.example.erp.einvoicing.outgoing_einvoice_transmission_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-19T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000102}
           payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', connector_id: 0192a000-0000-7000-8000-000000000e01, operation_id: 0192a000-0000-7000-8000-000000000c01, business_type: B2B, status: completed, status_before: submitted, provider_status: COMPLETED, tracking_id: TRK-1001, attempts: 1, resends: 0, problem_code: null, delivery_status: null, tax_data_status: null, tax_data_request: null, tax_data_awaited: null, version: 4}
+    CreditLossMatrixChanged:
+      name: CreditLossMatrixChanged
+      title: Credit loss provision matrix changed
+      summary: A company's provision matrix for expected credit losses was set up or changed.
+      description: |
+        Emitted when a company's provision matrix for the allowance for
+        expected credit losses is set up (version 1) or changed (ADR-0063 As
+        built V020). It carries the buckets and the rates, and counts the
+        groups' customers rather than naming them.
+        `GET /v1/credit-loss-matrices/{legal_entity_id}` returns the matrix at
+        `version` or later. Subject is the legal entity id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.credit_loss_matrix_changed.v1}
+      payload: {$ref: '#/components/schemas/CreditLossMatrixChangedV1'}
+      examples:
+        - name: set up
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f71, source: /erp/eu-1/receivables, type: com.example.erp.receivables.credit_loss_matrix_changed.v1, subject: 0192a000-0000-7000-8000-000000000201, time: '2026-12-21T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', aging_days: [30, 60, 90], rates: ['0.300', '1.500', '6.000', '20.000', '55.000'], groups: [{code: PUBLIC, rates: ['0.100', '0.500', '1.000', '5.000', '20.000'], customer_count: 1}], version: 1}
+    CreditLossRunChanged:
+      name: CreditLossRunChanged
+      title: Credit loss run changed
+      summary: An allowance for expected credit losses was computed.
+      description: |
+        Emitted when a company's allowance for expected credit losses is
+        computed on a key date (`computed`, ADR-0063 As built V020). It
+        carries the run's totals in the company's currency, not its lines.
+        `GET /v1/credit-loss-runs/{id}` returns the run at `version` or later.
+        Subject is the run id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.credit_loss_run_changed.v1}
+      payload: {$ref: '#/components/schemas/CreditLossRunChangedV1'}
+      examples:
+        - name: computed
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f72, source: /erp/eu-1/receivables, type: com.example.erp.receivables.credit_loss_run_changed.v1, subject: 0192a000-0000-7000-8000-000000000f73, time: '2026-12-31T18:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {credit_loss_run_id: 0192a000-0000-7000-8000-000000000f73, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', key_date: '2026-12-31', matrix_version: 1, customer_count: 42, item_count: 310, base_amount: {amount: '845000.00', currency: CAD}, allowance: {amount: '12345.67', currency: CAD}, status: computed, status_before: null, version: 1}
     CustomerInvoiceChanged:
       name: CustomerInvoiceChanged
       x-webhook: true
@@ -6544,6 +6591,41 @@ components:
         tax_data_request: {type: [string, 'null'], description: "A person's request of the tax data document not yet made (retry, withdraw); null for none. Open enum. Added within v1, so not required; every event carries it."}
         tax_data_awaited: {type: [string, 'null'], description: "After a request was made, the tax data document's status the call found while its outcome is not reported yet; null otherwise. Added within v1, so not required; every event carries it."}
         version: {type: integer, description: "The submission's version after the change."}
+    CreditLossMatrixChangedV1:
+      type: object
+      required: [legal_entity_id, legal_entity_code, aging_days, rates, groups, version]
+      properties:
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company whose matrix it is.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        aging_days: {type: array, items: {type: integer}, description: "The overdue buckets' last days, ascending."}
+        rates: {type: array, items: {type: string}, description: 'The rate per bucket of customers in no group, in percent with three places: not due, each overdue bucket, past the last day.'}
+        groups:
+          type: array
+          description: 'The groups, by code: their rates and how many customers each holds.'
+          items:
+            type: object
+            required: [code, rates, customer_count]
+            properties:
+              code: {type: string, description: "The group's code."}
+              rates: {type: array, items: {type: string}, description: "The group's rate per bucket."}
+              customer_count: {type: integer, description: 'The customers in the group.'}
+        version: {type: integer, description: "The matrix's version after the change."}
+    CreditLossRunChangedV1:
+      type: object
+      required: [credit_loss_run_id, legal_entity_id, legal_entity_code, key_date, matrix_version, customer_count, item_count, base_amount, allowance, status, status_before, version]
+      properties:
+        credit_loss_run_id: {$ref: '#/components/schemas/Uuid', description: '`receivables.credit_loss_run.id`.'}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        key_date: {$ref: '#/components/schemas/Date'}
+        matrix_version: {type: integer, description: "The version of the company's matrix the run used."}
+        customer_count: {type: integer, description: 'The customers with debit items open on the key date.'}
+        item_count: {type: integer, description: 'Their debit items.'}
+        base_amount: {$ref: '#/components/schemas/Money', description: 'What is provided for: the debit items less the credits set against them.'}
+        allowance: {$ref: '#/components/schemas/Money', description: 'The allowance for expected credit losses on the key date.'}
+        status: {type: string, description: "The run's status after the change. Open enum: computed."}
+        status_before: {type: [string, 'null'], description: 'Its status before: null when it was computed.'}
+        version: {type: integer, description: "The run's version after the change."}
     CustomerInvoiceChangedV1:
       type: object
       required: [customer_invoice_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, kind, invoice_date, net_amount, tax_amount, gross_amount, status, status_before, version]

@@ -198,7 +198,10 @@ type Endpoints struct {
 	Calendar      Calendar
 	Settings      Settings
 	WriteOffs     WriteOffs
-	TaxItems      TaxItems
+	// LossHistory reads what write-offs wrote off of customer items, for
+	// the loss rates a provision matrix is proposed (V020).
+	LossHistory LossHistory
+	TaxItems    TaxItems
 	// EInvoices says whether an invoice's e-invoice is final, which stops
 	// an advance's clearing against it where the company issues tax
 	// invoices for advances (A005) and the invoice's reversal (V001).

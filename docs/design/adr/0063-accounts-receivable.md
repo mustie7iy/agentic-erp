@@ -2556,3 +2556,121 @@ default, for the product owner to overrule in the batch digest:
   `TestChangeDraftRefused`, `TestCancelDraft`,
   `TestDatabaseFailures` (change and cancel a draft). Walkthrough
   `step_invoice_draft_change`.
+
+### As built V020: the allowance for expected credit losses, a provision matrix (PO 2026-12-21; po:2026-12-02 · po:2026-12-20; migration 000621)
+
+The product owner decided on 2026-12-21: the allowance for expected
+credit losses on trade receivables follows IFRS 9's simplified approach
+with a provision matrix; loss rates per ageing bucket, and optionally per
+customer group, are set by the tenant and **no rate ships with the
+product**; the system proposes historical loss rates from the tenant's
+own write-offs, as a proposal a person accepts or changes; a period-end
+run computes the allowance per company and posts only the change against
+the previous allowance (allowance account against impairment expense,
+both configured), repeatable and reversible, within the period locks.
+Two slices: the matrix, the proposal and a computed run with its lines
+(this one); posting, reversal and the run's report (the next). The
+standard's paragraphs are cited from memory and are **to be confirmed by
+the tax adviser / IFRS specialist**: the simplified approach for trade
+receivables (IFRS 9 §5.5.15) and the provision matrix as a practical
+expedient (§B5.5.35). Decided by default, for the product owner to
+overrule in the batch digest:
+
+- **One matrix per company** (`/v1/credit-loss-matrices/{legal_entity_id}`):
+  its buckets are the aging's (`aging_days`, one to six ascending last
+  days, default 30, 60, 90; T75e), so a rate is set for not due, each
+  overdue bucket and past the last day (`len(aging_days) + 2` rates). The
+  items without a due date, which the aging puts apart, are in none: a
+  customer item always has one (T75c), and a migrated item without one
+  carries none of its own to age.
+- **Rates** are percents with up to three places, 0 to 100, strings in
+  the contract and `numeric(6,3)` in the database: never floats
+  (ADR-0005); an allowance is `base × rate / 100` rounded half away from
+  zero to the minor unit (`money.Scale`), per line.
+- **Customer groups** are defined in the matrix (code, name, a rate per
+  bucket, up to 1,000 customers each, up to 20 groups): the partner
+  context has no customer group of its own to reuse. A customer is in at
+  most one group; a customer in none takes the matrix's rates. A
+  customer is checked to exist only, so a blocked customer can be
+  grouped: its items still need an allowance.
+- **Versions:** a change writes the matrix at the next version with its
+  groups at that version (`If-Match`, 412 `request.version_mismatch`);
+  groups and their customers are never changed, so a run names the
+  version it used and keeps it.
+- **The run's base** is the customer items open on the key date as the
+  aging as at a key date reads them (`ledger.OpenItems.ReceivableOn`,
+  T75l), in the company's currency as booked: special G/L items (down
+  payments, V005) are not trade receivables and are left out. A
+  customer's credit items (credit memos, payments on account) are set
+  against its debit items oldest bucket first, before the rates, and a
+  credit beyond the debits is left out: an allowance is never negative.
+  Whether credits should be netted, and in which order, is a question for
+  the IFRS specialist (below).
+- **The proposal** (`GET /v1/credit-loss-rate-proposal`): the items open
+  on a cohort date fall in the buckets of their days past due that day,
+  each at what write-offs had not taken of it by then (a write-off
+  leaves the item open beside its credit, T86d; one written off whole is
+  not in the cohort); a bucket's rate is what write-offs posted after the cohort date, up to
+  `observed_until` (default the company's today), wrote off of those
+  items, over their amount, in percent to three places rounded half
+  away from zero (a write-off counts at most what was left of the item on the cohort date). Write-offs are the
+  dispute cases resolved by a write-off (T86d, collections, read through
+  the `LossHistory` port, wired in `internal/app`, as bad debt relief
+  reads them); a tolerance or payment-difference write-off at payment
+  (T75f) is not a credit loss and is not counted. One cohort only: an
+  average over several cohorts, and the forward-looking adjustment
+  IFRS 9 asks for, are the person's to apply when accepting the rates.
+  A bucket that held nothing proposes no rate. The proposal is read
+  only; accepting it is `createCreditLossMatrix` or
+  `updateCreditLossMatrix` with the rates chosen.
+- **A run** (`POST /v1/credit-loss-runs`) is `computed` and posts
+  nothing in this slice; it keeps its buckets, its matrix version and
+  one line per customer and bucket with the items, the open amount, the
+  credit applied, the base, the rate and the allowance. Runs are listed
+  per company, the latest key date first; a run's customers are paged by
+  customer, each with its lines, so a customer's lines are never split.
+  A key date before 1900 or after 2999 is refused as the aging refuses
+  it.
+- **Permission:** `receivables.credit_loss.write` (new) sets the matrix
+  and computes runs, an accounting estimate the company owns; reading
+  takes `receivables.invoice.read`, as the aging does. Writes are
+  human-only (`x-agent: false`).
+- **Events and audit:** CreditLossMatrixChanged and CreditLossRunChanged
+  (no webhook), with the audit records
+  `receivables.credit_loss_matrix.create`/`.update` and
+  `receivables.credit_loss_run.create`, in the same transaction
+  (ADR-0007, ADR-0011).
+- **Problem codes:** `receivables.credit_loss_matrix_exists` (409),
+  `receivables.invalid_aging_days`, `receivables.invalid_loss_rate`,
+  `receivables.duplicate_loss_group`, `receivables.no_credit_loss_matrix`,
+  `receivables.invalid_observation` (422).
+- **Migration 000621** (expand): `credit_loss_matrix` (one per company,
+  `credit_loss_matrix_versioned`: one version at a time, never deleted),
+  `credit_loss_group` and `credit_loss_group_customer` (insert-only,
+  `credit_loss_group_current`: at the matrix's current version with a
+  rate per bucket), `credit_loss_run` (`credit_loss_run_amounts`,
+  `credit_loss_run_fixed`: only its status moves) and
+  `credit_loss_run_line` (insert-only, `credit_loss_run_line_amounts`:
+  the allowance is the base times the rate rounded, the quotient kept
+  exact so the database rounds as `money.Scale` does), with the deferred
+  `credit_loss_run_totals` (a run's totals are its lines' sums and each
+  line's bucket one of the run's, a line added later refused too); the
+  permission. Its down is refused once a
+  matrix or a run exists. Schema tests `TestCreditLossMatrixRules`,
+  `TestCreditLossRunRules`.
+- **Questions for the IFRS specialist** (in the batch digest, not in
+  code): whether credits are set against debits before the rates and
+  oldest bucket first; whether the proposal should average several
+  cohorts; whether dispute cases' write-offs alone are the loss
+  history; whether the proposal, whose denominator is each debit item
+  gross of the customer's open credits, should net them as the run does.
+- **A run's customers show the group's code**, not its name: the name at
+  the run's matrix version is not read back after the matrix changes
+  (a later slice may add it).
+- Tests: `TestCreditLossMatrix`, `TestCreditLossMatrixRefusals`,
+  `TestCreditLossRun`, `TestCreditLossRunRefusals`,
+  `TestCreditLossRateProposal`, `TestCreditLossProposalToday`,
+  `TestCreditLossDatabaseFailures`, `TestCreditLossThroughThePort`,
+  `TestLossRunArithmetic`, `TestLossRunNetting`,
+  `TestProposalAfterEarlierWriteOffs`, collections `TestWrittenOffItems`.
+  Walkthrough `step_credit_loss`.
