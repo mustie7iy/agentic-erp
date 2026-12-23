@@ -106,15 +106,24 @@ func migrate(ctx context.Context, args []string) error {
 	year := fs.Int("year", 2026, "fiscal year")
 	mode := fs.String("mode", "documents", "documents or balances")
 	rehearsal := fs.Bool("rehearsal", false, "load, reconcile and roll back, keeping only the report")
+	revenue := fs.String("revenue-accounts", "", "comma-separated legal-entity-id=account-id: the revenue account of each company's open sales orders taken over (V258)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
+	}
+	scope := map[string]any{"legal_entity_ids": strings.Split(*entities, ","), "fiscal_year": *year}
+	if *revenue != "" {
+		accounts, err := revenueAccounts(*revenue)
+		if err != nil {
+			return err
+		}
+		scope["revenue_accounts"] = accounts
 	}
 	c, err := client("ERP_TOKEN")
 	if err != nil {
 		return err
 	}
 	resp, err := c.Do(ctx, http.MethodPost, "/v1/migration-runs", nil, map[string]any{"connector_id": *connector, "mode": *mode,
-		"is_rehearsal": *rehearsal, "scope": map[string]any{"legal_entity_ids": strings.Split(*entities, ","), "fiscal_year": *year}}, "")
+		"is_rehearsal": *rehearsal, "scope": scope}, "")
 	if err != nil {
 		return err
 	}
@@ -142,6 +151,20 @@ func migrate(ctx context.Context, args []string) error {
 		return errors.Join(fmt.Errorf("migration run %s is %s: do not cut over this scope", run.ID, run.Status), printed)
 	}
 	return printed
+}
+
+// revenueAccounts reads -revenue-accounts: legal-entity-id=account-id
+// pairs separated by commas, as the scope's revenue_accounts.
+func revenueAccounts(flag string) ([]map[string]string, error) {
+	var out []map[string]string
+	for pair := range strings.SplitSeq(flag, ",") {
+		le, account, ok := strings.Cut(pair, "=")
+		if !ok || le == "" || account == "" {
+			return nil, fmt.Errorf("invalid -revenue-accounts %q: want legal-entity-id=account-id pairs separated by commas", flag)
+		}
+		out = append(out, map[string]string{"legal_entity_id": le, "account_id": account})
+	}
+	return out, nil
 }
 
 func readRun(ctx context.Context, c *apitools.Client, path string) (migrationRun, error) {

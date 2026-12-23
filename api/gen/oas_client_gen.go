@@ -8870,7 +8870,8 @@ type Invoker interface {
 	// `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the
 	// quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 	// billed and returned quantities. Filtered by company, customer, status, credit block, document
-	// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+	// number, quotation, plant, material and the number an order had in SAP, or whether a migration run
+	// took it over (V258). Sortable by: `order_date`, `document_number`.
 	//
 	// GET /v1/sales-orders
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)
@@ -115602,7 +115603,8 @@ func (c *Client) sendListSalesOrderChanges(ctx context.Context, params ListSales
 // `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
-// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+// number, quotation, plant, material and the number an order had in SAP, or whether a migration run
+// took it over (V258). Sortable by: `order_date`, `document_number`.
 //
 // GET /v1/sales-orders
 func (c *Client) ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error) {
@@ -115783,6 +115785,40 @@ func (c *Client) sendListSalesOrders(ctx context.Context, params ListSalesOrders
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.MaterialID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "source_document_number" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "source_document_number",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.SourceDocumentNumber.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "taken_over" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "taken_over",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.TakenOver.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
 			}
 			return nil
 		}); err != nil {

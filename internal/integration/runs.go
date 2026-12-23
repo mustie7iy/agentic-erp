@@ -50,6 +50,52 @@ const (
 type Scope struct {
 	LegalEntityIDs []uuid.UUID `json:"legal_entity_ids"`
 	FiscalYear     int32       `json:"fiscal_year"`
+	// RevenueAccounts are the revenue accounts the companies' open sales
+	// orders taken over from SAP bill to, one per company at most (V258):
+	// SAP's order names none.
+	RevenueAccounts []RevenueAccount `json:"revenue_accounts,omitempty"`
+}
+
+// RevenueAccount is a company's revenue account for its orders taken
+// over (V258).
+type RevenueAccount struct {
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	AccountID     uuid.UUID `json:"account_id"`
+}
+
+// revenueAccounts refuses a revenue account of a company outside the
+// scope or named twice (422 request.validation_failed naming it).
+func (s Scope) revenueAccounts() error {
+	named := map[uuid.UUID]bool{}
+	for i, a := range s.RevenueAccounts {
+		field := fmt.Sprintf("scope.revenue_accounts[%d].legal_entity_id", i)
+		switch {
+		case !slices.Contains(s.LegalEntityIDs, a.LegalEntityID):
+			return problem.Invalid("request.validation_failed", field, "The company is not one of the scope's legal_entity_ids.")
+		case named[a.LegalEntityID]:
+			return problem.Invalid("request.validation_failed", field, "The company's revenue account is named once.")
+		}
+		named[a.LegalEntityID] = true
+	}
+	return nil
+}
+
+// scopeOf is a scope as the contract gives it.
+func scopeOf(s gen.MigrationScope) Scope {
+	out := Scope{LegalEntityIDs: s.LegalEntityIds, FiscalYear: s.FiscalYear}
+	for _, a := range s.RevenueAccounts {
+		out.RevenueAccounts = append(out.RevenueAccounts, RevenueAccount{LegalEntityID: a.LegalEntityID, AccountID: a.AccountID})
+	}
+	return out
+}
+
+// scopeToAPI is a scope as the contract shows it.
+func scopeToAPI(s Scope) gen.MigrationScope {
+	out := gen.MigrationScope{LegalEntityIds: s.LegalEntityIDs, FiscalYear: s.FiscalYear}
+	for _, a := range s.RevenueAccounts {
+		out.RevenueAccounts = append(out.RevenueAccounts, gen.MigrationRevenueAccount{LegalEntityID: a.LegalEntityID, AccountID: a.AccountID})
+	}
+	return out
 }
 
 // Run is a row of integration.migration_run.
@@ -135,6 +181,9 @@ func (e *Endpoints) CreateRun(ctx context.Context, in NewRun) (Run, Connector, e
 		return Run{}, Connector{}, problem.Invalid("integration.not_a_source", "connector_id", "Migration runs read from an sap_file or sap_odata connector.")
 	}
 	if _, err := e.entities(ctx, in.Scope); err != nil {
+		return Run{}, Connector{}, err
+	}
+	if err := in.Scope.revenueAccounts(); err != nil {
 		return Run{}, Connector{}, err
 	}
 	r, err := scanRun(tx.QueryRow(ctx, `INSERT INTO integration.migration_run (tenant_id, id, connector_id, scope, mode, is_rehearsal, status, created_by)
@@ -232,6 +281,14 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r 
 		taxes: map[string]map[string]config.TaxCode{}, methods: map[string]map[string]bool{}, categories: map[string]bool{}, classes: map[string]map[string]config.InventoryAccounts{}, year: r.Scope.FiscalYear, balances: r.Mode == "balances"}
 	if t.entities, err = e.entities(ctx, r.Scope); err != nil {
 		return t, nil, c, err
+	}
+	t.revenue = map[string]uuid.UUID{}
+	for code, le := range t.entities {
+		for _, a := range r.Scope.RevenueAccounts {
+			if a.LegalEntityID == le.ID {
+				t.revenue[code] = a.AccountID
+			}
+		}
 	}
 	scope := extractScope(t.entities, r.Scope.FiscalYear)
 	for _, code := range scope.CompanyCodes {
@@ -686,7 +743,7 @@ func connectorsOf(ctx context.Context, tx pgx.Tx) func([]Run) (map[uuid.UUID]str
 // runToAPI shows a run with its connector's name from names.
 func runToAPI(r Run, names map[uuid.UUID]string) gen.MigrationRun {
 	out := gen.MigrationRun{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt,
-		ConnectorID: r.ConnectorID, ConnectorName: names[r.ConnectorID], Scope: gen.MigrationScope{LegalEntityIds: r.Scope.LegalEntityIDs, FiscalYear: r.Scope.FiscalYear},
+		ConnectorID: r.ConnectorID, ConnectorName: names[r.ConnectorID], Scope: scopeToAPI(r.Scope),
 		Mode: r.Mode, IsRehearsal: r.IsRehearsal, Status: r.Status}
 	if r.Report != nil {
 		out.Report.SetTo(reportToAPI(*r.Report))
@@ -705,7 +762,7 @@ func runToAPI(r Run, names map[uuid.UUID]string) gen.MigrationRun {
 
 // CreateMigrationRun implements POST /v1/migration-runs.
 func (e *Endpoints) CreateMigrationRun(ctx context.Context, req *gen.MigrationRunCreate, _ gen.CreateMigrationRunParams) (gen.CreateMigrationRunRes, error) {
-	r, c, err := e.CreateRun(ctx, NewRun{ConnectorID: req.ConnectorID, Scope: Scope{LegalEntityIDs: req.Scope.LegalEntityIds, FiscalYear: req.Scope.FiscalYear},
+	r, c, err := e.CreateRun(ctx, NewRun{ConnectorID: req.ConnectorID, Scope: scopeOf(req.Scope),
 		Mode: req.Mode, IsRehearsal: req.IsRehearsal})
 	if err != nil {
 		return nil, err

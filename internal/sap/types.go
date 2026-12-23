@@ -945,6 +945,14 @@ type Extract struct {
 	KONM []KONM `json:"KONM,omitempty"`
 	KONW []KONW `json:"KONW,omitempty"`
 
+	VBAK []VBAK `json:"VBAK,omitempty"`
+	VBAP []VBAP `json:"VBAP,omitempty"`
+	VBUP []VBUP `json:"VBUP,omitempty"`
+	LIPS []LIPS `json:"LIPS,omitempty"`
+	VBKD []VBKD `json:"VBKD,omitempty"`
+	VBEP []VBEP `json:"VBEP,omitempty"`
+	KONV []KONV `json:"KONV,omitempty"`
+
 	T052       []T052      `json:"T052,omitempty"`
 	T007A      []T007A     `json:"T007A,omitempty"`
 	T030       []T030      `json:"T030,omitempty"`
@@ -1023,8 +1031,9 @@ type Extract struct {
 // so are the customer master's (KNA1, KNB1, KNB5, KNVV, KNVP, KNVK, KNBK,
 // TVKO, ADR6; V235), the batches and their stock (MCH1, MCHA, MCHB, S2f5),
 // the serial numbers in stock (EQUI, EQBS, S2g4), the credit data
-// (KNKK, T014; A008) and the sales prices (A004, A005, A305, KONP, KONM,
-// KONW; V277).
+// (KNKK, T014; A008), the sales prices (A004, A005, A305, KONP, KONM,
+// KONW; V277) and the open sales orders (VBAK, VBAP, VBUP, LIPS, VBKD,
+// VBEP, KONV; V258).
 func (e *Extract) Counts() map[string]int {
 	return map[string]int{
 		"T001": len(e.T001), "SKB1": len(e.SKB1), "LFA1": len(e.LFA1), "ADRC": len(e.ADRC), "LFB1": len(e.LFB1),
@@ -1041,5 +1050,6 @@ func (e *Extract) Counts() map[string]int {
 		"MCH1": len(e.MCH1), "MCHA": len(e.MCHA), "MCHB": len(e.MCHB), "EQUI": len(e.EQUI), "EQBS": len(e.EQBS),
 		"KNKK": len(e.KNKK), "T014": len(e.T014),
 		"A004": len(e.A004), "A005": len(e.A005), "A305": len(e.A305), "KONP": len(e.KONP), "KONM": len(e.KONM), "KONW": len(e.KONW),
+		"VBAK": len(e.VBAK), "VBAP": len(e.VBAP), "VBUP": len(e.VBUP), "LIPS": len(e.LIPS), "VBKD": len(e.VBKD), "VBEP": len(e.VBEP), "KONV": len(e.KONV),
 	}
 }

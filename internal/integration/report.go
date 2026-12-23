@@ -65,6 +65,7 @@ type LoadedCounts struct {
 	BatchStocks            int `json:"batch_stocks,omitempty"`
 	SerialNumbers          int `json:"serial_numbers,omitempty"`
 	Prices                 int `json:"prices,omitempty"`
+	SalesOrders            int `json:"sales_orders,omitempty"`
 }
 
 // reportToAPI is the report as the contract declares it. The lists of a
@@ -113,7 +114,8 @@ func extractToAPI(c map[string]int) gen.MigrationExtractCounts {
 		Mbew: c["MBEW"], T001w: c["T001W"], T001l: c["T001L"], Kna1: c["KNA1"], Knb1: c["KNB1"], Knb5: c["KNB5"], Knvv: c["KNVV"],
 		Knvp: c["KNVP"], Knvk: c["KNVK"], Knbk: c["KNBK"], Tvko: c["TVKO"], Adr6: c["ADR6"],
 		Mch1: c["MCH1"], Mcha: c["MCHA"], Mchb: c["MCHB"], Equi: c["EQUI"], Eqbs: c["EQBS"],
-		Knkk: c["KNKK"], T014: c["T014"], A004: c["A004"], A005: c["A005"], A305: c["A305"], Konp: c["KONP"], Konm: c["KONM"], Konw: c["KONW"]}
+		Knkk: c["KNKK"], T014: c["T014"], A004: c["A004"], A005: c["A005"], A305: c["A305"], Konp: c["KONP"], Konm: c["KONM"], Konw: c["KONW"],
+		Vbak: c["VBAK"], Vbap: c["VBAP"], Vbup: c["VBUP"], Lips: c["LIPS"], Vbkd: c["VBKD"], Vbep: c["VBEP"], Konv: c["KONV"]}
 }
 
 func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
@@ -129,7 +131,7 @@ func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
 		HierarchyNodes: count(l.HierarchyNodes), HierarchyPlaces: count(l.HierarchyPlaces), Plants: count(l.Plants), StorageLocations: count(l.StorageLocations),
 		Materials: count(l.Materials), MaterialsExtended: count(l.MaterialsExtended), MaterialValuations: count(l.MaterialValuations),
 		InitialEntries: count(l.InitialEntries), BatchStocks: count(l.BatchStocks),
-		SerialNumbers: count(l.SerialNumbers), Prices: count(l.Prices)}
+		SerialNumbers: count(l.SerialNumbers), Prices: count(l.Prices), SalesOrders: count(l.SalesOrders)}
 }
 
 // count is a loaded count as the contract has it: absent when nothing of

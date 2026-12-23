@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -112,6 +114,9 @@ type target struct {
 	// pricing is the configuration's pricing, whose condition types a
 	// migrated condition record's KSCHL must name (prices.go, V277).
 	pricing config.Pricing
+	// revenue is the revenue account the run's scope names for each
+	// company code's open sales orders taken over (V258).
+	revenue map[string]uuid.UUID
 }
 
 func (t target) hasRange(company, documentType string) bool {
@@ -180,6 +185,7 @@ func checkQuality(e *sap.Extract, t target) []Issue {
 	q.vendorBanks()
 	q.customers()
 	q.prices()
+	q.salesOrders()
 	q.purchaseOrders()
 	q.movements()
 	q.ledgers()

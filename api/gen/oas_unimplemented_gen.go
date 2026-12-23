@@ -10561,7 +10561,8 @@ func (UnimplementedHandler) ListSalesOrderChanges(ctx context.Context, params Li
 // `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the
 // quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 // billed and returned quantities. Filtered by company, customer, status, credit block, document
-// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
+// number, quotation, plant, material and the number an order had in SAP, or whether a migration run
+// took it over (V258). Sortable by: `order_date`, `document_number`.
 //
 // GET /v1/sales-orders
 func (UnimplementedHandler) ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (r ListSalesOrdersRes, _ error) {

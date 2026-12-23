@@ -236269,9 +236269,37 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("konw")
 		e.Int(s.Konw)
 	}
+	{
+		e.FieldStart("vbak")
+		e.Int(s.Vbak)
+	}
+	{
+		e.FieldStart("vbap")
+		e.Int(s.Vbap)
+	}
+	{
+		e.FieldStart("vbup")
+		e.Int(s.Vbup)
+	}
+	{
+		e.FieldStart("lips")
+		e.Int(s.Lips)
+	}
+	{
+		e.FieldStart("vbkd")
+		e.Int(s.Vbkd)
+	}
+	{
+		e.FieldStart("vbep")
+		e.Int(s.Vbep)
+	}
+	{
+		e.FieldStart("konv")
+		e.Int(s.Konv)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [63]string{
+var jsonFieldsNameOfMigrationExtractCounts = [70]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -236335,6 +236363,13 @@ var jsonFieldsNameOfMigrationExtractCounts = [63]string{
 	60: "konp",
 	61: "konm",
 	62: "konw",
+	63: "vbak",
+	64: "vbap",
+	65: "vbup",
+	66: "lips",
+	67: "vbkd",
+	68: "vbep",
+	69: "konv",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -236342,7 +236377,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode MigrationExtractCounts to nil")
 	}
-	var requiredBitSet [8]uint8
+	var requiredBitSet [9]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -237102,6 +237137,90 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"konw\"")
 			}
+		case "vbak":
+			requiredBitSet[7] |= 1 << 7
+			if err := func() error {
+				v, err := d.Int()
+				s.Vbak = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"vbak\"")
+			}
+		case "vbap":
+			requiredBitSet[8] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.Vbap = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"vbap\"")
+			}
+		case "vbup":
+			requiredBitSet[8] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int()
+				s.Vbup = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"vbup\"")
+			}
+		case "lips":
+			requiredBitSet[8] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.Lips = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lips\"")
+			}
+		case "vbkd":
+			requiredBitSet[8] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.Vbkd = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"vbkd\"")
+			}
+		case "vbep":
+			requiredBitSet[8] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Vbep = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"vbep\"")
+			}
+		case "konv":
+			requiredBitSet[8] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int()
+				s.Konv = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"konv\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -237111,7 +237230,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [8]uint8{
+	for i, mask := range [9]uint8{
 		0b11111111,
 		0b11111111,
 		0b11111111,
@@ -237119,7 +237238,8 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b01111111,
+		0b11111111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -237525,9 +237645,15 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 			s.Prices.Encode(e)
 		}
 	}
+	{
+		if s.SalesOrders.Set {
+			e.FieldStart("sales_orders")
+			s.SalesOrders.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [34]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [35]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
@@ -237562,6 +237688,7 @@ var jsonFieldsNameOfMigrationLoadedCounts = [34]string{
 	31: "batch_stocks",
 	32: "serial_numbers",
 	33: "prices",
+	34: "sales_orders",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -237912,6 +238039,16 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"prices\"")
 			}
+		case "sales_orders":
+			if err := func() error {
+				s.SalesOrders.Reset()
+				if err := s.SalesOrders.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_orders\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -238079,6 +238216,119 @@ func (s *MigrationPriceBatch) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *MigrationPriceBatch) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *MigrationRevenueAccount) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *MigrationRevenueAccount) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("legal_entity_id")
+		json.EncodeUUID(e, s.LegalEntityID)
+	}
+	{
+		e.FieldStart("account_id")
+		json.EncodeUUID(e, s.AccountID)
+	}
+}
+
+var jsonFieldsNameOfMigrationRevenueAccount = [2]string{
+	0: "legal_entity_id",
+	1: "account_id",
+}
+
+// Decode decodes MigrationRevenueAccount from json.
+func (s *MigrationRevenueAccount) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode MigrationRevenueAccount to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "legal_entity_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.LegalEntityID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"legal_entity_id\"")
+			}
+		case "account_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.AccountID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"account_id\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode MigrationRevenueAccount")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfMigrationRevenueAccount) {
+					name = jsonFieldsNameOfMigrationRevenueAccount[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *MigrationRevenueAccount) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *MigrationRevenueAccount) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -239065,11 +239315,22 @@ func (s *MigrationScope) encodeFields(e *jx.Encoder) {
 		e.FieldStart("fiscal_year")
 		e.Int32(s.FiscalYear)
 	}
+	{
+		if s.RevenueAccounts != nil {
+			e.FieldStart("revenue_accounts")
+			e.ArrStart()
+			for _, elem := range s.RevenueAccounts {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfMigrationScope = [2]string{
+var jsonFieldsNameOfMigrationScope = [3]string{
 	0: "legal_entity_ids",
 	1: "fiscal_year",
+	2: "revenue_accounts",
 }
 
 // Decode decodes MigrationScope from json.
@@ -239112,6 +239373,23 @@ func (s *MigrationScope) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"fiscal_year\"")
+			}
+		case "revenue_accounts":
+			if err := func() error {
+				s.RevenueAccounts = make([]MigrationRevenueAccount, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem MigrationRevenueAccount
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.RevenueAccounts = append(s.RevenueAccounts, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"revenue_accounts\"")
 			}
 		default:
 			return d.Skip()
@@ -329651,6 +329929,12 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.SourceDocumentNumber.Set {
+			e.FieldStart("source_document_number")
+			s.SourceDocumentNumber.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("currency")
 		e.Str(s.Currency)
 	}
@@ -329770,7 +330054,7 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrder = [38]string{
+var jsonFieldsNameOfSalesOrder = [39]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -329788,27 +330072,28 @@ var jsonFieldsNameOfSalesOrder = [38]string{
 	14: "quotation_number",
 	15: "order_date",
 	16: "pricing_date",
-	17: "currency",
-	18: "payment_term_code",
-	19: "net_amount",
-	20: "status",
-	21: "requested_delivery_date",
-	22: "plant_id",
-	23: "plant_code",
-	24: "plant_name",
-	25: "changes",
-	26: "cancellation_reason",
-	27: "cancelled_by",
-	28: "cancelled_by_name",
-	29: "cancelled_at",
-	30: "credit_block",
-	31: "credit_released_by",
-	32: "credit_released_by_name",
-	33: "credit_released_at",
-	34: "items",
-	35: "header_conditions",
-	36: "capture",
-	37: "complete",
+	17: "source_document_number",
+	18: "currency",
+	19: "payment_term_code",
+	20: "net_amount",
+	21: "status",
+	22: "requested_delivery_date",
+	23: "plant_id",
+	24: "plant_code",
+	25: "plant_name",
+	26: "changes",
+	27: "cancellation_reason",
+	28: "cancelled_by",
+	29: "cancelled_by_name",
+	30: "cancelled_at",
+	31: "credit_block",
+	32: "credit_released_by",
+	33: "credit_released_by_name",
+	34: "credit_released_at",
+	35: "items",
+	36: "header_conditions",
+	37: "capture",
+	38: "complete",
 }
 
 // Decode decodes SalesOrder from json.
@@ -330016,8 +330301,18 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"pricing_date\"")
 			}
+		case "source_document_number":
+			if err := func() error {
+				s.SourceDocumentNumber.Reset()
+				if err := s.SourceDocumentNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"source_document_number\"")
+			}
 		case "currency":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -330029,7 +330324,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "payment_term_code":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.PaymentTermCode = string(v)
@@ -330041,7 +330336,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"payment_term_code\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -330051,7 +330346,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -330103,7 +330398,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"plant_name\"")
 			}
 		case "changes":
-			requiredBitSet[3] |= 1 << 1
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				v, err := d.Int32()
 				s.Changes = int32(v)
@@ -330155,7 +330450,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancelled_at\"")
 			}
 		case "credit_block":
-			requiredBitSet[3] |= 1 << 6
+			requiredBitSet[3] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.CreditBlock = string(v)
@@ -330197,7 +330492,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_released_at\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 2
+			requiredBitSet[4] |= 1 << 3
 			if err := func() error {
 				s.Items = make([]SalesOrderItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -330242,7 +330537,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"capture\"")
 			}
 		case "complete":
-			requiredBitSet[4] |= 1 << 5
+			requiredBitSet[4] |= 1 << 6
 			if err := func() error {
 				v, err := d.Bool()
 				s.Complete = bool(v)
@@ -330265,9 +330560,9 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 	for i, mask := range [5]uint8{
 		0b11011111,
 		0b10011111,
-		0b00011110,
-		0b01000010,
-		0b00100100,
+		0b00111100,
+		0b10000100,
+		0b01001000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

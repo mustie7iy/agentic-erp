@@ -8963,6 +8963,7 @@ components:
         batch_stocks: {type: integer, minimum: 1, description: 'Items of those initial entries taking over a batch''s unrestricted stock at a storage location (MCHB), the batch created with SAP''s dates when new (S2f5).'}
         serial_numbers: {type: integer, minimum: 1, description: 'Units of those initial entries taken over by serial number (EQUI, EQBS), each in stock at its storage location with its history starting there (S2g4).'}
         prices: {type: integer, minimum: 1, description: "Price records taken over from SAP's sales condition records (A004, A005, A305 with KONP), recorded in price batches of origin sap (V277). Added within v1."}
+        sales_orders: {type: integer, minimum: 1, description: "Confirmed sales orders taken over from SAP's open sales orders (VBAK, VBAP) for what is open of their items, at SAP's agreed prices, each keeping its SAP number (V258). Added within v1."}
 
     # --------------------------------------------------------------- agents
     RecommendationMadeV1:

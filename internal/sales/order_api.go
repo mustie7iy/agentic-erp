@@ -3,6 +3,7 @@ package sales
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -45,7 +46,8 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 	out := gen.SalesOrder{ID: o.ID, Version: o.Version, CreatedAt: o.CreatedAt, CreatedBy: o.CreatedBy, UpdatedAt: o.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(o.UpdatedBy), DocumentNumber: o.DocumentNumber, LegalEntityID: o.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: o.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
-		QuotationID: apitypes.OptUUID(o.QuotationID), QuotationNumber: apitypes.OptString(o.QuotationNumber), OrderDate: o.OrderDate,
+		QuotationID: apitypes.OptUUID(o.QuotationID), QuotationNumber: apitypes.OptString(o.QuotationNumber), SourceDocumentNumber: apitypes.OptString(o.SourceNumber),
+		OrderDate:   o.OrderDate,
 		PricingDate: gen.NewOptDate(pricedOn(o.PricingDate, o.OrderDate)), Currency: o.Currency, PaymentTermCode: o.PaymentTermCode, NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), Status: o.Status,
 		CreditBlock: o.CreditBlock, CreditReleasedBy: apitypes.OptUUID(o.CreditReleasedBy),
 		CreditReleasedByName: apitypes.OptString(o.CreditReleasedByName), RequestedDeliveryDate: apitypes.OptDate(o.DeliveryDate),
@@ -221,6 +223,15 @@ var orderSort = pagination.Sort{Default: "order_date", Fields: []pagination.Fiel
 	{Name: "order_date", Column: "o.order_date", Type: "date"}, {Name: "document_number", Column: "o.document_number", Type: "text"},
 }}
 
+// takenOverScope is the taken_over filter in a page token's scope: "" for
+// none.
+func takenOverScope(v *bool) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatBool(*v)
+}
+
 // ListSalesOrders implements GET /v1/sales-orders: the orders of the
 // companies the caller may act in. plant_id and material_id (S2m) find a
 // plant's and a material's orders, an order with a standing item of the
@@ -232,8 +243,9 @@ func (e *Endpoints) ListSalesOrders(ctx context.Context, params gen.ListSalesOrd
 	}
 	le, customer, quotation := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.CustomerID), apitypes.Ptr[uuid.UUID](params.QuotationID)
 	plant, material := apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.MaterialID)
-	scope := fmt.Sprintf("listSalesOrders|%s|%s|%s|%s|%s|%s|%s|%s", le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value,
-		plant, material)
+	source, takenOver := apitypes.Ptr[string](params.SourceDocumentNumber), apitypes.Ptr[bool](params.TakenOver)
+	scope := fmt.Sprintf("listSalesOrders|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", le, customer, params.Status.Value, params.DocumentNumber.Value, quotation,
+		params.CreditBlock.Value, plant, material, params.SourceDocumentNumber.Value, takenOverScope(takenOver))
 	ks, err := e.Pages.Keyset(orderSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of sales orders: %w", err)
@@ -246,8 +258,10 @@ func (e *Endpoints) ListSalesOrders(ctx context.Context, params gen.ListSalesOrd
 		AND ($4::uuid IS NULL OR o.customer_id = $4) AND ($5 = '' OR o.status = $5) AND ($6 = '' OR o.document_number = $6)
 		AND ($7::uuid IS NULL OR o.quotation_id = $7) AND ($8 = '' OR o.credit_block = $8) AND ($9::uuid IS NULL OR o.plant_id = $9)
 		AND ($10::uuid IS NULL OR EXISTS (SELECT 1 FROM sales.sales_order_item mi WHERE mi.tenant_id = o.tenant_id AND mi.sales_order_id = o.id
-			AND mi.material_id = $10 AND mi.removed_in_change IS NULL))`,
-		[]any{access.All, access.IDs, le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value, plant, material})
+			AND mi.material_id = $10 AND mi.removed_in_change IS NULL))
+		AND ($11::text IS NULL OR o.source_document_number = $11) AND ($12::boolean IS NULL OR (o.source_document_number IS NOT NULL) = $12)`,
+		[]any{access.All, access.IDs, le, customer, params.Status.Value, params.DocumentNumber.Value, quotation, params.CreditBlock.Value, plant, material,
+			source, takenOver})
 	rows, _ := tx.Query(ctx, query, args...)
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
 	if err != nil {

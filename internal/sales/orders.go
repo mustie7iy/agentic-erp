@@ -159,12 +159,15 @@ type Order struct {
 	PricingDate *time.Time
 	// Capture is what order capture read, nil for an order created by
 	// hand (T90a).
-	Capture   *Captured
-	Version   int32
-	CreatedAt time.Time
-	CreatedBy uuid.UUID
-	UpdatedAt time.Time
-	UpdatedBy uuid.UUID
+	Capture *Captured
+	// SourceNumber is the number the order had in the system it was taken
+	// over from (SAP's VBAK-VBELN; V258), nil for an order created here.
+	SourceNumber *string
+	Version      int32
+	CreatedAt    time.Time
+	CreatedBy    uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    uuid.UUID
 }
 
 // OrderInput is a sales order as a client sends it: QuotationID alone, or
@@ -205,7 +208,7 @@ func orderQuery(extra string) string {
 				'rejection_withdrawal', CASE WHEN t.rejection_withdrawn_in_change IS NOT NULL THEN json_build_object('in_change', t.rejection_withdrawn_in_change,
 					'at', t.rejection_withdrawn_at, 'by', t.rejection_withdrawn_by, 'by_name', t.rejection_withdrawn_by_name,
 					'reason', t.rejection_withdrawal_reason) END`+extra) + `,
-		o.header_conditions, o.pricing_date, o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
+		o.header_conditions, o.pricing_date, o.capture, o.source_document_number, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }
 
@@ -219,7 +222,7 @@ func scanOrder(row pgx.Row) (Order, error) {
 	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
 		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt}
-	err := row.Scan(append(header, &o.Items, &o.Headers, &o.PricingDate, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
+	err := row.Scan(append(header, &o.Items, &o.Headers, &o.PricingDate, &o.Capture, &o.SourceNumber, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
 	return o, errs.Wrapf(err, "scan sales order")
 }
 
@@ -360,31 +363,51 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 	if err := deliveryDateFrom(in.DeliveryDate, src.doc.date); err != nil {
 		return Order{}, err
 	}
+	o, err := e.insertOrder(ctx, tx, p, newOrder{src: src, term: term, delivery: in.DeliveryDate, captured: captured})
+	if err != nil {
+		return Order{}, err
+	}
+	return o, recordOrder(ctx, "sales.sales_order.create", o, src.doc.le, customer.Number, nil, nil, created(in, src))
+}
+
+// newOrder is a new draft order's row: what it is made of, its payment
+// term and requested delivery date, what capture read (nil: an order
+// not captured) and the number it had in the system it was taken over
+// from (nil: an order created here; V258).
+type newOrder struct {
+	src      ordered
+	term     string
+	delivery *time.Time
+	captured *Captured
+	source   *string
+}
+
+// insertOrder writes a new draft order with its items, numbered from the
+// company's sales_order range of the order date's fiscal year, and reads
+// it back.
+func (e *Endpoints) insertOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal, n newOrder) (Order, error) {
+	src := n.src
 	number, err := e.number(ctx, src.doc.le.ID, OrderRange, src.doc.date)
 	if err != nil {
 		return Order{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
 	var upload *uuid.UUID
-	if captured != nil {
-		upload = &captured.UploadID
+	if n.captured != nil {
+		upload = &n.captured.UploadID
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_id, order_date,
 			currency, payment_term_code, net_amount, status, capture_upload_id, capture, created_by, updated_by, requested_delivery_date, plant_id,
-			header_conditions)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17)`,
-		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, term, src.net, Draft, upload, captured,
-		p.ID, in.DeliveryDate, unitID(src.doc.plant), src.headers); err != nil {
+			header_conditions, source_document_number)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18)`,
+		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, n.term, src.net, Draft, upload, n.captured,
+		p.ID, n.delivery, unitID(src.doc.plant), src.headers, n.source); err != nil {
 		return Order{}, fmt.Errorf("sales: insert sales order %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, id, src.items); err != nil {
 		return Order{}, err
 	}
-	o, err := loadOrder(ctx, tx, id, false)
-	if err != nil {
-		return Order{}, err
-	}
-	return o, recordOrder(ctx, "sales.sales_order.create", o, src.doc.le, customer.Number, nil, nil, created(in, src))
+	return loadOrder(ctx, tx, id, false)
 }
 
 // created is the audit detail an order's creation adds: the plant it

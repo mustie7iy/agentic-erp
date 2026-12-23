@@ -91588,6 +91588,24 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record
 	// back; V277).
 	Konw int `json:"konw"`
+	// Rows of SAP table VBAK (sales documents' headers of the scope's sales organizations, whose open
+	// sales orders a run takes over; V258).
+	Vbak int `json:"vbak"`
+	// Rows of SAP table VBAP (those sales documents' items; V258).
+	Vbap int `json:"vbap"`
+	// Rows of SAP table VBUP (the statuses of those items and of their deliveries' items; V258).
+	Vbup int `json:"vbup"`
+	// Rows of SAP table LIPS (the outbound delivery items delivering those items, whose quantities are not
+	// open; V258).
+	Lips int `json:"lips"`
+	// Rows of SAP table VBKD (those sales documents' business data, the header's payment terms; V258).
+	Vbkd int `json:"vbkd"`
+	// Rows of SAP table VBEP (those sales documents' schedule lines, read for their delivery blocks;
+	// V258).
+	Vbep int `json:"vbep"`
+	// Rows of SAP table KONV (those sales documents' pricing elements, read for each item's tax code;
+	// V258).
+	Konv int `json:"konv"`
 }
 
 // GetT001 returns the value of T001.
@@ -91905,6 +91923,41 @@ func (s *MigrationExtractCounts) GetKonw() int {
 	return s.Konw
 }
 
+// GetVbak returns the value of Vbak.
+func (s *MigrationExtractCounts) GetVbak() int {
+	return s.Vbak
+}
+
+// GetVbap returns the value of Vbap.
+func (s *MigrationExtractCounts) GetVbap() int {
+	return s.Vbap
+}
+
+// GetVbup returns the value of Vbup.
+func (s *MigrationExtractCounts) GetVbup() int {
+	return s.Vbup
+}
+
+// GetLips returns the value of Lips.
+func (s *MigrationExtractCounts) GetLips() int {
+	return s.Lips
+}
+
+// GetVbkd returns the value of Vbkd.
+func (s *MigrationExtractCounts) GetVbkd() int {
+	return s.Vbkd
+}
+
+// GetVbep returns the value of Vbep.
+func (s *MigrationExtractCounts) GetVbep() int {
+	return s.Vbep
+}
+
+// GetKonv returns the value of Konv.
+func (s *MigrationExtractCounts) GetKonv() int {
+	return s.Konv
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -92220,6 +92273,41 @@ func (s *MigrationExtractCounts) SetKonw(val int) {
 	s.Konw = val
 }
 
+// SetVbak sets the value of Vbak.
+func (s *MigrationExtractCounts) SetVbak(val int) {
+	s.Vbak = val
+}
+
+// SetVbap sets the value of Vbap.
+func (s *MigrationExtractCounts) SetVbap(val int) {
+	s.Vbap = val
+}
+
+// SetVbup sets the value of Vbup.
+func (s *MigrationExtractCounts) SetVbup(val int) {
+	s.Vbup = val
+}
+
+// SetLips sets the value of Lips.
+func (s *MigrationExtractCounts) SetLips(val int) {
+	s.Lips = val
+}
+
+// SetVbkd sets the value of Vbkd.
+func (s *MigrationExtractCounts) SetVbkd(val int) {
+	s.Vbkd = val
+}
+
+// SetVbep sets the value of Vbep.
+func (s *MigrationExtractCounts) SetVbep(val int) {
+	s.Vbep = val
+}
+
+// SetKonv sets the value of Konv.
+func (s *MigrationExtractCounts) SetKonv(val int) {
+	s.Konv = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -92402,6 +92490,15 @@ type MigrationLoadedCounts struct {
 	// names. A record valid until a day before the run's or flagged for deletion is left out; one the
 	// platform cannot hold is held back, a quality warning saying why.
 	Prices OptInt `json:"prices"`
+	// Sales orders taken over from SAP's open sales orders (VBAK, VBAP; V258), each kept as an external
+	// reference and as the order's `source_document_number` by its SAP number: a confirmed order of the
+	// company its sales organization belongs to (TVKO), for the customer's migrated partner, with an item
+	// per open item, its quantity what SAP has not delivered (KWMENG less the deliveries' LFIMG), its unit
+	// price SAP's net price per pricing unit (NETPR, KPEIN) as SAP agreed it, no pricing applied again,
+	// its tax code the item's tax condition's (KONV-MWSK1), on the scope's revenue account of the company
+	// (`revenue_accounts`). Items rejected (ABGRU) or completely processed are not open; an order with
+	// none open is left out. One the platform cannot hold is held back, a quality warning saying why.
+	SalesOrders OptInt `json:"sales_orders"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -92574,6 +92671,11 @@ func (s *MigrationLoadedCounts) GetPrices() OptInt {
 	return s.Prices
 }
 
+// GetSalesOrders returns the value of SalesOrders.
+func (s *MigrationLoadedCounts) GetSalesOrders() OptInt {
+	return s.SalesOrders
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -92744,6 +92846,11 @@ func (s *MigrationLoadedCounts) SetPrices(val OptInt) {
 	s.Prices = val
 }
 
+// SetSalesOrders sets the value of SalesOrders.
+func (s *MigrationLoadedCounts) SetSalesOrders(val OptInt) {
+	s.SalesOrders = val
+}
+
 // A price batch a migration run's load recorded of SAP's condition records (V277): its records are
 // listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in
 // further batches.
@@ -92797,6 +92904,35 @@ func (s *MigrationPriceBatch) SetBatchID(val uuid.UUID) {
 // SetRecords sets the value of Records.
 func (s *MigrationPriceBatch) SetRecords(val int) {
 	s.Records = val
+}
+
+// A company's revenue account for its open sales orders taken over from SAP (V258).
+// Ref: #/components/schemas/MigrationRevenueAccount
+type MigrationRevenueAccount struct {
+	// The company, one of the scope's.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// An account of its chart that it may post to: every item of its orders taken over bills to it.
+	AccountID uuid.UUID `json:"account_id"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MigrationRevenueAccount) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *MigrationRevenueAccount) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MigrationRevenueAccount) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *MigrationRevenueAccount) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
 }
 
 // Merged schema.
@@ -93290,6 +93426,11 @@ type MigrationScope struct {
 	LegalEntityIds []uuid.UUID `json:"legal_entity_ids"`
 	// Fiscal year to migrate.
 	FiscalYear int32 `json:"fiscal_year"`
+	// The revenue account each company's open sales orders taken over from SAP bill to (V258): SAP
+	// determines it when it bills, so its order names none, and the person running the cutover names one
+	// per company, as order capture's request does. Each names a company of `legal_entity_ids` once; a
+	// company with open orders and none named has them held back, each with that reason.
+	RevenueAccounts []MigrationRevenueAccount `json:"revenue_accounts"`
 }
 
 // GetLegalEntityIds returns the value of LegalEntityIds.
@@ -93302,6 +93443,11 @@ func (s *MigrationScope) GetFiscalYear() int32 {
 	return s.FiscalYear
 }
 
+// GetRevenueAccounts returns the value of RevenueAccounts.
+func (s *MigrationScope) GetRevenueAccounts() []MigrationRevenueAccount {
+	return s.RevenueAccounts
+}
+
 // SetLegalEntityIds sets the value of LegalEntityIds.
 func (s *MigrationScope) SetLegalEntityIds(val []uuid.UUID) {
 	s.LegalEntityIds = val
@@ -93310,6 +93456,11 @@ func (s *MigrationScope) SetLegalEntityIds(val []uuid.UUID) {
 // SetFiscalYear sets the value of FiscalYear.
 func (s *MigrationScope) SetFiscalYear(val int32) {
 	s.FiscalYear = val
+}
+
+// SetRevenueAccounts sets the value of RevenueAccounts.
+func (s *MigrationScope) SetRevenueAccounts(val []MigrationRevenueAccount) {
+	s.RevenueAccounts = val
 }
 
 // A monetary amount (ADR-0005). The server stores minor units and rejects amounts with the wrong
@@ -134822,6 +134973,10 @@ type SalesOrder struct {
 	// The day the order's items are priced on (V275): its `order_date` until a change with `reprice`
 	// prices them again on the company's date then; every later change prices its items on it.
 	PricingDate OptDate `json:"pricing_date"`
+	// The number the order had in SAP (VBAK-VBELN, without its leading zeros) when a migration run took it
+	// over as an open order (V258): it was created confirmed, for what SAP had open of its items, at the
+	// prices SAP agreed. Absent for an order created here.
+	SourceDocumentNumber OptString `json:"source_document_number"`
 	// The order's currency (ISO 4217).
 	Currency string `json:"currency"`
 	// The payment term the order is billed with: the one given with it, else the customer's in the company
@@ -134973,6 +135128,11 @@ func (s *SalesOrder) GetOrderDate() time.Time {
 // GetPricingDate returns the value of PricingDate.
 func (s *SalesOrder) GetPricingDate() OptDate {
 	return s.PricingDate
+}
+
+// GetSourceDocumentNumber returns the value of SourceDocumentNumber.
+func (s *SalesOrder) GetSourceDocumentNumber() OptString {
+	return s.SourceDocumentNumber
 }
 
 // GetCurrency returns the value of Currency.
@@ -135163,6 +135323,11 @@ func (s *SalesOrder) SetOrderDate(val time.Time) {
 // SetPricingDate sets the value of PricingDate.
 func (s *SalesOrder) SetPricingDate(val OptDate) {
 	s.PricingDate = val
+}
+
+// SetSourceDocumentNumber sets the value of SourceDocumentNumber.
+func (s *SalesOrder) SetSourceDocumentNumber(val OptString) {
+	s.SourceDocumentNumber = val
 }
 
 // SetCurrency sets the value of Currency.
