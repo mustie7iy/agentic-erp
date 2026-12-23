@@ -43,6 +43,7 @@ const (
 	lSales         = "Sales screens left for later (batch 119)"
 	lLossAllowance = "V020 screens: the provision matrix"
 	lContacts      = "V231 screens: a customer's contact persons"
+	lMemoRequests  = "V302 screens: credit and debit memo requests"
 	lWriteDown     = "V373 screens: net realisable values"
 	lMassChange    = "V342 screens: a mass change of materials"
 )
@@ -62,41 +63,40 @@ const (
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rLossAllowance   = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
+	rMemoRequests    = "Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out."
 	rWriteDown       = "Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting."
 	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
-	uCash           = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
-	uMemo           = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
-	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
-	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
-	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
-	uEInvoices      = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
-	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
-	uBatch          = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
-	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
-	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
-	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
-	uDownPayment    = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
-	uExpenses       = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
-	uIntercompany   = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
-	uDirectInvoice  = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
-	uBankFile       = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
-	uGap            = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
-	uCatalogManage  = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
-	uContract       = "No screen yet, and no tracker leaf plans one: cancelling a contract."
-	uSTO            = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
-	uCustomerDP     = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
-	uReset          = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
-	uDraftInvoice   = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
-	uRecords        = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
-	uMemoRequests   = "No screen yet, and no tracker leaf plans one: credit memo requests."
-	uSalesData      = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
-	uReturns        = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
-	uOrderCapture   = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
-	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
-	uCustomerRefund = "No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out)." + gapOfADR
+	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
+	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
+	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
+	uCollections   = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
+	uConsolidation = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
+	uEInvoices     = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
+	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
+	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
+	uTemplates     = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
+	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
+	uPrivacy       = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
+	uDownPayment   = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
+	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
+	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
+	uDirectInvoice = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
+	uBankFile      = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
+	uGap           = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
+	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
+	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
+	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
+	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
+	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
+	uDraftInvoice  = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
+	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
+	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
+	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
+	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
+	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
+	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -289,7 +289,7 @@ var unscreened = map[string]noScreen{
 	"createCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
 	"getCustomerDownPayment":             {catUndecided, uCustomerDP, ""},
 	"cancelCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
-	"refundCreditMemoRequest":            {catUndecided, uCustomerRefund, ""},
+	"refundCreditMemoRequest":            {catLater, rMemoRequests, lMemoRequests},
 	"clearCustomerDownPayment":           {catUndecided, uCustomerDP, ""},
 	"receiveCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
 	"reverseCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
@@ -315,12 +315,13 @@ var unscreened = map[string]noScreen{
 	"getPersonalDataInventory":         {catUndecided, uRecords, ""},
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
 	// sales
-	"listCreditMemoRequests":          {catUndecided, uMemoRequests, ""},
-	"createCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
-	"getCreditMemoRequest":            {catUndecided, uMemoRequests, ""},
-	"declineCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
-	"postCreditMemoRequest":           {catUndecided, uMemoRequests, ""},
-	"releaseCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
+	"listCreditMemoRequests":          {catLater, rMemoRequests, lMemoRequests},
+	"createCreditMemoRequest":         {catLater, rMemoRequests, lMemoRequests},
+	"getCreditMemoRequest":            {catLater, rMemoRequests, lMemoRequests},
+	"declineCreditMemoRequest":        {catLater, rMemoRequests, lMemoRequests},
+	"postCreditMemoRequest":           {catLater, rMemoRequests, lMemoRequests},
+	"releaseCreditMemoRequest":        {catLater, rMemoRequests, lMemoRequests},
+	"cancelCreditMemoRequest":         {catLater, rMemoRequests, lMemoRequests},
 	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},

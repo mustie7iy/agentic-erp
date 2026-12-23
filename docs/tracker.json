@@ -6453,8 +6453,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A billing clerk cancels a posted credit memo request: its credit memo is reversed in receivables on its posting date or a date given, the customer owes again what the credit took off, and the request is freed as a rejected one; a credit held by a refund or cleared is refused by the reversal's own rules",
+        "r": "V307 · POST /v1/credit-memo-requests/{id}:cancel · migrations 000668, 000669 · internal/sales/credit_cancel.go, receivables ReverseSourced widened to a credit memo · TestCreditMemoRequestCancelled, TestCreditMemoRequestCancelRefusals, TestCancelledCreditFreesItsDocument, TestCreditMemoRequestCancellation · walkthrough step 212 (step_credit_memo_request_cancel) · ADR-0067 As built V307",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates; it is cancelled as any request is",
+        "r": "V303 · POST /v1/credit-memo-requests without billing_document_id · migrations 000670, 000671 · internal/sales/credit_free.go · CreditMemoRequestChanged and CreditMemoRequestPosted .v2 · TestCreditMemoRequestWithoutBillingDocument, TestCreditMemoRequestKinds, TestCreditMemoRequestWithoutDocument · walkthrough step 213 (step_credit_memo_request_goodwill) · ADR-0067 As built V303",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates; it is never paid out and is cancelled as any request",
+        "r": "V302 · kind on POST /v1/credit-memo-requests · migrations 000672, 000673 · internal/sales credit_memo.go, credit_post.go, credit_refund.go (409 sales.not_a_credit), receivables sourceOf · TestDebitMemoRequest, TestDebitMemoRequestKinds, TestDebitMemoRequestRules · walkthrough step 214 (step_debit_memo_request) · ADR-0067 As built V302",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "V302 screens: credit and debit memo requests listed, asked (against a billing document or without one, a credit or a debit), approved or declined, posted, cancelled and a credit paid out, in the sales and receivables workspaces (listCreditMemoRequests, createCreditMemoRequest, getCreditMemoRequest, releaseCreditMemoRequest, declineCreditMemoRequest, postCreditMemoRequest, cancelCreditMemoRequest, refundCreditMemoRequest)",
+        "r": "V302 · V303 · V306 · V307 · ADR-0067 As built V302, V303, V307 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "src": "po:2026-12-22 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: credit memo request variants: approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []

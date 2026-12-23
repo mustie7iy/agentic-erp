@@ -21441,6 +21441,72 @@ type CancelContractUnprocessableEntity Problem
 
 func (*CancelContractUnprocessableEntity) cancelContractRes() {}
 
+type CancelCreditMemoRequestBadRequest Problem
+
+func (*CancelCreditMemoRequestBadRequest) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestForbidden Problem
+
+func (*CancelCreditMemoRequestForbidden) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestNotFound Problem
+
+func (*CancelCreditMemoRequestNotFound) cancelCreditMemoRequestRes() {}
+
+// CancelCreditMemoRequestOKHeaders wraps CreditMemoRequest with response headers.
+type CancelCreditMemoRequestOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CreditMemoRequest
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCreditMemoRequestOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCreditMemoRequestOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCreditMemoRequestOKHeaders) GetResponse() CreditMemoRequest {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCreditMemoRequestOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCreditMemoRequestOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCreditMemoRequestOKHeaders) SetResponse(val CreditMemoRequest) {
+	s.Response = val
+}
+
+func (*CancelCreditMemoRequestOKHeaders) cancelCreditMemoRequestRes()  {}
+func (*CancelCreditMemoRequestOKHeaders) declineCreditMemoRequestRes() {}
+func (*CancelCreditMemoRequestOKHeaders) postCreditMemoRequestRes()    {}
+func (*CancelCreditMemoRequestOKHeaders) releaseCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestPreconditionFailed Problem
+
+func (*CancelCreditMemoRequestPreconditionFailed) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestPreconditionRequired Problem
+
+func (*CancelCreditMemoRequestPreconditionRequired) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestUnprocessableEntity Problem
+
+func (*CancelCreditMemoRequestUnprocessableEntity) cancelCreditMemoRequestRes() {}
+
 type CancelCustomerDownPaymentBadRequest Problem
 
 func (*CancelCustomerDownPaymentBadRequest) cancelCustomerDownPaymentRes() {}
@@ -31729,6 +31795,7 @@ func (*ConflictHeaders) cancelApprovalRequestRes()                       {}
 func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
+func (*ConflictHeaders) cancelCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) cancelCustomerInvoiceRes()                       {}
 func (*ConflictHeaders) cancelCustomerRefundRes()                        {}
@@ -45708,6 +45775,11 @@ type CreditMemoRequest struct {
 	UpdatedBy OptUUID `json:"updated_by"`
 	// The document number, from the company's `credit_memo_request` number range.
 	DocumentNumber string `json:"document_number"`
+	// `credit_memo`: a credit memo request, which credits the customer; `debit_memo`: a debit memo request
+	// (V302), which charges the customer more and posts as a customer debit memo (`customer_invoice_id`).
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Kind string `json:"kind"`
 	// The company that credits: the billing document's.
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`
 	// The company's code.
@@ -45720,14 +45792,16 @@ type CreditMemoRequest struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
-	// The posted billing document whose items are credited (`GET /v1/billing-documents/{id}`).
-	BillingDocumentID uuid.UUID `json:"billing_document_id"`
-	// The billing document's document number.
-	BillingDocumentNumber string `json:"billing_document_number"`
-	// The sales order the billing document billed (`GET /v1/sales-orders/{id}`).
-	SalesOrderID uuid.UUID `json:"sales_order_id"`
-	// The sales order's document number.
-	SalesOrderNumber string `json:"sales_order_number"`
+	// The posted billing document whose items are credited (`GET /v1/billing-documents/{id}`). Absent on a
+	// request without a billing document (V303).
+	BillingDocumentID OptUUID `json:"billing_document_id"`
+	// The billing document's document number. Absent on a request without a billing document.
+	BillingDocumentNumber OptString `json:"billing_document_number"`
+	// The sales order the billing document billed (`GET /v1/sales-orders/{id}`). Absent on a request
+	// without a billing document.
+	SalesOrderID OptUUID `json:"sales_order_id"`
+	// The sales order's document number. Absent on a request without a billing document.
+	SalesOrderNumber OptString `json:"sales_order_number"`
 	// The returns order whose received quantities the request credits (`GET /v1/returns-orders/{id}`).
 	// Absent on a request by amount.
 	ReturnsOrderID OptUUID `json:"returns_order_id"`
@@ -45739,8 +45813,9 @@ type CreditMemoRequest struct {
 	Reason OptString `json:"reason"`
 	// `open`: created, not decided; `approved`: approved, once (`:release`); `rejected`: rejected, once
 	// (`:decline`), with `rejection_reason`; `posted`: an approved request posted as a customer credit
-	// memo (`:post`). Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// memo (`:post`); `cancelled`: a posted request cancelled, once (`:cancel`, V307), its credit memo
+	// reversed, with `cancellation_reason`. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// Why the request was rejected. Absent unless it is `rejected`.
 	RejectionReason OptString `json:"rejection_reason"`
@@ -45757,7 +45832,20 @@ type CreditMemoRequest struct {
 	JournalEntryYear OptInt32 `json:"journal_entry_year"`
 	// The entry's document number. Absent until posted.
 	JournalEntryNumber OptString `json:"journal_entry_number"`
-	// The request's currency (ISO 4217), the billing document's.
+	// Why the posted request was cancelled (V307). Absent unless it is `cancelled`.
+	CancellationReason OptString `json:"cancellation_reason"`
+	// The date the reversal of its credit memo posted on: the date the credit is taken back. Absent unless
+	// it is `cancelled`.
+	CancellationDate OptDate `json:"cancellation_date"`
+	// The journal entry that reversed its credit memo's entry (`GET /v1/journal-entries/{id}`). Absent
+	// unless it is `cancelled`.
+	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
+	// That entry's fiscal year. Absent unless it is `cancelled`.
+	ReversalJournalEntryYear OptInt32 `json:"reversal_journal_entry_year"`
+	// That entry's document number. Absent unless it is `cancelled`.
+	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
+	// The request's currency (ISO 4217): the billing document's, or the one a request without a billing
+	// document named.
 	Currency string `json:"currency"`
 	// The sum of the items' amounts.
 	NetAmount Money `json:"net_amount"`
@@ -45800,6 +45888,11 @@ func (s *CreditMemoRequest) GetDocumentNumber() string {
 	return s.DocumentNumber
 }
 
+// GetKind returns the value of Kind.
+func (s *CreditMemoRequest) GetKind() string {
+	return s.Kind
+}
+
 // GetLegalEntityID returns the value of LegalEntityID.
 func (s *CreditMemoRequest) GetLegalEntityID() uuid.UUID {
 	return s.LegalEntityID
@@ -45831,22 +45924,22 @@ func (s *CreditMemoRequest) GetCustomerName() string {
 }
 
 // GetBillingDocumentID returns the value of BillingDocumentID.
-func (s *CreditMemoRequest) GetBillingDocumentID() uuid.UUID {
+func (s *CreditMemoRequest) GetBillingDocumentID() OptUUID {
 	return s.BillingDocumentID
 }
 
 // GetBillingDocumentNumber returns the value of BillingDocumentNumber.
-func (s *CreditMemoRequest) GetBillingDocumentNumber() string {
+func (s *CreditMemoRequest) GetBillingDocumentNumber() OptString {
 	return s.BillingDocumentNumber
 }
 
 // GetSalesOrderID returns the value of SalesOrderID.
-func (s *CreditMemoRequest) GetSalesOrderID() uuid.UUID {
+func (s *CreditMemoRequest) GetSalesOrderID() OptUUID {
 	return s.SalesOrderID
 }
 
 // GetSalesOrderNumber returns the value of SalesOrderNumber.
-func (s *CreditMemoRequest) GetSalesOrderNumber() string {
+func (s *CreditMemoRequest) GetSalesOrderNumber() OptString {
 	return s.SalesOrderNumber
 }
 
@@ -45910,6 +46003,31 @@ func (s *CreditMemoRequest) GetJournalEntryNumber() OptString {
 	return s.JournalEntryNumber
 }
 
+// GetCancellationReason returns the value of CancellationReason.
+func (s *CreditMemoRequest) GetCancellationReason() OptString {
+	return s.CancellationReason
+}
+
+// GetCancellationDate returns the value of CancellationDate.
+func (s *CreditMemoRequest) GetCancellationDate() OptDate {
+	return s.CancellationDate
+}
+
+// GetReversalJournalEntryID returns the value of ReversalJournalEntryID.
+func (s *CreditMemoRequest) GetReversalJournalEntryID() OptUUID {
+	return s.ReversalJournalEntryID
+}
+
+// GetReversalJournalEntryYear returns the value of ReversalJournalEntryYear.
+func (s *CreditMemoRequest) GetReversalJournalEntryYear() OptInt32 {
+	return s.ReversalJournalEntryYear
+}
+
+// GetReversalJournalEntryNumber returns the value of ReversalJournalEntryNumber.
+func (s *CreditMemoRequest) GetReversalJournalEntryNumber() OptString {
+	return s.ReversalJournalEntryNumber
+}
+
 // GetCurrency returns the value of Currency.
 func (s *CreditMemoRequest) GetCurrency() string {
 	return s.Currency
@@ -45960,6 +46078,11 @@ func (s *CreditMemoRequest) SetDocumentNumber(val string) {
 	s.DocumentNumber = val
 }
 
+// SetKind sets the value of Kind.
+func (s *CreditMemoRequest) SetKind(val string) {
+	s.Kind = val
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CreditMemoRequest) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -45991,22 +46114,22 @@ func (s *CreditMemoRequest) SetCustomerName(val string) {
 }
 
 // SetBillingDocumentID sets the value of BillingDocumentID.
-func (s *CreditMemoRequest) SetBillingDocumentID(val uuid.UUID) {
+func (s *CreditMemoRequest) SetBillingDocumentID(val OptUUID) {
 	s.BillingDocumentID = val
 }
 
 // SetBillingDocumentNumber sets the value of BillingDocumentNumber.
-func (s *CreditMemoRequest) SetBillingDocumentNumber(val string) {
+func (s *CreditMemoRequest) SetBillingDocumentNumber(val OptString) {
 	s.BillingDocumentNumber = val
 }
 
 // SetSalesOrderID sets the value of SalesOrderID.
-func (s *CreditMemoRequest) SetSalesOrderID(val uuid.UUID) {
+func (s *CreditMemoRequest) SetSalesOrderID(val OptUUID) {
 	s.SalesOrderID = val
 }
 
 // SetSalesOrderNumber sets the value of SalesOrderNumber.
-func (s *CreditMemoRequest) SetSalesOrderNumber(val string) {
+func (s *CreditMemoRequest) SetSalesOrderNumber(val OptString) {
 	s.SalesOrderNumber = val
 }
 
@@ -46070,6 +46193,31 @@ func (s *CreditMemoRequest) SetJournalEntryNumber(val OptString) {
 	s.JournalEntryNumber = val
 }
 
+// SetCancellationReason sets the value of CancellationReason.
+func (s *CreditMemoRequest) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
+}
+
+// SetCancellationDate sets the value of CancellationDate.
+func (s *CreditMemoRequest) SetCancellationDate(val OptDate) {
+	s.CancellationDate = val
+}
+
+// SetReversalJournalEntryID sets the value of ReversalJournalEntryID.
+func (s *CreditMemoRequest) SetReversalJournalEntryID(val OptUUID) {
+	s.ReversalJournalEntryID = val
+}
+
+// SetReversalJournalEntryYear sets the value of ReversalJournalEntryYear.
+func (s *CreditMemoRequest) SetReversalJournalEntryYear(val OptInt32) {
+	s.ReversalJournalEntryYear = val
+}
+
+// SetReversalJournalEntryNumber sets the value of ReversalJournalEntryNumber.
+func (s *CreditMemoRequest) SetReversalJournalEntryNumber(val OptString) {
+	s.ReversalJournalEntryNumber = val
+}
+
 // SetCurrency sets the value of Currency.
 func (s *CreditMemoRequest) SetCurrency(val string) {
 	s.Currency = val
@@ -46085,27 +46233,99 @@ func (s *CreditMemoRequest) SetItems(val []CreditMemoRequestItem) {
 	s.Items = val
 }
 
+// Cancel a posted credit memo request, reversing its credit memo (V307).
+// Ref: #/components/schemas/CreditMemoRequestCancel
+type CreditMemoRequestCancel struct {
+	// Why the request is cancelled; never white space alone. The credit memo's reversal keeps it too.
+	Reason string `json:"reason"`
+	// The date the credit memo's reversal posts on: not before the credit memo posted, in an open period;
+	// absent: the credit memo's own posting date.
+	PostingDate OptDate `json:"posting_date"`
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditMemoRequestCancel) GetReason() string {
+	return s.Reason
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CreditMemoRequestCancel) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditMemoRequestCancel) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CreditMemoRequestCancel) SetPostingDate(val OptDate) {
+	s.PostingDate = val
+}
+
 // Create a credit memo request against a posted billing document: either for a returns order's
 // received quantities (`returns_order_id`) or as an amount per billing item (`items`, with `reason`),
-// never both. It is created `open`, dated the company's date today.
+// never both; or, without a billing document (V303), for a customer of a company in a currency, as
+// amounts per item each with its own description, account and tax code (`items`, with `reason`). With
+// `kind` `debit_memo` it is a debit memo request (V302), which charges the customer the amounts its
+// items name, by amount with a reason, against a billing document's items or without one, never for a
+// returns order. It is created `open`, dated the company's date today.
 // Ref: #/components/schemas/CreditMemoRequestCreate
 type CreditMemoRequestCreate struct {
+	// `credit_memo` (absent too): a credit memo request, which credits the customer; `debit_memo`: a debit
+	// memo request (V302), which charges the customer more, for a price corrected upward after billing: no
+	// returns order, no billed amount limits it, and it posts as a customer debit memo. Another value is
+	// refused (422 `sales.unknown_kind`). Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	Kind OptString `json:"kind"`
 	// The posted billing document whose items are credited: one of a company the caller may act in.
-	BillingDocumentID uuid.UUID `json:"billing_document_id"`
+	// Absent: a request without a billing document, which names `legal_entity_id`, `customer_id` and
+	// `currency` (V303).
+	BillingDocumentID OptUUID `json:"billing_document_id"`
+	// The company that credits, one the caller may act in. Only without `billing_document_id`, whose
+	// company is the request's.
+	LegalEntityID OptUUID `json:"legal_entity_id"`
+	// The customer credited (`GET /v1/business-partners/{id}`), one that may be posted to in the company.
+	// Only without `billing_document_id`.
+	CustomerID OptUUID `json:"customer_id"`
+	// The request's currency (ISO 4217). Only without `billing_document_id`, whose currency is the
+	// request's.
+	Currency OptString `json:"currency"`
 	// A returns order of that billing document: the request credits what was received of its items and is
 	// not yet requested, at the billed amount of those quantities. Not with `items`.
 	ReturnsOrderID OptUUID `json:"returns_order_id"`
 	// Why the customer is credited. Required with `items`; optional with `returns_order_id`, the returns
 	// order carrying its own reason.
 	Reason OptString `json:"reason"`
-	// The amounts credited of the billing document's items, each item at most once, numbered in this order
-	// from 1. Not with `returns_order_id`.
+	// The amounts credited of the billing document's items, each item at most once, or without a billing
+	// document the amounts credited with what each is for, numbered in this order from 1. Not with
+	// `returns_order_id`.
 	Items []CreditMemoRequestItemCreate `json:"items"`
 }
 
+// GetKind returns the value of Kind.
+func (s *CreditMemoRequestCreate) GetKind() OptString {
+	return s.Kind
+}
+
 // GetBillingDocumentID returns the value of BillingDocumentID.
-func (s *CreditMemoRequestCreate) GetBillingDocumentID() uuid.UUID {
+func (s *CreditMemoRequestCreate) GetBillingDocumentID() OptUUID {
 	return s.BillingDocumentID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditMemoRequestCreate) GetLegalEntityID() OptUUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CreditMemoRequestCreate) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditMemoRequestCreate) GetCurrency() OptString {
+	return s.Currency
 }
 
 // GetReturnsOrderID returns the value of ReturnsOrderID.
@@ -46123,9 +46343,29 @@ func (s *CreditMemoRequestCreate) GetItems() []CreditMemoRequestItemCreate {
 	return s.Items
 }
 
+// SetKind sets the value of Kind.
+func (s *CreditMemoRequestCreate) SetKind(val OptString) {
+	s.Kind = val
+}
+
 // SetBillingDocumentID sets the value of BillingDocumentID.
-func (s *CreditMemoRequestCreate) SetBillingDocumentID(val uuid.UUID) {
+func (s *CreditMemoRequestCreate) SetBillingDocumentID(val OptUUID) {
 	s.BillingDocumentID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditMemoRequestCreate) SetLegalEntityID(val OptUUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CreditMemoRequestCreate) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditMemoRequestCreate) SetCurrency(val OptString) {
+	s.Currency = val
 }
 
 // SetReturnsOrderID sets the value of ReturnsOrderID.
@@ -46193,41 +46433,46 @@ func (s *CreditMemoRequestHeaders) SetResponse(val CreditMemoRequest) {
 
 func (*CreditMemoRequestHeaders) createCreditMemoRequestRes() {}
 
-// An item of a credit memo request (ADR-0067, As built T85c): what is credited of one item of the
-// billing document. Amounts are net, in the request's `currency`.
+// An item of a credit memo request (ADR-0067, As built T85c, V303): what is credited of one item of
+// the billing document, or of a request without one what is credited with its own description, account
+// and tax code. Amounts are net, in the request's `currency`.
 // Ref: #/components/schemas/CreditMemoRequestItem
 type CreditMemoRequestItem struct {
 	// The item's number within the request, from 1.
 	ItemNo int32 `json:"item_no"`
-	// The number of the billing document's item it credits.
-	BillingItemNo int32 `json:"billing_item_no"`
-	// The number of the sales order's item that billing document item billed.
-	OrderItemNo int32 `json:"order_item_no"`
+	// The number of the billing document's item it credits. Absent on a request without a billing
+	// document.
+	BillingItemNo OptInt32 `json:"billing_item_no"`
+	// The number of the sales order's item that billing document item billed. Absent on a request without
+	// a billing document.
+	OrderItemNo OptInt32 `json:"order_item_no"`
 	// The sales order item's item key; absent when it has none.
 	ItemKey OptString `json:"item_key"`
-	// The sales order item's description.
+	// The sales order item's description, or the item's own on a request without a billing document.
 	Description string `json:"description"`
 	// The quantity credited, of what the request's returns order received, in the item's unit. Absent on a
 	// request by amount.
 	Quantity OptQuantity `json:"quantity"`
-	// The quantity the billing document's item billed, in the item's unit.
-	BilledQuantity Quantity `json:"billed_quantity"`
-	// The net amount the billing document's item billed: what the requests against it that are not
-	// rejected may ask for together.
-	BilledAmount Money `json:"billed_amount"`
+	// The quantity the billing document's item billed, in the item's unit. Absent on a request without a
+	// billing document.
+	BilledQuantity OptQuantity `json:"billed_quantity"`
+	// The net amount the billing document's item billed: what the credit memo requests against it that are
+	// not rejected or cancelled may ask for together. Absent on a request without a billing document.
+	BilledAmount OptMoney `json:"billed_amount"`
 	// The net amount credited. For a quantity: the billed amount of that quantity, in full.
 	NetAmount Money `json:"net_amount"`
-	// The revenue account the billing item posted to, which the credit memo debits.
+	// The revenue account the billing item posted to, or the item's own on a request without a billing
+	// document, which the credit memo debits.
 	AccountID uuid.UUID `json:"account_id"`
 	// The account's number.
 	AccountNumber string `json:"account_number"`
 	// The account's name, as it is now.
 	AccountName string `json:"account_name"`
-	// The billing item's output tax code, which the credit memo's tax is calculated with; absent when the
-	// item has none.
+	// The billing item's output tax code, or the item's own, which the credit memo's tax is calculated
+	// with; absent when the item has none.
 	TaxCode OptString `json:"tax_code"`
-	// The sales order item's province or emirate (ISO 3166-2, `AE-DU`), which the credit memo's item
-	// names; absent unless its tax code levies its lines' subdivision.
+	// The sales order item's province or emirate (ISO 3166-2, `AE-DU`), or the item's own, which the
+	// credit memo's item names; absent unless its tax code levies its lines' subdivision.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
 }
 
@@ -46237,12 +46482,12 @@ func (s *CreditMemoRequestItem) GetItemNo() int32 {
 }
 
 // GetBillingItemNo returns the value of BillingItemNo.
-func (s *CreditMemoRequestItem) GetBillingItemNo() int32 {
+func (s *CreditMemoRequestItem) GetBillingItemNo() OptInt32 {
 	return s.BillingItemNo
 }
 
 // GetOrderItemNo returns the value of OrderItemNo.
-func (s *CreditMemoRequestItem) GetOrderItemNo() int32 {
+func (s *CreditMemoRequestItem) GetOrderItemNo() OptInt32 {
 	return s.OrderItemNo
 }
 
@@ -46262,12 +46507,12 @@ func (s *CreditMemoRequestItem) GetQuantity() OptQuantity {
 }
 
 // GetBilledQuantity returns the value of BilledQuantity.
-func (s *CreditMemoRequestItem) GetBilledQuantity() Quantity {
+func (s *CreditMemoRequestItem) GetBilledQuantity() OptQuantity {
 	return s.BilledQuantity
 }
 
 // GetBilledAmount returns the value of BilledAmount.
-func (s *CreditMemoRequestItem) GetBilledAmount() Money {
+func (s *CreditMemoRequestItem) GetBilledAmount() OptMoney {
 	return s.BilledAmount
 }
 
@@ -46307,12 +46552,12 @@ func (s *CreditMemoRequestItem) SetItemNo(val int32) {
 }
 
 // SetBillingItemNo sets the value of BillingItemNo.
-func (s *CreditMemoRequestItem) SetBillingItemNo(val int32) {
+func (s *CreditMemoRequestItem) SetBillingItemNo(val OptInt32) {
 	s.BillingItemNo = val
 }
 
 // SetOrderItemNo sets the value of OrderItemNo.
-func (s *CreditMemoRequestItem) SetOrderItemNo(val int32) {
+func (s *CreditMemoRequestItem) SetOrderItemNo(val OptInt32) {
 	s.OrderItemNo = val
 }
 
@@ -46332,12 +46577,12 @@ func (s *CreditMemoRequestItem) SetQuantity(val OptQuantity) {
 }
 
 // SetBilledQuantity sets the value of BilledQuantity.
-func (s *CreditMemoRequestItem) SetBilledQuantity(val Quantity) {
+func (s *CreditMemoRequestItem) SetBilledQuantity(val OptQuantity) {
 	s.BilledQuantity = val
 }
 
 // SetBilledAmount sets the value of BilledAmount.
-func (s *CreditMemoRequestItem) SetBilledAmount(val Money) {
+func (s *CreditMemoRequestItem) SetBilledAmount(val OptMoney) {
 	s.BilledAmount = val
 }
 
@@ -46371,19 +46616,54 @@ func (s *CreditMemoRequestItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
 }
 
-// An amount credited of one item of the billing document.
+// An amount credited of one item of the billing document, or without a billing document an amount
+// credited with its description, account and tax code (V303).
 // Ref: #/components/schemas/CreditMemoRequestItemCreate
 type CreditMemoRequestItemCreate struct {
-	// The billing document item's number (`BillingDocument.items[].item_no`).
-	BillingItemNo int32 `json:"billing_item_no"`
-	// The net amount credited: more than zero, in the billing document's currency, at most the item's
-	// billed amount less what the document's other requests that are not rejected ask for.
+	// The billing document item's number (`BillingDocument.items[].item_no`). Required with
+	// `billing_document_id`, refused without.
+	BillingItemNo OptInt32 `json:"billing_item_no"`
+	// What is credited; never white space alone. Required without `billing_document_id`, refused with it
+	// (the billing item's is the credit's).
+	Description OptString `json:"description"`
+	// The revenue account the credit memo debits: one that can be posted in the company. Required without
+	// `billing_document_id`, refused with it.
+	AccountID OptUUID `json:"account_id"`
+	// The output tax code the credit memo's tax is calculated with; absent: untaxed. Only without
+	// `billing_document_id`.
+	TaxCode OptString `json:"tax_code"`
+	// The province or emirate (ISO 3166-2, `AE-DU`) the tax code levies, as a sales order item's. Only
+	// without `billing_document_id`.
+	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The net amount credited, or charged by a debit memo request: more than zero, in the request's
+	// currency; credited of a billing item, at most the item's billed amount less what the document's
+	// other credit memo requests that are not rejected or cancelled ask for.
 	NetAmount Money `json:"net_amount"`
 }
 
 // GetBillingItemNo returns the value of BillingItemNo.
-func (s *CreditMemoRequestItemCreate) GetBillingItemNo() int32 {
+func (s *CreditMemoRequestItemCreate) GetBillingItemNo() OptInt32 {
 	return s.BillingItemNo
+}
+
+// GetDescription returns the value of Description.
+func (s *CreditMemoRequestItemCreate) GetDescription() OptString {
+	return s.Description
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *CreditMemoRequestItemCreate) GetAccountID() OptUUID {
+	return s.AccountID
+}
+
+// GetTaxCode returns the value of TaxCode.
+func (s *CreditMemoRequestItemCreate) GetTaxCode() OptString {
+	return s.TaxCode
+}
+
+// GetTaxJurisdiction returns the value of TaxJurisdiction.
+func (s *CreditMemoRequestItemCreate) GetTaxJurisdiction() OptString {
+	return s.TaxJurisdiction
 }
 
 // GetNetAmount returns the value of NetAmount.
@@ -46392,8 +46672,28 @@ func (s *CreditMemoRequestItemCreate) GetNetAmount() Money {
 }
 
 // SetBillingItemNo sets the value of BillingItemNo.
-func (s *CreditMemoRequestItemCreate) SetBillingItemNo(val int32) {
+func (s *CreditMemoRequestItemCreate) SetBillingItemNo(val OptInt32) {
 	s.BillingItemNo = val
+}
+
+// SetDescription sets the value of Description.
+func (s *CreditMemoRequestItemCreate) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *CreditMemoRequestItemCreate) SetAccountID(val OptUUID) {
+	s.AccountID = val
+}
+
+// SetTaxCode sets the value of TaxCode.
+func (s *CreditMemoRequestItemCreate) SetTaxCode(val OptString) {
+	s.TaxCode = val
+}
+
+// SetTaxJurisdiction sets the value of TaxJurisdiction.
+func (s *CreditMemoRequestItemCreate) SetTaxJurisdiction(val OptString) {
+	s.TaxJurisdiction = val
 }
 
 // SetNetAmount sets the value of NetAmount.
@@ -53978,47 +54278,6 @@ func (*DeclineCreditMemoRequestForbidden) declineCreditMemoRequestRes() {}
 type DeclineCreditMemoRequestNotFound Problem
 
 func (*DeclineCreditMemoRequestNotFound) declineCreditMemoRequestRes() {}
-
-// DeclineCreditMemoRequestOKHeaders wraps CreditMemoRequest with response headers.
-type DeclineCreditMemoRequestOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           CreditMemoRequest
-}
-
-// GetETag returns the value of ETag.
-func (s *DeclineCreditMemoRequestOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *DeclineCreditMemoRequestOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *DeclineCreditMemoRequestOKHeaders) GetResponse() CreditMemoRequest {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *DeclineCreditMemoRequestOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *DeclineCreditMemoRequestOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *DeclineCreditMemoRequestOKHeaders) SetResponse(val CreditMemoRequest) {
-	s.Response = val
-}
-
-func (*DeclineCreditMemoRequestOKHeaders) declineCreditMemoRequestRes() {}
-func (*DeclineCreditMemoRequestOKHeaders) postCreditMemoRequestRes()    {}
-func (*DeclineCreditMemoRequestOKHeaders) releaseCreditMemoRequestRes() {}
 
 type DeclineCreditMemoRequestPreconditionFailed Problem
 
@@ -126766,9 +127025,12 @@ type ProfitabilityRow struct {
 	GrossValue Money `json:"gross_value"`
 	// The discounts taken off the billed items.
 	Discounts Money `json:"discounts"`
-	// The net value of the credit memos posted against the segment's billed items.
+	// The net value of the credit memos posted against the segment's billed items, less the debit memo
+	// requests posted (V302): negative when the debits are more; a cancelled request taken back on its
+	// cancellation's date.
 	CreditMemos Money `json:"credit_memos"`
-	// Gross value less discounts less credit memos.
+	// Gross value less discounts less credit memos (the debit memo requests counted in them as negative
+	// amounts).
 	NetRevenue Money `json:"net_revenue"`
 	// The cost of goods sold the goods issues of the segment's order items posted in the selection
 	// (ADR-0083 §6): each counts on its posting date, for an order in the local currency.
@@ -127082,9 +127344,10 @@ type ProfitabilityTotals struct {
 	GrossValue Money `json:"gross_value"`
 	// Discounts.
 	Discounts Money `json:"discounts"`
-	// Credit memos.
+	// Credit memos, less debit memo requests (V302).
 	CreditMemos Money `json:"credit_memos"`
-	// Net revenue: the net value of the posted billing documents less the posted credit memos.
+	// Net revenue: the net value of the posted billing documents less the posted credit memos, plus the
+	// posted debit memo requests.
 	NetRevenue Money `json:"net_revenue"`
 	// Cost of sales: the cost of goods sold the goods issues of the selection posted (ADR-0083 §6).
 	CostOfSales Money `json:"cost_of_sales"`
@@ -160355,6 +160618,7 @@ func (*TooManyRequestsHeaders) cancelApprovalRequestRes()                       
 func (*TooManyRequestsHeaders) cancelAssetRes()                                 {}
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
+func (*TooManyRequestsHeaders) cancelCreditMemoRequestRes()                     {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) cancelCustomerInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) cancelCustomerRefundRes()                        {}
@@ -161510,6 +161774,7 @@ func (*UnauthorizedHeaders) cancelApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
+func (*UnauthorizedHeaders) cancelCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) cancelCustomerInvoiceRes()                       {}
 func (*UnauthorizedHeaders) cancelCustomerRefundRes()                        {}

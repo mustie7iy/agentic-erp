@@ -42,7 +42,7 @@ type BillingItem struct {
 	Item
 	OrderItemNo int32 `json:"order_item_no"`
 	// Credited is the net amount the posted credit memo requests credited
-	// of the item (T85d).
+	// of the item (T85d); a debit memo request (V302) credits nothing.
 	Credited money.Minor `json:"credited_amount"`
 }
 
@@ -117,7 +117,8 @@ const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.cust
 			'tax_jurisdiction', t.tax_jurisdiction, 'billing_basis', t.billing_basis, 'order_item_no', i.order_item_no,
 			'credited_amount', (SELECT coalesce(sum(c.net_amount), 0) FROM sales.credit_memo_request_item c JOIN sales.credit_memo_request r
 				ON r.tenant_id = c.tenant_id AND r.id = c.request_id
-				WHERE c.tenant_id = i.tenant_id AND c.billing_document_id = i.billing_document_id AND c.billing_item_no = i.item_no AND r.status = 'posted')) ORDER BY i.item_no)
+				WHERE c.tenant_id = i.tenant_id AND c.billing_document_id = i.billing_document_id AND c.billing_item_no = i.item_no AND r.status = 'posted'
+					AND r.kind = 'credit_memo')) ORDER BY i.item_no)
 		 FROM sales.billing_document_item i JOIN sales.sales_order_item t ON t.tenant_id = i.tenant_id AND t.sales_order_id = i.sales_order_id
 			AND t.item_no = i.order_item_no
 		 WHERE i.tenant_id = b.tenant_id AND i.billing_document_id = b.id),

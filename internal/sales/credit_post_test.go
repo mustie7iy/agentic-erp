@@ -133,6 +133,9 @@ func TestCreditMemoRequestPosted(t *testing.T) {
 		if got := mustJSON(t, []any{ev[0]["net_amount"], ev[0]["tax_amount"], ev[0]["gross_amount"]}); got != `[{"amount":"3.33","currency":"EUR"},{"amount":"0.63","currency":"EUR"},{"amount":"3.96","currency":"EUR"}]` {
 			t.Errorf("the event's amounts: got %s", got)
 		}
+		if a, b := mustJSON(t, e.eventsAt(t, "credit_memo_request_posted", 2, "credit_memo_request_id", id)), mustJSON(t, ev); a != b {
+			t.Errorf("CreditMemoRequestPosted.v2 (V303): got %s, want %s, as .v1", a, b)
+		}
 		apitest.NeverPublished(t, e.Tenant, "sales", "Northwind Traders")
 	})
 	t.Run("posted once", func(t *testing.T) {

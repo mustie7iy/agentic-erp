@@ -7147,6 +7147,247 @@ func (s *Server) handleCancelContractRequest(args [1]string, argsEscaped bool, w
 	}
 }
 
+// handleCancelCreditMemoRequestRequest handles cancelCreditMemoRequest operation.
+//
+// Cancels a `posted` credit memo request, once (V307; ADR-0067 As built V307), at the version the
+// caller read (`If-Match`; 412 `request.version_mismatch`): its customer credit memo
+// (`customer_invoice_id`) is reversed in accounts receivable in the same transaction, as
+// `reverseCustomerInvoice` reverses a credit memo a person entered, so either all of it happens or
+// none. The ledger posts the reversal of the credit memo's entry, its lines with the signs turned and
+// its tax items taken back on the credit memo's tax date, and clears the credit memo's open item
+// against the reversal's: the customer owes again what the credit took off, and the credit memo
+// becomes `reversed` with the `reason`. The reversal posts on `posting_date`, else on the credit
+// memo's own posting date, in an open period (409 `ledger.period_not_open`: give a date in an open
+// period) and not before the credit memo posted (422 `receivables.reversal_before_posting` naming
+// `posting_date`). The request becomes `cancelled` and names the `reason` (`cancellation_reason`), the
+// date the reversal posted on (`cancellation_date`) and the reversal's entry
+// (`reversal_journal_entry_id`, `reversal_journal_entry_year`, `reversal_journal_entry_number`); it
+// keeps its posting, its credit memo and its entry. A cancelled request no longer counts against its
+// billing items' amounts nor against its returns order's received quantities, which a new request may
+// take, nor does it hold its billing document from being cancelled, and the billing items'
+// `credited_amount` no longer counts it. Net revenue by profitability segment counts its credit on its
+// posting date and the reversal, taken back, on `cancellation_date`, as it counts a billing document's
+// cancellation. A credit that has left the customer's open items is not cancelled, by the reversal's
+// own rules: a credit memo whose open item is cleared, netted when a payment was applied, cleared
+// against its invoice or paid out by a refund (409 `receivables.document_cleared`;
+// `ledger.entry_cleared` when the clearing committed while the request ran), or held by a refund
+// requested and not yet paid or by a payment run (409 `ledger.item_reserved`: cancel the refund,
+// `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409
+// `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming
+// `reason`). The request's row is read under a lock, then its billing document's sales order's, under
+// which the credits of one order are counted (a request without a billing document has none, V303),
+// then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written
+// with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched. A
+// debit memo request (V302) is cancelled the same way, its debit memo reversed and the charge taken
+// back. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
+// `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`).
+//
+// POST /v1/credit-memo-requests/{id}:cancel
+func (s *Server) handleCancelCreditMemoRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelCreditMemoRequest"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/credit-memo-requests/{id}:cancel"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CancelCreditMemoRequestOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CancelCreditMemoRequestOperation,
+			ID:   "cancelCreditMemoRequest",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CancelCreditMemoRequestOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCancelCreditMemoRequestParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCancelCreditMemoRequestRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CancelCreditMemoRequestRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CancelCreditMemoRequestOperation,
+			OperationSummary: "Cancel a posted credit memo request, reversing its credit memo",
+			OperationID:      "cancelCreditMemoRequest",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *CreditMemoRequestCancel
+			Params   = CancelCreditMemoRequestParams
+			Response = CancelCreditMemoRequestRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCancelCreditMemoRequestParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CancelCreditMemoRequest(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CancelCreditMemoRequest(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCancelCreditMemoRequestResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCancelCustomerDownPaymentRequest handles cancelCustomerDownPayment operation.
 //
 // Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested`
@@ -23497,40 +23738,66 @@ func (s *Server) handleCreateCreditLossRunRequest(args [0]string, argsEscaped bo
 
 // handleCreateCreditMemoRequestRequest handles createCreditMemoRequest operation.
 //
-// Creates a credit memo request (ADR-0067, As built T85c): what is to be credited to the customer of a
-// posted billing document's items. The billing document is one of a company the caller may act in (422
-// `request.reference_not_found` naming `billing_document_id`) and is posted (409
-// `sales.billing_document_not_posted`). The request has one of two bases, never both and never neither
-// (422 `sales.credit_memo_request_basis`). With `returns_order_id` it credits a returns order's
-// received quantities: the returns order is one of that billing document (422
-// `request.reference_not_found` naming `returns_order_id` for one the caller cannot read,
-// `sales.returns_order_of_other_document` for another document's); each of its items takes what was
-// received of it and not yet requested by a request that is not rejected, at the billed amount of that
-// quantity in full, with no charge taken off: the billing item's amount × the quantity requested of
-// it so far, this request included, ÷ its billed quantity, rounded half away from zero, less what the
-// earlier requests for quantities took, so the requests for an item's whole billed quantity add up to
-// its billed amount to the minor unit, the last taking the remainder. A quantity whose amount would
-// round to zero is left for a later request; a returns order with nothing received that is not yet
-// requested, or only such quantities, is refused (422 `sales.nothing_to_credit` naming
-// `returns_order_id`). With `items` it credits an amount per billing item, each named once (422
-// `sales.unknown_billing_item` naming `items[i].billing_item_no`, `sales.item_repeated`), net and more
-// than zero in the billing document's currency (422 `sales.currency_mismatch` naming
-// `items[i].net_amount.currency`, `sales.amount_not_positive` naming `items[i].net_amount.amount`),
-// and `reason` says why (required with `items`, 422 `request.validation_failed` naming `reason`; never
-// white space alone). Per billing item, the requests that are not rejected never ask for more than the
-// item's billed amount: one that would is refused naming the item, what it billed and what the other
-// requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
-// `returns_order_id` for a request for a returns order). The billing document's sales order is read
-// under a row lock, so two requests against one order's billing documents are judged one after the
-// other and no amount or quantity is requested twice. A request for a returns order reads it under its
-// row lock first, before the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and
-// the request are judged one after the other: no quantity is credited that is no longer received. The
-// request is created `open`, dated the company's date today in its time zone, with a document number
-// from the company's `credit_memo_request` number range of that date's fiscal year. Amounts are net:
-// the tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+// Creates a credit memo request (ADR-0067, As built T85c, V303): what is to be credited to the
+// customer of a posted billing document's items, or to a customer without a billing document. The
+// billing document is one of a company the caller may act in (422 `request.reference_not_found` naming
+// `billing_document_id`) and is posted (409 `sales.billing_document_not_posted`). The request has one
+// of two bases, never both and never neither (422 `sales.credit_memo_request_basis`). With
+// `returns_order_id` it credits a returns order's received quantities: the returns order is one of
+// that billing document (422 `request.reference_not_found` naming `returns_order_id` for one the
+// caller cannot read, `sales.returns_order_of_other_document` for another document's); each of its
+// items takes what was received of it and not yet requested by a request that is not rejected, at the
+// billed amount of that quantity in full, with no charge taken off: the billing item's amount × the
+// quantity requested of it so far, this request included, ÷ its billed quantity, rounded half away
+// from zero, less what the earlier requests for quantities took, so the requests for an item's whole
+// billed quantity add up to its billed amount to the minor unit, the last taking the remainder. A
+// quantity whose amount would round to zero is left for a later request; a returns order with nothing
+// received that is not yet requested, or only such quantities, is refused (422
+// `sales.nothing_to_credit` naming `returns_order_id`). With `items` it credits an amount per billing
+// item, each named once (422 `sales.unknown_billing_item` naming `items[i].billing_item_no`,
+// `sales.item_repeated`), net and more than zero in the billing document's currency (422
+// `sales.currency_mismatch` naming `items[i].net_amount.currency`, `sales.amount_not_positive` naming
+// `items[i].net_amount.amount`), and `reason` says why (required with `items`, 422
+// `request.validation_failed` naming `reason`; never white space alone). Per billing item, the
+// requests that are not rejected never ask for more than the item's billed amount: one that would is
+// refused naming the item, what it billed and what the other requests ask for (422
+// `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or `returns_order_id` for a
+// request for a returns order). The billing document's sales order is read under a row lock, so two
+// requests against one order's billing documents are judged one after the other and no amount or
+// quantity is requested twice. A request for a returns order reads it under its row lock first, before
+// the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and the request are judged
+// one after the other: no quantity is credited that is no longer received. The request is created
+// `open`, dated the company's date today in its time zone, with a document number from the company's
+// `credit_memo_request` number range of that date's fiscal year. Without `billing_document_id` (V303)
+// the request credits a customer what no billing document's item names, a goodwill credit: it names
+// its company (`legal_entity_id`, one the caller may act in: 422 `request.reference_not_found` naming
+// it), its customer (`customer_id`, a business partner that may be posted to as a customer in the
+// company: 422 `request.reference_not_found`, `sales.customer_not_usable`, naming it), its `currency`
+// (422 `sales.unknown_currency` naming it), `reason` (required) and `items`, each with its own
+// `description`, revenue `account_id` (one that can be posted in the company: 422
+// `sales.account_not_postable` naming `items[i].account_id`), output `tax_code` when it is taxed (an
+// output tax code of the company with a rate on the company's date today: 422
+// `sales.unknown_tax_code`; a supply under the reverse charge is entered as a customer credit memo:
+// 422 `sales.reverse_charge_not_supported`; both naming `items[i].tax_code`), `tax_jurisdiction` as a
+// sales order item's (422 `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`
+// naming `items[i].tax_jurisdiction`; a UAE item without one takes the seller's emirate) and
+// `net_amount`, more than zero in the request's currency (422 `sales.currency_mismatch`,
+// `sales.amount_not_positive`). Such a request has neither a returns order nor billing items, and one
+// against a billing document none of `legal_entity_id`, `customer_id`, `currency` or an item's
+// `description`, `account_id`, `tax_code` and `tax_jurisdiction`: each the other kind's is refused
+// naming the field (422 `sales.credit_memo_request_basis`), as is an item without `billing_item_no`
+// against a billing document or without `description` or `account_id` without one (422
+// `request.validation_failed`). No billed amount limits it: its approval does. Amounts are net: the
+// tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
 // customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
-// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
-// request created. Human-only (`x-agent: false`).
+// and published as CreditMemoRequestChanged. With `kind` `debit_memo` the request is a debit memo
+// request (V302), which charges the customer more, for a price corrected upward after billing: by
+// amount with a reason, against a posted billing document's items or, as above, without one; never for
+// a returns order (422 `sales.credit_memo_request_basis` naming `returns_order_id`), and held to no
+// billed amount, its approval being its limit; a billing item's `credited_amount` and what its credit
+// memo requests may still ask for do not count it. A `kind` that is neither is refused (422
+// `sales.unknown_kind`). A retry with the same `Idempotency-Key` answers the request created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests
 func (s *Server) handleCreateCreditMemoRequestRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -23681,7 +23948,7 @@ func (s *Server) handleCreateCreditMemoRequestRequest(args [0]string, argsEscape
 		mreq := middleware.Request{
 			Context:          ctx,
 			OperationName:    CreateCreditMemoRequestOperation,
-			OperationSummary: "Create a credit memo request against a posted billing document",
+			OperationSummary: "Create a credit memo request, against a posted billing document or without one",
 			OperationID:      "createCreditMemoRequest",
 			Body:             request,
 			RawBody:          rawBody,
@@ -77555,10 +77822,12 @@ func (s *Server) handleGetProfitCenterRequest(args [1]string, argsEscaped bool, 
 // before discounts, its price condition), the discounts taken off it, the credit memos posted against
 // its billing and the net revenue, gross value less discounts less credit memos. A billing document
 // counts in the period its posting date falls in, a credit memo in the period of its own posting date.
-// An item billed in parts carries its discount in proportion to the net value each part billed,
-// rounded half away from zero, so the parts add up to the item's discount to the minor unit. An item
-// without an item key is grouped under its customer alone (no `item_key`). Amounts are in the legal
-// entity's local currency: documents in another currency are not converted and are left out, and
+// A debit memo request (V302) counts in the credit memos as a negative amount, net revenue up; a
+// cancelled credit or debit memo request is taken back in the period of its cancellation (V307). An
+// item billed in parts carries its discount in proportion to the net value each part billed, rounded
+// half away from zero, so the parts add up to the item's discount to the minor unit. An item without
+// an item key is grouped under its customer alone (no `item_key`). Amounts are in the legal entity's
+// local currency: documents in another currency are not converted and are left out, and
 // `foreign_currency_documents` counts them. Each segment shows its cost of sales, the cost of goods
 // sold of the goods issues of its order items posted in the selection (ADR-0083 §6, S2b2: an outbound
 // delivery's goods issue counts on its posting date, for an order in the local currency; one of an
@@ -102483,6 +102752,10 @@ func (s *Server) handleListCreditMemoRequestsRequest(args [0]string, argsEscaped
 					Name: "status",
 					In:   "query",
 				}: params.Status,
+				{
+					Name: "kind",
+					In:   "query",
+				}: params.Kind,
 				{
 					Name: "document_number",
 					In:   "query",
@@ -138819,9 +139092,20 @@ func (s *Server) handlePostCreditLossRunRequest(args [1]string, argsEscaped bool
 // longer an output tax code of the company with a rate on the date (422
 // `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's
 // gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
-// `config.no_number_range`). Revenue contracts are not touched. A posted request is not reversed or
-// cancelled in the first version. Posting takes the billing clerk's permission, `sales.billing.post`;
-// no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+// `config.no_number_range`). Revenue contracts are not touched. A request without a billing document
+// (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its
+// items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax
+// calculated from each item's code at its rate on the credit memo's date as a credit memo a person
+// enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and
+// `receivables.account_not_postable` name the request's items when a code or account can no longer be
+// used); only its own row is locked, as it has no sales order. A posted request is cancelled by
+// `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302)
+// posts as a customer debit memo naming no invoice, document type `DD` (number range `journal_dd`; 422
+// `config.no_number_range` in a company without it): it debits the customer, its open item, and
+// credits each item's revenue account and output tax, the tax calculated from each item's code, the
+// billing item's or its own, at its rate on the memo's date, with the customer's payment term from
+// that date; it gives back no tax an invoice bore. Posting takes the billing clerk's permission,
+// `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:post
 func (s *Server) handlePostCreditMemoRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -147115,8 +147399,9 @@ func (s *Server) handleRedeliverWebhookDeliveryRequest(args [2]string, argsEscap
 // codes: the memo's own open credit items held for the refund, which the next payment run pays to the
 // customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another
 // refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment
-// method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`,
-// not the billing clerk's. Human-only (`x-agent: false`).
+// method. A debit memo request (V302) has no credit and is refused (409 `sales.not_a_credit`). Paying
+// money out is accounts receivable's: the permission is `receivables.refund.request`, not the billing
+// clerk's. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:refund
 func (s *Server) handleRefundCreditMemoRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -158831,14 +159116,14 @@ func (s *Server) handleReverseCustomerDownPaymentClearingRequest(args [1]string,
 // not posted, a draft or one reversed already (409 `receivables.invalid_status`); an invoice or credit
 // memo another context entered from its own document, a billing document's invoice or cancellation, an
 // intercompany billing's invoice or a credit memo request of sales (`source_document_id`; 409
-// `receivables.entered_from_source`), which is corrected there, and a debit memo of a dunning notice's
-// charge and interest (T76h; the same code), which the cancellation of its dunning run reverses
-// (`cancelDunningRun`); a document whose open item is cleared, paid in full or in part, netted when a
-// payment was applied, written off or cleared against another item (409
-// `receivables.document_cleared`: undo that clearing first; `ledger.entry_cleared` when the clearing
-// committed while the request ran). The document is read under its row lock at the version the client
-// read (`If-Match`, 412 `request.version_mismatch`); a retry with the same `Idempotency-Key` answers
-// the reversed document. Human-only (`x-agent: false`).
+// `receivables.entered_from_source`), which is corrected there (a credit memo request by
+// `cancelCreditMemoRequest`), and a debit memo of a dunning notice's charge and interest (T76h; the
+// same code), which the cancellation of its dunning run reverses (`cancelDunningRun`); a document
+// whose open item is cleared, paid in full or in part, netted when a payment was applied, written off
+// or cleared against another item (409 `receivables.document_cleared`: undo that clearing first;
+// `ledger.entry_cleared` when the clearing committed while the request ran). The document is read
+// under its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`); a
+// retry with the same `Idempotency-Key` answers the reversed document. Human-only (`x-agent: false`).
 //
 // POST /v1/customer-invoices/{id}:reverse
 func (s *Server) handleReverseCustomerInvoiceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

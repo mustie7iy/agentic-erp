@@ -85,15 +85,17 @@ func (e *Endpoints) ReverseInvoice(ctx context.Context, id uuid.UUID, ifMatch fu
 	return e.reverse(ctx, tx, p, v, in, date)
 }
 
-// ReverseSourced reverses a posted debit memo another context entered
-// from its document, for that context (T76i): collections, cancelling the
-// dunning run whose notice the memo charged. It is ReverseInvoice without
-// the version check, which the caller makes on its own document, and
-// without the refusal of a memo entered from a source: source must be
+// ReverseSourced reverses a posted memo another context entered from its
+// document, for that context: collections, cancelling the dunning run
+// whose notice the debit memo charged (T76i), and sales, cancelling the
+// credit memo request the credit memo posted (V307). It is ReverseInvoice
+// without the version check, which the caller makes on its own document,
+// and without the refusal of a memo entered from a source: source must be
 // the memo's source document, or it is an error, not a refusal (the
 // caller holds the pair it recorded). The memo's row is read FOR UPDATE,
 // and what ReverseInvoice refuses is refused alike: a memo that is not
-// posted, one whose item is cleared, a date in a period not open.
+// posted, one whose item is cleared or reserved (a refund requested of a
+// credit memo, V015), a date before it posted or in a period not open.
 func (e *Endpoints) ReverseSourced(ctx context.Context, id, source uuid.UUID, in Reversal) (Invoice, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -103,7 +105,7 @@ func (e *Endpoints) ReverseSourced(ctx context.Context, id, source uuid.UUID, in
 	if err != nil {
 		return Invoice{}, err
 	}
-	if v.Kind != KindDebitMemo || v.SourceDocumentID == nil || *v.SourceDocumentID != source {
+	if v.Kind == KindInvoice || v.SourceDocumentID == nil || *v.SourceDocumentID != source { // an invoice is corrected where it was entered
 		return Invoice{}, fmt.Errorf("receivables: customer %s %s was not entered from document %s", v.Kind, v.DocumentNumber, source)
 	}
 	date, err := reversible(v, in, true)
@@ -228,25 +230,32 @@ func (e *Endpoints) invoiceReversible(ctx context.Context, tx pgx.Tx, v Invoice)
 }
 
 // sourceOf names the kind of document a document entered from another
-// context's came from, and how it is corrected there: a debit memo is a
-// dunning notice's, whose charge and interest a confirmed dunning run
-// posted (T76h) and whose cancellation reverses it (T76i); a credit memo
-// is sales'. Neither context enters the other kind.
+// context's came from, and how it is corrected there: a debit memo whose
+// source number is its source's id is a dunning notice's, whose charge
+// and interest a confirmed dunning run posted (T76h) and whose
+// cancellation reverses it (T76i); any other is sales', a credit memo's
+// or, from a debit memo request (V302), a debit memo's, whose number is a
+// number range's, never an id.
 func sourceOf(v Invoice) string {
-	if v.Kind == KindDebitMemo { // its source number is the notice's id
-		return "dunning notice " + v.SourceDocumentID.String() + "; it is reversed by cancelling the dunning run that posted it " +
+	number := *v.SourceDocumentNumber // named with its id (customer_invoice_source)
+	if v.Kind == KindDebitMemo && number == v.SourceDocumentID.String() {
+		return "dunning notice " + number + "; it is reversed by cancelling the dunning run that posted it " +
 			"(POST /v1/dunning-runs/{id}:cancel), not here."
 	}
-	return "sales document " + *v.SourceDocumentNumber + // named with its id (customer_invoice_source)
-		" (" + v.SourceDocumentID.String() + "); it is corrected there, not reversed here."
+	if v.Kind == KindInvoice {
+		return "sales document " + number + " (" + v.SourceDocumentID.String() + "); it is corrected there, not reversed here."
+	}
+	return "sales document " + number + " (" + v.SourceDocumentID.String() + "); a credit or debit memo request's is reversed by cancelling " +
+		"the request (POST /v1/credit-memo-requests/{id}:cancel), a billing document's cancellation's is not reversed; neither is reversed here."
 }
 
 // markReversed moves the document from posted to reversed with its
 // reversal. ReverseInvoice holds the row's lock and read it as posted;
 // the database refuses any other change of a posted document, and a
-// reversal of a document entered from another context's but a dunning
-// notice's debit memo (customer_invoice_posted_once,
-// customer_invoice_reversed).
+// reversal of an invoice another context entered from its document
+// (customer_invoice_posted_once, customer_invoice_reversed); a memo so
+// entered is reversed for that context only (ReverseSourced), which the
+// database no longer tells apart since V307 (migration 000668).
 func markReversed(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Invoice, rev ledger.Entry, reason string) error {
 	if _, err := tx.Exec(ctx, `UPDATE receivables.customer_invoice SET status = 'reversed', reversal_date = $2, reversal_entry_year = $3,
 			reversal_entry_id = $4, reversal_reason = $5, version = version + 1, updated_by = $6

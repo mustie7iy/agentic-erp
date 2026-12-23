@@ -3853,3 +3853,213 @@ code.
   blocks for delivery is held back (part 1), so none is taken over
   blocked. `TestOrdersTakenOver` proves the three; docs/migration.md
   tells the operator. Taking VBPA over is a later variant, not built.
+
+### As built V307: a posted credit memo request cancelled (migrations 000668, 000669; po:2026-12-02 · po:2026-12-20)
+
+T85d's "a posted request is not reversed or cancelled in the first
+version" is lifted. SAP cancels the credit memo (VF11 on the billing
+document of type G2, from memory), whose accounting document reverses the
+credit; here the request itself is cancelled and receivables reverses its
+credit memo, as T79c cancels a billing document and reverses its invoice.
+
+- `POST /v1/credit-memo-requests/{id}:cancel` (`cancelCreditMemoRequest`,
+  `sales.billing.post`, `If-Match`, idempotent, human-only; `reason` of 1
+  to 200 characters, optional `posting_date`). `internal/sales/credit_cancel.go`
+  (`CancelCredit`, `recordCreditCancelled`). The request moves from
+  `posted` to `cancelled` once and names `cancellation_reason`,
+  `cancellation_date` (the reversal's posting date) and the reversal's
+  entry (`reversal_journal_entry_id`, `_year`, `_number`); it keeps its
+  posting, credit memo and entry. Audited (`sales.credit_memo_request.cancel`,
+  with the reason) and published as CreditMemoRequestCancelled (without
+  the reason, ADR-0079), beside the memo's CustomerInvoiceReversed.
+- The credit memo is reversed through the `Invoices` port's new
+  `ReverseSourced`, receivables' published reversal for the context that
+  entered a memo from its document (T76i), widened from a dunning
+  notice's debit memo to any memo whose source the caller names: the
+  ledger reversal of its entry with the tax taken back on the memo's tax
+  date, its open item cleared against the reversal's, on the date given,
+  else the memo's own posting date (ADR-0063 As built T75k). Migration
+  000668 widens `customer_invoice_reversed` accordingly, on batch 145's
+  integration together with V001's (000615): a document a person entered,
+  an invoice too, or a memo another context entered is reversed; an
+  invoice another context entered still is not, and `ReverseSourced`
+  refuses one as an error (`TestReverseSourced`). A refusal of the
+  reversal comes back with the request leading its detail
+  (`problem.Led`) and keeps its field error on `posting_date`, which the
+  cancel's body names the same (`Led`'s new `keep` fields; review round 1).
+- A refunded credit (decided by the existing reversal rules, as the brief
+  asks): the reversal is refused while the credit is not open, so a
+  cancellation is refused too, with the reversal's code and the request
+  leading the detail. A refund requested and not yet paid (V015, V306)
+  holds the memo's credit items, so the ledger refuses with 409
+  `ledger.item_reserved`; cancelling the refund (`cancelCustomerRefund`)
+  frees them, and the request can then be cancelled. A refund paid, a
+  payment applied that netted the credit or a clearing against the
+  invoice clears the memo's item: 409 `receivables.document_cleared`
+  (undo that clearing first). No refund is reversed or reclaimed by the
+  cancellation: money paid out stays paid, as a supplier credit memo's
+  reversal leaves a payment alone.
+- Locks: the request FOR UPDATE, then its sales order FOR UPDATE (the
+  lock under which PostCredit counts an order's posted credits for
+  creditTax), then receivables takes the memo's row and the ledger the
+  entry's lock. A refund locks the memo and its items in the same order,
+  and nothing locks a memo before its request, so no cycle forms.
+  `TestCreditMemoRequestCancelsRacing`.
+- A cancelled request is freed as a rejected one is (`freed` in
+  `credit_memo.go`): it no longer counts against its billing items'
+  amounts (`creditedSoFar`, migration 000668's
+  `check_credit_memo_request_item`) or its returns order's received
+  quantities, it no longer holds its billing document from cancellation
+  (`cancellable`), and the billing items' `credited_amount` and
+  `creditTax`'s earlier credits count posted requests alone. Decided by
+  default: the published order item credits (`itemPostedMemos`) and net
+  revenue by profitability segment (`segments.go`) keep the credit on its
+  posting date and take it back on `cancellation_date`, as T79c's
+  cancellation is shown, so a report of a closed period does not change.
+- Migration 000668 (expand): the status `cancelled`, four nullable
+  columns, `credit_memo_request_posted` widened to a cancelled request and
+  `credit_memo_request_cancelled` added, both NOT VALID, the change
+  trigger admitting posted → cancelled keeping what posted, the grants;
+  000669 validates. The down is refused while a request is cancelled or a
+  sales credit memo reversed. Schema tests `db/sales_credit_cancel_test.go`
+  (`TestCreditMemoRequestCancellation`, `TestCreditMemoRequestCancellationRevert`),
+  `db/receivables_test.go`'s `TestCustomerMemoReversal`.
+- Tax: the reversal takes back the output tax the credit memo gave back,
+  on the memo's own tax date, as every memo reversal does; no tax document
+  of its own is issued. Whether a cancelled tax credit note needs a
+  document of its own (for example a UAE tax credit note's cancellation,
+  or its e-invoice) is a question for the tax specialist, not built.
+- Tests: sales' `TestCreditMemoRequestCancelled`,
+  `TestCreditMemoRequestCancelRefusals`, `TestCreditMemoRequestCancelInClosedPeriod`,
+  `TestCancelledCreditFreesItsDocument`, `TestCreditMemoRequestCancelsRacing`,
+  `TestCreditMemoRequestCancelFailures`; receivables' `TestReverseSourced`.
+  Walkthrough step 212 (`step_credit_memo_request_cancel`).
+
+### As built V303: a credit memo request without a billing document (migrations 000670, 000671; po:2026-12-02 · po:2026-12-20)
+
+- A goodwill credit for a customer that no billing document's item
+  names: `createCreditMemoRequest` without `billing_document_id` names
+  the company (`legal_entity_id`, one the caller may act in), the
+  customer (`customer_id`, one that may be posted to as a customer in the
+  company, `customer` as quotations check it), the `currency`, the
+  `reason` and `items`, each with its own `description`, revenue
+  `account_id`, output `tax_code` and `tax_jurisdiction` and `net_amount`.
+  No new operation: the request is one resource with two kinds, as SAP's
+  credit memo request (G2) may be entered with or without reference.
+- Decided by default: the items are checked when the request is created
+  exactly as a sales order's items are (`itemCheck.account`,
+  `itemCheck.tax`): a postable account, an output code with a rate on the
+  company's date today, no reverse-charge supply code, the jurisdiction
+  the code levies, a UAE item defaulting to the seller's emirate
+  (product owner 2026-11-21). Receivables checks them again when the
+  request posts, and its refusal names the request's items (`asPosting`).
+- Decided by default: no amount limits such a request; its approval
+  does, as a manual credit memo is limited by its approver. It names no
+  returns order and no billing item, and a request against a billing
+  document names none of the fields of the other kind: each is refused
+  naming the field (422 `sales.credit_memo_request_basis`), what the kind
+  needs is required (422 `request.validation_failed`; `creditKind`).
+- Posting: the credit memo names no invoice it credits; receivables
+  calculates its tax from each item's code at its rate on the credit
+  memo's date, as for a credit memo a person enters (no billed tax to
+  share out, ADR-0063 §4), and the customer's payment term applies. No
+  sales order is locked, the request having none; the request's own row
+  lock orders its posting and cancellation. Cancelling (V307) works the
+  same, the order lock skipped.
+- Reporting: net revenue by profitability segment counts such a credit,
+  and its cancellation, in the customer's segment without an item key;
+  an order item's credits (`itemPostedMemos`) do not show it, it being of
+  no order item.
+- Contract: the request's `billing_document_id`, `billing_document_number`,
+  `sales_order_id`, `sales_order_number` and the items' `billing_item_no`,
+  `order_item_no`, `billed_quantity` and `billed_amount` became optional,
+  absent on such a request: a breaking change of the responses, accepted
+  in `api/breaking-accepted.txt` (decided by default under ADR-0053 d, for
+  the product owner to overrule). Events: CreditMemoRequestChanged and
+  CreditMemoRequestPosted `.v2`, whose billing document, sales order and
+  credited invoice are null without one, published for every request;
+  `.v1` goes on beside them for a request against a billing document
+  until 2027-12-22 (ADR-0041, as AllocationCycleChanged did in T60j).
+  CreditMemoRequestCancelled, new in V307, names them nullable from the
+  start.
+- Migration 000670 (expand): `billing_document_id` and `sales_order_id`
+  nullable with the request's own `currency`, `credit_memo_request_document`
+  holding a request to one kind; the items' `billing_document_id` and
+  `billing_item_no` nullable with `description`, `account_id`, `tax_code`
+  and `tax_jurisdiction`, `credit_memo_request_item_basis` holding an item
+  to one kind, a foreign key from an item to its request by id
+  (`credit_memo_request_item_request_id_fkey`: the composite one holds
+  nothing of a row with a null), all NOT VALID and validated by 000671;
+  the insert trigger asks a posted billing document only of a request
+  that names one, and the item trigger holds an item to its request's
+  billing document (`credit_memo_request_item_of_document`) and judges
+  billed amounts and received quantities only of a billing request. The
+  down is refused while a request without a billing document exists.
+  Schema tests `db/sales_credit_free_test.go`.
+- Tax: nothing new; the credit memo's tax is the code's, as for a credit
+  memo a person enters. Whether a goodwill credit naming no invoice
+  may reduce output tax, and whether it needs a tax credit note naming
+  the supply it corrects, are questions for the tax specialist, not
+  built.
+- Tests: sales' `TestCreditMemoRequestWithoutBillingDocument`,
+  `TestCreditMemoRequestKinds`, `TestCreditMemoRequestWithoutBillingDocumentFailures`.
+  Walkthrough step 213 (`step_credit_memo_request_goodwill`).
+
+### As built V302: a debit memo request (migrations 000672, 000673; po:2026-12-02 · po:2026-12-20)
+
+- A billing clerk charges a customer more, for a price corrected upward
+  after billing, by a credit memo request of the kind `debit_memo`
+  (`kind` on `createCreditMemoRequest`, `credit_memo` when not given): no
+  new operation, as SAP's debit memo request (L2) is the credit memo
+  request's counterpart on one document flow. Decided by default: one
+  resource, one number range (`credit_memo_request`), one permission and
+  one approval, the kind told apart by `kind`.
+- A debit memo request names a posted billing document's items by amount
+  with a reason, or, as V303's, no billing document and its own items. It
+  is never for a returns order (422 `sales.credit_memo_request_basis`
+  naming `returns_order_id`; `credit_memo_request_debit`): what is
+  returned is credited.
+- Decided by default: nothing billed limits a debit memo request: it is
+  not part of what was billed. A billing item's `credited_amount`, the
+  amounts its credit memo requests may still ask for (`creditedSoFar`,
+  the item trigger), the tax a credit gives back of it (`creditedNets`)
+  and an order item's `credits` count credit memo requests alone; its
+  approval is its limit.
+- Posting: a customer debit memo (receivables `debit_memo`, document type
+  DD, T75j), naming no invoice, which receivables refuses on a debit memo;
+  its tax is calculated from each item's code, the billing item's or its
+  own, at its rate on the memo's date, and the customer's payment term
+  applies, as for a debit memo a person enters (T75j): the behaviour
+  already settled for a customer debit memo, applied unchanged. No new
+  tax rule is made here; whether an upward price correction instead
+  takes the rate of the supply it corrects (the original invoice's tax
+  date) is a question for the tax specialist. The customer's open item
+  is a debit.
+- Cancelling (V307) reverses the debit memo as it does a credit memo, the
+  reversal's own rules unchanged; receivables names a debit memo entered
+  from a sales request by that request in its refusal (`sourceOf`, the
+  dunning notice's debit memo told apart by its source number, the
+  notice's id). A debit memo request is never paid out: `:refund` refuses
+  it (409 `sales.not_a_credit`).
+- Reporting, decided by default: net revenue by profitability segment
+  counts a posted debit memo request as a negative credit (net revenue
+  up), its cancellation taking it back; the profitability report's
+  `credit_memos` and `net_revenue` say so (`getProfitabilityReport`), a
+  separate debit figure being left for the product owner to ask for.
+- `listCreditMemoRequests` takes `kind` (open enumeration), the list now
+  holding both kinds.
+- Events: `kind` is required on CreditMemoRequestChanged and
+  CreditMemoRequestPosted `.v2` (V303, not yet released) and on
+  CreditMemoRequestCancelled, optional on the `.v1`s, which are published
+  for credit memo requests against a billing document alone.
+- Tax: nothing new is decided. Questions for the tax specialist (UAE:
+  Musto), not built: the rate date of an upward correction (above);
+  whether a UAE debit memo needs a tax document of its own (a tax invoice
+  for the additional consideration) and its e-invoice.
+- Migration 000672 (expand): `kind`, `credit_memo` by default, with
+  `credit_memo_request_kind` and `credit_memo_request_debit` NOT VALID,
+  validated by 000673, and the item trigger counting credit memo requests
+  alone against a billing item; the down is refused while a debit memo
+  request exists. Schema tests `db/sales_credit_debit_test.go`.
+- Tests: sales' `TestDebitMemoRequest`, `TestDebitMemoRequestKinds`.
+  Walkthrough step 214 (`step_debit_memo_request`).

@@ -44,12 +44,12 @@ An operation without a screen is in one of four categories:
 | receivables | 43 | 19 | 0 | 0 | 14 | 10 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
-| sales | 56 | 31 | 2 | 0 | 0 | 23 |
+| sales | 57 | 31 | 2 | 0 | 8 | 16 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 851 | 623 | 22 | 5 | 42 | 159 |
+| **All** | 852 | 623 | 22 | 5 | 50 | 152 |
 
 ## agents
 
@@ -1132,17 +1132,18 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (25)
+### Without a screen (26)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCreditMemoRequests` | List credit memo requests | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `createCreditMemoRequest` | Create a credit memo request against a posted billing document | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | undecided | No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out). ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `releaseCreditMemoRequest` | Approve a credit memo request (release it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
+| `listCreditMemoRequests` | List credit memo requests | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `createCreditMemoRequest` | Create a credit memo request, against a posted billing document or without one | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `getCreditMemoRequest` | Get a credit memo request | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `cancelCreditMemoRequest` | Cancel a posted credit memo request, reversing its credit memo | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `declineCreditMemoRequest` | Reject a credit memo request (decline it) | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
+| `releaseCreditMemoRequest` | Approve a credit memo request (release it) | later | Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out. Tracker: V302 screens: credit and debit memo requests. |
 | `createCustomerSalesData` | Set up a customer's sales data in a company | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `updateCustomerSalesData` | Change a customer's sales data | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |

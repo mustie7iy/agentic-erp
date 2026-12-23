@@ -11,11 +11,13 @@ import (
 )
 
 // acceptedReason is the comment an accepted breaking change sits under:
-// the tracker item that accepted it and why, "# T27 (ADR-0012): reason".
-var acceptedReason = regexp.MustCompile(`^# (T[0-9]+[a-z]?)\b[^:]*: *\S.{9,}$`)
+// the tracker item that accepted it and why, "# T27 (ADR-0012): reason",
+// or the approved-list item (V-number, product owner 2026-12-02) its
+// tracker leaf names, "# V303 (ADR-0067): reason".
+var acceptedReason = regexp.MustCompile(`^# (T[0-9]+[a-z]?|V[0-9]{3})\b[^:]*: *\S.{9,}$`)
 
 // checkAccepted reports every entry of a breaking-accepted list that does
-// not sit under a comment naming its T-number and a reason (ADR-0041).
+// not sit under a comment naming its T- or V-number and a reason (ADR-0041).
 func checkAccepted(r io.Reader) []string {
 	var problems []string
 	reason := ""
@@ -27,7 +29,7 @@ func checkAccepted(r io.Reader) []string {
 		case strings.HasPrefix(line, "#"):
 			reason = line
 		case !acceptedReason.MatchString(reason):
-			problems = append(problems, fmt.Sprintf("line %d: %q is not under a comment \"# T<n>: <reason>\"", n, line))
+			problems = append(problems, fmt.Sprintf("line %d: %q is not under a comment \"# T<n>: <reason>\" or \"# V<nnn>: <reason>\"", n, line))
 		}
 	}
 	return problems
@@ -55,6 +57,8 @@ func TestCheckAccepted(t *testing.T) {
 		{"empty", "# header only\n", 0},
 		{"accepted", "# header\n# T27 (ADR-0012 accepted): the release answers 202\n" + entry + entry, 0},
 		{"lettered item", "# T50a: the operation moved to /v2 after its sunset\n" + entry, 0},
+		{"approved-list item", "# V303 (ADR-0067): the billing document became optional\n" + entry, 0},
+		{"approved-list item of two digits", "# V30: the billing document became optional\n" + entry, 1},
 		{"no comment", entry, 1},
 		{"header only", "# Breaking changes accepted before v1 has consumers\n\n" + entry, 1},
 		{"no reason", "# T27:\n" + entry, 1},

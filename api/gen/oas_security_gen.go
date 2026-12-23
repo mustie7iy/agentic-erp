@@ -85,6 +85,7 @@ var operationRolesOidc = map[string][]string{
 	CancelAssetOperation:                                 []string{},
 	CancelBillingDocumentOperation:                       []string{},
 	CancelContractOperation:                              []string{},
+	CancelCreditMemoRequestOperation:                     []string{},
 	CancelCustomerDownPaymentOperation:                   []string{},
 	CancelCustomerInvoiceOperation:                       []string{},
 	CancelCustomerRefundOperation:                        []string{},

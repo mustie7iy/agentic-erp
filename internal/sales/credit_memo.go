@@ -22,6 +22,13 @@ import (
 // built T85c). An approved request is posted once, then Posted (T85d).
 const Approved = "approved"
 
+// The kinds of credit memo request (V302): one that credits the customer
+// and one that charges it more, a debit memo request.
+const (
+	CreditRequest = "credit_memo"
+	DebitRequest  = "debit_memo"
+)
+
 // MemoRequestRange is the document type credit memo requests draw
 // their numbers from (configuration number_ranges).
 const MemoRequestRange = "credit_memo_request"
@@ -31,20 +38,23 @@ const MemoRequestRange = "credit_memo_request"
 // of the sales order's item OrderItemNo for Billed. Quantity is the
 // quantity credited of what the request's returns order received, nil on
 // a request by amount. What is sold, the unit, the account and the tax
-// code are the order item's, which the credit memo posts with (T85d).
+// code are the order item's, which the credit memo posts with (T85d). An
+// item of a request without a billing document (V303) names its own
+// description, account and tax code; its billing item, order item, unit
+// and what was billed are nil.
 type CreditItem struct {
-	ItemNo         int32       `json:"item_no"`
-	BillingItemNo  int32       `json:"billing_item_no"`
-	OrderItemNo    int32       `json:"order_item_no"`
-	ItemKey        *string     `json:"item_key"`
-	Description    string      `json:"description"`
-	Unit           string      `json:"unit"`
-	Quantity       *string     `json:"quantity"`
-	BilledQuantity string      `json:"billed_quantity"`
-	Billed         money.Minor `json:"billed_amount"`
-	Net            money.Minor `json:"net_amount"`
-	AccountID      uuid.UUID   `json:"account_id"`
-	TaxCode        *string     `json:"tax_code"`
+	ItemNo         int32        `json:"item_no"`
+	BillingItemNo  *int32       `json:"billing_item_no"`
+	OrderItemNo    *int32       `json:"order_item_no"`
+	ItemKey        *string      `json:"item_key"`
+	Description    string       `json:"description"`
+	Unit           *string      `json:"unit"`
+	Quantity       *string      `json:"quantity"`
+	BilledQuantity *string      `json:"billed_quantity"`
+	Billed         *money.Minor `json:"billed_amount"`
+	Net            money.Minor  `json:"net_amount"`
+	AccountID      uuid.UUID    `json:"account_id"`
+	TaxCode        *string      `json:"tax_code"`
 	// TaxJurisdiction is the order item's, which the credit memo's item
 	// names (ADR-0067 As built, the emirate on a sales item).
 	TaxJurisdiction *string `json:"tax_jurisdiction"`
@@ -52,19 +62,23 @@ type CreditItem struct {
 
 // CreditMemoRequest is a row of sales.credit_memo_request with its items:
 // what is asked to be credited of a posted billing document's items
-// (ADR-0067, As built T85c). Amounts are net, minor units of Currency,
-// the billing document's, whose minor-unit digits are Exponent; Net is
-// the sum of the items' amounts. ReturnsOrderID is the returns order
-// whose received quantities it credits, nil for a request by amount.
+// (ADR-0067, As built T85c), or to a customer without one (V303), whose
+// billing document and sales order are nil. Amounts are net, minor units
+// of Currency, the billing document's or the request's own, whose
+// minor-unit digits are Exponent; Net is the sum of the items' amounts.
+// ReturnsOrderID is the returns order whose received quantities it
+// credits, nil for a request by amount. Kind is CreditRequest or
+// DebitRequest (V302), which charges what its items name instead.
 type CreditMemoRequest struct {
 	ID                    uuid.UUID
 	DocumentNumber        string
+	Kind                  string
 	LegalEntityID         uuid.UUID
 	CustomerID            uuid.UUID
-	BillingDocumentID     uuid.UUID
-	BillingDocumentNumber string
-	OrderID               uuid.UUID
-	OrderNumber           string
+	BillingDocumentID     *uuid.UUID
+	BillingDocumentNumber *string
+	OrderID               *uuid.UUID
+	OrderNumber           *string
 	ReturnsOrderID        *uuid.UUID
 	ReturnsOrderNumber    *string
 	RequestDate           time.Time
@@ -83,61 +97,85 @@ type CreditMemoRequest struct {
 	InvoiceNumber *string
 	EntryYear     *int16
 	EntryID       *uuid.UUID
-	Version       int32
-	CreatedAt     time.Time
-	CreatedBy     uuid.UUID
-	UpdatedAt     time.Time
-	UpdatedBy     uuid.UUID
+	// Cancellation is how a posted request was cancelled, its credit memo
+	// reversed (V307); nil unless it is cancelled.
+	Cancellation *CreditCancellation
+	Version      int32
+	CreatedAt    time.Time
+	CreatedBy    uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    uuid.UUID
 }
 
 // CreditAmount is an amount credited of one item of a billing document as
-// a client sends it: the billing item's number and a net amount.
+// a client sends it: the billing item's number and a net amount; or,
+// without a billing document (V303), the amount with what it is for, the
+// revenue account and the tax code and jurisdiction.
 type CreditAmount struct {
-	BillingItemNo   int32
-	Value, Currency string
+	BillingItemNo            *int32
+	Value, Currency          string
+	Description              *string
+	AccountID                *uuid.UUID
+	TaxCode, TaxJurisdiction *string
 }
 
 // CreditInput is a credit memo request as a client sends it: the posted
 // billing document and either the returns order whose received
 // quantities are credited or the amounts credited of its items, with the
-// reason.
+// reason; or, without a billing document (V303), the company, the
+// customer and the currency, with the amounts and the reason. Kind is
+// CreditRequest, or DebitRequest for a debit memo request (V302).
 type CreditInput struct {
-	BillingDocumentID uuid.UUID
+	Kind              string
+	BillingDocumentID *uuid.UUID
 	ReturnsOrderID    *uuid.UUID
 	Reason            *string
 	Items             []CreditAmount
+	LegalEntityID     *uuid.UUID
+	CustomerID        *uuid.UUID
+	Currency          *string
 }
 
-// requestSelect reads a request with its currency from its billing
-// document, which nothing changes, by subqueries and a lateral one, so the
-// keyset's bare id stays the request's (as returnsSelect does), and each
-// item with what its billing item billed and what the sales order's item
-// names.
-const requestSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.customer_id, r.billing_document_id,
+// requestSelect reads a request with its currency, its own or its billing
+// document's, which nothing changes, by subqueries and a lateral one, so
+// the keyset's bare id stays the request's (as returnsSelect does), and
+// each item with what its billing item billed and what the sales order's
+// item names, or what an item without one names itself (V303).
+const requestSelect = `SELECT r.id, r.document_number, r.kind, r.legal_entity_id, r.customer_id, r.billing_document_id,
 		(SELECT b.document_number FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id), r.sales_order_id,
 		(SELECT o.document_number FROM sales.sales_order o WHERE o.tenant_id = r.tenant_id AND o.id = r.sales_order_id), r.returns_order_id,
 		(SELECT x.document_number FROM sales.returns_order x WHERE x.tenant_id = r.tenant_id AND x.id = r.returns_order_id),
 		r.request_date, r.reason, r.status, r.rejection_reason, cur.code, cur.exponent,
 		(SELECT sum(i.net_amount)::bigint FROM sales.credit_memo_request_item i WHERE i.tenant_id = r.tenant_id AND i.request_id = r.id),
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'billing_item_no', i.billing_item_no, 'order_item_no', d.order_item_no,
-			'item_key', t.item_key, 'description', t.description, 'unit', t.uom_code, 'quantity', trim_scale(i.quantity)::text,
+			'item_key', t.item_key, 'description', coalesce(i.description, t.description), 'unit', t.uom_code, 'quantity', trim_scale(i.quantity)::text,
 			'billed_quantity', trim_scale(d.quantity)::text, 'billed_amount', d.net_amount, 'net_amount', i.net_amount,
-			'account_id', t.account_id, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction) ORDER BY i.item_no)
+			'account_id', coalesce(i.account_id, t.account_id), 'tax_code', coalesce(i.tax_code, t.tax_code),
+			'tax_jurisdiction', coalesce(i.tax_jurisdiction, t.tax_jurisdiction)) ORDER BY i.item_no)
 		 FROM sales.credit_memo_request_item i
-		 JOIN sales.billing_document_item d ON d.tenant_id = i.tenant_id AND d.billing_document_id = i.billing_document_id AND d.item_no = i.billing_item_no
-		 JOIN sales.sales_order_item t ON t.tenant_id = d.tenant_id AND t.sales_order_id = d.sales_order_id AND t.item_no = d.order_item_no
+		 LEFT JOIN sales.billing_document_item d ON d.tenant_id = i.tenant_id AND d.billing_document_id = i.billing_document_id AND d.item_no = i.billing_item_no
+		 LEFT JOIN sales.sales_order_item t ON t.tenant_id = d.tenant_id AND t.sales_order_id = d.sales_order_id AND t.item_no = d.order_item_no
 		 WHERE i.tenant_id = r.tenant_id AND i.request_id = r.id),
 		r.posting_date, r.customer_invoice_id, r.customer_invoice_number, r.journal_entry_year, r.journal_entry_id,
+		CASE WHEN r.status = 'cancelled' THEN json_build_object('reason', r.cancellation_reason,
+			'cancellation_date', to_char(r.cancellation_date, 'YYYY-MM-DD"T00:00:00Z"'), 'journal_entry_year', r.reversal_entry_year,
+			'journal_entry_id', r.reversal_entry_id) END,
 		r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
 	FROM sales.credit_memo_request r,
-		LATERAL (SELECT c.code, c.exponent FROM sales.billing_document b JOIN ref.currency c ON c.code = b.currency
-			WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id) cur`
+		LATERAL (SELECT c.code, c.exponent FROM ref.currency c WHERE c.code = coalesce(r.currency,
+			(SELECT b.currency FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id))) cur`
+
+// v1 tells whether CreditMemoRequestChanged and CreditMemoRequestPosted
+// .v1 describe the request, published beside .v2: a credit memo request
+// against a billing document, which they name; a request without one
+// (V303) or a debit memo request (V302) is published at .v2 alone.
+func (r CreditMemoRequest) v1() bool { return r.BillingDocumentID != nil && r.Kind == CreditRequest }
 
 // columns are where a row of requestSelect is scanned to, in its order.
 func (r *CreditMemoRequest) columns() []any {
-	return []any{&r.ID, &r.DocumentNumber, &r.LegalEntityID, &r.CustomerID, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
+	return []any{&r.ID, &r.DocumentNumber, &r.Kind, &r.LegalEntityID, &r.CustomerID, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
 		&r.OrderNumber, &r.ReturnsOrderID, &r.ReturnsOrderNumber, &r.RequestDate, &r.Reason, &r.Status, &r.RejectionReason, &r.Currency,
-		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}
+		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Cancellation, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}
 }
 
 func scanCredit(row pgx.Row) (CreditMemoRequest, error) {
@@ -164,8 +202,11 @@ func creditRequest(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool)
 		company: func(r CreditMemoRequest) uuid.UUID { return r.LegalEntityID }}.read(ctx, tx, id, forUpdate)
 }
 
-// RequestCredit creates a credit memo request against a posted billing
-// document (ADR-0067, As built T85c): for a returns order's received
+// RequestCredit creates a credit memo request, or of the kind
+// DebitRequest a debit memo request (V302), which charges the amounts its
+// items name, for no returns order and held to nothing billed. Without a
+// billing document it is a request of its own (V303, requestFree); against a
+// posted billing document (ADR-0067, As built T85c) it is for a returns order's received
 // quantities not yet requested, at the billed amount of those quantities
 // (creditReturned), or as an amount per billing item with a reason
 // (creditAmounts). A billing document the caller cannot read is a wrong
@@ -175,7 +216,7 @@ func creditRequest(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool)
 // are created and billing counts quantities, so two requests against one
 // order's billing documents wait for one another and the second is
 // judged on what the first asked for: per billing item the requests not
-// rejected never exceed its billed amount, and no received quantity is
+// rejected or cancelled never exceed its billed amount, and no received quantity is
 // requested twice; a request for a returns order reads it under its row
 // lock first, before the sales order's (lockedReturns), which a receipt's
 // reversal takes too (V432), so what it credits stays received. The request is open, dated the company's date today,
@@ -190,7 +231,10 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 	if err := creditBasis(in); err != nil {
 		return CreditMemoRequest{}, err
 	}
-	b, err := billing(ctx, tx, in.BillingDocumentID, false)
+	if in.BillingDocumentID == nil {
+		return e.requestFree(ctx, tx, p, in)
+	}
+	b, err := billing(ctx, tx, *in.BillingDocumentID, false)
 	if err != nil {
 		return CreditMemoRequest{}, problem.Reference(err, "billing_document_id", "billing document", "no billing document with this id that you can access")
 	}
@@ -225,18 +269,34 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 	if err != nil {
 		return CreditMemoRequest{}, fmt.Errorf("sales: customer of billing document %s: %w", b.ID, err)
 	}
-	r, err := insertCredit(ctx, tx, p, b, number, day.Date, in, lines)
+	head := creditHead{legalEntity: b.LegalEntityID, customer: b.CustomerID, billing: &b.ID, order: &b.OrderID, number: number, date: day.Date}
+	r, err := insertCredit(ctx, tx, p, head, in, lines)
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
 	return r, recordCredit(ctx, "sales.credit_memo_request.create", r, le, names[b.CustomerID].Number, nil)
 }
 
-// creditBasis refuses a request that names both a returns order and
-// items, or neither (422 sales.credit_memo_request_basis), a request by
-// amount without a reason and a reason of white space alone (422
-// request.validation_failed naming reason).
+// creditBasis refuses a request that names what only the other kind of
+// request names, against a billing document or without one, and one that
+// lacks what its kind needs (creditKind); a kind that is neither a credit
+// memo request's nor a debit memo request's (422 sales.unknown_kind
+// naming kind); a debit memo request for a
+// returns order (V302, 422 sales.credit_memo_request_basis); a request that names both a
+// returns order and items, or neither (422 sales.credit_memo_request_basis),
+// a request by amount without a reason and a reason of white space alone
+// (422 request.validation_failed naming reason).
 func creditBasis(in CreditInput) error {
+	if in.Kind != CreditRequest && in.Kind != DebitRequest {
+		return problem.Invalid("sales.unknown_kind", "kind", "A credit memo request is of the kind credit_memo or debit_memo, not "+in.Kind+".")
+	}
+	if err := creditKind(in); err != nil {
+		return err
+	}
+	if in.Kind == DebitRequest && in.ReturnsOrderID != nil {
+		return problem.Invalid("sales.credit_memo_request_basis", "returns_order_id",
+			"A debit memo request charges an amount per item (items); what a returns order received is credited, not charged.")
+	}
 	if (in.ReturnsOrderID == nil) == (len(in.Items) == 0) {
 		return problem.Invalid("sales.credit_memo_request_basis", "returns_order_id",
 			"A credit memo request is either for a returns order's received quantities (returns_order_id) or for an amount per item (items), not both.")
@@ -255,11 +315,16 @@ func creditBasis(in CreditInput) error {
 }
 
 // creditLine is an item a new request takes: the billing document's item,
-// its amount and, for a returns order's item, the quantity credited.
+// its amount and, for a returns order's item, the quantity credited; or,
+// without a billing document (V303), the amount with its description,
+// account, tax code and jurisdiction.
 type creditLine struct {
-	billingItemNo int32
-	quantity      *string
-	net           money.Minor
+	billingItemNo         *int32
+	quantity              *string
+	net                   money.Minor
+	description           *string
+	account               *uuid.UUID
+	taxCode, jurisdiction *string
 }
 
 // creditLines are the items of a new request against the billing
@@ -277,7 +342,7 @@ func creditLines(ctx context.Context, tx pgx.Tx, b BillingDocument, in CreditInp
 		billed[it.ItemNo] = it
 	}
 	if returns == nil {
-		return creditAmounts(b, billed, asked, in.Items)
+		return creditAmounts(b, billed, asked, in.Items, in.Kind == CreditRequest)
 	}
 	r := *returns
 	if r.BillingDocumentID != b.ID {
@@ -304,7 +369,7 @@ func lockedReturns(ctx context.Context, tx pgx.Tx, id *uuid.UUID) (*ReturnsOrder
 }
 
 // credited is what the requests of a billing document that are not
-// rejected ask for of one of its items: all is the amount they ask for
+// rejected or cancelled (freed) ask for of one of its items: all is the amount they ask for
 // together; byQuantity and quantity are the amount and the quantity of
 // those that credit quantities, of every returns order; received is the
 // quantity those of the returns order in hand credit.
@@ -313,14 +378,21 @@ type credited struct {
 	quantity, received *big.Rat
 }
 
-// creditedSoFar reads what the billing document's requests that are not
-// rejected ask for, by the billing item's number (credited); returns is
-// the returns order a new request is for, nil for a request by amount.
+// freed are the statuses of requests that no longer count against their
+// billing items' amounts or their returns orders' received quantities: a
+// rejected one and a cancelled one (V307), whose credit memo is reversed.
+var freed = []string{Rejected, CreditCancelled}
+
+// creditedSoFar reads what the billing document's credit memo requests
+// that are not freed ask for, by the billing item's number (credited): a
+// debit memo request (V302) is no part of what was billed; returns is the
+// returns order a new request is for, nil for a request by amount.
 func creditedSoFar(ctx context.Context, tx pgx.Tx, billingDocument uuid.UUID, returns *uuid.UUID) (map[int32]credited, error) {
 	rows, _ := tx.Query(ctx, `SELECT i.billing_item_no, sum(i.net_amount)::bigint, coalesce(sum(i.net_amount) FILTER (WHERE i.quantity IS NOT NULL), 0)::bigint,
 			coalesce(sum(i.quantity), 0)::text, coalesce(sum(i.quantity) FILTER (WHERE i.returns_order_id = $2), 0)::text
 		FROM sales.credit_memo_request_item i JOIN sales.credit_memo_request r ON r.tenant_id = i.tenant_id AND r.id = i.request_id
-		WHERE i.billing_document_id = $1 AND r.status <> $3 GROUP BY i.billing_item_no ORDER BY i.billing_item_no`, billingDocument, returns, Rejected)
+		WHERE i.billing_document_id = $1 AND r.status <> ALL($3) AND r.kind = $4 GROUP BY i.billing_item_no ORDER BY i.billing_item_no`,
+		billingDocument, returns, freed, CreditRequest)
 	out := map[int32]credited{}
 	var no int32
 	var c credited
@@ -350,39 +422,56 @@ func exceedsBilled(b BillingDocument, it BillingItem, asked, amount money.Minor,
 
 // creditAmounts checks the amounts a request by amount names: each a
 // billing item of the document, once, with a net amount more than zero
-// in the document's currency that, with what the document's other
-// requests ask for of the item, is at most what the item billed. Every
-// refusal names the request's own field.
-func creditAmounts(b BillingDocument, billed map[int32]BillingItem, asked map[int32]credited, in []CreditAmount) ([]creditLine, error) {
+// in the document's currency that, when limited (a credit memo request),
+// with what the document's other credit memo requests ask for of the
+// item, is at most what the item billed; a debit memo request's (V302)
+// is held to nothing billed. Every refusal names the request's own field.
+func creditAmounts(b BillingDocument, billed map[int32]BillingItem, asked map[int32]credited, in []CreditAmount, limited bool) ([]creditLine, error) {
 	lines, named := make([]creditLine, len(in)), make(map[int32]bool, len(in))
 	for i, a := range in {
-		field := fmt.Sprintf("items[%d]", i)
-		it, ok := billed[a.BillingItemNo]
+		field, no := fmt.Sprintf("items[%d]", i), *a.BillingItemNo // an item against a billing document names its item (creditKind)
+		it, ok := billed[no]
 		switch {
 		case !ok:
 			return nil, problem.Invalid("sales.unknown_billing_item", field+".billing_item_no",
-				fmt.Sprintf("Billing document %s has no item %d.", b.DocumentNumber, a.BillingItemNo))
-		case named[a.BillingItemNo]:
+				fmt.Sprintf("Billing document %s has no item %d.", b.DocumentNumber, no))
+		case named[no]:
 			return nil, problem.Invalid("sales.item_repeated", field+".billing_item_no",
-				fmt.Sprintf("A credit memo request names an item once; item %d is named more than once.", a.BillingItemNo))
-		case a.Currency != b.Currency:
-			return nil, problem.Invalid("sales.currency_mismatch", field+".net_amount.currency",
-				"A credit memo request's amounts are in its billing document's currency, "+b.Currency+".")
+				fmt.Sprintf("A credit memo request names an item once; item %d is named more than once.", no))
 		}
-		named[a.BillingItemNo] = true
-		net, err := currency.ParseAmount(a.Value, b.Currency, b.Exponent, field+".net_amount.amount")
+		named[no] = true
+		net, err := creditNet(i, a, b.Currency, b.Exponent)
 		if err != nil {
-			return nil, fmt.Errorf("sales: amount of item %d of a credit memo request: %w", i+1, err)
-		}
-		if net <= 0 {
-			return nil, problem.Invalid("sales.amount_not_positive", field+".net_amount.amount", "An amount credited is more than zero.")
-		}
-		if err := exceedsBilled(b, it, asked[a.BillingItemNo].all, net, field+".net_amount.amount"); err != nil {
 			return nil, err
 		}
-		lines[i] = creditLine{billingItemNo: a.BillingItemNo, net: net}
+		if limited {
+			if err := exceedsBilled(b, it, asked[no].all, net, field+".net_amount.amount"); err != nil {
+				return nil, err
+			}
+		}
+		lines[i] = creditLine{billingItemNo: &no, net: net}
 	}
 	return lines, nil
+}
+
+// creditNet is item i's amount credited, in minor units of the
+// request's currency with its exponent: in that currency (422
+// sales.currency_mismatch), with no more decimals than it has (400
+// request.invalid_amount) and more than zero (422
+// sales.amount_not_positive), each naming the item's field.
+func creditNet(i int, a CreditAmount, code string, exp int) (money.Minor, error) {
+	field := fmt.Sprintf("items[%d].net_amount", i)
+	if a.Currency != code {
+		return 0, problem.Invalid("sales.currency_mismatch", field+".currency", "A credit memo request's amounts are in its currency, "+code+".")
+	}
+	net, err := currency.ParseAmount(a.Value, code, exp, field+".amount")
+	if err != nil {
+		return 0, fmt.Errorf("sales: amount of item %d of a credit memo request: %w", i+1, err)
+	}
+	if net <= 0 {
+		return 0, problem.Invalid("sales.amount_not_positive", field+".amount", "An amount credited is more than zero.")
+	}
+	return net, nil
 }
 
 // creditReturned are the items of a request for the returns order: for
@@ -417,8 +506,8 @@ func creditReturned(b BillingDocument, billed map[int32]BillingItem, asked map[i
 		if err := exceedsBilled(b, it, taken.all, amount, "returns_order_id"); err != nil {
 			return nil, err
 		}
-		quantity := money.PlainQuantity(open)
-		lines = append(lines, creditLine{billingItemNo: ri.BillingItemNo, quantity: &quantity, net: amount})
+		quantity, no := money.PlainQuantity(open), ri.BillingItemNo
+		lines = append(lines, creditLine{billingItemNo: &no, quantity: &quantity, net: amount})
 	}
 	if len(lines) == 0 {
 		return nil, problem.Invalid("sales.nothing_to_credit", "returns_order_id", "Returns order "+r.DocumentNumber+
@@ -438,24 +527,40 @@ func share(total money.Minor, part, whole *big.Rat) money.Minor {
 	return out[0]
 }
 
+// creditHead is what a new request's row names besides the client's
+// input: its company and customer, its billing document and sales order,
+// nil without one, its own currency, nil with one (V303), its number and
+// its date.
+type creditHead struct {
+	legalEntity, customer uuid.UUID
+	billing, order        *uuid.UUID
+	currency              *string
+	number                string
+	date                  time.Time
+}
+
 // insertCredit writes the request with its items, numbered from 1 in the
 // lines' order, and returns it as it reads.
-func insertCredit(ctx context.Context, tx pgx.Tx, p reqctx.Principal, b BillingDocument, number string, date time.Time, in CreditInput, lines []creditLine) (CreditMemoRequest, error) {
+func insertCredit(ctx context.Context, tx pgx.Tx, p reqctx.Principal, h creditHead, in CreditInput, lines []creditLine) (CreditMemoRequest, error) {
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.credit_memo_request (tenant_id, id, document_number, legal_entity_id, customer_id, billing_document_id,
-			sales_order_id, returns_order_id, request_date, reason, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`,
-		p.TenantID, id, number, b.LegalEntityID, b.CustomerID, b.ID, b.OrderID, in.ReturnsOrderID, date, in.Reason, Open, p.ID); err != nil {
+			sales_order_id, returns_order_id, currency, request_date, reason, status, kind, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)`,
+		p.TenantID, id, h.number, h.legalEntity, h.customer, h.billing, h.order, in.ReturnsOrderID, h.currency, h.date, in.Reason, Open, in.Kind, p.ID); err != nil {
 		return CreditMemoRequest{}, fmt.Errorf("sales: insert credit memo request %s: %w", id, err)
 	}
-	nos, quantities, amounts := make([]int32, len(lines)), make([]*string, len(lines)), make([]money.Minor, len(lines))
+	n := len(lines)
+	nos, quantities, amounts := make([]*int32, n), make([]*string, n), make([]money.Minor, n)
+	descriptions, accounts, codes, jurisdictions := make([]*string, n), make([]*uuid.UUID, n), make([]*string, n), make([]*string, n)
 	for i, l := range lines {
 		nos[i], quantities[i], amounts[i] = l.billingItemNo, l.quantity, l.net
+		descriptions[i], accounts[i], codes[i], jurisdictions[i] = l.description, l.account, l.taxCode, l.jurisdiction
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.credit_memo_request_item (tenant_id, request_id, item_no, billing_document_id, billing_item_no,
-			returns_order_id, quantity, net_amount)
-		SELECT $1, $2, ord::int, $3, n, $4, q::numeric, a FROM unnest($5::int[], $6::text[], $7::bigint[]) WITH ORDINALITY AS x(n, q, a, ord)`,
-		p.TenantID, id, b.ID, in.ReturnsOrderID, nos, quantities, amounts); err != nil {
+			returns_order_id, quantity, net_amount, description, account_id, tax_code, tax_jurisdiction)
+		SELECT $1, $2, ord::int, $3, n, $4, q::numeric, a, d, acc, c, j
+		FROM unnest($5::int[], $6::text[], $7::bigint[], $8::text[], $9::uuid[], $10::text[], $11::text[]) WITH ORDINALITY AS x(n, q, a, d, acc, c, j, ord)`,
+		p.TenantID, id, h.billing, in.ReturnsOrderID, nos, quantities, amounts, descriptions, accounts, codes, jurisdictions); err != nil {
 		return CreditMemoRequest{}, fmt.Errorf("sales: write items of credit memo request %s: %w", id, err)
 	}
 	r, err := scanCredit(tx.QueryRow(ctx, requestSelect+` WHERE r.id = $1`, id))
@@ -530,14 +635,15 @@ func (e *Endpoints) decide(ctx context.Context, id uuid.UUID, ifMatch func(int32
 
 // recordCredit adds the audit record of a credit memo request's change
 // and publishes CreditMemoRequestChanged in the same transaction
-// (ADR-0007, ADR-0011); before is its status before, nil when it had
+// (ADR-0007, ADR-0011), .v2 for every request and .v1 beside it for a
+// credit memo request against a billing document (v1); before is its status before, nil when it had
 // none. The event names the customer by id and number, never by name
 // (product owner, 2026-11-05), and carries the net value, not the items;
 // the audit record holds the amounts and quantities asked for and the
 // reasons.
 func recordCredit(ctx context.Context, action string, r CreditMemoRequest, le tenancy.Entity, customerNumber string, before *string) error {
 	net, date := money.EventAmount(r.Net, r.Currency, r.Exponent), r.RequestDate.Format(time.DateOnly)
-	payload := map[string]any{"credit_memo_request_id": r.ID, "document_number": r.DocumentNumber, "legal_entity_id": r.LegalEntityID,
+	payload := map[string]any{"credit_memo_request_id": r.ID, "document_number": r.DocumentNumber, "kind": r.Kind, "legal_entity_id": r.LegalEntityID,
 		"legal_entity_code": le.Code, "customer_id": r.CustomerID, "customer_number": customerNumber, "billing_document_id": r.BillingDocumentID,
 		"billing_document_number": r.BillingDocumentNumber, "sales_order_id": r.OrderID, "sales_order_number": r.OrderNumber,
 		"returns_order_id": r.ReturnsOrderID, "returns_order_number": r.ReturnsOrderNumber, "request_date": date, "net_amount": net,
@@ -545,13 +651,16 @@ func recordCredit(ctx context.Context, action string, r CreditMemoRequest, le te
 	items := make([]map[string]any, len(r.Items))
 	for i, it := range r.Items {
 		items[i] = map[string]any{"item_no": it.ItemNo, "billing_item_no": it.BillingItemNo, "net_amount": money.EventAmount(it.Net, r.Currency, r.Exponent)}
-		if it.Quantity != nil {
-			items[i]["quantity"] = map[string]string{"value": *it.Quantity, "unit": it.Unit}
+		if it.Quantity != nil { // a returns order's item, of a billing item with its unit
+			items[i]["quantity"] = map[string]string{"value": *it.Quantity, "unit": *it.Unit}
+		}
+		if it.BillingItemNo == nil { // V303: what the item names itself
+			items[i]["description"], items[i]["account_id"], items[i]["tax_code"], items[i]["tax_jurisdiction"] = it.Description, it.AccountID, it.TaxCode, it.TaxJurisdiction
 		}
 	}
-	detail := map[string]any{"document_number": r.DocumentNumber, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
+	detail := map[string]any{"document_number": r.DocumentNumber, "kind": r.Kind, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
 		"billing_document_number": r.BillingDocumentNumber, "sales_order_id": r.OrderID, "returns_order_id": r.ReturnsOrderID,
 		"returns_order_number": r.ReturnsOrderNumber, "request_date": date, "reason": r.Reason, "rejection_reason": r.RejectionReason,
 		"net_amount": net, "status": r.Status, "status_before": before, "items": items}
-	return record(ctx, action, "credit_memo_request", "credit_memo_request_changed", r.ID, detail, payload)
+	return recordBeside(ctx, action, "credit_memo_request", "credit_memo_request_changed", r.ID, r.v1(), detail, payload)
 }

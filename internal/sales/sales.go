@@ -133,11 +133,14 @@ type References interface {
 // Invoices is receivables' published API as billing and credit memo
 // requests use it (ADR-0067 §9, As built T85d; ADR-0063 §1): a customer
 // invoice or credit memo entered and posted, in the request's
-// transaction, and a posted invoice read for the tax its items bore.
+// transaction, a posted invoice read for the tax its items bore, and a
+// credit memo entered from a credit memo request reversed for it when the
+// request is cancelled (V307).
 type Invoices interface {
 	Invoice(ctx context.Context, id uuid.UUID) (receivables.Invoice, error)
 	CreateInvoice(ctx context.Context, in receivables.Input) (receivables.Invoice, error)
 	PostInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, postingDate *time.Time) (receivables.Invoice, error)
+	ReverseSourced(ctx context.Context, id, source uuid.UUID, in receivables.Reversal) (receivables.Invoice, error)
 }
 
 // Entries names journal entries by their document numbers (ledger
@@ -240,6 +243,26 @@ func (e *Endpoints) number(ctx context.Context, le uuid.UUID, documentType strin
 func record(ctx context.Context, action, aggregate, event string, id uuid.UUID, detail, payload map[string]any) error {
 	if err := audit.Record(ctx, action, "sales."+aggregate, id, detail,
 		outbox.Event{Context: "sales", Name: event, AggregateType: "sales." + aggregate, AggregateID: id, Payload: payload}); err != nil {
+		return fmt.Errorf("sales: record %s of %s %s: %w", action, aggregate, id, err)
+	}
+	return nil
+}
+
+// recordBeside adds the audit record of a change and publishes its event
+// at version 2 and, when v1, at version 1 beside it, with one payload, in
+// the same transaction: a .v2 whose fields may be null where its .v1
+// requires them, published for every document, while .v1 goes on for
+// those it can describe (ADR-0041; a credit memo request without a
+// billing document, V303).
+func recordBeside(ctx context.Context, action, aggregate, event string, id uuid.UUID, v1 bool, detail, payload map[string]any) error {
+	at := func(version int) outbox.Event {
+		return outbox.Event{Context: "sales", Name: event, Version: version, AggregateType: "sales." + aggregate, AggregateID: id, Payload: payload}
+	}
+	events := []outbox.Event{at(2)}
+	if v1 {
+		events = []outbox.Event{at(1), at(2)}
+	}
+	if err := audit.Record(ctx, action, "sales."+aggregate, id, detail, events...); err != nil {
 		return fmt.Errorf("sales: record %s of %s %s: %w", action, aggregate, id, err)
 	}
 	return nil

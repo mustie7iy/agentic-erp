@@ -19,7 +19,8 @@ import (
 
 // creditRefs reads what the credit memo requests name by id: their
 // companies, their customers, their items' accounts and, for the posted
-// ones, their credit memos' journal entries by number.
+// ones, their credit memos' journal entries by number, and for the
+// cancelled ones their reversals' entries too.
 func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest) (references, error) {
 	docs := make([]named, len(requests))
 	var entries []uuid.UUID
@@ -31,6 +32,9 @@ func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest
 		docs[i] = named{legalEntity: r.LegalEntityID, customer: r.CustomerID, items: items}
 		if r.EntryID != nil {
 			entries = append(entries, *r.EntryID)
+		}
+		if r.Cancellation != nil {
+			entries = append(entries, r.Cancellation.EntryID)
 		}
 	}
 	refs, err := e.references(ctx, docs)
@@ -49,10 +53,10 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	le, customer := refs.companies[r.LegalEntityID], refs.partners[r.CustomerID]
 	amount := func(m money.Minor) gen.Money { return apitypes.Money(m, r.Currency, r.Exponent) }
 	out := gen.CreditMemoRequest{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt,
-		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
+		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, Kind: r.Kind, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: r.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
-		BillingDocumentID: r.BillingDocumentID, BillingDocumentNumber: r.BillingDocumentNumber, SalesOrderID: r.OrderID,
-		SalesOrderNumber: r.OrderNumber, ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
+		BillingDocumentID: apitypes.OptUUID(r.BillingDocumentID), BillingDocumentNumber: apitypes.OptString(r.BillingDocumentNumber),
+		SalesOrderID: apitypes.OptUUID(r.OrderID), SalesOrderNumber: apitypes.OptString(r.OrderNumber), ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
 		RequestDate: r.RequestDate, Reason: apitypes.OptString(r.Reason), Status: r.Status, RejectionReason: apitypes.OptString(r.RejectionReason),
 		Currency: r.Currency, NetAmount: amount(r.Net), PostingDate: apitypes.OptDate(r.PostingDate), CustomerInvoiceID: apitypes.OptUUID(r.InvoiceID),
 		CustomerInvoiceNumber: apitypes.OptString(r.InvoiceNumber), JournalEntryID: apitypes.OptUUID(r.EntryID), Items: make([]gen.CreditMemoRequestItem, len(r.Items))}
@@ -60,14 +64,24 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 		out.JournalEntryYear.SetTo(int32(*r.EntryYear))
 		out.JournalEntryNumber.SetTo(refs.entries[*r.EntryID])
 	}
+	if c := r.Cancellation; c != nil { // cancelled: its reversal's entry is known with it
+		out.CancellationReason.SetTo(c.Reason)
+		out.CancellationDate.SetTo(c.Date)
+		out.ReversalJournalEntryID.SetTo(c.EntryID)
+		out.ReversalJournalEntryYear.SetTo(int32(c.EntryYear))
+		out.ReversalJournalEntryNumber.SetTo(refs.entries[c.EntryID])
+	}
 	for i, it := range r.Items {
 		account := refs.accounts[it.AccountID]
-		item := gen.CreditMemoRequestItem{ItemNo: it.ItemNo, BillingItemNo: it.BillingItemNo, OrderItemNo: it.OrderItemNo,
-			ItemKey: apitypes.OptString(it.ItemKey), Description: it.Description, BilledQuantity: gen.Quantity{Value: it.BilledQuantity, Unit: it.Unit},
-			BilledAmount: amount(it.Billed), NetAmount: amount(it.Net), AccountID: it.AccountID, AccountNumber: account.Number,
-			AccountName: account.Name, TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction)}
-		if it.Quantity != nil {
-			item.Quantity.SetTo(gen.Quantity{Value: *it.Quantity, Unit: it.Unit})
+		item := gen.CreditMemoRequestItem{ItemNo: it.ItemNo, BillingItemNo: apitypes.OptInt32(it.BillingItemNo), OrderItemNo: apitypes.OptInt32(it.OrderItemNo),
+			ItemKey: apitypes.OptString(it.ItemKey), Description: it.Description, NetAmount: amount(it.Net), AccountID: it.AccountID,
+			AccountNumber: account.Number, AccountName: account.Name, TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction)}
+		if it.Billed != nil { // an item of a billing document: what it billed, in the order item's unit (V303: none without one)
+			item.BilledQuantity.SetTo(gen.Quantity{Value: *it.BilledQuantity, Unit: *it.Unit})
+			item.BilledAmount.SetTo(amount(*it.Billed))
+		}
+		if it.Quantity != nil { // a returns order's item, of a billing document's item
+			item.Quantity.SetTo(gen.Quantity{Value: *it.Quantity, Unit: *it.Unit})
 		}
 		out.Items[i] = item
 	}
@@ -85,10 +99,13 @@ func (e *Endpoints) creditAnswer(ctx context.Context, r CreditMemoRequest) (gen.
 
 // CreateCreditMemoRequest implements POST /v1/credit-memo-requests.
 func (e *Endpoints) CreateCreditMemoRequest(ctx context.Context, req *gen.CreditMemoRequestCreate, _ gen.CreateCreditMemoRequestParams) (gen.CreateCreditMemoRequestRes, error) {
-	in := CreditInput{BillingDocumentID: req.BillingDocumentID, ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
-		Reason: apitypes.Ptr[string](req.Reason), Items: make([]CreditAmount, len(req.Items))}
+	in := CreditInput{Kind: req.Kind.Or(CreditRequest), BillingDocumentID: apitypes.Ptr[uuid.UUID](req.BillingDocumentID), ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
+		Reason: apitypes.Ptr[string](req.Reason), Items: make([]CreditAmount, len(req.Items)), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
+		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency)}
 	for i, it := range req.Items {
-		in.Items[i] = CreditAmount{BillingItemNo: it.BillingItemNo, Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency}
+		in.Items[i] = CreditAmount{BillingItemNo: apitypes.Ptr[int32](it.BillingItemNo), Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency,
+			Description: apitypes.Ptr[string](it.Description), AccountID: apitypes.Ptr[uuid.UUID](it.AccountID), TaxCode: apitypes.Ptr[string](it.TaxCode),
+			TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction)}
 	}
 	r, err := e.RequestCredit(ctx, in)
 	if err != nil {
@@ -118,7 +135,7 @@ func (e *Endpoints) GetCreditMemoRequest(ctx context.Context, params gen.GetCred
 // ReleaseCreditMemoRequest implements POST
 // /v1/credit-memo-requests/{id}:release, the approval. Its 200 answer is
 // the type ogen generates once for every operation that answers a
-// CreditMemoRequest with an ETag (DeclineCreditMemoRequestOKHeaders).
+// CreditMemoRequest with an ETag (CancelCreditMemoRequestOKHeaders).
 func (e *Endpoints) ReleaseCreditMemoRequest(ctx context.Context, params gen.ReleaseCreditMemoRequestParams) (gen.ReleaseCreditMemoRequestRes, error) {
 	r, err := e.ApproveCredit(ctx, params.ID, etag.IfMatch(params.IfMatch))
 	if err != nil {
@@ -128,7 +145,7 @@ func (e *Endpoints) ReleaseCreditMemoRequest(ctx context.Context, params gen.Rel
 	if err != nil {
 		return nil, err
 	}
-	return &gen.DeclineCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+	return &gen.CancelCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }
 
 // DeclineCreditMemoRequest implements POST
@@ -142,7 +159,7 @@ func (e *Endpoints) DeclineCreditMemoRequest(ctx context.Context, req *gen.Credi
 	if err != nil {
 		return nil, err
 	}
-	return &gen.DeclineCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+	return &gen.CancelCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }
 
 var creditSort = pagination.Sort{Default: "request_date", Fields: []pagination.Field{
@@ -158,7 +175,8 @@ func (e *Endpoints) ListCreditMemoRequests(ctx context.Context, params gen.ListC
 	}
 	le, customer, doc := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.CustomerID), apitypes.Ptr[uuid.UUID](params.BillingDocumentID)
 	order, returns := apitypes.Ptr[uuid.UUID](params.SalesOrderID), apitypes.Ptr[uuid.UUID](params.ReturnsOrderID)
-	scope := fmt.Sprintf("listCreditMemoRequests|%s|%s|%s|%s|%s|%s|%s", le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value)
+	scope := fmt.Sprintf("listCreditMemoRequests|%s|%s|%s|%s|%s|%s|%s|%s", le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value,
+		params.Kind.Value)
 	ks, err := e.Pages.Keyset(creditSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of credit memo requests: %w", err)
@@ -170,8 +188,8 @@ func (e *Endpoints) ListCreditMemoRequests(ctx context.Context, params gen.ListC
 	query, args := ks.SQL(requestSelect+` WHERE ($1 OR r.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR r.legal_entity_id = $3)
 		AND ($4::uuid IS NULL OR r.customer_id = $4) AND ($5::uuid IS NULL OR r.billing_document_id = $5)
 		AND ($6::uuid IS NULL OR r.sales_order_id = $6) AND ($7::uuid IS NULL OR r.returns_order_id = $7)
-		AND ($8 = '' OR r.status = $8) AND ($9 = '' OR r.document_number = $9)`,
-		[]any{access.All, access.IDs, le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value})
+		AND ($8 = '' OR r.status = $8) AND ($9 = '' OR r.document_number = $9) AND ($10 = '' OR r.kind = $10)`,
+		[]any{access.All, access.IDs, le, customer, doc, order, returns, params.Status.Value, params.DocumentNumber.Value, params.Kind.Value})
 	rows, _ := tx.Query(ctx, query, args...)
 	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (CreditMemoRequest, error) { return scanCredit(row) })
 	if err != nil {
@@ -199,5 +217,5 @@ func (e *Endpoints) PostCreditMemoRequest(ctx context.Context, req gen.OptCredit
 	if err != nil {
 		return nil, err
 	}
-	return &gen.DeclineCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
+	return &gen.CancelCreditMemoRequestOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: out}, nil
 }

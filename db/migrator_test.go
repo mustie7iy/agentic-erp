@@ -140,7 +140,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // materials) and 000665 (CM and MM; 000663's index is built
 // concurrently, outside a transaction), and ecl's of 000667 (credit loss
 // runs posted and reversed) and of 000667 and 000666 (the provision
-// matrix and its runs) revert
+// matrix and its runs), and memoreq's of 000669 and 000668 (a credit
+// memo request cancelled), 000671 and 000670 (one without a billing
+// document) and 000673 and 000672 (its kind) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -297,6 +299,9 @@ func TestDownsRevert(t *testing.T) {
 			check: `SELECT EXISTS (SELECT FROM ref.unit_of_measure WHERE code IN ('CM', 'MM'))`},
 		{[]string{"000667_credit_loss_posting", "000666_credit_loss_matrix"}, "receivables", "credit_loss_matrix", "aging_days", ""},
 		{[]string{"000667_credit_loss_posting"}, "receivables", "credit_loss_posting", "run_id", ""},
+		{[]string{"000669_credit_memo_request_cancel_validate", "000668_credit_memo_request_cancel"}, "sales", "credit_memo_request", "cancellation_reason", ""},
+		{[]string{"000671_credit_memo_request_free_validate", "000670_credit_memo_request_free"}, "sales", "credit_memo_request_item", "account_id", ""},
+		{[]string{"000673_credit_memo_request_debit_validate", "000672_credit_memo_request_debit"}, "sales", "credit_memo_request", "kind", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)
