@@ -1053,3 +1053,51 @@ requirements under strategy 40, and their reduction at goods issue,
   (backward and forward), plan demand per customer, planning strategies
   (make-to-order, without final assembly), other splits of a group's plan,
   beside capacity and supply optimisation and scenario comparison.
+
+### V311 planning settings per plant on the material (2026-12-21; approved list, product owner 2026-12-02 and 2026-12-20)
+
+The approved item "Planning (MRP) settings per plant on the material"
+(the tracker's "plant-specific MRP data" of "later: material master
+variants"). Found built in substance: since S2k a material's planning data
+is kept per plant and material (`mrp.material_plan`, §4), and a planner
+already plans each plant differently (`createMaterialPlan` per plant).
+What was missing is the material showing them: a reader of a material had
+to list `listMaterialPlans?material_id=` to see how each of its plants
+plans it.
+
+- **Decided by default (§4 settles it):** the planning data stay in the
+  planning context, changed by a planner at the plan's version without a
+  master data approval, not moved onto `materials.plant_data` (§4's
+  rejected alternative stands). The material's read shows them, plant by
+  plant, in `Material.plants[].planning` (`MaterialPlantPlanning`): the
+  plan's id and version (the plan's `If-Match`), its MRP type, reorder
+  point in the base unit, lot sizing procedure and replenishment lead
+  time; `getMaterialPlan` gives the lot size quantities and the account.
+  `getMaterial`, `listMaterials` and the responses of `createMaterial` and
+  `updateMaterial` show them alike, through the one representation.
+- **Direction (§1 unchanged):** mrp still imports materials and nothing
+  imports mrp. materials reads the plans through its port `Planning`,
+  which `mrp.Plans.PlantPlans` (the published read beside `LeadTimes`)
+  implements and the composition root wires (`app.Materials`), as sales
+  reads lead times. The read is one statement per page of materials, by
+  the new index `material_plan_by_material` (migration 000663, built
+  concurrently; expand only), without a lock, as any read of plans is.
+- **Permissions and companies:** a material's plants show their planning
+  data only to a caller who may use `mrp.plan.read` (`authz.MayUse`; an
+  embedded copy never crosses permissions, 04 §4.4); another caller reads
+  the material as before. Only the plants of the companies the caller may
+  act in are shown, as before, so a plan of another company's plant is
+  never shown.
+- No event, audit or behaviour changes: a plan's changes are audited as
+  before (`mrp.material_plan.*`), and `MaterialChanged` does not carry
+  planning data, which is not the material's.
+- Tests: `TestMaterialShowsPlanning` (two plants planned differently and
+  one not, the read and the list, a plan's change shown at once with its
+  version, a caller without `mrp.plan.read`), `TestPlantPlansFailures`
+  (internal/mrp). Walkthrough step 152 (`step_mrp`): the G20 gasket's read
+  shows Toronto's reorder point of 10 and Montreal's of 50.
+- Left out, none of them asked for by an approved item: SAP's MRP view
+  fields the planning context does not hold (MRP controller DISPO,
+  procurement type BESKZ, safety stock EISBE, GR processing time WEBAZ;
+  field names from memory, for the specialist), and loading MARC's MRP
+  view from SAP into the plans.

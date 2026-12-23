@@ -4826,7 +4826,8 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   weight). Measures are optional master data, so what the platform
   cannot hold is left out with a warning and never holds the material
   back: a quantity of more than three decimals or ten digits, a unit that
-  is none of the platform's of its kind (SAP's CM or MM, say), weights
+  is none of the platform's of its kind (SAP's CM and MM were, until
+  V329 made them standard), weights
   whose net is above the gross, an EAN that is no GTIN, a GTIN two units
   of the extract share (left out of both: which is right is SAP's to
   settle). Zero is SAP's none. A GTIN another material of the tenant
@@ -4851,7 +4852,7 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   remainder; `TestMeasuredBatchIssued`).
 
 **Later for dimensions, weights and GTINs:** units the tenant adds (cm,
-mm, lb; As built V336 since 2026-12-05) and conversion between units of one
+mm, lb; As built V336 since 2026-12-05; cm and mm standard since V329) and conversion between units of one
 kind; a delivery's or shipment's gross weight and volume computed from
 its items' units (shipping); GTINs on documents and e-invoice lines and
 the purchase order's or the sales order's item found by GTIN; GTIN types
@@ -5047,7 +5048,7 @@ itself; nothing per plant refused a document. Migration 000519.
   in code. No operation is added, so no never list changes; the material
   change stays human-only (`x-agent: false`).
 - **SAP.** MMSTA and MMSTD are not loaded yet (Later); the status is
-  the platform's own until then.
+  the platform's own until then. (Loaded since V335: As built V335.)
 - **Walkthrough:** step 122 (`step_material`) configures NP (refusing
   purchasing) and PH (refusing all three) with the material lists; step
   123 (`step_material_governance`) gives the bracket NP at Toronto,
@@ -5059,8 +5060,9 @@ itself; nothing per plant refused a document. Migration 000519.
 **Later for a material's status at a plant:** warnings beside refusals;
 a status across plants (MARA-MSTAE) and per distribution chain
 (MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
-planning run naming a material it left out with the reason; the SAP load
-taking MMSTA and MMSTD. Its block of goods movements: As built V330.
+planning run naming a material it left out with the reason. Its block
+of goods movements: As built V330; the SAP load taking MMSTA and MMSTD:
+As built V335.
 
 ### V330 A material's plant status blocks goods movements (2026-12-05)
 
@@ -5120,7 +5122,10 @@ its return and their reversals, `writeOrder` through `lock`.
 - **The SAP migration's initial entry is judged (decided by default).**
   MMSTA is not loaded (S1a5, Later), so a migrated material has no status
   at its take-over unless someone gave it one; one that has a status
-  refusing movements is refused as a person's 561 is.
+  refusing movements is refused as a person's 561 is. (Since V335 the
+  load gives a material SAP's status at a plant, so one SAP itself
+  blocks for movements there, in force at the take-over, has its stock
+  refused alike.)
 - **Documents made before.** Unlike purchasing and sales, which judge a
   new item only, a status refusing goods movements refuses the receipts
   and issues of documents made before it (that is its purpose: nothing
@@ -6138,3 +6143,176 @@ confirmed by the specialist**.
   (config); `TestReversalBelongsToTheOwner`'s inventory SA row (ledger). Walkthrough
   step 210 (`step_nrv`) posts the run, then a second, which reverses the
   first; Maple's class 3100 names 5199 (write-down) and 1418 (allowance).
+
+### V342 Mass changes of materials (2026-12-21)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V342, lane matmaster). SAP
+changes many materials at once with MM17 (mass maintenance), and SAP MDG
+governs such a change as one change request for many objects under one
+approval (both from memory). Here a planner changed materials one by one,
+each with its own approval request.
+
+- **What a mass change sets (decided by default).** The same material
+  group, the same status at one plant (with its valid-from day, or none,
+  removing it), or both, on up to 500 materials
+  (`materials.MaxMassMaterials`: a planner's selection of a group or a
+  plant's range, and what one transaction locks and writes). These are
+  the fields a range decision changes together. Descriptions, units and
+  measures are a material's own and stay single changes. A price is a
+  valuation's (S1d) and not changed here: a mass price change revalues
+  stock and posts, a money rule (listed for the product owner). A block
+  or unblock of many materials stays per material (backlog).
+- **Governed as a single change is.** `POST /v1/material-mass-changes`
+  (`createMaterialMassChange`, `materials.material.write`, human-only)
+  checks the fields once, as `updateMaterial` does. It then locks each
+  material in id order (ADR-0008: two mass changes of the same materials
+  take their locks in one order) and checks each as `updateMaterial`
+  checks a change of it. A refusal names the material by its index:
+  `material_ids[i]` as the field of an unknown material
+  (`request.reference_not_found`), or leading the detail of a pending
+  one, one with a pending change, or one not at the plant
+  (`materials.not_at_plant`). The plant's other fields and the
+  material's other plants are kept (`PlantInput`'s Keep fields). A
+  material already as asked is left out and listed in `unchanged`; when
+  every one is, it is refused (422 `materials.nothing_to_change`). The
+  request is all or nothing otherwise, as a single request is.
+- **One approval, a change per material.** Each material it changes gets
+  a pending `update` material change naming it (`mass_change_id`), as
+  `updateMaterial` opens one, so that the material takes no other change
+  but a block meanwhile (`material_change_one_pending`) and its history
+  reads as before. One approval request of the new object type
+  `material_mass_change` decides them all. It is decided by
+  `materials.change.approve` and the role `process_owner`, as a single
+  change is. Approved, each change is applied to its material as it is
+  then; rejected or withdrawn, each is closed alike. The decision locks
+  the materials in id order, then the mass change, then each change:
+  material before change, as everywhere (ADR-0008).
+- **Records and events.** `materials.material_mass_change` (migration
+  000664), numbered `MM` and eight digits. Its request and decision are
+  audited (`materials.mass_change.request`, `.apply`, `.reject`,
+  `.cancel`). It publishes no event of its own: each material change
+  publishes MaterialChangeChanged, and each material changed publishes
+  MaterialChanged. Those are what consumers act on, and a new event would
+  repeat them. MaterialChangeChanged gains `mass_change_id` (additive,
+  ADR-0041), so a consumer finds the approval request that decides a
+  member change, whose own `workflow_request_id` stays null.
+- **Known limits (listed).** Each member is checked as its single change
+  is, over all of its plants in the caller's companies: a material whose
+  other plant no longer passes the plant checks (a storage location
+  deactivated since) refuses the request, as its single change would.
+  The approval applies up to 500 members in one request; no budget test
+  measures it at the ceiling yet (backlog). The workspace shows the
+  mass change's approval request with a summary but no page of its own
+  (screens, January).
+- **Reads.** `getMaterialMassChange` and `listMaterialMassChanges`
+  (newest first, by status). `MaterialChange.mass_change_id` and
+  `listMaterialChanges?mass_change_id=` give its material changes. A
+  plant of a company the caller may not act in is not shown.
+- Tests: `TestMassChange`, `TestMassChangeRejected`,
+  `TestMassChangeRefusals`, `TestMassChangeRemovesStatus`,
+  `TestMassChangesConcurrent`, `TestMassChangeFailures` (materials);
+  `TestMaterialMassChangeRules`, `TestMaterialMassChangeDownRefused` (db). Walkthrough step 123
+  (`material_mass_change`).
+
+### V329 Dimensions in centimetres and millimetres (2026-12-23)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V329, lane matmaster). SAP
+keeps a unit's length, width and height (MARM's LAENG, BREIT and HOEHE)
+in the unit of dimension MEABM, very often CM or MM (T006's commercial
+codes; ISO CMT and MMT; from memory). The standard list had the metre
+alone as a unit of length, so S2o's load left such dimensions out with a
+warning (S1a3 above), and a request had to convert them to metres.
+
+- **Two standard units (decided by default).** `CM` (Centimetre) and
+  `MM` (Millimetre) join `ref.unit_of_measure`, of dimension `length`
+  (migration 000665). Every tenant names them as it names the metre,
+  without a unit of its own; T006's codes are kept as SAP writes them,
+  so the load needs no mapping. A dimension is kept in the unit given,
+  unconverted, as a request's is: the load leaves 120 CM as 120 CM.
+- **A tenant's own CM or MM.** Since V336 a tenant may have made a unit
+  of its own under either code. The migration then fails, naming the
+  code (`unit_of_measure_not_standard`: a standard unit added takes no
+  tenant's code), rather than give two units one code or recode the
+  tenant's; the operator settles it before the migration runs. No tenant
+  on the platform has one (units of its own came with V336, on
+  2026-12-19).
+- **Units a tenant adds (V336) beside them.** V336 let a tenant add cm
+  and mm itself, which the load then keeps. Standard ones spare every
+  tenant that set-up, as SAP's T006 ships them, and a tenant's own of
+  either code stops the migration as above rather than be recoded.
+- **Down.** Refused (`standard_units_of_length_down`, `object_in_use`)
+  while any column that names a unit (those `materials.unit_known`
+  guards, read from its triggers) names CM or MM in any tenant's row, so
+  nothing is left naming a unit the list no longer has (06 §6.4); it
+  reads with row-level security off, so a migrating role held to it
+  fails rather than finding none. Otherwise it deletes the two rows with
+  `standard_unit_fixed` set aside for that delete alone.
+- **Locks (ADR-0008, as 000585 locks what its guard reads).** The up
+  holds the tenants' own units `SHARE` from the guard to the insert, so
+  a tenant's CM or MM written meanwhile cannot slip past both triggers;
+  the down locks the two rows `FOR UPDATE` before its guard, so a
+  request naming either (which holds it `FOR KEY SHARE`) commits first
+  and is seen, and one after fails on the unit gone. Both wait at most
+  5 s (`lock_timeout`).
+- **Contract.** No change: units are named by code, read from
+  `listUnitsOfMeasure`, and both are units of the list a client reads.
+- Tests: `TestStandardUnitsOfLength`,
+  `TestStandardUnitsOfLengthDownRefused`,
+  `TestStandardUnitsOfLengthRevert` (db); `TestUnitsOfMeasure`
+  (materials); `TestMigratedMeasures` (integration: the box's 120 CM
+  kept). Walkthrough step 122 (the bracket box's dimensions given as
+  30 by 20 by 20 CM).
+
+### V335 The SAP load takes a material's plant status (2026-12-23)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V335, lane matmaster). SAP
+keeps a material's plant-specific status in MARC-MMSTA (a code of T141)
+and the day it is valid from in MARC-MMSTD (both from memory; to be
+confirmed with the pilot's extract, `docs/migration.md`). S2o's load
+extended a material to its plants without them (As built S1a5: "the
+status is the platform's own until then").
+
+- **What the load takes (decided by default).** Each plant the load
+  extends a material to takes MMSTA as its `status` and MMSTD as its
+  `status_valid_from` (YYYYMMDD as YYYY-MM-DD; empty or SAP's zeros for
+  none), as a request gives a plant's (S1a5), on a material the run
+  creates and on a plant a later run adds. A plant an earlier run
+  already extended the material to keeps its status (Known limits).
+- **Left out, not held back.** A status is optional master data, as the
+  measures are (S1a3). A code the tenant's configuration does not list
+  (`materials.plant_statuses`), or a day that is no date, is a warning
+  naming MARC's key, and the material is extended to the plant without
+  the status. The material is not held back: which of SAP's statuses the
+  platform keeps, and what each refuses, is the tenant's to configure
+  before the run; SAP's T141 codes are not mapped or created by the load.
+- **What follows.** A status refusing goods movements in force at the
+  take-over refuses the material's initial stock entry there, as a
+  person's is (As built V330). One refusing purchasing, sales or
+  planning acts from its day as any status does.
+- **Reconciliation.** Each plant of a material shows its status and day
+  beside its storage locations, on both sides: a status changed on the
+  platform since, or a later SAP status the configuration lists that a
+  plant an earlier run extended does not carry, is a difference. A
+  status the load left out with a warning is left out on SAP's side too:
+  it is reported in the run's quality, not as a difference, as a MAKT
+  text left out is.
+- **Known limits (listed).** A later run does not change the status of
+  a plant an earlier run extended the material to (as with measures and
+  descriptions: SAP's later changes are a later slice); its
+  reconciliation then shows the difference when the configuration lists
+  SAP's later status. MARA-MSTAE (across plants)
+  and MVKE-VMSTA stay Later.
+- **Contract.** No change: `plants[].status` and `status_valid_from`
+  are S1a5's; the extract's MARC gains two optional fields.
+- Tests: `TestMigratedPlantStatuses` (integration: a listed status with
+  its day loaded; one not listed and a day that is no date left out with
+  their warnings; reconciled without differences; a second run gives the
+  plant it adds its status, keeps the first run's plant's, and its
+  reconciliation shows that one difference); `TestPlantStatusOfSAP`
+  (each case of MMSTA and MMSTD, and the plant as a difference shows
+  it). Walkthrough step 3 (`cutover_plant_status`, `migrated_materials`):
+  SAP's status 02 of the steel sheet at Mississauga, which the go-live
+  configuration does not list yet, is left out with its warning.

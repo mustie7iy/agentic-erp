@@ -3685,6 +3685,34 @@ func (UnimplementedHandler) CreateMaterialDocument(ctx context.Context, req *Mat
 	return r, ht.ErrNotImplemented
 }
 
+// CreateMaterialMassChange implements createMaterialMassChange operation.
+//
+// Requests the same change of up to 500 materials at once (ADR-0082 As built V342; SAP MM17's mass
+// maintenance, governed as SAP MDG's mass change request): a `material_group`, a status at one plant
+// (`plant_status`: a configured plant status in force from `status_valid_from`, or `status` null
+// removing the plant's), or both. The fields are checked once, as `updateMaterial` checks them (422
+// `materials.unknown_material_group` naming `material_group`; `materials.plant_invalid`,
+// `materials.unknown_plant_status` or `materials.invalid_plant_status` naming `plant_status`'s
+// fields), a material named twice is refused (422 `materials.material_listed_twice` naming
+// `material_ids[i]`), and then each material as `updateMaterial` checks a change of it, a refusal's
+// detail leading with `material_ids[i]`: an unknown material (422 `request.reference_not_found` naming
+// `material_ids[i]`), a `pending` one (409 `materials.invalid_status`), one with a pending change (409
+// `materials.change_pending`), one not extended to the plant whose status the change sets (422
+// `materials.not_at_plant`). The plant's other fields and the material's other plants stay as they
+// are. A material already as the change asks is left out and listed in `unchanged`; when every one is,
+// the request is refused (422 `materials.nothing_to_change`). Each material it changes gets a pending
+// material change of kind `update` naming the mass change (`listMaterialChanges?mass_change_id=`), as
+// `updateMaterial` opens one, and takes no other change but a block until it is decided; one approval
+// request (object type `material_mass_change`, approved by the role `process_owner`) decides them all:
+// approved, each is applied to its material as it is then; rejected or withdrawn, each is closed
+// alike. Audited, and each material change published as MaterialChangeChanged, each material changed
+// as MaterialChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/material-mass-changes
+func (UnimplementedHandler) CreateMaterialMassChange(ctx context.Context, req *MaterialMassChangeCreate, params CreateMaterialMassChangeParams) (r CreateMaterialMassChangeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CreateMaterialPlan implements createMaterialPlan operation.
 //
 // Gives a material its planning data at a plant (ADR-0084 §4; SAP MARC's MRP view, MM02): how
@@ -7478,9 +7506,10 @@ func (UnimplementedHandler) GetMatchResult(ctx context.Context, params GetMatchR
 //
 // One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description,
 // base unit, type, group and status, its plants and their storage locations in the companies the
-// caller may act in, each with its code and name, and its alternative units with their conversions;
-// its descriptions in every language it has, and its `description` in the `language` asked for, else
-// its default (S1a2).
+// caller may act in, each with its code and name and, for a caller who may read planning data, how the
+// material is planned there (ADR-0084 As built V311), and its alternative units with their
+// conversions; its descriptions in every language it has, and its `description` in the `language`
+// asked for, else its default (S1a2).
 //
 // GET /v1/materials/{id}
 func (UnimplementedHandler) GetMaterial(ctx context.Context, params GetMaterialParams) (r GetMaterialRes, _ error) {
@@ -7506,6 +7535,17 @@ func (UnimplementedHandler) GetMaterialChange(ctx context.Context, params GetMat
 //
 // GET /v1/material-documents/{id}
 func (UnimplementedHandler) GetMaterialDocument(ctx context.Context, params GetMaterialDocumentParams) (r GetMaterialDocumentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetMaterialMassChange implements getMaterialMassChange operation.
+//
+// One mass change of materials (ADR-0082 As built V342): what it sets, how many materials it changes
+// and which it left out, its status and its approval request. Its material changes are listed by
+// `listMaterialChanges?mass_change_id=`.
+//
+// GET /v1/material-mass-changes/{id}
+func (UnimplementedHandler) GetMaterialMassChange(ctx context.Context, params GetMaterialMassChangeParams) (r GetMaterialMassChangeRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -10491,8 +10531,8 @@ func (UnimplementedHandler) ListMatchResults(ctx context.Context, params ListMat
 // ListMaterialChanges implements listMaterialChanges operation.
 //
 // Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it
-// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, kind
-// and status. Sortable by: `created_at`.
+// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, mass
+// change, kind and status. Sortable by: `created_at`.
 //
 // GET /v1/material-changes
 func (UnimplementedHandler) ListMaterialChanges(ctx context.Context, params ListMaterialChangesParams) (r ListMaterialChangesRes, _ error) {
@@ -10508,6 +10548,16 @@ func (UnimplementedHandler) ListMaterialChanges(ctx context.Context, params List
 //
 // GET /v1/material-documents
 func (UnimplementedHandler) ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (r ListMaterialDocumentsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListMaterialMassChanges implements listMaterialMassChanges operation.
+//
+// Mass changes of materials (ADR-0082 As built V342), newest first, each as `getMaterialMassChange`
+// gives it. Filtered by status. Sortable by: `created_at`.
+//
+// GET /v1/material-mass-changes
+func (UnimplementedHandler) ListMaterialMassChanges(ctx context.Context, params ListMaterialMassChangesParams) (r ListMaterialMassChangesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

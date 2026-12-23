@@ -25,13 +25,15 @@ import (
 // whose plants the caller sees; unitNames are the units of measure's
 // names by code, which the measures name (S1a3); statuses are the
 // configuration's, which a plant's status is described by (As built
-// S1a5).
+// S1a5); plans are the materials' planning data by material and plant,
+// for a caller who may read them (As built V311).
 type references struct {
 	companies map[uuid.UUID]tenancy.Entity
 	units     map[uuid.UUID]tenancy.Unit
 	access    authz.Access
 	unitNames map[string]string
 	statuses  config.Materials
+	plans     map[uuid.UUID]map[uuid.UUID]PlantPlanning
 }
 
 // references reads the companies the materials and their visible plants
@@ -62,6 +64,9 @@ func (e *Endpoints) references(ctx context.Context, ms []Material) (references, 
 		return references{}, err
 	}
 	refs.statuses = doc.Materials
+	if refs.plans, err = e.plantPlans(ctx, ms); err != nil {
+		return references{}, err
+	}
 	return refs, nil
 }
 
@@ -133,10 +138,11 @@ func materialAPI(m Material, refs references, language string) gen.Material {
 			continue
 		}
 		plant := refs.units[p.PlantID]
+		plan, planned := refs.plans[m.ID][p.PlantID]
 		row := gen.MaterialPlant{PlantID: p.PlantID, PlantCode: plant.Code, PlantName: plant.Name, LegalEntityID: p.LegalEntityID,
 			CompanyCode: refs.companies[p.LegalEntityID].Code, StorageLocations: make([]gen.MaterialStorageLocation, len(p.StorageLocations)),
 			Status: plantStatusAPI(p, refs.statuses), PlannedDeliveryDays: apitypes.OptInt32(p.PlannedDeliveryDays),
-			ReceiptsToQualityInspection: p.ReceiptsToQualityInspection}
+			ReceiptsToQualityInspection: p.ReceiptsToQualityInspection, Planning: planningAPI(plan, planned, m.BaseUnit)}
 		for i, s := range p.StorageLocations {
 			l := refs.units[s]
 			row.StorageLocations[i] = gen.MaterialStorageLocation{StorageLocationID: s, Code: l.Code, Name: l.Name}

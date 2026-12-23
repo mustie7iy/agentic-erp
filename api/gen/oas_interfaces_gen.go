@@ -549,6 +549,10 @@ type CreateMaterialDocumentRes interface {
 	createMaterialDocumentRes()
 }
 
+type CreateMaterialMassChangeRes interface {
+	createMaterialMassChangeRes()
+}
+
 type CreateMaterialPlanRes interface {
 	createMaterialPlanRes()
 }
@@ -1319,6 +1323,10 @@ type GetMaterialChangeRes interface {
 
 type GetMaterialDocumentRes interface {
 	getMaterialDocumentRes()
+}
+
+type GetMaterialMassChangeRes interface {
+	getMaterialMassChangeRes()
 }
 
 type GetMaterialPlanRes interface {
@@ -2143,6 +2151,10 @@ type ListMaterialChangesRes interface {
 
 type ListMaterialDocumentsRes interface {
 	listMaterialDocumentsRes()
+}
+
+type ListMaterialMassChangesRes interface {
+	listMaterialMassChangesRes()
 }
 
 type ListMaterialPlansRes interface {

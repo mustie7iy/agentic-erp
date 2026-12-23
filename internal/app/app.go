@@ -538,6 +538,7 @@ func approvalHandlers(cfg Config) map[string]approvals.Handler {
 		approvals.GRIRClearing:        procurement.GRIRClearings{Endpoints: Procurement(cfg)},
 		approvals.TaxReturn:           taxfiling.TaxReturns{Endpoints: &taxfiling.Endpoints{Items: ledger.TaxItems{}}},
 		approvals.MaterialChange:      materials.Approvals{Endpoints: Materials(cfg)},
+		approvals.MaterialMassChange:  materials.MassApprovals{Endpoints: Materials(cfg)},
 		approvals.CreditLimitChange:   credit.Approvals{Endpoints: Credit(cfg)},
 		approvals.InventoryDifference: inventory.Approvals{Endpoints: Inventory(cfg)},
 		approvals.SopPlan:             mrp.SopApprovals{},

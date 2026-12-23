@@ -78,6 +78,7 @@
   "object.gr_ir_clearing": "Apurement GR/IR d'une commande close",
   "object.tax_return": "Déclaration de taxes",
   "object.material_change": "Modification d’article",
+  "object.material_mass_change": "Modification en masse d’articles",
   "object.credit_limit_change": "Modification de limite de crédit",
   "object.inventory_difference": "Écarts d’inventaire d’un comptage",
   "object.sop_plan": "Version de plan PIC",

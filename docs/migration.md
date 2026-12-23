@@ -909,6 +909,7 @@ the run.
 | MARA-BRGEW, NTGEW, GEWEI, VOLUM, VOLEH, EAN11; the base unit's MARM-LAENG, BREIT, HOEHE, MEABM | `base_unit_measures` (S1a3): weights, volume, GTIN, length, width, height with their units |
 | MARM-BRGEW, GEWEI, VOLUM, VOLEH, LAENG, BREIT, HOEHE, MEABM, EAN11 | `alternative_units[].measures` (S1a3; MARM has no net weight) |
 | MARC-WERKS, MARD-LGORT | `plants[]` with their `storage_locations` |
+| MARC-MMSTA, MMSTD (YYYYMMDD; empty or zeros for none) | `plants[].status`, `status_valid_from` (V335): a status the configuration lists (`materials.plant_statuses`); one it does not list, or a day that is no date, is left out with a warning and the material still extended to the plant; a later run does not change the status of a plant an earlier run extended the material to |
 | MARA/MARC/MARD-LVORM `X` | not migrated (a warning) |
 | T001W-WERKS, NAME1 | org unit `plant`, code and name |
 | T001L-LGORT, LGOBE | org unit `storage_location` under its plant, code and name |
@@ -926,8 +927,8 @@ it does not list, unless an earlier run loaded the material. The reconciliation 
 held-back materials out on SAP's side. **Measures left out, not held
 back** (S1a3): a unit's weights, volume or dimensions whose value is no
 quantity of up to ten digits and three decimals, or whose unit is no unit
-of the platform of its kind (SAP's `CM`, `MM`, `G`… pass only where the
-platform has the unit), weights whose net is above the gross, an EAN that
+of the platform of its kind (SAP's `CM` and `MM`, standard since V329,
+and `G` pass; others only where the platform has the unit), weights whose net is above the gross, an EAN that
 is no GTIN, and a GTIN two units of the extract share (left out of both)
 are each a warning, and the material loads without them; a value of zero
 is SAP's none. A GTIN another material of the tenant already carries
@@ -1322,7 +1323,7 @@ others record a confirmation.
   and whether MARM keeps a net weight on the pilot's release), each
   quantity a QUAN 13,3, and GEWEI, VOLEH and MEABM in the unit keys the
   extract writes;
-  MARC-MATNR, WERKS, LVORM; MARD-MATNR, WERKS, LGORT, LVORM; T001W-WERKS,
+  MARC-MATNR, WERKS, LVORM, MMSTA, MMSTD (V335); MARD-MATNR, WERKS, LGORT, LVORM; T001W-WERKS,
   NAME1, BWKEY, with the plant's company code taken from T001K-BUKRS by
   BWKEY; T001L-WERKS, LGORT, LGOBE. To confirm as well: whether a table
   export writes MATNR with its leading zeros (internal form) and MEINS as

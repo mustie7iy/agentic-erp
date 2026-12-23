@@ -91,6 +91,7 @@ const (
 	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uCustomerRefund = "No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out)." + gapOfADR
 	uWriteDown      = "No screen yet, and no tracker leaf plans one: net realisable values and the year-end write-down of inventories (ADR-0082 As built V373)."
+	uMassChange     = "No screen yet, and no tracker leaf plans one: changing many materials at once (V342); its approval request shows it in the inbox."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -215,10 +216,12 @@ var unscreened = map[string]noScreen{
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},
 	"getExchangeRate":     {catMachine, rOneByID, ""},
 	// materials
-	"createUnitOfMeasure": {catUndecided, uUnits, ""},
-	"updateUnitOfMeasure": {catUndecided, uUnits, ""},
-	"getUnitOfMeasure":    {catMachine, rOneByID, ""},
-	"removeUnitOfMeasure": {catUndecided, uUnits, ""},
+	"createUnitOfMeasure":      {catUndecided, uUnits, ""},
+	"updateUnitOfMeasure":      {catUndecided, uUnits, ""},
+	"getUnitOfMeasure":         {catMachine, rOneByID, ""},
+	"removeUnitOfMeasure":      {catUndecided, uUnits, ""},
+	"createMaterialMassChange": {catUndecided, uMassChange, ""},
+	"listMaterialMassChanges":  {catUndecided, uMassChange, ""},
 	// partner
 	"requestBankAccountChange": {catLater, rMasterData, "T73k"},
 	"getBankAccount":           {catLater, rMasterData, "T73k"},

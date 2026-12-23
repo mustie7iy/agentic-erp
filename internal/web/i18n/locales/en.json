@@ -78,6 +78,7 @@
   "object.gr_ir_clearing": "GR/IR clearing of a closed order",
   "object.tax_return": "Tax return",
   "object.material_change": "Material change",
+  "object.material_mass_change": "Mass change of materials",
   "object.credit_limit_change": "Credit limit change",
   "object.inventory_difference": "Inventory differences of a count",
   "object.sop_plan": "S&OP plan version",

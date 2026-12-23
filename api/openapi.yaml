@@ -31063,7 +31063,7 @@ paths:
       tags:
         - materials
       summary: Get a material
-      description: "One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description, base unit, type, group and status, its plants and their storage locations in the companies the caller may act in, each with its code and name, and its alternative units with their conversions; its descriptions in every language it has, and its `description` in the `language` asked for, else its default (S1a2)."
+      description: "One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description, base unit, type, group and status, its plants and their storage locations in the companies the caller may act in, each with its code and name and, for a caller who may read planning data, how the material is planned there (ADR-0084 As built V311), and its alternative units with their conversions; its descriptions in every language it has, and its `description` in the `language` asked for, else its default (S1a2)."
       x-permission: materials.material.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -31186,7 +31186,7 @@ paths:
       tags:
         - materials
       summary: List material changes
-      description: "Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it asks for, its possible duplicates (a create's) and its approval request. Filtered by material, kind and status. Sortable by: `created_at`."
+      description: "Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it asks for, its possible duplicates (a create's) and its approval request. Filtered by material, mass change, kind and status. Sortable by: `created_at`."
       x-permission: materials.material.read
       x-problem-codes:
         - request.invalid_order_by
@@ -31197,6 +31197,13 @@ paths:
           in: query
           required: false
           description: Only the changes of this material.
+          schema:
+            type: string
+            format: uuid
+        - name: mass_change_id
+          in: query
+          required: false
+          description: "Only the changes a mass change opened (`getMaterialMassChange`, ADR-0082 As built V342)."
           schema:
             type: string
             format: uuid
@@ -31314,6 +31321,161 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/material-mass-changes:
+    get:
+      operationId: listMaterialMassChanges
+      tags:
+        - materials
+      summary: List material mass changes
+      description: "Mass changes of materials (ADR-0082 As built V342), newest first, each as `getMaterialMassChange` gives it. Filtered by status. Sortable by: `created_at`."
+      x-permission: materials.material.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only mass changes in this status. A value that is no status matches none.
+          schema:
+            type: string
+            maxLength: 20
+            description: "Material mass change status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [pending, applied, rejected, cancelled]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of material mass changes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialMassChangePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createMaterialMassChange
+      tags:
+        - materials
+      summary: Change many materials at once
+      description: "Requests the same change of up to 500 materials at once (ADR-0082 As built V342; SAP MM17's mass maintenance, governed as SAP MDG's mass change request): a `material_group`, a status at one plant (`plant_status`: a configured plant status in force from `status_valid_from`, or `status` null removing the plant's), or both. The fields are checked once, as `updateMaterial` checks them (422 `materials.unknown_material_group` naming `material_group`; `materials.plant_invalid`, `materials.unknown_plant_status` or `materials.invalid_plant_status` naming `plant_status`'s fields), a material named twice is refused (422 `materials.material_listed_twice` naming `material_ids[i]`), and then each material as `updateMaterial` checks a change of it, a refusal's detail leading with `material_ids[i]`: an unknown material (422 `request.reference_not_found` naming `material_ids[i]`), a `pending` one (409 `materials.invalid_status`), one with a pending change (409 `materials.change_pending`), one not extended to the plant whose status the change sets (422 `materials.not_at_plant`). The plant's other fields and the material's other plants stay as they are. A material already as the change asks is left out and listed in `unchanged`; when every one is, the request is refused (422 `materials.nothing_to_change`). Each material it changes gets a pending material change of kind `update` naming the mass change (`listMaterialChanges?mass_change_id=`), as `updateMaterial` opens one, and takes no other change but a block until it is decided; one approval request (object type `material_mass_change`, approved by the role `process_owner`) decides them all: approved, each is applied to its material as it is then; rejected or withdrawn, each is closed alike. Audited, and each material change published as MaterialChangeChanged, each material changed as MaterialChanged. Human-only (`x-agent: false`)."
+      x-permission: materials.material.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - ledger.no_exchange_rate
+        - materials.base_unit_conversion
+        - materials.change_pending
+        - materials.duplicate_gtin
+        - materials.duplicate_language
+        - materials.duplicate_plant
+        - materials.duplicate_storage_location
+        - materials.duplicate_unit
+        - materials.gtin_taken
+        - materials.inspection_not_supported
+        - materials.invalid_gtin
+        - materials.invalid_measures
+        - materials.invalid_plant_status
+        - materials.invalid_status
+        - materials.material_listed_twice
+        - materials.not_at_plant
+        - materials.nothing_to_change
+        - materials.number_taken
+        - materials.plant_invalid
+        - materials.storage_location_invalid
+        - materials.unit_retired
+        - materials.unknown_language
+        - materials.unknown_material_group
+        - materials.unknown_plant_status
+        - materials.unknown_status
+        - materials.unknown_unit
+        - request.validation_failed
+        - workflow.no_policy
+        - workflow.request_pending
+        - workflow.unknown_role
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The materials and what to set on them.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaterialMassChangeCreate"
+            examples:
+              discontinue:
+                summary: Two materials discontinued at a plant from the first of next month
+                value:
+                  material_ids: ["01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71", "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72"]
+                  plant_status: {plant_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61", status: NP, status_valid_from: "2027-01-01"}
+                  reason: Range rationalised at Toronto.
+      responses:
+        "201":
+          description: "Created; the new mass change, pending its approval, or applied when the configuration needs none."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialMassChange"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/material-mass-changes/{id}":
+    get:
+      operationId: getMaterialMassChange
+      tags:
+        - materials
+      summary: Get a material mass change
+      description: "One mass change of materials (ADR-0082 As built V342): what it sets, how many materials it changes and which it left out, its status and its approval request. Its material changes are listed by `listMaterialChanges?mass_change_id=`."
+      x-permission: materials.material.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The material mass change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialMassChange"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/material-documents:
@@ -45998,6 +46160,7 @@ paths:
         payment_run_release: payments.run.release
         gr_ir_clearing: procurement.gr_ir.clear.approve
         material_change: materials.change.approve
+        material_mass_change: materials.change.approve
         credit_limit_change: credit.limit.approve
         inventory_difference: inventory.difference.approve
         tax_return: tax.return.approve
@@ -46091,9 +46254,11 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - materials.base_unit_conversion
         - materials.change_pending
         # materials.gtin_taken: TestProblemCodes lists it as deciding a material change shares its write path; a rejected or
         # withdrawn change only frees the GTINs of a material never created (ADR-0082 As built S1a3), so it is not expected here.
+        - materials.duplicate_unit
         - materials.gtin_taken
         - materials.invalid_status
         # materials.number_taken: listed as releasing a rejected create's GTINs moves the material's version (S1a3), an update
@@ -46101,6 +46266,8 @@ paths:
         - materials.number_taken
         # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
         # as an S&OP plan version's approval writes it (sop_plan); a decision changes a version without numbering one.
+        - materials.unit_retired
+        - materials.unknown_unit
         - mrp.sop_plan_concurrent
         - partner.change_pending
         - partner.invalid_status
@@ -46211,6 +46378,7 @@ paths:
         payment_run_release: payments.run.release
         gr_ir_clearing: procurement.gr_ir.clear.approve
         material_change: materials.change.approve
+        material_mass_change: materials.change.approve
         credit_limit_change: credit.limit.approve
         inventory_difference: inventory.difference.approve
         tax_return: tax.return.approve
@@ -46302,9 +46470,11 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - materials.base_unit_conversion
         - materials.change_pending
         # materials.gtin_taken: TestProblemCodes lists it as deciding a material change shares its write path; a rejected or
         # withdrawn change only frees the GTINs of a material never created (ADR-0082 As built S1a3), so it is not expected here.
+        - materials.duplicate_unit
         - materials.gtin_taken
         - materials.invalid_status
         # materials.number_taken: listed as releasing a rejected create's GTINs moves the material's version (S1a3), an update
@@ -46312,6 +46482,8 @@ paths:
         - materials.number_taken
         # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
         # as an S&OP plan version's approval writes it (sop_plan); a decision changes a version without numbering one.
+        - materials.unit_retired
+        - materials.unknown_unit
         - mrp.sop_plan_concurrent
         - partner.change_pending
         - partner.invalid_status
@@ -82098,6 +82270,26 @@ components:
         status: {$ref: "#/components/schemas/MaterialPlantStatus", description: "The material's status at the plant (As built S1a5); absent when it has none."}
         planned_delivery_days: {type: integer, format: int32, description: "The material's planned delivery time at the plant, in calendar days (ADR-0084 As built S2l2), which the planning run dates its proposals back by; absent when it has none.", readOnly: true}
         receipts_to_quality_inspection: {type: boolean, description: "Whether a purchase order's goods receipt of the material at the plant that names no `stock_type` goes into quality inspection stock (As built S1c4), where it is not available until a transfer posting (`321`) releases it.", readOnly: true}
+        planning: {$ref: "#/components/schemas/MaterialPlantPlanning", description: "How the material is planned at the plant (ADR-0084 As built V311): its planning data there, which a planner keeps through `createMaterialPlan` and `updateMaterialPlan`. Absent when the material has none at the plant, or the caller may not read planning data (`mrp.plan.read`)."}
+    MaterialPlantPlanning:
+      type: object
+      description: "A material's planning data at a plant as its read shows it (ADR-0084 As built V311; SAP MARC's MRP view): how it is planned, its reorder point and lot sizing procedure and its replenishment lead time. `getMaterialPlan` gives the rest (lot size quantities, account)."
+      required: [material_plan_id, mrp_type, reorder_point, lot_size, version]
+      properties:
+        material_plan_id: {type: string, format: uuid, description: "The planning data (`GET /v1/material-plans/{id}`).", readOnly: true}
+        mrp_type:
+          type: string
+          x-extensible-enum: [reorder_point, no_planning]
+          description: "`reorder_point` or `no_planning`, as `MaterialPlan` has it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        reorder_point: {$ref: "#/components/schemas/Quantity", description: "The reorder point, in the material's base unit."}
+        lot_size:
+          type: string
+          x-extensible-enum: [lot_for_lot, fixed, replenish_to_maximum, daily, weekly, monthly]
+          description: "The lot sizing procedure, as `MaterialPlan` has it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        replenishment_lead_time_days: {type: integer, format: int32, description: "The replenishment lead time at the plant in calendar days (S2j2); absent: none.", readOnly: true}
+        version: {type: integer, format: int32, description: "The planning data's version, which `updateMaterialPlan` takes as its `If-Match`.", readOnly: true}
     MaterialPlantStatus:
       type: object
       description: "A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the plant company's day; at once when absent), refusing what `blocks` names of the material at the plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant (`sales`), the plant's planning run planning it (`planning`), a goods movement of it there posted on that day or later, whichever document posts it, but for a reversal and a count's differences (`goods_movements`, As built V330). Documents made before keep the material, though a status refusing goods movements refuses their receipts and issues too."
@@ -82359,9 +82551,10 @@ components:
             duplicate_confirmation_required: {type: boolean, description: "Whether a person must confirm the material is no duplicate of its similar ones before the change is applied (`confirmMaterialChangeNotDuplicate`): true when a create lists a `similar_description` duplicate (ADR-0082 As built S1b2).", readOnly: true}
             duplicates_confirmed_by: {type: string, format: uuid, description: "Who confirmed it is no duplicate: its requester or a holder of `materials.change.approve`; absent until then.", readOnly: true}
             duplicates_confirmed_at: {type: string, format: date-time, description: "When it was confirmed no duplicate; absent until then.", readOnly: true}
-            workflow_request_id: {type: string, format: uuid, description: "Its approval request (`GET /v1/approval-requests/{id}`); absent on a block.", readOnly: true}
+            workflow_request_id: {type: string, format: uuid, description: "Its approval request (`GET /v1/approval-requests/{id}`); absent on a block and on a mass change's material change, whose mass change has it.", readOnly: true}
             requested_by: {type: string, format: uuid, description: "Who requested it.", readOnly: true}
             applied_at: {type: string, format: date-time, description: "When it was applied; absent until then.", readOnly: true}
+            mass_change_id: {type: string, format: uuid, description: "The mass change that opened it (`getMaterialMassChange`, ADR-0082 As built V342), whose one approval request decides it; absent on a change of the material alone.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 2
@@ -82390,6 +82583,85 @@ components:
           type: array
           items: {$ref: "#/components/schemas/MaterialChange"}
           description: The material changes on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    MaterialMassChangeCreate:
+      type: object
+      description: "A mass change of materials (ADR-0082 As built V342): the materials and what to set on each, a `material_group`, a `plant_status` or both."
+      required: [material_ids]
+      additionalProperties: false
+      properties:
+        material_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: {type: string, format: uuid}
+          description: "The materials to change (`GET /v1/materials/{id}`), each once."
+        material_group: {type: string, maxLength: 9, description: "The material group to set, one the configuration allows."}
+        plant_status: {$ref: "#/components/schemas/MaterialMassPlantStatus"}
+        reason: {type: string, maxLength: 500, description: "Why, kept on the mass change and on each material change."}
+    MaterialMassPlantStatus:
+      type: object
+      description: "The status a mass change sets on its materials at one plant (ADR-0082 As built S1a5): a configured plant status in force from `status_valid_from`, or none."
+      required: [plant_id, status]
+      additionalProperties: false
+      properties:
+        plant_id: {type: string, format: uuid, description: "The plant (an org unit of kind `plant`) of a company the caller may act in."}
+        status: {type: [string, "null"], pattern: "^[A-Z0-9_-]{1,9}$", description: "The plant status's code, one the configuration lists (`materials.plant_statuses`); null removes the materials' status at the plant."}
+        status_valid_from: {type: string, format: date, description: "The plant company's day the status is in force from; absent: at once. Only with a status."}
+    MaterialMassChangePlant:
+      type: object
+      description: "The status a mass change sets at a plant, with the plant's code and name."
+      required: [plant_id, plant_code, plant_name, legal_entity_id, company_code]
+      properties:
+        plant_id: {type: string, format: uuid, description: "The plant (`GET /v1/org-units/{id}`).", readOnly: true}
+        plant_code: {type: string, description: "The plant's code.", readOnly: true}
+        plant_name: {type: string, description: "The plant's name, as it is now.", readOnly: true}
+        legal_entity_id: {type: string, format: uuid, description: "The plant's company.", readOnly: true}
+        company_code: {type: string, description: "That company's code.", readOnly: true}
+        status: {type: string, description: "The plant status's code; absent: the change removes the materials' status at the plant.", readOnly: true}
+        status_valid_from: {type: string, format: date, description: "The day it is in force from; absent: at once.", readOnly: true}
+    MaterialMassChangeMaterial:
+      type: object
+      description: "A material a mass change names, by id and number."
+      required: [material_id, material_number]
+      properties:
+        material_id: {type: string, format: uuid, description: "The material (`GET /v1/materials/{id}`).", readOnly: true}
+        material_number: {type: string, description: "The material's number.", readOnly: true}
+    MaterialMassChange:
+      description: "A mass change of materials (materials, ADR-0082 As built V342): created `pending` with its one approval request (`workflow_request_id`), then `applied`, `rejected` or `cancelled` once, with each of its material changes (`listMaterialChanges?mass_change_id=`). Its `version` moves with each step."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [number, status, reason, materials_changed, unchanged, requested_by]
+          properties:
+            number: {type: string, description: "The mass change's number, MM and eight digits.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [pending, applied, rejected, cancelled]
+              description: "`pending`: waiting for its approval. `applied`: each of its material changes written to its material. `rejected`: refused by its approver, its material changes rejected. `cancelled`: withdrawn by its requester, its material changes cancelled. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            material_group: {type: string, description: "The material group it sets; absent when it sets none.", readOnly: true}
+            plant_status: {$ref: "#/components/schemas/MaterialMassChangePlant", description: "The status it sets at a plant; absent when it sets none, or the plant is of a company the caller may not act in."}
+            reason: {type: string, description: "Its requester's reason, empty when none was given.", readOnly: true}
+            materials_changed: {type: integer, format: int32, description: "How many materials it changes: one material change each (`listMaterialChanges?mass_change_id=`).", readOnly: true}
+            unchanged:
+              type: array
+              maxItems: 500
+              items: {$ref: "#/components/schemas/MaterialMassChangeMaterial"}
+              description: "The materials it named that were already as it asks, left out, by number."
+              readOnly: true
+            workflow_request_id: {type: string, format: uuid, description: "Its approval request (`GET /v1/approval-requests/{id}`); absent when the configuration needed none.", readOnly: true}
+            requested_by: {type: string, format: uuid, description: "Who requested it.", readOnly: true}
+            applied_at: {type: string, format: date-time, description: "When it was applied; absent until then.", readOnly: true}
+    MaterialMassChangePage:
+      type: object
+      description: One page of material mass changes.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/MaterialMassChange"}
+          description: The mass changes on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     MaterialDocumentItemInput:
       type: object

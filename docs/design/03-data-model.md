@@ -92,7 +92,7 @@ references; `_at` for instants, `_date` for dates; `is_` for booleans;
 |---|---|---|
 | `currency` | `code` (ISO 4217) | Name, minor-unit exponent |
 | `country` | `code` (ISO 3166-1 alpha-2) | Name, IBAN length if any |
-| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336) |
+| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336); CM and MM of length since V329 (migration 000665: refused while a tenant has its own of either code; its down refused while a row names either, `standard_units_of_length_down`) |
 | `permission` | `code` | Platform permission catalog; `is_approval` marks permissions agents may never hold |
 
 ## 3.3 Tenancy and organization (`tenancy`)
@@ -8013,6 +8013,22 @@ erDiagram
   materials' default descriptions and `material_description_text_similar`
   on their further descriptions by language, not removed. The down
   refuses while a change requires a confirmation.
+- `materials.material_mass_change` (V342, migration 000664): one change
+  of up to 500 materials at once under one approval (ADR-0082 As built
+  V342), numbered `MM` and eight digits
+  (`material_mass_change_number_check`) once in the tenant
+  (`material_mass_change_number_once`), of status `pending`, `applied`,
+  `rejected` or `cancelled` (`material_mass_change_status_check`),
+  applied exactly when it has `applied_at`
+  (`material_mass_change_applied_check`). Its payload is an object
+  (`material_mass_change_payload_object`) holding what it sets and the
+  materials it left out. Its reason is at most 500 characters
+  (`material_mass_change_reason_check`), and it changes 1 to 500
+  materials (`material_mass_change_materials_changed_check`). The
+  tenant's are read by `material_mass_change_by_created`. Each material
+  change it opened names it (`material_change.mass_change_id`,
+  `material_change_mass_change_fkey`), read by
+  `material_change_by_mass_change`. The application deletes none.
 - `materials.unit_of_measure` (V336, migration 000584): a unit of
   measure of the tenant's own beyond the standard list (SAP T006 kept in
   CUNI, from memory), by `code` once in the tenant
@@ -9062,6 +9078,9 @@ erDiagram
   `first_requirement`, the default, or `period_start`
   (`material_plan_period_lot_date_check`), the latter with `daily`,
   `weekly` or `monthly` alone (`material_plan_period_lot_date_fields`).
+  A material's read shows its plans at its plants (V311), read for a page
+  of materials by `material_plan_by_material` (000663, built
+  concurrently), without a lock.
 - `mrp.run`: a planning run of a plant with its Operation, `queued`,
   `completed` or `failed` (`run_status_check`), one queued per plant
   (`run_one_at_a_time`); a completed run names its day and counts, not

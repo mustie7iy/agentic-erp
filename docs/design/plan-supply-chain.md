@@ -436,7 +436,8 @@ a material's read; of a material's status at a plant (S1a5): warnings
 beside refusals, a status across plants
 (MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs
 and catalog items judged by it, the planning run naming a material it
-left out with the reason, the SAP load taking MMSTA and MMSTD;
+left out with the reason (the SAP load taking MMSTA and MMSTD: ADR-0082
+As built V335);
 plant-specific MRP data (MARC fields beyond the assignment, S2k);
 external number assignment;
 classification and characteristics; changing a material's base unit or

@@ -1812,6 +1812,12 @@ migrated_materials() {
   expect "the laser distance meter held back for its serial numbers" \
     "$(grep -c '\[warning\] MARA 000000000000500002: held back: its 4 serial numbers in stock at 3100/0002 (EQBS) are not its unrestricted stock 5 there (MARD LABST)' "$WORK/golive.out" || true)" 1
   expect "the materials flagged for deletion" "$(grep -c '\[warning\] MARA .*: flagged for deletion' "$WORK/golive.out" || true)" 1
+  say "SAP's status 02 of the steel sheet at Mississauga (MARC MMSTA, valid from MMSTD; V335) is none of the plant"
+  say "statuses Maple's configuration lists yet, so the sheet came over to the plant without it:"
+  expect "the plant status left out" \
+    "$(grep -c '\[warning\] MARC 000000000000100001/3100: plant status "02" (MMSTA) is not one of the configuration'"'"'s (materials.plant_statuses); the material is extended to the plant without it' "$WORK/golive.out" || true)" 1
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  expect "the steel sheet at Mississauga without a status" "$(field '.items[] | select(.description == "Steel sheet 2 mm") | [.plants[] | "\(.plant_code) \(.status // "none")"] | join(", ")')" "3100 none"
   say "The run of $PREV compared the plants and storage locations, the go-live run of $YEAR the materials:"
   grep -E 'Plants|Storage locations' "$WORK/migrate.out" | sed 's/^/     /'
   grep -E 'Materials' "$WORK/golive.out" | sed 's/^/     /'
@@ -2449,11 +2455,24 @@ cutover_extract() {
   jq '.ACDOCA = [] | .EKKO = [] | .EKPO = [] | .MSEG = [] | .RBKP = [] | .RSEG = []' "$WORK/data/delta.json" >"$WORK/data/cutover.json" ||
     fail "SAP's extract at the cutover could not be made"
   cutover_stock_types
+  cutover_plant_status
   local f
   for f in extract delta; do
     jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
       mv "$WORK/data/$f.books.json" "$WORK/data/$f.json" || fail "the extract of $PREV's books could not be made"
   done
+}
+
+# cutover_plant_status is V335 (ADR-0082 As built V335): at the cutover
+# SAP gives the steel sheet the status 02 at Mississauga (MARC MMSTA),
+# valid from the first of next year (MMSTD). Maple's configuration lists
+# no plant statuses at go-live (step 122 configures them), so the
+# go-live run takes the steel sheet over to the plant without it, with a
+# warning (migrated_materials).
+cutover_plant_status() {
+  jq --arg day "$((YEAR + 1))0101" '(.MARC[] | select(.MATNR == "000000000000100001" and .WERKS == "3100")) |= (.MMSTA = "02" | .MMSTD = $day)' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.status.json" && mv "$WORK/data/cutover.status.json" "$WORK/data/cutover.json" ||
+    fail "SAP's plant status could not be set in the extract at the cutover"
 }
 
 # cutover_stock_types is V358 (ADR-0082 As built V358): at the cutover
@@ -16777,16 +16796,17 @@ material_request() {
 # the zinc-plated change carries the new Arabic text and a French one; a
 # further description in the default's language is refused. Dimensions,
 # weights and GTINs (S1a3): Mira's change gives each bracket its GTIN and
-# weights and the box its GTIN, weight, volume and size, approved by
-# Priya; a list finds the bracket by its GTIN written in 13 digits; the
-# box's GTIN on another material, a net weight above the gross and a GTIN
-# whose check digit is wrong are refused. Material types and groups from
-# configuration (S1a4): Ada configures the types Maple uses and its
+# weights and the box its GTIN, weight, volume and size in centimetres
+# (V329: a standard unit of length), approved by Priya; a list finds the
+# bracket by its GTIN written in 13 digits; the box's GTIN on another
+# material, a net weight above the gross and a GTIN whose check digit is
+# wrong are refused. Material types and groups from configuration
+# (S1a4): Ada configures the types Maple uses and its
 # material groups through a governed change, tier 2, which Priya approves;
 # a service, a type left out, and the group WIDGETS, which the list does
 # not have, are refused naming their fields.
 step_material() {
-  heading "Step 122 — The material master: Maple's material types and groups configured, a type and a group it leaves out refused; a plant with two storage locations; a bracket numbered from the company's material range, kept in one, bought by the box of 20, described in Arabic too, active once the process owner approves it; read in Arabic and in French; the base unit as an alternative unit, another plant's storage location and a second English description refused; a change approved, a stale version refused; the bracket's and the box's GTINs, weights and size approved, the bracket found by its GTIN, a GTIN taken, a net weight above the gross and a wrong check digit refused; blocked at once"
+  heading "Step 122 — The material master: Maple's material types and groups configured, a type and a group it leaves out refused; a plant with two storage locations; a bracket numbered from the company's material range, kept in one, bought by the box of 20, described in Arabic too, active once the process owner approves it; read in Arabic and in French; the base unit as an alternative unit, another plant's storage location and a second English description refused; a change approved, a stale version refused; the bracket's and the box's GTINs, weights and size (in centimetres, V329) approved, the bracket found by its GTIN, a GTIN taken, a net weight above the gross and a wrong check digit refused; blocked at once"
   local plant main spares other far material number base cr
   local arabic="دعامة مشغولة M10" zinc="دعامة مشغولة M10، مطلية بالزنك"
   as ada
@@ -16895,21 +16915,22 @@ step_material() {
   QUIET=1 api 200 '' getMaterial -p "id=$material" -p language=fr-CA
   expect "the bracket in fr-CA" "$(field '"\(.description_language) \(.description)"')" "fr Équerre usinée M10, zinguée"
   say "Mira records how the bracket is packed (S1a3): each bracket's GTIN, weighing 120 g gross and 110 g net, and the"
-  say "box's GTIN, 2.5 kg, 0.012 m³ and 30 by 20 by 20 cm, given as decimals in kilograms, cubic metres and metres; the"
-  say "change waits for Priya as the material's other fields do:"
+  say "box's GTIN, 2.5 kg, 0.012 m³ and 30 by 20 by 20 cm, given as decimals in kilograms and cubic metres and in"
+  say "centimetres, a standard unit of length as the supplier's sheet gives it (V329); the change waits for Priya as the"
+  say "material's other fields do:"
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   api 200 '"material \(.number): version \(.version), change \(.pending_change_number) pending"' updateMaterial -p "id=$material" -if-match "$ETAG" \
     -body '{"base_unit_measures": {"gtin": "036000291452", "gross_weight": "0.120", "net_weight": "0.11", "weight_unit": "KG"},
       "alternative_units": [{"unit": "BOX", "numerator": 20, "denominator": 1, "measures": {"gtin": "10036000291459", "gross_weight": "2.5", "weight_unit": "KG",
-        "volume": "0.012", "volume_unit": "M3", "length": "0.3", "width": "0.2", "height": "0.2", "dimension_unit": "M"}}], "reason": "Packaging data from the supplier"}'
+        "volume": "0.012", "volume_unit": "M3", "length": "30", "width": "20", "height": "20", "dimension_unit": "CM"}}], "reason": "Packaging data from the supplier"}'
   approve priya "$(material_request "$material")" "Matches the supplier's data sheet."
   as mira
   say "A scanner reads the bracket's GTIN in its 13-digit form, which finds the same GTIN (GS1 compares them in 14 digits):"
   api 200 '.items[] | "material \(.number) \(.description): each GTIN \(.base_unit_measures.gtin), \(.base_unit_measures.gross_weight) \(.base_unit_measures.weight_unit_name) gross, \(.base_unit_measures.net_weight) net", (.alternative_units[] | "  \(.unit) GTIN \(.measures.gtin): \(.measures.gross_weight) \(.measures.weight_unit), \(.measures.volume) \(.measures.volume_unit), \(.measures.length) x \(.measures.width) x \(.measures.height) \(.measures.dimension_unit_name)")' \
     listMaterials -p gtin=0036000291452
   expect "the bracket by its GTIN" "$(field '[.items[] | .id] | join(" ")')" "$material"
-  expect "the bracket's measures" "$(field '.items[0] | "\(.base_unit_measures.gross_weight) \(.base_unit_measures.net_weight) \(.alternative_units[0].measures.gtin) \(.alternative_units[0].measures.height)"')" \
-    "0.12 0.11 10036000291459 0.2"
+  expect "the bracket's measures" "$(field '.items[0] | "\(.base_unit_measures.gross_weight) \(.base_unit_measures.net_weight) \(.alternative_units[0].measures.gtin) \(.alternative_units[0].measures.height) \(.alternative_units[0].measures.dimension_unit_name)"')" \
+    "0.12 0.11 10036000291459 20 Centimetre"
   say "The box's GTIN names the bracket's box, so no other material may carry it; a net weight above the gross and a"
   say "GTIN whose check digit is wrong are refused:"
   refused 409 materials.gtin_taken createMaterial -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Machined bracket M12\", \"base_unit\": \"EA\",
@@ -16944,7 +16965,7 @@ step_material() {
 # is refused until Mira confirms it is another material; Priya approves
 # it then, and Ada switches the check off again.
 step_material_governance() {
-  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted; the check for similar descriptions switched on, a nearly equal description listed with its score, its approval refused until confirmed no duplicate, then approved"
+  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted; the check for similar descriptions switched on, a nearly equal description listed with its score, its approval refused until confirmed no duplicate, then approved; both brackets regrouped by one mass change, rejected, then approved and moved back (V342)"
   local material=$MATERIAL second request version change
   [ -n "$material" ] || fail "step 122's material is not there"
   as mira
@@ -17018,7 +17039,57 @@ step_material_governance() {
   api 200 '"material \(.number) \(.description): \(.status)"' getMaterial -p "id=$second"
   expect "the confirmed material" "$(field .status)" "active"
   similar_materials
+  material_mass_change "$material" "$second"
   passed
+}
+
+# material_mass_change is V342 (ADR-0082 As built V342): Mira asks to
+# move both brackets of step 123 to the fasteners group in one mass
+# change, after a status at Toronto for both is refused, the typo bracket
+# not being there; one approval request for both, which Priya rejects, so
+# both stay brackets; then the same change approved, and a second mass
+# change moving them back, approved too, as step 177's spend by group
+# reads the bracket as a bracket.
+material_mass_change() {
+  local material=$1 second=$2 mass request
+  as mira
+  say "Mira asks for a status at Toronto for both brackets at once; the second is not extended to Toronto, so the"
+  say "whole mass change is refused, naming it by its place in the list (V342):"
+  refused 422 materials.not_at_plant createMaterialMassChange -body "{\"material_ids\": [\"$material\", \"$second\"],
+      \"plant_status\": {\"plant_id\": \"$PLANT\", \"status\": \"NP\"}}"
+  expect "the refused material" "$(field '.detail | startswith("material_ids[1]: ")')" "true"
+  say "She asks instead to move both into the fasteners group, one mass change with one approval request:"
+  api 201 '"mass change \(.number): \(.status), \(.materials_changed) materials, group \(.material_group)"' createMaterialMassChange \
+    -body "{\"material_ids\": [\"$material\", \"$second\"], \"material_group\": \"FASTENERS\", \"reason\": \"Brackets join the fasteners range\"}"
+  mass=$(field .id) request=$(field .workflow_request_id)
+  api 200 '.items[] | "  change \(.number) (\(.kind)) of \(.material_number): \(.status)"' listMaterialChanges -p "mass_change_id=$mass"
+  expect "its material changes" "$(field '[.items[] | "\(.kind) \(.status)"] | join(", ")')" "update pending, update pending"
+  as priya
+  QUIET=1 api 200 '' getApprovalRequest -p "id=$request"
+  api 200 '"approval request \(.object_type): \(.status)"' rejectApprovalRequest -p "id=$request" -if-match "$ETAG" \
+    -body '{"comment": "Brackets stay brackets until the range review."}'
+  as mira
+  api 200 '"mass change \(.number): \(.status)"' getMaterialMassChange -p "id=$mass"
+  expect "the rejected mass change" "$(field .status)" "rejected"
+  QUIET=1 api 200 '' listMaterialChanges -p "mass_change_id=$mass"
+  expect "its material changes rejected" "$(field '[.items[].status] | join(", ")')" "rejected, rejected"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's group" "$(field .material_group)" "BRACKETS"
+  say "The range review agrees; Mira asks again and Priya approves: both brackets move at once:"
+  QUIET=1 api 201 '' createMaterialMassChange -body "{\"material_ids\": [\"$material\", \"$second\"], \"material_group\": \"FASTENERS\",
+      \"reason\": \"Range review\"}"
+  approve priya "$(field .workflow_request_id)" "Range review agreed."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$second"
+  expect "the typo bracket's group" "$(field .material_group)" "FASTENERS"
+  say "Finance wants the brackets' spend reported under brackets after all (step 177): Mira moves both back, approved:"
+  api 201 '"mass change \(.number): \(.status), \(.materials_changed) materials, group \(.material_group)"' createMaterialMassChange \
+    -body "{\"material_ids\": [\"$second\", \"$material\"], \"material_group\": \"BRACKETS\", \"reason\": \"Spend by group\"}"
+  approve priya "$(field .workflow_request_id)" "Reported as brackets."
+  as mira
+  api 200 '.items[0] | "mass change \(.number): \(.status), applied \(.applied_at != null)"' listMaterialMassChanges -p status=applied
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's group again" "$(field .material_group)" "BRACKETS"
 }
 
 # material_plant_status is S1a5 (ADR-0082 As built S1a5): Mira gives the
@@ -22478,7 +22549,8 @@ step_replenish_accepted() {
 # his own requisition, alone. A stock transport order within the company
 # counts on both sides (ADR-0084 As built, stock transport orders): Mira
 # creates the G20 gasket, kept at Toronto and Montreal, Wade enters 100 at
-# Toronto, Mira plans it at both plants and Pablo orders 80 from Toronto
+# Toronto, Mira plans it at both plants, which its read shows plant by
+# plant (V311), and Pablo orders 80 from Toronto
 # to Montreal; he cancels an order of 30 more he entered by mistake
 # (review:batch92), which is not cancelled again. Toronto's run counts the
 # open order as its demand, and Montreal's as its receipt, and neither the
@@ -22504,7 +22576,7 @@ step_replenish_accepted() {
 # by the Monday of its order's week (both after today), the requisition
 # by the first, and its line names the plan's day.
 step_mrp() {
-  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
+  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a gasket planned differently at two plants shows each plant's planning on its read; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
   local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts second_by
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -22615,6 +22687,10 @@ step_mrp() {
       -body "{\"plant_id\": \"${plant%%:*}\", \"material_id\": \"$gasket\", \"mrp_type\": \"reorder_point\", \"reorder_point\": \"${plant##*:}\",
       \"account_id\": \"$(account 6000)\"}"
   done
+  say "The gasket's read shows how each plant plans it (V311), with the plan's version to change it by:"
+  api 200 '.plants[] | "  \(.plant_code): \(.planning.mrp_type), reorder point \(.planning.reorder_point.value) \(.planning.reorder_point.unit), \(.planning.lot_size) lots, plan version \(.planning.version)"' \
+    getMaterial -p "id=$gasket"
+  expect "the gasket's planning by plant" "$(field '[.plants[] | "\(.plant_code) \(.planning.reorder_point.value)"] | join(", ")')" "P100 10, P200 50"
   as pablo
   say "Pablo orders 80 gaskets from Toronto's main store to the Montreal store; the order is open, not issued:"
   api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' createStockTransportOrder \

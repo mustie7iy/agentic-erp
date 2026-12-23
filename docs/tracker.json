@@ -6559,8 +6559,36 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Planning (MRP) settings per plant on the material (V311): a material planned differently at its plants shows each plant's planning data on its read and in its list (MRP type, reorder point, lot sizing procedure, replenishment lead time, the plan's id and version), for a caller who may read planning data; the data stay the mrp context's material plans, kept per plant by a planner (ADR-0084 §4)",
+      "r": "V311 · ADR-0084 As built V311 · db/migrations/000663 · materials.Planning, PlantPlanning · mrp.Plans.PlantPlans · Material.plants[].planning · TestMaterialShowsPlanning, TestPlantPlansFailures · walkthrough step_mrp (the gasket's read)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0084",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Mass changes of materials (V342): one request sets the same material group, or the same status at one plant, or both, on up to 500 materials (SAP MM17, governed as SAP MDG's mass change request, from memory); each material is checked as a single change is, one already so is left out, and each changed one gets a pending material change naming the mass change, all decided by one approval request (object type material_mass_change)",
+      "r": "V342 · ADR-0082 As built V342 · db/migrations/000664 · createMaterialMassChange, getMaterialMassChange, listMaterialMassChanges · MaterialChange.mass_change_id, listMaterialChanges?mass_change_id · approvals.MaterialMassChange · materials.RequestMass, MassApprovals · TestMassChange, TestMassChangeRejected, TestMassChangeRefusals, TestMassChangeRemovesStatus, TestMassChangesConcurrent, TestMassChangeFailures, TestMaterialMassChangeRules, TestMaterialMassChangeDownRefused · walkthrough step 123 (material_mass_change)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code refuses the migration",
+      "r": "V329 · ADR-0082 As built V329 · db/migrations/000665 · TestStandardUnitsOfLength, TestStandardUnitsOfLengthDownRefused, TestStandardUnitsOfLengthRevert, TestMigratedMeasures, TestUnitsOfMeasure · walkthrough step 122 (the box's dimensions in centimetres)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The SAP load takes a material's plant status (V335): each plant the load extends a material to takes MARC-MMSTA as its status and MMSTD as its valid-from day (from memory); a status the configuration does not list, or a day that is no date, is left out with a warning and the material still extended to the plant; the reconciliation compares each plant's status",
+      "r": "V335 · ADR-0082 As built V335 · sap.MARC MMSTA, MMSTD · integration materialPlan.plantStatus · TestMigratedPlantStatuses, TestPlantStatusOfSAP · walkthrough step 3 (cutover_plant_status)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: material master variants: sales and purchasing views, plant-specific MRP data, external numbers, classification, changing the base unit or type once used; of material types and groups: a tenant's own material types with their attributes (SAP T134), SAP's own types mapped onto the platform's by the load, T023T's texts loaded into the configuration, a group retired for new materials, a hierarchy of groups, the type's and group's names on a material's read; of descriptions by language: changing a material's default language, documents and outputs in their partner's language, the duplicate check across languages, a later SAP run's new or changed descriptions of a material an earlier run created; of dimensions, weights and GTINs: a delivery's gross weight and volume from its items' units, GTINs on documents and e-invoice lines and items found by GTIN, GTIN types beyond GS1's four lengths and several GTINs per unit, a later SAP run's new or changed measures of a material an earlier run created, units of measure for dimensions in centimetres and millimetres (the SAP load leaves those out with a warning); of a material's status at a plant: warnings beside refusals, a status across plants (SAP MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs and catalog items judged by it, the planning run naming a material it left out with the reason, the SAP load taking MMSTA and MMSTD (after the plan's slices; product owner 2026-11-17; descriptions by language split off as S1a2, dimensions, weights and GTINs as S1a3, material types and groups from configuration as S1a4, a material's status at a plant as S1a5)",
+      "t": "later: material master variants: sales and purchasing views, external numbers, classification, changing the base unit or type once used; of material types and groups: a tenant's own material types with their attributes (SAP T134), SAP's own types mapped onto the platform's by the load, T023T's texts loaded into the configuration, a group retired for new materials, a hierarchy of groups, the type's and group's names on a material's read; of descriptions by language: changing a material's default language, documents and outputs in their partner's language, the duplicate check across languages, a later SAP run's new or changed descriptions of a material an earlier run created; of dimensions, weights and GTINs: a delivery's gross weight and volume from its items' units, GTINs on documents and e-invoice lines and items found by GTIN, GTIN types beyond GS1's four lengths and several GTINs per unit, a later SAP run's new or changed measures of a material an earlier run created; of a material's status at a plant: warnings beside refusals, a status across plants (SAP MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs and catalog items judged by it, the planning run naming a material it left out with the reason (after the plan's slices; product owner 2026-11-17; descriptions by language split off as S1a2, dimensions, weights and GTINs as S1a3, material types and groups from configuration as S1a4, a material's status at a plant as S1a5)",
       "r": "docs/design/plan-supply-chain.md §S1a, Later",
       "src": "baseline",
       "c": []
