@@ -421,6 +421,14 @@ type CreateCreditLimitRes interface {
 	createCreditLimitRes()
 }
 
+type CreateCreditLossMatrixRes interface {
+	createCreditLossMatrixRes()
+}
+
+type CreateCreditLossRunRes interface {
+	createCreditLossRunRes()
+}
+
 type CreateCreditMemoRequestRes interface {
 	createCreditMemoRequestRes()
 }
@@ -1111,6 +1119,22 @@ type GetCreditLimitChangeRes interface {
 
 type GetCreditLimitRes interface {
 	getCreditLimitRes()
+}
+
+type GetCreditLossMatrixRes interface {
+	getCreditLossMatrixRes()
+}
+
+type GetCreditLossRateProposalRes interface {
+	getCreditLossRateProposalRes()
+}
+
+type GetCreditLossRunReportRes interface {
+	getCreditLossRunReportRes()
+}
+
+type GetCreditLossRunRes interface {
+	getCreditLossRunRes()
 }
 
 type GetCreditMemoRequestRes interface {
@@ -1917,6 +1941,14 @@ type ListCreditLimitsRes interface {
 	listCreditLimitsRes()
 }
 
+type ListCreditLossRunCustomersRes interface {
+	listCreditLossRunCustomersRes()
+}
+
+type ListCreditLossRunsRes interface {
+	listCreditLossRunsRes()
+}
+
 type ListCreditMemoRequestsRes interface {
 	listCreditMemoRequestsRes()
 }
@@ -2593,6 +2625,10 @@ type PostBillingDocumentRes interface {
 	postBillingDocumentRes()
 }
 
+type PostCreditLossRunRes interface {
+	postCreditLossRunRes()
+}
+
 type PostCreditMemoRequestRes interface {
 	postCreditMemoRequestRes()
 }
@@ -2949,6 +2985,10 @@ type ReverseAssetTransferRes interface {
 	reverseAssetTransferRes()
 }
 
+type ReverseCreditLossRunRes interface {
+	reverseCreditLossRunRes()
+}
+
 type ReverseCustomerDownPaymentClearingRes interface {
 	reverseCustomerDownPaymentClearingRes()
 }
@@ -3187,6 +3227,10 @@ type UpdateCostCenterRes interface {
 
 type UpdateCreditLimitRes interface {
 	updateCreditLimitRes()
+}
+
+type UpdateCreditLossMatrixRes interface {
+	updateCreditLossMatrixRes()
 }
 
 type UpdateCustomerInvoiceRes interface {

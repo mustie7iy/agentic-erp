@@ -2216,6 +2216,50 @@ type Handler interface {
 	//
 	// POST /v1/credit-limits
 	CreateCreditLimit(ctx context.Context, req *CustomerCreditLimitCreate, params CreateCreditLimitParams) (CreateCreditLimitRes, error)
+	// CreateCreditLossMatrix implements createCreditLossMatrix operation.
+	//
+	// Sets up a company's provision matrix for the allowance for expected credit losses on its trade
+	// receivables (ADR-0063 As built V020; IFRS 9's simplified approach, product owner 2026-12-21): the
+	// aging buckets (`aging_days`, as `getReceivablesAging` takes them; 30, 60 and 90 by default) and a
+	// loss rate per bucket, for every customer in no group (`rates`), and optionally groups of customers
+	// with rates of their own (`groups`). No rate is shipped: the company sets every one, from its own
+	// judgement or from the proposal its write-offs give (`getCreditLossRateProposal`). A bucket's rate
+	// applies to what its customers owe in that bucket on a run's key date (`createCreditLossRun`). One
+	// matrix per company: a second is refused (409 `receivables.credit_loss_matrix_exists`; change it with
+	// `updateCreditLossMatrix`). Buckets' days that do not ascend are refused (422
+	// `receivables.invalid_aging_days` naming `aging_days`); a rate above 100, or a rate list without
+	// exactly one rate per bucket (`aging_days` and two more: not due and past the last day), is refused
+	// (422 `receivables.invalid_loss_rate` naming the list or the rate); a group code or a customer given
+	// twice is refused (422 `receivables.duplicate_loss_group` naming it); a customer id that names no
+	// business partner is refused (422 `request.reference_not_found` naming it), as is a company the
+	// caller may not act in (naming `legal_entity_id`). An audit record and CreditLossMatrixChanged are
+	// written with it. A retry with the same `Idempotency-Key` answers the matrix set up. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-matrices
+	CreateCreditLossMatrix(ctx context.Context, req *CreditLossMatrixCreate, params CreateCreditLossMatrixParams) (CreateCreditLossMatrixRes, error)
+	// CreateCreditLossRun implements createCreditLossRun operation.
+	//
+	// Computes a company's allowance for expected credit losses on a key date by its provision matrix
+	// (ADR-0063 As built V020) and keeps it as a run in status `computed`; nothing is posted. The items
+	// are the customer items open on the key date (as `getReceivablesAging` with `open_on=key_date` reads
+	// them, in the company's currency as booked), customer down payments left out. Per customer, each
+	// debit item falls in the bucket of its days past its net due date on the key date (one due that day
+	// is not due); the customer's credit items (credit memos, payments on account, write-offs not cleared)
+	// are set against its debit items from the oldest bucket to the newest, and a customer whose credits
+	// exceed its debits leaves the excess aside. What is left in a bucket times the rate of the customer's
+	// group, or of the matrix for a customer in none, is the bucket's allowance, rounded half away from
+	// zero to the minor unit. The run keeps the matrix version and buckets it used and a line per customer
+	// and bucket (`listCreditLossRunCustomers`); a later change of the matrix does not change it. Runs are
+	// repeatable: every call computes a new run. A company without a matrix is refused (422
+	// `receivables.no_credit_loss_matrix`), as is a key date outside the years 1900 to 2999 (422
+	// `receivables.key_date_out_of_range` naming `key_date`), amounts out of range (422
+	// `receivables.amount_too_large`) and a company the caller may not act in (422
+	// `request.reference_not_found`). An audit record and CreditLossRunChanged are written with it. A
+	// retry with the same `Idempotency-Key` answers the run computed. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs
+	CreateCreditLossRun(ctx context.Context, req *CreditLossRunCreate, params CreateCreditLossRunParams) (CreateCreditLossRunRes, error)
 	// CreateCreditMemoRequest implements createCreditMemoRequest operation.
 	//
 	// Creates a credit memo request (ADR-0067, As built T85c): what is to be credited to the customer of a
@@ -5744,6 +5788,58 @@ type Handler interface {
 	//
 	// GET /v1/credit-limit-changes/{id}
 	GetCreditLimitChange(ctx context.Context, params GetCreditLimitChangeParams) (GetCreditLimitChangeRes, error)
+	// GetCreditLossMatrix implements getCreditLossMatrix operation.
+	//
+	// A company's provision matrix (ADR-0063 As built V020) at its current version: its buckets, the rate
+	// of each for customers in no group, and its groups with their rates and customers by number and name.
+	// A company without one, or one the caller may not act in, is not found (404).
+	//
+	// GET /v1/credit-loss-matrices/{legal_entity_id}
+	GetCreditLossMatrix(ctx context.Context, params GetCreditLossMatrixParams) (GetCreditLossMatrixRes, error)
+	// GetCreditLossRateProposal implements getCreditLossRateProposal operation.
+	//
+	// Historical loss rates per aging bucket from the company's own write-offs (ADR-0063 As built V020),
+	// for a person to accept or change in the matrix (`updateCreditLossMatrix`); nothing is written. The
+	// customer items open on `cohort_date` (as `getReceivablesAging` with `open_on=key_date` reads them; a
+	// credit item and a customer down payment are left out) are put in the matrix's buckets by their days
+	// past the net due date that day, and per bucket the rate proposed is what dispute cases resolved by a
+	// write-off (`resolveDisputeCase`, posted after `cohort_date` and on or before `observed_until`) wrote
+	// off of those items, in percent of what was left of them on the cohort date, rounded half away from
+	// zero to three places: an item counts at what it was booked at less what write-offs posted on or
+	// before the cohort date took of it (one written off whole is not in the cohort), and a later
+	// write-off counts at most that. A row per group of the matrix, its customers as the matrix has them
+	// now, and a row for every other customer; a bucket that held nothing proposes no rate. Without a
+	// matrix the buckets are 30, 60 and 90 days and there is one row. A cohort date outside the years 1900
+	// to 2999 is refused (422 `receivables.key_date_out_of_range` naming `cohort_date`), as is an
+	// `observed_until` not after it (422 `receivables.invalid_observation`), a company the caller may not
+	// act in (422 `request.reference_not_found`), and without `observed_until` before the configuration is
+	// set up (409 `config.not_bootstrapped`).
+	//
+	// GET /v1/credit-loss-rate-proposal
+	GetCreditLossRateProposal(ctx context.Context, params GetCreditLossRateProposalParams) (GetCreditLossRateProposalRes, error)
+	// GetCreditLossRun implements getCreditLossRun operation.
+	//
+	// One expected credit loss run (ADR-0063 As built V020) with its company's code and name, its key
+	// date, its status, the matrix version and buckets it used, its totals and its totals per bucket. Its
+	// customers' lines are read with `listCreditLossRunCustomers`. One of a company the caller may not act
+	// in is not found (404), as one that does not exist.
+	//
+	// GET /v1/credit-loss-runs/{id}
+	GetCreditLossRun(ctx context.Context, params GetCreditLossRunParams) (GetCreditLossRunRes, error)
+	// GetCreditLossRunReport implements getCreditLossRunReport operation.
+	//
+	// The report of an expected credit loss run (ADR-0063 As built V020), computed on read from what the
+	// run keeps: the company by code and name, the provision matrix as the run applied it (its version and
+	// buckets), the run's totals, a row per bucket and rate group (customers in no group first, then by
+	// group code) with its customers, debit items, the credit set against them, the base, the rate and the
+	// allowance, the rows adding up to the run's totals; and the movement of the allowance: from the run
+	// it was posted against (`previous_*`, absent for the company's first run) to the run's own, and the
+	// change, posted (`posted` true) or, for a computed run, what posting it now would post against the
+	// company's run in force (`posted` false; a run whose key date is before the run in force's is not
+	// posted). One of a company the caller may not act in is not found (404).
+	//
+	// GET /v1/credit-loss-runs/{id}/report
+	GetCreditLossRunReport(ctx context.Context, params GetCreditLossRunReportParams) (GetCreditLossRunReportRes, error)
 	// GetCreditMemoRequest implements getCreditMemoRequest operation.
 	//
 	// One credit memo request (ADR-0067, As built T85c) with its company's code and name, its customer's
@@ -8258,6 +8354,22 @@ type Handler interface {
 	//
 	// GET /v1/credit-limits
 	ListCreditLimits(ctx context.Context, params ListCreditLimitsParams) (ListCreditLimitsRes, error)
+	// ListCreditLossRunCustomers implements listCreditLossRunCustomers operation.
+	//
+	// The customers of an expected credit loss run (ADR-0063 As built V020), by customer id, each with its
+	// group, its totals and its lines: per bucket its debit items, the credit set against them, what is
+	// left, the rate and the allowance. One of a company the caller may not act in is not found (404).
+	//
+	// GET /v1/credit-loss-runs/{id}/customers
+	ListCreditLossRunCustomers(ctx context.Context, params ListCreditLossRunCustomersParams) (ListCreditLossRunCustomersRes, error)
+	// ListCreditLossRuns implements listCreditLossRuns operation.
+	//
+	// The expected credit loss runs of the companies the caller may act in (ADR-0063 As built V020), each
+	// as `getCreditLossRun` gives it. Filtered by company. Sortable by: `key_date` (default, the latest
+	// first).
+	//
+	// GET /v1/credit-loss-runs
+	ListCreditLossRuns(ctx context.Context, params ListCreditLossRunsParams) (ListCreditLossRunsRes, error)
 	// ListCreditMemoRequests implements listCreditMemoRequests operation.
 	//
 	// The credit memo requests of the companies the caller may act in (ADR-0067, As built T85c), each as
@@ -10227,6 +10339,28 @@ type Handler interface {
 	//
 	// POST /v1/billing-documents/{id}:post
 	PostBillingDocument(ctx context.Context, req OptBillingDocumentPost, params PostBillingDocumentParams) (PostBillingDocumentRes, error)
+	// PostCreditLossRun implements postCreditLossRun operation.
+	//
+	// Posts a computed expected credit loss run (ADR-0063 As built V020): only the change of the allowance
+	// is posted, from the allowance of the company's run in force (the run posted last and not reversed;
+	// none for the company's first run, an allowance of zero) to the run's own, on the run's key date, in
+	// the company's currency: an increase debits the impairment loss account
+	// (`account_determination.credit_loss_expense`) and credits the allowance account
+	// (`credit_loss_allowance`), a decrease the other way round, and a change of zero posts no entry. The
+	// run becomes the company's run in force (`posted`, with `posting`) and the run it was posted against
+	// `superseded`. The key date's period must be open in every ledger the company keeps, for a change of
+	// zero too (409 `ledger.period_not_open`). Refused: a run not computed (409
+	// `receivables.credit_loss_run_not_computed`), a key date before the run in force's (409
+	// `receivables.credit_loss_run_out_of_order`; one on the same day is posted against it), a company
+	// whose configuration names no credit loss accounts (409 `receivables.no_credit_loss_accounts`), a
+	// version the client did not read (`If-Match`, 412 `request.version_mismatch`). The company's runs are
+	// held while a run is posted or reversed, so two of one company follow one another. A run of a company
+	// the caller cannot act in is answered as missing (404). What the ledger refuses of the entry refuses
+	// the posting. Audited and published as CreditLossRunChanged, for the run and for the run it
+	// supersedes. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs/{id}:post
+	PostCreditLossRun(ctx context.Context, params PostCreditLossRunParams) (PostCreditLossRunRes, error)
 	// PostCreditMemoRequest implements postCreditMemoRequest operation.
 	//
 	// Posts an `approved` credit memo request, once (ADR-0067, As built T85d), at the version the caller
@@ -11949,6 +12083,23 @@ type Handler interface {
 	//
 	// POST /v1/asset-transfers/{id}:reverse
 	ReverseAssetTransfer(ctx context.Context, req *AssetTransferReverse, params ReverseAssetTransferParams) (ReverseAssetTransferRes, error)
+	// ReverseCreditLossRun implements reverseCreditLossRun operation.
+	//
+	// Reverses the company's expected credit loss run in force (ADR-0063 As built V020): its entry is
+	// reversed through the ledger on the run's key date, so the period must still be open in every ledger
+	// the company keeps (409 `ledger.period_not_open`); a run that posted a change of zero has no entry to
+	// reverse, and is held to the period all the same. The run is kept, `reversed`, with who reversed it,
+	// when and why (`reversal`), and the run it superseded is in force again, so the ledger's allowance is
+	// that run's and the company's next run is posted against it. Only the run in force is reversed (409
+	// `receivables.credit_loss_run_not_in_force` for a run computed, superseded or reversed: the later
+	// runs are reversed first), at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`). `reason` is a text of 1 to 200 characters, not white space alone (422
+	// `request.validation_failed`). A run of a company the caller cannot act in is answered as missing
+	// (404). What the ledger refuses of the reversal refuses it. Audited and published as
+	// CreditLossRunChanged, for the run and for the run back in force. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs/{id}:reverse
+	ReverseCreditLossRun(ctx context.Context, req *CreditLossRunReverse, params ReverseCreditLossRunParams) (ReverseCreditLossRunRes, error)
 	// ReverseCustomerDownPayment implements reverseCustomerDownPayment operation.
 	//
 	// Undoes the receipt of a down payment not cleared against an invoice (status `reversed`, final): the
@@ -13288,6 +13439,20 @@ type Handler interface {
 	//
 	// PATCH /v1/credit-limits/{id}
 	UpdateCreditLimit(ctx context.Context, req *CustomerCreditLimitUpdate, params UpdateCreditLimitParams) (UpdateCreditLimitRes, error)
+	// UpdateCreditLossMatrix implements updateCreditLossMatrix operation.
+	//
+	// Changes a company's provision matrix (ADR-0063 As built V020), as a person accepts or changes a
+	// proposal (`getCreditLossRateProposal`). JSON Merge Patch (RFC 7396): absent fields are unchanged;
+	// `aging_days`, `rates` and `groups` each replace the matrix's as a whole (`groups: []` leaves every
+	// customer to `rates`). The matrix that results is validated as `createCreditLossMatrix` validates
+	// one, with the same refusals: changing `aging_days` needs `rates`, and every group's, for the new
+	// buckets. The matrix is written again at the next version; runs computed before keep the rates they
+	// used. It is read under its row lock at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`); an audit record and CreditLossMatrixChanged are written with it. A
+	// retry with the same `Idempotency-Key` answers the changed matrix. Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/credit-loss-matrices/{legal_entity_id}
+	UpdateCreditLossMatrix(ctx context.Context, req *CreditLossMatrixUpdate, params UpdateCreditLossMatrixParams) (UpdateCreditLossMatrixRes, error)
 	// UpdateCustomerInvoice implements updateCustomerInvoice operation.
 	//
 	// Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice`

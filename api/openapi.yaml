@@ -38239,6 +38239,594 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/credit-loss-matrices:
+    post:
+      operationId: createCreditLossMatrix
+      tags:
+        - receivables
+      summary: Set up a company's provision matrix for expected credit losses
+      description: "Sets up a company's provision matrix for the allowance for expected credit losses on its trade receivables (ADR-0063 As built V020; IFRS 9's simplified approach, product owner 2026-12-21): the aging buckets (`aging_days`, as `getReceivablesAging` takes them; 30, 60 and 90 by default) and a loss rate per bucket, for every customer in no group (`rates`), and optionally groups of customers with rates of their own (`groups`). No rate is shipped: the company sets every one, from its own judgement or from the proposal its write-offs give (`getCreditLossRateProposal`). A bucket's rate applies to what its customers owe in that bucket on a run's key date (`createCreditLossRun`). One matrix per company: a second is refused (409 `receivables.credit_loss_matrix_exists`; change it with `updateCreditLossMatrix`). Buckets' days that do not ascend are refused (422 `receivables.invalid_aging_days` naming `aging_days`); a rate above 100, or a rate list without exactly one rate per bucket (`aging_days` and two more: not due and past the last day), is refused (422 `receivables.invalid_loss_rate` naming the list or the rate); a group code or a customer given twice is refused (422 `receivables.duplicate_loss_group` naming it); a customer id that names no business partner is refused (422 `request.reference_not_found` naming it), as is a company the caller may not act in (naming `legal_entity_id`). An audit record and CreditLossMatrixChanged are written with it. A retry with the same `Idempotency-Key` answers the matrix set up. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - receivables.credit_loss_matrix_exists
+        - receivables.duplicate_loss_group
+        - receivables.invalid_aging_days
+        - receivables.invalid_loss_rate
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The company's provision matrix.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditLossMatrixCreate"
+            examples:
+              with_a_group:
+                summary: Rates for every customer and a group of public bodies
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  aging_days: [30, 60, 90]
+                  rates: ["0.300", "1.500", "6.000", "20.000", "55.000"]
+                  groups:
+                    - code: PUBLIC
+                      name: Public bodies
+                      rates: ["0.100", "0.500", "1.000", "5.000", "20.000"]
+                      customer_ids: ["01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e21"]
+      responses:
+        "201":
+          description: "Created; the company's matrix."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossMatrix"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-matrices/{legal_entity_id}":
+    get:
+      operationId: getCreditLossMatrix
+      tags:
+        - receivables
+      summary: Get a company's provision matrix for expected credit losses
+      description: "A company's provision matrix (ADR-0063 As built V020) at its current version: its buckets, the rate of each for customers in no group, and its groups with their rates and customers by number and name. A company without one, or one the caller may not act in, is not found (404)."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - name: legal_entity_id
+          in: path
+          required: true
+          description: The company whose matrix it is.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The company's matrix.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossMatrix"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateCreditLossMatrix
+      tags:
+        - receivables
+      summary: Change a company's provision matrix for expected credit losses
+      description: "Changes a company's provision matrix (ADR-0063 As built V020), as a person accepts or changes a proposal (`getCreditLossRateProposal`). JSON Merge Patch (RFC 7396): absent fields are unchanged; `aging_days`, `rates` and `groups` each replace the matrix's as a whole (`groups: []` leaves every customer to `rates`). The matrix that results is validated as `createCreditLossMatrix` validates one, with the same refusals: changing `aging_days` needs `rates`, and every group's, for the new buckets. The matrix is written again at the next version; runs computed before keep the rates they used. It is read under its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`); an audit record and CreditLossMatrixChanged are written with it. A retry with the same `Idempotency-Key` answers the changed matrix. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - receivables.duplicate_loss_group
+        - receivables.invalid_aging_days
+        - receivables.invalid_loss_rate
+        - request.version_mismatch
+      parameters:
+        - name: legal_entity_id
+          in: path
+          required: true
+          description: The company whose matrix it is.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the company's matrix.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/CreditLossMatrixUpdate"
+            examples:
+              rates:
+                summary: The proposal's rates accepted, the last bucket's raised
+                value:
+                  rates: ["0.250", "1.800", "7.500", "18.000", "60.000"]
+      responses:
+        "200":
+          description: The matrix after the change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossMatrix"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/credit-loss-rate-proposal:
+    get:
+      operationId: getCreditLossRateProposal
+      tags:
+        - receivables
+      summary: Propose loss rates from a company's write-off history
+      description: "Historical loss rates per aging bucket from the company's own write-offs (ADR-0063 As built V020), for a person to accept or change in the matrix (`updateCreditLossMatrix`); nothing is written. The customer items open on `cohort_date` (as `getReceivablesAging` with `open_on=key_date` reads them; a credit item and a customer down payment are left out) are put in the matrix's buckets by their days past the net due date that day, and per bucket the rate proposed is what dispute cases resolved by a write-off (`resolveDisputeCase`, posted after `cohort_date` and on or before `observed_until`) wrote off of those items, in percent of what was left of them on the cohort date, rounded half away from zero to three places: an item counts at what it was booked at less what write-offs posted on or before the cohort date took of it (one written off whole is not in the cohort), and a later write-off counts at most that. A row per group of the matrix, its customers as the matrix has them now, and a row for every other customer; a bucket that held nothing proposes no rate. Without a matrix the buckets are 30, 60 and 90 days and there is one row. A cohort date outside the years 1900 to 2999 is refused (422 `receivables.key_date_out_of_range` naming `cohort_date`), as is an `observed_until` not after it (422 `receivables.invalid_observation`), a company the caller may not act in (422 `request.reference_not_found`), and without `observed_until` before the configuration is set up (409 `config.not_bootstrapped`)."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - config.not_bootstrapped
+        - receivables.amount_too_large
+        - receivables.invalid_observation
+        - receivables.key_date_out_of_range
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: The company whose write-offs give the rates.
+          schema:
+            type: string
+            format: uuid
+        - name: cohort_date
+          in: query
+          required: true
+          description: "The day whose open items are the history: their buckets that day, and what was written off of them after it."
+          schema:
+            type: string
+            format: date
+        - name: observed_until
+          in: query
+          required: false
+          description: "The last day whose write-offs count; the company's today by default. After `cohort_date`."
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The proposed rates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRateProposal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/credit-loss-runs:
+    get:
+      operationId: listCreditLossRuns
+      tags:
+        - receivables
+      summary: List expected credit loss runs
+      description: "The expected credit loss runs of the companies the caller may act in (ADR-0063 As built V020), each as `getCreditLossRun` gives it. Filtered by company. Sortable by: `key_date` (default, the latest first)."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRunPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCreditLossRun
+      tags:
+        - receivables
+      summary: Compute the allowance for expected credit losses on a key date
+      description: "Computes a company's allowance for expected credit losses on a key date by its provision matrix (ADR-0063 As built V020) and keeps it as a run in status `computed`; nothing is posted. The items are the customer items open on the key date (as `getReceivablesAging` with `open_on=key_date` reads them, in the company's currency as booked), customer down payments left out. Per customer, each debit item falls in the bucket of its days past its net due date on the key date (one due that day is not due); the customer's credit items (credit memos, payments on account, write-offs not cleared) are set against its debit items from the oldest bucket to the newest, and a customer whose credits exceed its debits leaves the excess aside. What is left in a bucket times the rate of the customer's group, or of the matrix for a customer in none, is the bucket's allowance, rounded half away from zero to the minor unit. The run keeps the matrix version and buckets it used and a line per customer and bucket (`listCreditLossRunCustomers`); a later change of the matrix does not change it. Runs are repeatable: every call computes a new run. A company without a matrix is refused (422 `receivables.no_credit_loss_matrix`), as is a key date outside the years 1900 to 2999 (422 `receivables.key_date_out_of_range` naming `key_date`), amounts out of range (422 `receivables.amount_too_large`) and a company the caller may not act in (422 `request.reference_not_found`). An audit record and CreditLossRunChanged are written with it. A retry with the same `Idempotency-Key` answers the run computed. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - receivables.amount_too_large
+        - receivables.key_date_out_of_range
+        - receivables.no_credit_loss_matrix
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The company and the key date.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditLossRunCreate"
+            examples:
+              year_end:
+                summary: A company's run at its year end
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  key_date: "2026-12-31"
+      responses:
+        "201":
+          description: "Created; the run with its totals."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}":
+    get:
+      operationId: getCreditLossRun
+      tags:
+        - receivables
+      summary: Get an expected credit loss run
+      description: "One expected credit loss run (ADR-0063 As built V020) with its company's code and name, its key date, its status, the matrix version and buckets it used, its totals and its totals per bucket. Its customers' lines are read with `listCreditLossRunCustomers`. One of a company the caller may not act in is not found (404), as one that does not exist."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}/customers":
+    get:
+      operationId: listCreditLossRunCustomers
+      tags:
+        - receivables
+      summary: List an expected credit loss run's customers and their lines
+      description: "The customers of an expected credit loss run (ADR-0063 As built V020), by customer id, each with its group, its totals and its lines: per bucket its debit items, the credit set against them, what is left, the rate and the allowance. One of a company the caller may not act in is not found (404)."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of the run's customers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRunCustomerPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}:post":
+    post:
+      operationId: postCreditLossRun
+      tags:
+        - receivables
+      summary: Post an expected credit loss run
+      description: "Posts a computed expected credit loss run (ADR-0063 As built V020): only the change of the allowance is posted, from the allowance of the company's run in force (the run posted last and not reversed; none for the company's first run, an allowance of zero) to the run's own, on the run's key date, in the company's currency: an increase debits the impairment loss account (`account_determination.credit_loss_expense`) and credits the allowance account (`credit_loss_allowance`), a decrease the other way round, and a change of zero posts no entry. The run becomes the company's run in force (`posted`, with `posting`) and the run it was posted against `superseded`. The key date's period must be open in every ledger the company keeps, for a change of zero too (409 `ledger.period_not_open`). Refused: a run not computed (409 `receivables.credit_loss_run_not_computed`), a key date before the run in force's (409 `receivables.credit_loss_run_out_of_order`; one on the same day is posted against it), a company whose configuration names no credit loss accounts (409 `receivables.no_credit_loss_accounts`), a version the client did not read (`If-Match`, 412 `request.version_mismatch`). The company's runs are held while a run is posted or reversed, so two of one company follow one another. A run of a company the caller cannot act in is answered as missing (404). What the ledger refuses of the entry refuses the posting. Audited and published as CreditLossRunChanged, for the run and for the run it supersedes. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.currency_mismatch
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_tax_code
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.ledger_not_kept
+        - ledger.ledger_or_group
+        - ledger.ledger_specific_reconciliation
+        - ledger.legal_entity_not_active
+        - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
+        - ledger.no_fx_account
+        - ledger.no_gr_ir_account
+        - ledger.no_tax_rate
+        - ledger.output_tax_mismatch
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.rate_not_recordable
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.tax_base_inconsistent
+        - ledger.tax_base_mismatch
+        - ledger.tax_base_not_import
+        - ledger.tax_code_components
+        - ledger.tax_code_off_leading
+        - ledger.tax_date_in_return
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unbalanced
+        - ledger.unknown_currency
+        - ledger.unknown_ledger
+        - ledger.unknown_ledger_group
+        - ledger.unknown_tax_code
+        - ledger.unknown_unit
+        - ledger.zero_amount
+        - ledger.zero_tax_base
+        - receivables.credit_loss_run_not_computed
+        - receivables.credit_loss_run_out_of_order
+        - receivables.no_credit_loss_accounts
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The run, posted."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}:reverse":
+    post:
+      operationId: reverseCreditLossRun
+      tags:
+        - receivables
+      summary: Reverse an expected credit loss run
+      description: "Reverses the company's expected credit loss run in force (ADR-0063 As built V020): its entry is reversed through the ledger on the run's key date, so the period must still be open in every ledger the company keeps (409 `ledger.period_not_open`); a run that posted a change of zero has no entry to reverse, and is held to the period all the same. The run is kept, `reversed`, with who reversed it, when and why (`reversal`), and the run it superseded is in force again, so the ledger's allowance is that run's and the company's next run is posted against it. Only the run in force is reversed (409 `receivables.credit_loss_run_not_in_force` for a run computed, superseded or reversed: the later runs are reversed first), at the version the client read (`If-Match`, 412 `request.version_mismatch`). `reason` is a text of 1 to 200 characters, not white space alone (422 `request.validation_failed`). A run of a company the caller cannot act in is answered as missing (404). What the ledger refuses of the reversal refuses it. Audited and published as CreditLossRunChanged, for the run and for the run back in force. Human-only (`x-agent: false`)."
+      x-permission: receivables.credit_loss.write
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.already_reversed
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cannot_reverse_reversal
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_cleared
+        - ledger.entry_is_copy
+        - ledger.entry_owned_elsewhere
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.legal_entity_not_active
+        - ledger.no_fiscal_period
+        - ledger.no_price_difference_account
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_unit
+        - receivables.credit_loss_run_not_in_force
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the run is reversed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditLossRunReverse"
+            examples:
+              paid_after_key_date:
+                summary: A customer paid after the key date
+                value:
+                  reason: A large customer paid after the key date; the year end is run again.
+      responses:
+        "200":
+          description: "The run, reversed."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/credit-loss-runs/{id}/report":
+    get:
+      operationId: getCreditLossRunReport
+      tags:
+        - receivables
+      summary: Read an expected credit loss run's report
+      description: "The report of an expected credit loss run (ADR-0063 As built V020), computed on read from what the run keeps: the company by code and name, the provision matrix as the run applied it (its version and buckets), the run's totals, a row per bucket and rate group (customers in no group first, then by group code) with its customers, debit items, the credit set against them, the base, the rate and the allowance, the rows adding up to the run's totals; and the movement of the allowance: from the run it was posted against (`previous_*`, absent for the company's first run) to the run's own, and the change, posted (`posted` true) or, for a computed run, what posting it now would post against the company's run in force (`posted` false; a run whose key date is before the run in force's is not posted). One of a company the caller may not act in is not found (404)."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The run's report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLossRunReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/customer-account-statement:
     get:
       operationId: getCustomerAccountStatement
@@ -84766,6 +85354,400 @@ components:
         days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date (the document date, by `aging_basis`); absent on the last overdue bucket.", readOnly: true}
         item_count: {type: integer, format: int64, minimum: 0, description: "How many open items the bucket holds.", readOnly: true}
         amount: {$ref: "#/components/schemas/Money", description: "The items' amounts in local currency, added up; 0 for an empty bucket."}
+    CreditLossRate:
+      type: object
+      description: "A bucket of a provision matrix and its loss rate (ADR-0063 As built V020)."
+      required: [bucket, rate_percent]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [not_due, overdue]
+          description: "`not_due`: due on the key date or later; `overdue`: from `days_from` to `days_to` days past the net due date (the last bucket without `days_to`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        days_from: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's first day past the net due date.", readOnly: true}
+        days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date; absent on the last bucket.", readOnly: true}
+        rate_percent: {type: string, pattern: "^[0-9]{1,3}\\.[0-9]{3}$", description: "The share of what customers owe in the bucket expected to be lost, in percent with three places.", readOnly: true}
+    CreditLossGroupCustomer:
+      type: object
+      description: "A customer in a group of a provision matrix."
+      required: [customer_id, customer_number, customer_name]
+      properties:
+        customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
+        customer_number: {type: string, description: "The customer's number.", readOnly: true}
+        customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+    CreditLossGroup:
+      type: object
+      description: "A group of customers with loss rates of its own (ADR-0063 As built V020)."
+      required: [code, name, rates, customers]
+      properties:
+        code: {type: string, description: "The group's code, unique in its matrix.", readOnly: true}
+        name: {type: string, description: "The group's name.", readOnly: true}
+        rates:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRate"}
+          description: "The group's rate per bucket, in the matrix's buckets' order."
+          readOnly: true
+        customers:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossGroupCustomer"}
+          description: "The customers in the group, by customer number."
+          readOnly: true
+    CreditLossMatrix:
+      type: object
+      description: "A company's provision matrix for the allowance for expected credit losses on its trade receivables (ADR-0063 As built V020; IFRS 9's simplified approach): its aging buckets and a loss rate per bucket for every customer in no group, and its groups of customers with rates of their own."
+      required: [legal_entity_id, company_code, company_name, aging_days, rates, groups, version, created_at, created_by, updated_at, updated_by]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose matrix it is.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        aging_days:
+          type: array
+          items: {type: integer, format: int32}
+          description: "The overdue buckets' last days, ascending, as `getReceivablesAging` takes them."
+          readOnly: true
+        rates:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRate"}
+          description: "The rate per bucket of every customer in no group: not due, each overdue bucket to its last day, and past the last day."
+          readOnly: true
+        groups:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossGroup"}
+          description: "The groups of customers with rates of their own, by code; empty when there are none."
+          readOnly: true
+        version: {type: integer, format: int32, minimum: 1, description: "The matrix's version: 1 when set up, one more at every change.", readOnly: true}
+        created_at: {type: string, format: date-time, description: "When the matrix was set up.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who set it up.", readOnly: true}
+        updated_at: {type: string, format: date-time, description: "When it was last changed.", readOnly: true}
+        updated_by: {type: string, format: uuid, description: "Who last changed it.", readOnly: true}
+    CreditLossGroupInput:
+      type: object
+      description: "A group of customers with loss rates of its own."
+      required: [code, name, rates, customer_ids]
+      additionalProperties: false
+      properties:
+        code: {type: string, pattern: "^[A-Z0-9][A-Z0-9_-]{0,19}$", description: "The group's code, unique in the matrix: upper-case letters, digits, `_` and `-`, at most 20."}
+        name: {type: string, minLength: 1, maxLength: 100, pattern: "^\\S(.*\\S)?$", description: "The group's name."}
+        rates:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items: {type: string, pattern: "^[0-9]{1,3}(\\.[0-9]{1,3})?$", description: "A loss rate in percent, 0 to 100, at most three places."}
+          description: "A rate per bucket, as the matrix's `rates`."
+        customer_ids:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {type: string, format: uuid}
+          description: "The customers in the group (business partner ids); a customer is in one group at most."
+    CreditLossMatrixCreate:
+      type: object
+      description: "Set up a company's provision matrix."
+      required: [legal_entity_id, rates]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company: a legal entity the caller may act in, without a matrix yet."}
+        aging_days:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: {type: integer, format: int32, minimum: 1, maximum: 3650}
+          description: "The overdue buckets' last days, ascending; 30, 60 and 90 by default."
+        rates:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items: {type: string, pattern: "^[0-9]{1,3}(\\.[0-9]{1,3})?$", description: "A loss rate in percent, 0 to 100, at most three places."}
+          description: "A rate per bucket, for every customer in no group, in the buckets' order: not due, each overdue bucket to its last day, and past the last day (so one more than `aging_days` has, and one more again)."
+        groups:
+          type: array
+          maxItems: 20
+          items: {$ref: "#/components/schemas/CreditLossGroupInput"}
+          description: "Groups of customers with rates of their own; none by default."
+    CreditLossMatrixUpdate:
+      type: object
+      description: "Change a company's provision matrix; absent fields are unchanged, each given one replaces the matrix's."
+      additionalProperties: false
+      properties:
+        aging_days:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: {type: integer, format: int32, minimum: 1, maximum: 3650}
+          description: "The overdue buckets' last days, ascending."
+        rates:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items: {type: string, pattern: "^[0-9]{1,3}(\\.[0-9]{1,3})?$", description: "A loss rate in percent, 0 to 100, at most three places."}
+          description: "A rate per bucket for every customer in no group, as `createCreditLossMatrix` takes them."
+        groups:
+          type: array
+          maxItems: 20
+          items: {$ref: "#/components/schemas/CreditLossGroupInput"}
+          description: "The groups as a whole; `[]` for none."
+    CreditLossProposalBucket:
+      type: object
+      description: "A bucket of a loss rate proposal: what was open in it on the cohort date and what was written off of that since."
+      required: [bucket, item_count, open_amount, written_off_amount]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [not_due, overdue]
+          description: "As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        days_from: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's first day past the net due date.", readOnly: true}
+        days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date; absent on the last bucket.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 0, description: "The debit items in the bucket on the cohort date.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What was left of them on the cohort date after earlier write-offs, in the company's currency."}
+        written_off_amount: {$ref: "#/components/schemas/Money", description: "What write-offs posted after the cohort date and on or before `observed_until` wrote off of them, each item's at most what was left of it on the cohort date."}
+        proposed_rate_percent: {type: string, pattern: "^[0-9]{1,3}\\.[0-9]{3}$", description: "`written_off_amount` in percent of `open_amount`, rounded half away from zero to three places; absent when the bucket held nothing.", readOnly: true}
+        current_rate_percent: {type: string, pattern: "^[0-9]{1,3}\\.[0-9]{3}$", description: "The bucket's rate in the matrix now, for the row's group or for customers in none; absent without a matrix.", readOnly: true}
+    CreditLossProposalRow:
+      type: object
+      description: "The proposal for a group of the matrix, or, without `group_code`, for every customer in no group."
+      required: [customer_count, buckets]
+      properties:
+        group_code: {type: string, description: "The group's code; absent on the row of customers in no group.", readOnly: true}
+        group_name: {type: string, description: "The group's name; absent on the row of customers in no group.", readOnly: true}
+        customer_count: {type: integer, format: int32, minimum: 0, description: "The customers with debit items open on the cohort date in the row.", readOnly: true}
+        buckets:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossProposalBucket"}
+          description: "Every bucket of the matrix, in its order."
+          readOnly: true
+    CreditLossRateProposal:
+      type: object
+      description: "Loss rates proposed from a company's write-off history (ADR-0063 As built V020): nothing is written."
+      required: [legal_entity_id, company_code, company_name, currency, cohort_date, observed_until, aging_days, rows]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), of every amount.", readOnly: true}
+        cohort_date: {type: string, format: date, description: "The day whose open items are the history.", readOnly: true}
+        observed_until: {type: string, format: date, description: "The last day whose write-offs count.", readOnly: true}
+        aging_days:
+          type: array
+          items: {type: integer, format: int32}
+          description: "The buckets' last days: the matrix's, or 30, 60 and 90 without one."
+          readOnly: true
+        matrix_version: {type: integer, format: int32, minimum: 1, description: "The version of the matrix whose buckets and groups were used; absent without a matrix.", readOnly: true}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossProposalRow"}
+          description: "The row of customers in no group first, then a row per group by code."
+          readOnly: true
+    CreditLossRunCreate:
+      type: object
+      description: "Compute a company's allowance for expected credit losses on a key date."
+      required: [legal_entity_id, key_date]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company: a legal entity the caller may act in, with a provision matrix."}
+        key_date: {type: string, format: date, description: "The date whose open customer items are provided for, a period's last day as a rule."}
+    CreditLossRunBucket:
+      type: object
+      description: "A bucket of a run: its lines' sums."
+      required: [bucket, item_count, open_amount, credit_applied, base_amount, allowance]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [not_due, overdue]
+          description: "As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        days_from: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's first day past the net due date.", readOnly: true}
+        days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date; absent on the last bucket.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 0, description: "The debit items in the bucket.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What the debit items were booked at."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The customers' credit items set against them."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is left: `open_amount` less `credit_applied`."}
+        allowance: {$ref: "#/components/schemas/Money", description: "The allowance its lines' rates give."}
+    CreditLossRun:
+      description: "A run of the allowance for expected credit losses (ADR-0063 As built V020): a company's customer items open on a key date, provided for by its provision matrix."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, company_code, company_name, key_date, status, matrix_version, aging_days, currency, customer_count, item_count, open_amount, credit_applied, base_amount, allowance, buckets]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            key_date: {type: string, format: date, description: "The date whose open customer items the run provides for.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [computed, posted, superseded, reversed]
+              description: "`computed`: the allowance is computed and nothing is posted; `posted`: the company's run in force, whose allowance the ledger holds; `superseded`: posted, and a later run posted against it; `reversed`: its posting reversed. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            matrix_version: {type: integer, format: int32, minimum: 1, description: "The version of the company's matrix the run used.", readOnly: true}
+            aging_days:
+              type: array
+              items: {type: integer, format: int32}
+              description: "The buckets' last days the run used."
+              readOnly: true
+            currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), of every amount.", readOnly: true}
+            customer_count: {type: integer, format: int32, minimum: 0, description: "The customers with debit items open on the key date.", readOnly: true}
+            item_count: {type: integer, format: int32, minimum: 0, description: "Their debit items.", readOnly: true}
+            open_amount: {$ref: "#/components/schemas/Money", description: "What the debit items were booked at."}
+            credit_applied: {$ref: "#/components/schemas/Money", description: "The customers' credit items set against them."}
+            base_amount: {$ref: "#/components/schemas/Money", description: "What is provided for: `open_amount` less `credit_applied`."}
+            allowance: {$ref: "#/components/schemas/Money", description: "The allowance for expected credit losses on the key date."}
+            buckets:
+              type: array
+              items: {$ref: "#/components/schemas/CreditLossRunBucket"}
+              description: "Every bucket of the run, in its order, with its lines' sums."
+              readOnly: true
+            posting: {$ref: "#/components/schemas/CreditLossRunPosting"}
+            reversal: {$ref: "#/components/schemas/CreditLossRunReversal"}
+    CreditLossRunPosting:
+      type: object
+      description: "How a run was posted (`postCreditLossRun`); absent while it is computed."
+      readOnly: true
+      required: [previous_allowance, change, posted_at, posted_by]
+      properties:
+        previous_run_id: {type: string, format: uuid, description: "The run in force it was posted against; absent for the company's first.", readOnly: true}
+        previous_key_date: {type: string, format: date, description: "That run's key date.", readOnly: true}
+        previous_allowance: {$ref: "#/components/schemas/Money", description: "That run's allowance; zero for the company's first."}
+        change: {$ref: "#/components/schemas/Money", description: "What was posted: the run's allowance less `previous_allowance`; negative for a decrease."}
+        journal_entry_id: {type: string, format: uuid, description: "The entry posting the change, on the key date; absent for a change of zero.", readOnly: true}
+        journal_entry_number: {type: string, description: "Its document number.", readOnly: true}
+        posted_at: {type: string, format: date-time, description: "When it was posted.", readOnly: true}
+        posted_by: {type: string, format: uuid, description: "Who posted it.", readOnly: true}
+    CreditLossRunReversal:
+      type: object
+      description: "How a run was reversed (`reverseCreditLossRun`); absent unless it is."
+      readOnly: true
+      required: [reason, reversed_at, reversed_by]
+      properties:
+        journal_entry_id: {type: string, format: uuid, description: "The entry reversing the posting's, on the key date; absent when the posting posted none.", readOnly: true}
+        journal_entry_number: {type: string, description: "Its document number.", readOnly: true}
+        reason: {type: string, description: "Why it was reversed; not in the event or the audit record.", readOnly: true}
+        reversed_at: {type: string, format: date-time, description: "When it was reversed.", readOnly: true}
+        reversed_by: {type: string, format: uuid, description: "Who reversed it.", readOnly: true}
+    CreditLossRunReverse:
+      type: object
+      description: Reverse an expected credit loss run.
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 200, description: "Why the run is reversed: a text, not white space alone (422 `request.validation_failed` naming `reason`). Kept with the run (`reversal.reason`); not in the event or the audit record."}
+      examples:
+        - reason: A large customer paid after the key date; the year end is run again.
+    CreditLossRunReport:
+      type: object
+      description: "An expected credit loss run's report: the matrix as the run applied it and the allowance's movement."
+      required: [credit_loss_run_id, legal_entity_id, company_code, company_name, key_date, status, matrix_version, aging_days, currency, customer_count, item_count, open_amount, credit_applied, base_amount, rows, allowance, change, posted]
+      properties:
+        credit_loss_run_id: {type: string, format: uuid, description: "The run.", readOnly: true}
+        legal_entity_id: {type: string, format: uuid, description: "Its company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        key_date: {type: string, format: date, description: "Its key date.", readOnly: true}
+        status:
+          type: string
+          x-extensible-enum: [computed, posted, superseded, reversed]
+          description: "The run's status, as `CreditLossRun`'s. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        matrix_version: {type: integer, format: int32, minimum: 1, description: "The version of the company's matrix the run applied.", readOnly: true}
+        aging_days:
+          type: array
+          items: {type: integer, format: int32}
+          description: "The buckets' last days the run used."
+          readOnly: true
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), of every amount.", readOnly: true}
+        customer_count: {type: integer, format: int32, minimum: 0, description: "The run's customers with debit items: the rows' customers, each counted once.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 0, description: "Their debit items: the sum of the rows'.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What the debit items were booked at: the sum of the rows'."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The credit set against them: the sum of the rows'."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is provided for: the sum of the rows'."}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRunReportRow"}
+          description: "A row per bucket and rate group holding a debit item, in the buckets' order, customers in no group first, then by group code."
+          readOnly: true
+        previous_run_id: {type: string, format: uuid, description: "The run the movement starts from: the one the run was posted against, or for a computed run the company's run in force; absent when there is none.", readOnly: true}
+        previous_key_date: {type: string, format: date, description: "That run's key date.", readOnly: true}
+        previous_allowance: {$ref: "#/components/schemas/Money", description: "That run's allowance; absent when there is none."}
+        allowance: {$ref: "#/components/schemas/Money", description: "The run's allowance: the sum of the rows'."}
+        change: {$ref: "#/components/schemas/Money", description: "`allowance` less `previous_allowance` (or less zero): what was posted, or what posting the run now would post."}
+        posted: {type: boolean, description: "Whether `change` was posted (the run is posted, superseded or reversed) or is what posting it now would post (computed).", readOnly: true}
+    CreditLossRunReportRow:
+      type: object
+      description: "A bucket's lines of one rate group."
+      required: [bucket, customer_count, item_count, open_amount, credit_applied, base_amount, rate_percent, allowance]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [not_due, overdue]
+          description: "As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        days_from: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's first day past the net due date.", readOnly: true}
+        days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date; absent on the last bucket.", readOnly: true}
+        group_code: {type: string, description: "The rate group; absent for customers in none.", readOnly: true}
+        customer_count: {type: integer, format: int32, minimum: 1, description: "The customers with debit items in the bucket.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 1, description: "Their debit items.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What they were booked at."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The customers' credit items set against them."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is provided for."}
+        rate_percent: {type: string, pattern: "^[0-9]{1,3}\\.[0-9]{3}$", description: "The group's rate for the bucket.", readOnly: true}
+        allowance: {$ref: "#/components/schemas/Money", description: "The row's allowance: the sum of its lines', each rounded on its own."}
+    CreditLossRunPage:
+      type: object
+      description: One page of expected credit loss runs.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRun"}
+          description: The runs on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CreditLossRunLine:
+      type: object
+      description: "A line of a run: a customer's debit items in a bucket and their allowance."
+      required: [bucket, item_count, open_amount, credit_applied, base_amount, rate_percent, allowance]
+      properties:
+        bucket:
+          type: string
+          x-extensible-enum: [not_due, overdue]
+          description: "As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        days_from: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's first day past the net due date.", readOnly: true}
+        days_to: {type: integer, format: int32, minimum: 1, description: "An overdue bucket's last day past the net due date; absent on the last bucket.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 1, description: "The customer's debit items in the bucket.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What they were booked at."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The customer's credit items set against them, from the oldest bucket on."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is left: `open_amount` less `credit_applied`."}
+        rate_percent: {type: string, pattern: "^[0-9]{1,3}\\.[0-9]{3}$", description: "The bucket's rate for the customer's group, or for customers in no group.", readOnly: true}
+        allowance: {$ref: "#/components/schemas/Money", description: "`base_amount` times `rate_percent`, rounded half away from zero to the minor unit."}
+    CreditLossRunCustomer:
+      type: object
+      description: "A customer of a run with its lines."
+      required: [customer_id, customer_number, customer_name, item_count, open_amount, credit_applied, base_amount, allowance, lines]
+      properties:
+        customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
+        customer_number: {type: string, description: "The customer's number.", readOnly: true}
+        customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+        group_code: {type: string, description: "The group of the matrix the customer was in when the run was computed; absent for none.", readOnly: true}
+        item_count: {type: integer, format: int32, minimum: 1, description: "The customer's debit items.", readOnly: true}
+        open_amount: {$ref: "#/components/schemas/Money", description: "What they were booked at."}
+        credit_applied: {$ref: "#/components/schemas/Money", description: "The customer's credit items set against them."}
+        base_amount: {$ref: "#/components/schemas/Money", description: "What is provided for."}
+        allowance: {$ref: "#/components/schemas/Money", description: "The customer's allowance, the sum of its lines'."}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRunLine"}
+          description: "A line per bucket holding a debit item, in the buckets' order."
+          readOnly: true
+    CreditLossRunCustomerPage:
+      type: object
+      description: One page of a run's customers.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CreditLossRunCustomer"}
+          description: The customers on this page, by customer id.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     ReceivablesAgingCustomer:
       type: object
       description: "A customer's row of the AR aging: its open items on the key date, in total and by bucket."

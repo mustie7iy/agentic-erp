@@ -1224,6 +1224,34 @@ func encodeCreateCreditLimitRequest(
 	return nil
 }
 
+func encodeCreateCreditLossMatrixRequest(
+	req *CreditLossMatrixCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateCreditLossRunRequest(
+	req *CreditLossRunCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateCreditMemoRequestRequest(
 	req *CreditMemoRequestCreate,
 	r *http.Request,
@@ -3922,6 +3950,20 @@ func encodeReverseAssetTransferRequest(
 	return nil
 }
 
+func encodeReverseCreditLossRunRequest(
+	req *CreditLossRunReverse,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeReverseCustomerDownPaymentRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -4500,6 +4542,20 @@ func encodeUpdateCostCenterRequest(
 
 func encodeUpdateCreditLimitRequest(
 	req *CustomerCreditLimitUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateCreditLossMatrixRequest(
+	req *CreditLossMatrixUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"

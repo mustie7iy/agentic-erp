@@ -348,6 +348,7 @@ func (v *validator) cashIn(p string, co *Company, exp int, known bool) {
 func (v *validator) operations(p string, co *Company) {
 	v.companyCash(p, co)
 	v.dunning(p, co)
+	v.creditLossAccounts(p, co)
 	v.retention(p, co)
 	v.expenseTypes(p, co)
 }
