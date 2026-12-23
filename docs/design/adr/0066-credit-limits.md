@@ -885,3 +885,11 @@ room.
   worklist. Step 143's conditional release now gives the turn back to
   Sally: with V064 an order lifted by an earlier payment counts in the
   exposure again, so its order there may be confirmed blocked.
+  Step 193 (`step_credit_recheck`, V063) runs right after step 192's
+  payment of Northwind, whose check the consumer reads from the bus a
+  moment later: batch 144's integration found it lifting an older blocked
+  order of Northwind in the middle of step 193, once Ruth had raised the
+  limit, which moved the exposure the step measures. Step 193 now starts
+  as step 202 does, Ruth releasing Northwind's orders still blocked from
+  earlier steps (`release_left_blocks`), so the check finds nothing to
+  lift.
