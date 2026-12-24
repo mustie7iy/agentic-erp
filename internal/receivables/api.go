@@ -38,6 +38,7 @@ func (e *Endpoints) references(ctx context.Context, invoices []Invoice) (referen
 	refs := references{companies: map[uuid.UUID]tenancy.Entity{}}
 	var partners, accounts, centers, entries []uuid.UUID
 	for _, v := range invoices {
+		partners = append(partners, v.SoldTo()) // the sold-to party, else the customer again
 		partners = append(partners, v.CustomerID)
 		entries = append(entries, entriesOf(v)...)
 		for _, it := range v.Items {
@@ -99,6 +100,12 @@ func toAPI(v Invoice, refs references) gen.CustomerInvoice {
 		NetDueDate: apitypes.OptDate(v.NetDueDate), JournalEntryID: apitypes.OptUUID(v.EntryID),
 		SourceDocumentID: apitypes.OptUUID(v.SourceDocumentID), SourceDocumentNumber: apitypes.OptString(v.SourceDocumentNumber),
 		CancellationReason: apitypes.OptString(v.CancellationReason), Items: make([]gen.CustomerInvoiceItem, len(v.Items))}
+	if v.SoldToID != nil { // sold to another party than the payer it is posted to (ADR-0067 As built V251 billing)
+		soldTo := refs.partners[*v.SoldToID]
+		out.SoldToID.SetTo(*v.SoldToID)
+		out.SoldToNumber.SetTo(soldTo.Number)
+		out.SoldToName.SetTo(soldTo.Name)
+	}
 	if v.EntryID != nil { // posted: its entry's year and number are known with it
 		out.JournalEntryYear.SetTo(int32(*v.EntryYear))
 		out.JournalEntryNumber.SetTo(refs.entries[*v.EntryID])

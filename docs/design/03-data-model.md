@@ -5376,7 +5376,12 @@ erDiagram
   the date of supply a source document gave, never after its invoice
   date and only on an invoice entered from a source document
   (`customer_invoice_tax_date`); null: the invoice date is its tax
-  date. The application does not update it. `gross_amount = net_amount + tax_amount`
+  date. The application does not update it. Its `sold_to_id` (V251
+  billing, migrations 000682 and 000683) is the party a source document
+  sold to when another, its `customer_id`, pays it: never the customer
+  itself and only on an invoice from a source document
+  (`customer_invoice_sold_to`); null: the customer is the party sold to.
+  The application does not update it. `gross_amount = net_amount + tax_amount`
   (`customer_invoice_totals`). The number is unique per company
   (`customer_invoice_number_once`). The kind is `invoice` alone
   (`customer_invoice_kind_check`), which T75d widens (`credit_memo`) and
@@ -6824,7 +6829,16 @@ erDiagram
   application. The list reads a company's
   documents by date, a customer's and an order's
   (`billing_document_by_date`, `billing_document_by_customer`,
-  `billing_document_by_order`).
+  `billing_document_by_order`). V251 billing (migrations 000682 and 000683;
+  ADR-0067 As built V251 billing) adds `bill_to_id` and `payer_id`, the
+  order's bill-to party and payer when the document was created, both or
+  neither (`billing_document_parties`; neither on a row written before,
+  read as the customer), and an insert naming them must name its order's
+  (`billing_document_parties_of_order`, a trigger); the application does
+  not update them. The credit exposure reads a company's confirmed
+  orders by payer (`sales_order_by_payer` on `sales.sales_order`:
+  `tenant_id, legal_entity_id, coalesce(payer_id, customer_id)` where
+  `status = 'confirmed'`).
 - `sales.billing_document_item`: a quantity and an amount above zero
   (`billing_document_item_quantity_positive`,
   `billing_document_item_net_positive`) of an item of the document's own

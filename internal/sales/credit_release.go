@@ -185,8 +185,9 @@ func claimPayment(ctx context.Context, tx pgx.Tx, ev payment) (bool, error) {
 	return tag.RowsAffected() == 1, nil
 }
 
-// releaseWithin checks the customer's orders blocked for credit in the
-// company again, the longest blocked first (the worklist's order, by id
+// releaseWithin checks the orders blocked for credit in the company that
+// the customer pays for (its own, unless they name another payer, and
+// those naming it as their payer; V251 billing) again, the longest blocked first (the worklist's order, by id
 // at the same instant), each as a change checks a blocked order
 // (blockedCheck): one within the limit has its block lifted and counts in
 // the exposure the next is checked against; the first one over it stops
@@ -198,13 +199,12 @@ func claimPayment(ctx context.Context, tx pgx.Tx, ev payment) (bool, error) {
 // the orders lifted before it staying lifted; an error is the database's.
 func (e *Endpoints) releaseWithin(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le tenancy.Entity, customer uuid.UUID,
 	ev payment) (*problem.Problem, error) {
-	rows, _ := tx.Query(ctx, `SELECT id FROM sales.sales_order WHERE legal_entity_id = $1 AND customer_id = $2 AND status = 'confirmed'
-		AND credit_block = 'blocked' ORDER BY credit_blocked_at, id FOR UPDATE`, le.ID, customer)
+	rows, _ := tx.Query(ctx, `SELECT id FROM sales.sales_order WHERE legal_entity_id = $1 AND coalesce(payer_id, customer_id) = $2
+		AND status = 'confirmed' AND credit_block = 'blocked' ORDER BY credit_blocked_at, id FOR UPDATE`, le.ID, customer)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
 		return nil, fmt.Errorf("sales: orders of customer %s blocked for credit: %w", customer, err)
 	}
-	var number *string // the customer's, read at the first lift
 	for _, id := range ids {
 		o, err := loadOrder(ctx, tx, id, false) // locked above
 		if err != nil {
@@ -217,15 +217,11 @@ func (e *Endpoints) releaseWithin(ctx context.Context, tx pgx.Tx, p reqctx.Princ
 		if err != nil || c.block == Blocked {
 			return nil, err
 		}
-		if number == nil {
-			names, err := e.Partners.Names(ctx, []uuid.UUID{customer})
-			if err != nil {
-				return nil, fmt.Errorf("sales: customer %s of blocked orders: %w", customer, err)
-			}
-			n := names[customer].Number
-			number = &n
+		names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID}) // the order's customer, whom its event names: the payer may be another
+		if err != nil {
+			return nil, fmt.Errorf("sales: customer %s of blocked order %s: %w", o.CustomerID, o.DocumentNumber, err)
 		}
-		if err := lift(ctx, tx, p, o, le, *number, &c, ev); err != nil {
+		if err := lift(ctx, tx, p, o, le, names[o.CustomerID].Number, &c, ev); err != nil {
 			return nil, err
 		}
 	}

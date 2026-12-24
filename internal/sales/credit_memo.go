@@ -71,11 +71,15 @@ type CreditItem struct {
 // credits, nil for a request by amount. Kind is CreditRequest or
 // DebitRequest (V302), which charges what its items name instead.
 type CreditMemoRequest struct {
-	ID                    uuid.UUID
-	DocumentNumber        string
-	Kind                  string
-	LegalEntityID         uuid.UUID
-	CustomerID            uuid.UUID
+	ID             uuid.UUID
+	DocumentNumber string
+	Kind           string
+	LegalEntityID  uuid.UUID
+	CustomerID     uuid.UUID
+	// BillTo and Payer are the billing document's (V251 billing): the
+	// party it was addressed to and the payer whose open item its credit
+	// or debit memo corrects; the customer for a request without one.
+	BillTo, Payer         uuid.UUID
 	BillingDocumentID     *uuid.UUID
 	BillingDocumentNumber *string
 	OrderID               *uuid.UUID
@@ -162,8 +166,14 @@ type CreditInput struct {
 // document's, which nothing changes, by subqueries and a lateral one, so
 // the keyset's bare id stays the request's (as returnsSelect does), and
 // each item with what its billing item billed and what the sales order's
-// item names, or what an item without one names itself (V303).
-const requestSelect = `SELECT r.id, r.document_number, r.kind, r.legal_entity_id, r.customer_id, r.billing_document_id,
+// item names, or what an item without one names itself (V303); and the
+// billing document's bill-to party and payer, the customer for a request
+// without one (V251 billing).
+const requestSelect = `SELECT r.id, r.document_number, r.kind, r.legal_entity_id, r.customer_id,
+		coalesce((SELECT coalesce(b.bill_to_id, b.customer_id) FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id),
+			r.customer_id),
+		coalesce((SELECT coalesce(b.payer_id, b.customer_id) FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id),
+			r.customer_id), r.billing_document_id,
 		(SELECT b.document_number FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id), r.sales_order_id,
 		(SELECT o.document_number FROM sales.sales_order o WHERE o.tenant_id = r.tenant_id AND o.id = r.sales_order_id), r.returns_order_id,
 		(SELECT x.document_number FROM sales.returns_order x WHERE x.tenant_id = r.tenant_id AND x.id = r.returns_order_id),
@@ -196,7 +206,7 @@ func (r CreditMemoRequest) v1() bool { return r.BillingDocumentID != nil && r.Ki
 
 // columns are where a row of requestSelect is scanned to, in its order.
 func (r *CreditMemoRequest) columns() []any {
-	return []any{&r.ID, &r.DocumentNumber, &r.Kind, &r.LegalEntityID, &r.CustomerID, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
+	return []any{&r.ID, &r.DocumentNumber, &r.Kind, &r.LegalEntityID, &r.CustomerID, &r.BillTo, &r.Payer, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
 		&r.OrderNumber, &r.ReturnsOrderID, &r.ReturnsOrderNumber, &r.RequestDate, &r.Reason, &r.Status, &r.RejectionReason, &r.Currency,
 		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Cancellation, &r.CreditTax, &r.EventDate,
 		&r.TaxDocumentDeadline, &r.OriginalSupplyDate, &r.TaxRateDate, &r.TaxReportingPeriod, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}

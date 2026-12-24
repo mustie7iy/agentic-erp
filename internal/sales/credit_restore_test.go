@@ -221,3 +221,25 @@ func (e env) reported(t *testing.T, entry any) {
 		t.Fatal(err)
 	}
 }
+
+// TestTaxInvoiceKeepsTheParties (V307b x V251 billing): the additional
+// tax invoice given back for a credit memo posted to the order's payer
+// goes to that payer and keeps the customer as the party sold to, as the
+// credit memo does, so it clears against the credit memo's open item.
+func TestTaxInvoiceKeepsTheParties(t *testing.T) {
+	e := memoSetup(t)
+	billTo := e.partner(t, "BP70000012", "Northwind Accounts", "active", "customer")
+	payer := e.partner(t, "BP70000013", "Northwind Holdings", "active", "customer")
+	e.companyData(t, payer, e.DE, "NT30")
+	e.Must(201, "POST", "/v1/customer-sales-data", e.withFunctions(e.customer, party("bill_to", billTo, false), party("payer", payer, false)), "")
+	_, doc, _ := e.postedOrder(t, []string{e.item(line{quantity: "3", code: "A1"})}, "1 3 EA")
+	id := e.approvedRequest(t, byAmount(doc, "Goodwill", "1 20.00"))["id"].(string)
+	posted, _ := e.Must(200, "POST", creditPosting(id), `{"posting_date": "2026-03-12"}`, `"2"`)
+	fields(t, e.creditMemoOf(t, posted), map[string]any{"customer_id": payer.String(), "sold_to_id": e.customer.String()})
+	got, _ := e.Must(200, "POST", creditCancelling(id), `{"reason": "Wrong customer", "posting_date": "2026-04-02", "issued_to_customer": true}`, `"3"`)
+	tax, _ := e.Must(200, "GET", "/v1/customer-invoices/"+got["cancellation_invoice_id"].(string), "", "")
+	fields(t, tax, map[string]any{"kind": "debit_memo", "customer_id": payer.String(), "sold_to_id": e.customer.String()})
+	if items := e.openItemsOf(t, payer); items != "35.70 EUR" {
+		t.Errorf("the payer's open items: got %q, want the invoice's 35.70 EUR alone", items)
+	}
+}

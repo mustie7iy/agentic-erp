@@ -3683,7 +3683,8 @@ Decisions by default (for the product owner's digest):
    order's customer and its open item is the customer's. Billing the
    bill-to party and posting the open item to the payer change
    receivables, the credit exposure and dunning, so they are a slice of
-   their own (tracker), which the credit lane's work touches.
+   their own (tracker), which the credit lane's work touches (since
+   built: As built V251 billing, below).
 
 The customer's sales data are read without a lock: an order created
 while the set changes takes the set before or after the change, and its
@@ -4432,3 +4433,84 @@ names `createCreditMemoRequest`, `postCreditMemoRequest`,
 `cancelCreditMemoRequest`, `createCustomerInvoice` and
 `postCustomerInvoice` (`TestNever`), and the operations are `x-agent:
 false` in the contract.
+
+### As built V251 billing: addressed to the bill-to party, posted to the payer (migrations 000682, 000683; po:2026-12-02 · po:2026-12-20 · po:2026-12-24)
+
+The product owner's decision of 2026-12-24: "the invoice is addressed to
+the order's bill-to party, and the open item (and so the credit limit
+used) sits on the payer". It closes V251's decision 7 above.
+
+- A billing document records its order's bill-to party and payer when it
+  is created (`bill_to_id`, `payer_id`), and the response names them
+  (`bill_to`, `payer`, `SalesOrderParty`) beside the customer, who stays
+  the party sold to. Posting enters the customer invoice to the payer
+  (`receivables.Input.CustomerID`): its open item, and so the payer's
+  receivables, statements, dunning, promises, disputes, clearing and
+  refunds, are the payer's with no special case. The invoice keeps the
+  customer as its sold-to party (`receivables.customer_invoice.sold_to_id`,
+  `Invoice.SoldTo`), null when the payer is the customer.
+- Follow-on documents go to the same parties: a cancellation's credit
+  memo reverses to the customer and sold-to party of the invoice it
+  reverses (a document posted before this slice reverses to its
+  customer); a credit or debit memo request reads its billing document's
+  bill-to party and payer (`bill_to`, `payer` on `CreditMemoRequest`) and
+  posts its memo to the customer and sold-to party of the document's
+  invoice (`againstInvoice`), which are the payer and the customer unless
+  an old server posted the document during the rolling deploy. Receivables'
+  own credit memos of an invoice (a payment difference's, V012) and a
+  dispute's credit memo (collections, T86d) keep its sold-to party too,
+  as does the additional tax invoice that gives a cancelled credit memo's
+  tax back (V307b; `restore`, `TestTaxInvoiceKeepsTheParties`, integration
+  batch 146). A request without a billing document
+  (V303) has no order: its payer is its customer. No order-related down
+  payment exists to clear (down payments are receivables' own, ADR-0063).
+- Credit (ADR-0066): an order's credit check at confirmation, change,
+  release and after a payment (V064) asks for the limit and exposure of
+  its payer; the exposure's open orders are the confirmed orders the
+  partner pays (`coalesce(payer_id, customer_id)`, index
+  `sales_order_by_payer`), its open items the payer's, which billing now
+  posts there. A payment by the payer checks again the blocked orders it
+  pays for; the lifted order's SalesOrderChanged names its own customer.
+  An order whose payer is its customer behaves as before.
+- Decided by default: the credit block worklist shows each order's payer
+  (`payer_id`, `payer_number`, `payer_name`) beside its customer and is
+  filtered by payer (`payer_id`, its page token bound to it); SalesOrderCreditBlocked adds `payer_id` (ids only, as
+  SalesOrderChanged, decision 6 above); BillingDocumentChanged, Posted and
+  Cancelled add `bill_to_id`, `bill_to_number`, `payer_id`,
+  `payer_number` (numbers, never names: PO 2026-11-05), all optional.
+  The liquidity forecast's open orders (`cashOrders`) stay by customer:
+  cash planning is not credit, and it is left for the product owner.
+  Intercompany billing (S2i2) is unchanged: its documents have
+  no order parties.
+- Tax, kept as it was (no tax rule changes): the recipient whose UAE TRN
+  a supply under the reverse charge needs, the e-invoice's buyer, the FTA
+  audit file's customer and the e-invoice worklist's customer are the
+  party sold to, and revenue is analysed by it (the profitability
+  segment's customer), so every tax result is today's. To be confirmed
+  by the tax adviser: whose registration counts for the reverse charge,
+  and which party the tax invoice and e-invoice name as buyer (sold-to,
+  bill-to or payer), when they differ. The bill-to party is not yet on
+  the customer invoice or its e-invoice: its address is the billing
+  document's. A customer invoice shows its sold-to party (`sold_to_id`,
+  `sold_to_number`, `sold_to_name` on `CustomerInvoice`), its
+  `customer_id` being the payer. Bad debt relief (ADR-0049 As built batch
+  90) stays on the invoice's customer, the debtor that did not pay;
+  whether its notice goes to the party sold to is also the tax adviser's
+  question.
+- Migration 000682 (expand): `sales.billing_document.bill_to_id`,
+  `payer_id`, both or neither (`billing_document_parties`), the order's
+  when set (`billing_document_parties_of_order`, an insert trigger);
+  `receivables.customer_invoice.sold_to_id`, another than the customer
+  and only on an invoice from a source document
+  (`customer_invoice_sold_to`); the backfill gives a created document its
+  order's parties and a posted or cancelled one its customer, to whom its
+  invoice posted. A row written without parties during a rolling deploy
+  reads as its customer's. The down is refused while a document names
+  another party or an invoice a sold-to party. 000683 validates the two
+  checks. Schema tests `db/billing_parties_test.go`.
+- Tests: sales' `TestBillingToBillToAndPayer`,
+  `TestBillingOfAnOrderWithoutOtherParties`, `TestCreditFollowsThePayer`,
+  `TestPayerPaymentLiftsTheBlock`; receivables' `TestInvoiceSoldTo`,
+  `TestReverseChargeToTheSoldToParty`, `TestDifferenceMemoKeepsTheSoldToParty`;
+  collections' `TestResolveKeepsTheSoldToParty`. Walkthrough step 219
+  (`step_bill_to_payer`).

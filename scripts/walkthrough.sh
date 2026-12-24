@@ -16394,7 +16394,7 @@ step_receipt_several_customers() {
   say "days, and Carla approves it:"
   api 201 '"business partner \(.number) \(.name): \(.status), \(.roles | join(", "))"' createBusinessPartner \
     -body "{\"kind\": \"organization\", \"name\": \"Northwind Logistics\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Northwind's logistics subsidiary\"}"
-  sub=$(field .id)
+  sub=$(field .id) NORTHWIND_LOGISTICS=$(field .id)
   QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$sub" -p kind=create
   approve carla "$(field '.items[0].workflow_request_id')" "Subsidiary of Northwind Traders, an existing customer"
   say "Maple invoices Northwind CAD 450.00 and Northwind Logistics CAD 300.00:"
@@ -28728,6 +28728,87 @@ step_order_item_dates() {
   passed
 }
 
+# step_bill_to_payer is V251's billing (ADR-0067 As built V251 billing;
+# po:2026-12-24): Northwind Logistics, Northwind's subsidiary, orders a
+# site survey; its invoices go to its parent's accounts office, Northwind
+# Traders, and the group's treasury, Northwind Holdings, a new customer of
+# Maple's, pays them. Sally names the two in the subsidiary's sales data;
+# the order takes them, and its credit check and the exposure it adds are
+# the payer's. Ruth bills it: the billing document is addressed to
+# Northwind Traders and posted to Northwind Holdings, whose open item it
+# is, the subsidiary owing nothing and its exposure unchanged. Cancelled,
+# its credit memo goes to the payer too, the order its open order again
+# until Sally cancels it.
+step_bill_to_payer() {
+  heading "Step 219 — Bill-to party and payer on billing: Northwind Logistics' order addressed to Northwind Traders and paid by Northwind Holdings; the open item and the credit exposure the payer's, the ordering customer's unchanged; the cancellation's credit memo the payer's"
+  local sub=$NORTHWIND_LOGISTICS customer=$CUSTOMER holdings sales order doc invoice tag exposure before
+  [ -n "$sub" ] && [ -n "$customer" ] || fail "step 116's Northwind Logistics and step 47's customer are not there"
+  exposure='"\(.customer_name): open items \(.open_items.amount), \(.open_order_count) open order(s) \(.open_orders.amount), exposure \(.exposure.amount) \(.exposure.currency)"'
+  as ruth
+  say "Northwind's group pays its bills through its treasury, Northwind Holdings. Ruth creates it as a customer of"
+  say "Maple's, on net 30 days, and Carla approves it:"
+  api 201 '"business partner \(.number) \(.name): \(.status), \(.roles | join(", "))"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Northwind Holdings\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Pays the invoices of the Northwind group\"}"
+  holdings=$(field .id)
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$holdings" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Treasury of the Northwind group, whose companies are customers"
+  as ruth
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$sub"
+  before=$(field '"\(.open_items.amount) \(.open_orders.amount) \(.exposure.amount)"')
+  as sally
+  say "Sally sets up Northwind Logistics' sales data for Maple: its invoices addressed to Northwind Traders, paid by"
+  say "Northwind Holdings:"
+  api 201 '"sales data of \(.customer_name): " + ([.partner_functions[] | "\(.function) \(.partner_name)"] | join(", "))' createCustomerSalesData \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$sub\", \"partner_functions\": [{\"function\": \"bill_to\", \"partner_id\": \"$customer\"}, {\"function\": \"payer\", \"partner_id\": \"$holdings\"}]}"
+  sales=$(account 4000)
+  say "Northwind Logistics orders a three-hour site survey, billed as ordered; the order takes the two parties:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): bill to \(.bill_to.partner_name), paid by \(.payer.partner_name), net \(.net_amount.amount) \(.currency)"' createSalesOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$sub\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"SITE-SURVEY\", \"description\": \"Site survey\", \"quantity\": {\"value\": \"3\", \"unit\": \"H\"}, \"unit_price\": {\"amount\": \"95.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"billing_basis\": \"order\"}]}"
+  order=$(field .id)
+  expect "the order's bill-to party and payer" "$(field '"\(.bill_to.partner_name), \(.payer.partner_name)"')" "Northwind Traders, Northwind Holdings"
+  say "Confirmed, its credit is checked against the payer, Northwind Holdings, which has no limit:"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  expect "the order's credit block" "$(field .credit_block)" none
+  as ruth
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
+  expect "the payer's exposure: the order" "$(field '"\(.open_items.amount) \(.open_order_count) \(.open_orders.amount)"')" "0.00 1 299.25"
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$sub"
+  expect "the subsidiary's exposure, unchanged" "$(field '"\(.open_items.amount) \(.open_orders.amount) \(.exposure.amount)"')" "$before"
+  say "Ruth bills the order: the document is addressed to Northwind Traders and posted to Northwind Holdings:"
+  api 201 '"billing document \(.document_number) of \(.customer_name): bill to \(.bill_to.partner_number) \(.bill_to.partner_name), payer \(.payer.partner_number) \(.payer.partner_name)"' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  doc=$(field .id)
+  expect "the document's customer, bill-to party and payer" "$(field '"\(.customer_name), \(.bill_to.partner_name), \(.payer.partner_name)"')" \
+    "Northwind Logistics, Northwind Traders, Northwind Holdings"
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  tag=$ETAG invoice=$(field .customer_invoice_id)
+  api 200 '"customer invoice \(.document_number) to \(.customer_number) \(.customer_name), sold to \(.sold_to_name): gross \(.gross_amount.amount) \(.currency)"' getCustomerInvoice -p "id=$invoice"
+  expect "the invoice's customer, its open item's partner, and the party sold to" "$(field '"\(.customer_name) \(.gross_amount.amount), sold to \(.sold_to_name)"')" \
+    "Northwind Holdings 299.25, sold to Northwind Logistics"
+  say "The open item is the payer's; the subsidiary's exposure is as it was:"
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
+  expect "the payer's exposure: the open item" "$(field '"\(.open_items.amount) \(.open_order_count) \(.exposure.amount)"')" "299.25 0 299.25"
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$sub"
+  expect "the subsidiary's exposure, unchanged" "$(field '"\(.open_items.amount) \(.open_orders.amount) \(.exposure.amount)"')" "$before"
+  say "The survey is to be billed with the project after all; Ruth cancels the document, its credit memo the payer's:"
+  api 200 '"billing document \(.document_number): \(.status), credit memo \(.cancellation.customer_invoice_number)"' \
+    cancelBillingDocument -p "id=$doc" -if-match "$tag" -body '{"reason": "Billed with the project instead"}'
+  api 200 '"customer \(.kind) \(.document_number) to \(.customer_name): gross \(.gross_amount.amount) \(.currency)"' \
+    getCustomerInvoice -p "id=$(field .cancellation.customer_invoice_id)"
+  expect "the credit memo's customer" "$(field '"\(.kind) \(.customer_name)"')" "credit_memo Northwind Holdings"
+  say "The open item is cleared; the order, billable again, is the payer's open order once more:"
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
+  expect "the payer's exposure once cancelled" "$(field '"\(.open_items.amount) \(.open_order_count) \(.open_orders.amount)"')" "0.00 1 299.25"
+  as sally
+  say "Sally cancels the order, which the project's order replaces; the payer then owes and has on order nothing:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): \(.status)"' cancelSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Replaced by the project order"}'
+  as ruth
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
+  expect "the payer's exposure once the order is cancelled" "$(field .exposure.amount)" "0.00"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -31077,11 +31158,11 @@ step_order_parties() {
   say "Contoso is no bill-to party of Northwind's, so an order naming it so is refused, the field named:"
   refused 422 request.validation_failed createSalesOrder -body "{$body, \"bill_to_id\": \"$contoso\"}"
   expect "the field refused" "$(field '"\(.errors[0].field) \(.errors[0].code)"')" "bill_to_id not_a_party"
-  say "The parties are the order's as created; billing still addresses and posts to Northwind (V251's billing is later)."
+  say "The parties are the order's as created; its billing is addressed to the bill-to party and posted to the payer (step 215)."
   passed
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_close'
 
 main() {
   stop_unseen

@@ -77,6 +77,23 @@ type Input struct {
 	// (§4). Only an invoice entered from a source document gives one: the
 	// API's request cannot.
 	TaxDate *time.Time
+	// SoldToID is the party the source document sold to when another,
+	// CustomerID, pays it: a billing document's order's customer when the
+	// order names another payer (ADR-0067 As built V251 billing). The
+	// invoice's tax checks, its e-invoice buyer and the customer its
+	// revenue is analysed by stay that party's (Invoice.SoldTo); its open
+	// item is the payer's. nil, or CustomerID itself: the customer. Only
+	// an invoice entered from a source document gives one.
+	SoldToID *uuid.UUID
+}
+
+// soldTo is the sold-to party the invoice's row keeps: the one given when
+// it is another than the customer, else none (customer_invoice_sold_to).
+func (in Input) soldTo() *uuid.UUID {
+	if in.SoldToID == nil || *in.SoldToID == in.CustomerID {
+		return nil
+	}
+	return in.SoldToID
 }
 
 // taxDay is the input's tax date: the one given, else its invoice date.
@@ -91,6 +108,9 @@ func (in Input) taxDay() time.Time {
 // without a source document, or after the invoice date
 // (customer_invoice_tax_date). It is a caller's error, not a client's.
 func givenTaxDate(in Input) error {
+	if in.soldTo() != nil && in.Source == nil {
+		return fmt.Errorf("receivables: sold-to party %s given for an invoice without a source document, which only a source document's invoice names", *in.SoldToID)
+	}
 	if in.TaxDate != nil && (in.Source == nil || in.TaxDate.After(in.InvoiceDate)) {
 		return fmt.Errorf("receivables: tax date %s given for an invoice dated %s, which only a source document's invoice on or after it gives",
 			in.TaxDate.Format(time.DateOnly), in.InvoiceDate.Format(time.DateOnly))
@@ -158,10 +178,10 @@ func (e *Endpoints) CreateInvoice(ctx context.Context, in Input) (Invoice, error
 	sourceID, sourceNumber := in.Source.columns()
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
 			posting_date, currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, payment_term_code, reference_invoice_id,
-			source_document_id, source_document_number, tax_date)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19)`,
+			source_document_id, source_document_number, tax_date, sold_to_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19, $20)`,
 		p.TenantID, id, number, in.LegalEntityID, in.CustomerID, c.kind, in.InvoiceDate, in.PostingDate, in.Currency, c.net, c.tax, c.gross,
-		Draft, p.ID, in.PaymentTermCode, in.ReferenceInvoiceID, sourceID, sourceNumber, in.TaxDate); err != nil {
+		Draft, p.ID, in.PaymentTermCode, in.ReferenceInvoiceID, sourceID, sourceNumber, in.TaxDate, in.soldTo()); err != nil {
 		return Invoice{}, fmt.Errorf("receivables: insert customer invoice %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, p.TenantID, id, c.items); err != nil {

@@ -19460,6 +19460,17 @@ type BillingDocument struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the document is addressed to: its sales order's bill-to party (V251 billing), the customer
+	// itself unless the order names another. Its address is the party's
+	// (`GET /v1/business-partners/{id}`). Always sent from V251 billing; optional, as a client of an
+	// earlier version may not read it.
+	BillTo OptSalesOrderParty `json:"bill_to"`
+	// The party that pays the document: its sales order's payer (V251 billing), the customer itself unless
+	// the order names another. Its customer invoice, the open item, is posted to the payer (`customer_id`
+	// of `GET /v1/customer-invoices/{id}`), so clearing, dunning, statements and the credit exposure are
+	// the payer's. A document posted before V251 billing names the customer, to whom it posted. Always
+	// sent from V251 billing; optional, as a client of an earlier version may not read it.
+	Payer OptSalesOrderParty `json:"payer"`
 	// The sales order billed (`GET /v1/sales-orders/{id}`).
 	SalesOrderID uuid.UUID `json:"sales_order_id"`
 	// The sales order's document number.
@@ -19575,6 +19586,16 @@ func (s *BillingDocument) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *BillingDocument) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetBillTo returns the value of BillTo.
+func (s *BillingDocument) GetBillTo() OptSalesOrderParty {
+	return s.BillTo
+}
+
+// GetPayer returns the value of Payer.
+func (s *BillingDocument) GetPayer() OptSalesOrderParty {
+	return s.Payer
 }
 
 // GetSalesOrderID returns the value of SalesOrderID.
@@ -19730,6 +19751,16 @@ func (s *BillingDocument) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *BillingDocument) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetBillTo sets the value of BillTo.
+func (s *BillingDocument) SetBillTo(val OptSalesOrderParty) {
+	s.BillTo = val
+}
+
+// SetPayer sets the value of Payer.
+func (s *BillingDocument) SetPayer(val OptSalesOrderParty) {
+	s.Payer = val
 }
 
 // SetSalesOrderID sets the value of SalesOrderID.
@@ -42807,6 +42838,14 @@ type CreditBlockedSalesOrder struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The order's payer (business partner id; V251 billing), whose credit limit and exposure the order is
+	// checked against: the customer itself unless the order names another payer. Always sent from V251
+	// billing; optional, as a client of an earlier version may not read it.
+	PayerID OptUUID `json:"payer_id"`
+	// The payer's business partner number.
+	PayerNumber OptString `json:"payer_number"`
+	// The payer's name, as it is now.
+	PayerName OptString `json:"payer_name"`
 	// The order's gross value in its own currency when it was blocked: its items' net values plus their
 	// output tax, as the confirmation, the change or the outbound delivery's creation that blocked it
 	// valued it, or the latest change that kept it blocked (V063). Absent for an order blocked before the
@@ -42858,6 +42897,21 @@ func (s *CreditBlockedSalesOrder) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CreditBlockedSalesOrder) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetPayerID returns the value of PayerID.
+func (s *CreditBlockedSalesOrder) GetPayerID() OptUUID {
+	return s.PayerID
+}
+
+// GetPayerNumber returns the value of PayerNumber.
+func (s *CreditBlockedSalesOrder) GetPayerNumber() OptString {
+	return s.PayerNumber
+}
+
+// GetPayerName returns the value of PayerName.
+func (s *CreditBlockedSalesOrder) GetPayerName() OptString {
+	return s.PayerName
 }
 
 // GetGrossAmount returns the value of GrossAmount.
@@ -42918,6 +42972,21 @@ func (s *CreditBlockedSalesOrder) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CreditBlockedSalesOrder) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetPayerID sets the value of PayerID.
+func (s *CreditBlockedSalesOrder) SetPayerID(val OptUUID) {
+	s.PayerID = val
+}
+
+// SetPayerNumber sets the value of PayerNumber.
+func (s *CreditBlockedSalesOrder) SetPayerNumber(val OptString) {
+	s.PayerNumber = val
+}
+
+// SetPayerName sets the value of PayerName.
+func (s *CreditBlockedSalesOrder) SetPayerName(val OptString) {
+	s.PayerName = val
 }
 
 // SetGrossAmount sets the value of GrossAmount.
@@ -45792,6 +45861,15 @@ type CreditMemoRequest struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The billing document's bill-to party (V251 billing), to whom the memo is addressed; the customer
+	// itself on a request without a billing document. Always sent from V251 billing; optional, as a client
+	// of an earlier version may not read it.
+	BillTo OptSalesOrderParty `json:"bill_to"`
+	// The billing document's payer (V251 billing), whose open item the posted memo corrects: the customer
+	// credit or debit memo (`customer_invoice_id`) is posted to it. The customer itself on a request
+	// without a billing document. Always sent from V251 billing; optional, as a client of an earlier
+	// version may not read it.
+	Payer OptSalesOrderParty `json:"payer"`
 	// The posted billing document whose items are credited (`GET /v1/billing-documents/{id}`). Absent on a
 	// request without a billing document (V303).
 	BillingDocumentID OptUUID `json:"billing_document_id"`
@@ -45968,6 +46046,16 @@ func (s *CreditMemoRequest) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CreditMemoRequest) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetBillTo returns the value of BillTo.
+func (s *CreditMemoRequest) GetBillTo() OptSalesOrderParty {
+	return s.BillTo
+}
+
+// GetPayer returns the value of Payer.
+func (s *CreditMemoRequest) GetPayer() OptSalesOrderParty {
+	return s.Payer
 }
 
 // GetBillingDocumentID returns the value of BillingDocumentID.
@@ -46213,6 +46301,16 @@ func (s *CreditMemoRequest) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CreditMemoRequest) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetBillTo sets the value of BillTo.
+func (s *CreditMemoRequest) SetBillTo(val OptSalesOrderParty) {
+	s.BillTo = val
+}
+
+// SetPayer sets the value of Payer.
+func (s *CreditMemoRequest) SetPayer(val OptSalesOrderParty) {
+	s.Payer = val
 }
 
 // SetBillingDocumentID sets the value of BillingDocumentID.
@@ -49617,12 +49715,23 @@ type CustomerInvoice struct {
 	CompanyCode string `json:"company_code"`
 	// The company's name, as it is now.
 	CompanyName string `json:"company_name"`
-	// The customer (`GET /v1/business-partners/{id}`).
+	// The customer (`GET /v1/business-partners/{id}`), whose open item the document is: for one a billing
+	// document or a credit memo request posted, the payer of the sales order (V251 billing), the party
+	// sold to being `sold_to_id` when another.
 	CustomerID uuid.UUID `json:"customer_id"`
 	// The customer's business partner number.
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the source document sold to when another, the customer, pays it
+	// (`GET /v1/business-partners/{id}`; V251 billing): the ordering customer of a billing document posted
+	// to its order's payer. The reverse charge's registration, the e-invoice's buyer and the tax audit
+	// file's customer are this party's. Absent when the customer is the party sold to.
+	SoldToID OptUUID `json:"sold_to_id"`
+	// The sold-to party's business partner number; absent with `sold_to_id`.
+	SoldToNumber OptString `json:"sold_to_number"`
+	// The sold-to party's name, as it is now; absent with `sold_to_id`.
+	SoldToName OptString `json:"sold_to_name"`
 	// What the document is: `invoice`, `credit_memo`, which credits the customer what was invoiced (Cr
 	// customer when posted), or `debit_memo`, which charges the customer more (Dr customer when posted, as
 	// an invoice). Its amounts are never negative; the kind gives their direction. Open enumeration:
@@ -49766,6 +49875,21 @@ func (s *CustomerInvoice) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CustomerInvoice) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetSoldToID returns the value of SoldToID.
+func (s *CustomerInvoice) GetSoldToID() OptUUID {
+	return s.SoldToID
+}
+
+// GetSoldToNumber returns the value of SoldToNumber.
+func (s *CustomerInvoice) GetSoldToNumber() OptString {
+	return s.SoldToNumber
+}
+
+// GetSoldToName returns the value of SoldToName.
+func (s *CustomerInvoice) GetSoldToName() OptString {
+	return s.SoldToName
 }
 
 // GetKind returns the value of Kind.
@@ -49956,6 +50080,21 @@ func (s *CustomerInvoice) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CustomerInvoice) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetSoldToID sets the value of SoldToID.
+func (s *CustomerInvoice) SetSoldToID(val OptUUID) {
+	s.SoldToID = val
+}
+
+// SetSoldToNumber sets the value of SoldToNumber.
+func (s *CustomerInvoice) SetSoldToNumber(val OptString) {
+	s.SoldToNumber = val
+}
+
+// SetSoldToName sets the value of SoldToName.
+func (s *CustomerInvoice) SetSoldToName(val OptString) {
+	s.SoldToName = val
 }
 
 // SetKind sets the value of Kind.
@@ -112149,6 +112288,52 @@ func (o OptSalesOrderCaptured) Or(d SalesOrderCaptured) SalesOrderCaptured {
 	return d
 }
 
+// NewOptSalesOrderParty returns new OptSalesOrderParty with value set to v.
+func NewOptSalesOrderParty(v SalesOrderParty) OptSalesOrderParty {
+	return OptSalesOrderParty{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSalesOrderParty is optional SalesOrderParty.
+type OptSalesOrderParty struct {
+	Value SalesOrderParty
+	Set   bool
+}
+
+// IsSet returns true if OptSalesOrderParty was set.
+func (o OptSalesOrderParty) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSalesOrderParty) Reset() {
+	var v SalesOrderParty
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSalesOrderParty) SetTo(v SalesOrderParty) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSalesOrderParty) Get() (v SalesOrderParty, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSalesOrderParty) Or(d SalesOrderParty) SalesOrderParty {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSalesPriceChangeSource returns new OptSalesPriceChangeSource with value set to v.
 func NewOptSalesPriceChangeSource(v SalesPriceChangeSource) OptSalesPriceChangeSource {
 	return OptSalesPriceChangeSource{
@@ -148647,7 +148832,8 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
 
-// A party a sales order names for a partner function (V251).
+// A party a sales order names for a partner function (V251), and the bill-to party and payer a billing
+// document and a credit memo request take from it (V251 billing).
 // Ref: #/components/schemas/SalesOrderParty
 type SalesOrderParty struct {
 	// The party (`GET /v1/business-partners/{id}`): the customer itself or another customer.

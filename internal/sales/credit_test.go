@@ -141,7 +141,7 @@ func TestCreditCheckAtConfirmation(t *testing.T) {
 		got, _ := e.In(t).Must(200, "GET", "/v1/sales-orders/"+blocked, "", "")
 		eur := func(a string) map[string]any { return map[string]any{"amount": a, "currency": "EUR"} }
 		want := map[string]any{"sales_order_id": blocked, "document_number": got["document_number"], "legal_entity_id": e.DE.String(),
-			"legal_entity_code": "2000", "customer_id": customer.String(), "customer_number": "BP70000010", "gross_amount": eur("0.01"),
+			"legal_entity_code": "2000", "customer_id": customer.String(), "customer_number": "BP70000010", "payer_id": customer.String(), "gross_amount": eur("0.01"),
 			"checked_amount": eur("0.01"), "limit": eur("500.00"), "exposure": eur("500.00"), "version": float64(2), "occasion": "confirmation"}
 		if a, b := mustJSON(t, e.events(t, "sales_order_credit_blocked", "sales_order_id", blocked)), mustJSON(t, []map[string]any{want}); a != b {
 			t.Errorf("SalesOrderCreditBlocked: got %s, want %s", a, b)

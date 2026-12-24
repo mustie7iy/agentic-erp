@@ -20,7 +20,7 @@ type Issued struct {
 	Number      string
 	Kind        string
 	InvoiceDate time.Time
-	CustomerID  uuid.UUID
+	CustomerID  uuid.UUID // the party sold to, the buyer its e-invoice names (ADR-0067 As built V251 billing)
 	Currency    string
 	Exponent    int
 	Gross       money.Minor
@@ -39,7 +39,7 @@ func IssuedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Ti
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT i.id, i.document_number, i.kind, i.invoice_date, i.customer_id, i.currency, c.exponent, i.gross_amount
+	rows, _ := tx.Query(ctx, `SELECT i.id, i.document_number, i.kind, i.invoice_date, coalesce(i.sold_to_id, i.customer_id), i.currency, c.exponent, i.gross_amount
 		FROM receivables.customer_invoice i JOIN ref.currency c ON c.code = i.currency
 		WHERE i.legal_entity_id = $1 AND i.status = 'posted' AND (i.kind IN ('invoice', 'credit_memo')
 			OR (i.kind = 'debit_memo' AND i.reference_invoice_id IS NOT NULL AND i.tax_amount <> 0)) AND i.invoice_date BETWEEN $2 AND $3

@@ -74,8 +74,8 @@ func (e *Endpoints) issuedOrReported(ctx context.Context, memo receivables.Invoi
 
 // restore enters and posts the additional tax invoice that gives back
 // the tax credit memo memo took off, and clears the two against each
-// other: a customer debit memo of the memo's company, customer and
-// currency naming it (reference_invoice_id), the request as its source,
+// other: a customer debit memo of the memo's company, customer (its
+// payer, V251 billing), sold-to party and currency naming it (reference_invoice_id), the request as its source,
 // the memo's items one for one with their descriptions, accounts, codes,
 // jurisdictions and centers, each with the net and the tax the memo's
 // item bore, so the tax is restored at the credit's rate to the minor
@@ -93,8 +93,9 @@ func (e *Endpoints) restore(ctx context.Context, r CreditMemoRequest, memo recei
 	if err != nil {
 		return receivables.Invoice{}, err
 	}
-	in := receivables.Input{LegalEntityID: memo.LegalEntityID, CustomerID: memo.CustomerID, Kind: receivables.KindDebitMemo, ReferenceInvoiceID: &memo.ID,
-		InvoiceDate: date, PostingDate: &date, Currency: memo.Currency, Items: make([]receivables.ItemInput, len(memo.Items)),
+	in := receivables.Input{LegalEntityID: memo.LegalEntityID, CustomerID: memo.CustomerID, SoldToID: memo.SoldToID, Kind: receivables.KindDebitMemo,
+		ReferenceInvoiceID: &memo.ID,
+		InvoiceDate:        date, PostingDate: &date, Currency: memo.Currency, Items: make([]receivables.ItemInput, len(memo.Items)),
 		Source: &receivables.Source{ID: restoreSource(r.ID), Number: r.DocumentNumber}}
 	for i, it := range memo.Items {
 		tax := it.Tax

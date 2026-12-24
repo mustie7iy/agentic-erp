@@ -18,7 +18,7 @@ import (
 )
 
 // creditRefs reads what the credit memo requests name by id: their
-// companies, their customers, their items' accounts and, for the posted
+// companies, their customers, bill-to parties and payers, their items' accounts and, for the posted
 // ones, their credit memos' journal entries by number, and for the
 // cancelled ones their reversals' entries too.
 func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest) (references, error) {
@@ -29,7 +29,7 @@ func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest
 		for j, it := range r.Items {
 			items[j] = Item{AccountID: it.AccountID}
 		}
-		docs[i] = named{legalEntity: r.LegalEntityID, customer: r.CustomerID, items: items}
+		docs[i] = named{legalEntity: r.LegalEntityID, customer: r.CustomerID, items: items, parties: []uuid.UUID{r.BillTo, r.Payer}}
 		if r.EntryID != nil {
 			entries = append(entries, *r.EntryID)
 		}
@@ -55,6 +55,7 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	out := gen.CreditMemoRequest{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, Kind: r.Kind, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: r.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
+		BillTo: gen.NewOptSalesOrderParty(orderParty(r.BillTo, refs)), Payer: gen.NewOptSalesOrderParty(orderParty(r.Payer, refs)),
 		BillingDocumentID: apitypes.OptUUID(r.BillingDocumentID), BillingDocumentNumber: apitypes.OptString(r.BillingDocumentNumber),
 		SalesOrderID: apitypes.OptUUID(r.OrderID), SalesOrderNumber: apitypes.OptString(r.OrderNumber), ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
 		RequestDate: r.RequestDate, Reason: apitypes.OptString(r.Reason), Status: r.Status, RejectionReason: apitypes.OptString(r.RejectionReason),

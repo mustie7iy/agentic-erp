@@ -42670,6 +42670,18 @@ func (s *BillingDocument) encodeFields(e *jx.Encoder) {
 		e.Str(s.CustomerName)
 	}
 	{
+		if s.BillTo.Set {
+			e.FieldStart("bill_to")
+			s.BillTo.Encode(e)
+		}
+	}
+	{
+		if s.Payer.Set {
+			e.FieldStart("payer")
+			s.Payer.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("sales_order_id")
 		json.EncodeUUID(e, s.SalesOrderID)
 	}
@@ -42767,7 +42779,7 @@ func (s *BillingDocument) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfBillingDocument = [31]string{
+var jsonFieldsNameOfBillingDocument = [33]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -42781,24 +42793,26 @@ var jsonFieldsNameOfBillingDocument = [31]string{
 	10: "customer_id",
 	11: "customer_number",
 	12: "customer_name",
-	13: "sales_order_id",
-	14: "sales_order_number",
-	15: "payment_term_code",
-	16: "billing_date",
-	17: "tax_date",
-	18: "supply_date",
-	19: "tax_date_warnings",
-	20: "currency",
-	21: "net_amount",
-	22: "status",
-	23: "posting_date",
-	24: "customer_invoice_id",
-	25: "customer_invoice_number",
-	26: "journal_entry_id",
-	27: "journal_entry_year",
-	28: "journal_entry_number",
-	29: "cancellation",
-	30: "items",
+	13: "bill_to",
+	14: "payer",
+	15: "sales_order_id",
+	16: "sales_order_number",
+	17: "payment_term_code",
+	18: "billing_date",
+	19: "tax_date",
+	20: "supply_date",
+	21: "tax_date_warnings",
+	22: "currency",
+	23: "net_amount",
+	24: "status",
+	25: "posting_date",
+	26: "customer_invoice_id",
+	27: "customer_invoice_number",
+	28: "journal_entry_id",
+	29: "journal_entry_year",
+	30: "journal_entry_number",
+	31: "cancellation",
+	32: "items",
 }
 
 // Decode decodes BillingDocument from json.
@@ -42806,7 +42820,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode BillingDocument to nil")
 	}
-	var requiredBitSet [4]uint8
+	var requiredBitSet [5]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -42964,8 +42978,28 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customer_name\"")
 			}
+		case "bill_to":
+			if err := func() error {
+				s.BillTo.Reset()
+				if err := s.BillTo.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"bill_to\"")
+			}
+		case "payer":
+			if err := func() error {
+				s.Payer.Reset()
+				if err := s.Payer.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payer\"")
+			}
 		case "sales_order_id":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.SalesOrderID = v
@@ -42977,7 +43011,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sales_order_id\"")
 			}
 		case "sales_order_number":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.SalesOrderNumber = string(v)
@@ -42989,7 +43023,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sales_order_number\"")
 			}
 		case "payment_term_code":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.PaymentTermCode = string(v)
@@ -43001,7 +43035,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"payment_term_code\"")
 			}
 		case "billing_date":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.BillingDate = v
@@ -43013,7 +43047,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"billing_date\"")
 			}
 		case "tax_date":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.TaxDate = v
@@ -43035,7 +43069,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"supply_date\"")
 			}
 		case "tax_date_warnings":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				s.TaxDateWarnings = make([]TaxDateWarning, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -43053,7 +43087,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_date_warnings\"")
 			}
 		case "currency":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -43065,7 +43099,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -43075,7 +43109,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -43157,7 +43191,7 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancellation\"")
 			}
 		case "items":
-			requiredBitSet[3] |= 1 << 6
+			requiredBitSet[4] |= 1 << 0
 			if err := func() error {
 				s.Items = make([]BillingDocumentItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -43183,11 +43217,12 @@ func (s *BillingDocument) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [4]uint8{
+	for i, mask := range [5]uint8{
 		0b11011111,
-		0b11111111,
-		0b01111011,
-		0b01000000,
+		0b10011111,
+		0b11101111,
+		0b00000001,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -111274,6 +111309,24 @@ func (s *CreditBlockedSalesOrder) encodeFields(e *jx.Encoder) {
 		e.Str(s.CustomerName)
 	}
 	{
+		if s.PayerID.Set {
+			e.FieldStart("payer_id")
+			s.PayerID.Encode(e)
+		}
+	}
+	{
+		if s.PayerNumber.Set {
+			e.FieldStart("payer_number")
+			s.PayerNumber.Encode(e)
+		}
+	}
+	{
+		if s.PayerName.Set {
+			e.FieldStart("payer_name")
+			s.PayerName.Encode(e)
+		}
+	}
+	{
 		if s.GrossAmount.Set {
 			e.FieldStart("gross_amount")
 			s.GrossAmount.Encode(e)
@@ -111299,7 +111352,7 @@ func (s *CreditBlockedSalesOrder) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCreditBlockedSalesOrder = [12]string{
+var jsonFieldsNameOfCreditBlockedSalesOrder = [15]string{
 	0:  "sales_order_id",
 	1:  "document_number",
 	2:  "version",
@@ -111307,11 +111360,14 @@ var jsonFieldsNameOfCreditBlockedSalesOrder = [12]string{
 	4:  "customer_id",
 	5:  "customer_number",
 	6:  "customer_name",
-	7:  "gross_amount",
-	8:  "company_gross_amount",
-	9:  "blocked_at",
-	10: "blocked_on",
-	11: "age_days",
+	7:  "payer_id",
+	8:  "payer_number",
+	9:  "payer_name",
+	10: "gross_amount",
+	11: "company_gross_amount",
+	12: "blocked_at",
+	13: "blocked_on",
+	14: "age_days",
 }
 
 // Decode decodes CreditBlockedSalesOrder from json.
@@ -111407,6 +111463,36 @@ func (s *CreditBlockedSalesOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customer_name\"")
 			}
+		case "payer_id":
+			if err := func() error {
+				s.PayerID.Reset()
+				if err := s.PayerID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payer_id\"")
+			}
+		case "payer_number":
+			if err := func() error {
+				s.PayerNumber.Reset()
+				if err := s.PayerNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payer_number\"")
+			}
+		case "payer_name":
+			if err := func() error {
+				s.PayerName.Reset()
+				if err := s.PayerName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payer_name\"")
+			}
 		case "gross_amount":
 			if err := func() error {
 				s.GrossAmount.Reset()
@@ -111428,7 +111514,7 @@ func (s *CreditBlockedSalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"company_gross_amount\"")
 			}
 		case "blocked_at":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.BlockedAt = v
@@ -111440,7 +111526,7 @@ func (s *CreditBlockedSalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"blocked_at\"")
 			}
 		case "blocked_on":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.BlockedOn = v
@@ -111452,7 +111538,7 @@ func (s *CreditBlockedSalesOrder) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"blocked_on\"")
 			}
 		case "age_days":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := d.Int32()
 				s.AgeDays = int32(v)
@@ -111474,7 +111560,7 @@ func (s *CreditBlockedSalesOrder) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b01111111,
-		0b00001110,
+		0b01110000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -117352,6 +117438,18 @@ func (s *CreditMemoRequest) encodeFields(e *jx.Encoder) {
 		e.Str(s.CustomerName)
 	}
 	{
+		if s.BillTo.Set {
+			e.FieldStart("bill_to")
+			s.BillTo.Encode(e)
+		}
+	}
+	{
+		if s.Payer.Set {
+			e.FieldStart("payer")
+			s.Payer.Encode(e)
+		}
+	}
+	{
 		if s.BillingDocumentID.Set {
 			e.FieldStart("billing_document_id")
 			s.BillingDocumentID.Encode(e)
@@ -117557,7 +117655,7 @@ func (s *CreditMemoRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCreditMemoRequest = [49]string{
+var jsonFieldsNameOfCreditMemoRequest = [51]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -117572,41 +117670,43 @@ var jsonFieldsNameOfCreditMemoRequest = [49]string{
 	11: "customer_id",
 	12: "customer_number",
 	13: "customer_name",
-	14: "billing_document_id",
-	15: "billing_document_number",
-	16: "sales_order_id",
-	17: "sales_order_number",
-	18: "returns_order_id",
-	19: "returns_order_number",
-	20: "request_date",
-	21: "reason",
-	22: "status",
-	23: "rejection_reason",
-	24: "posting_date",
-	25: "customer_invoice_id",
-	26: "customer_invoice_number",
-	27: "journal_entry_id",
-	28: "journal_entry_year",
-	29: "journal_entry_number",
-	30: "cancellation_reason",
-	31: "cancellation_date",
-	32: "reversal_journal_entry_id",
-	33: "reversal_journal_entry_year",
-	34: "reversal_journal_entry_number",
-	35: "credit_tax",
-	36: "event_date",
-	37: "tax_document_deadline",
-	38: "tax_document_late",
-	39: "original_supply_date",
-	40: "tax_rate_date",
-	41: "document_date",
-	42: "tax_reporting_period",
-	43: "cancellation_document",
-	44: "cancellation_invoice_id",
-	45: "cancellation_invoice_number",
-	46: "currency",
-	47: "net_amount",
-	48: "items",
+	14: "bill_to",
+	15: "payer",
+	16: "billing_document_id",
+	17: "billing_document_number",
+	18: "sales_order_id",
+	19: "sales_order_number",
+	20: "returns_order_id",
+	21: "returns_order_number",
+	22: "request_date",
+	23: "reason",
+	24: "status",
+	25: "rejection_reason",
+	26: "posting_date",
+	27: "customer_invoice_id",
+	28: "customer_invoice_number",
+	29: "journal_entry_id",
+	30: "journal_entry_year",
+	31: "journal_entry_number",
+	32: "cancellation_reason",
+	33: "cancellation_date",
+	34: "reversal_journal_entry_id",
+	35: "reversal_journal_entry_year",
+	36: "reversal_journal_entry_number",
+	37: "credit_tax",
+	38: "event_date",
+	39: "tax_document_deadline",
+	40: "tax_document_late",
+	41: "original_supply_date",
+	42: "tax_rate_date",
+	43: "document_date",
+	44: "tax_reporting_period",
+	45: "cancellation_document",
+	46: "cancellation_invoice_id",
+	47: "cancellation_invoice_number",
+	48: "currency",
+	49: "net_amount",
+	50: "items",
 }
 
 // Decode decodes CreditMemoRequest from json.
@@ -117784,6 +117884,26 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customer_name\"")
 			}
+		case "bill_to":
+			if err := func() error {
+				s.BillTo.Reset()
+				if err := s.BillTo.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"bill_to\"")
+			}
+		case "payer":
+			if err := func() error {
+				s.Payer.Reset()
+				if err := s.Payer.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payer\"")
+			}
 		case "billing_document_id":
 			if err := func() error {
 				s.BillingDocumentID.Reset()
@@ -117845,7 +117965,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"returns_order_number\"")
 			}
 		case "request_date":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.RequestDate = v
@@ -117867,7 +117987,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reason\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -118109,7 +118229,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancellation_invoice_number\"")
 			}
 		case "currency":
-			requiredBitSet[5] |= 1 << 6
+			requiredBitSet[6] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -118121,7 +118241,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[5] |= 1 << 7
+			requiredBitSet[6] |= 1 << 1
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -118131,7 +118251,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "items":
-			requiredBitSet[6] |= 1 << 0
+			requiredBitSet[6] |= 1 << 2
 			if err := func() error {
 				s.Items = make([]CreditMemoRequestItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -118160,11 +118280,11 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 	for i, mask := range [7]uint8{
 		0b11011111,
 		0b00111111,
-		0b01010000,
-		0b00000000,
-		0b00000000,
-		0b11000000,
+		0b01000000,
 		0b00000001,
+		0b00000000,
+		0b00000000,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -124342,6 +124462,24 @@ func (s *CustomerInvoice) encodeFields(e *jx.Encoder) {
 		e.Str(s.CustomerName)
 	}
 	{
+		if s.SoldToID.Set {
+			e.FieldStart("sold_to_id")
+			s.SoldToID.Encode(e)
+		}
+	}
+	{
+		if s.SoldToNumber.Set {
+			e.FieldStart("sold_to_number")
+			s.SoldToNumber.Encode(e)
+		}
+	}
+	{
+		if s.SoldToName.Set {
+			e.FieldStart("sold_to_name")
+			s.SoldToName.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("kind")
 		e.Str(s.Kind)
 	}
@@ -124479,7 +124617,7 @@ func (s *CustomerInvoice) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCustomerInvoice = [38]string{
+var jsonFieldsNameOfCustomerInvoice = [41]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -124493,31 +124631,34 @@ var jsonFieldsNameOfCustomerInvoice = [38]string{
 	10: "customer_id",
 	11: "customer_number",
 	12: "customer_name",
-	13: "kind",
-	14: "reference_invoice_id",
-	15: "reference_invoice_number",
-	16: "invoice_date",
-	17: "tax_date",
-	18: "posting_date",
-	19: "currency",
-	20: "net_amount",
-	21: "tax_amount",
-	22: "gross_amount",
-	23: "status",
-	24: "payment_term_code",
-	25: "net_due_date",
-	26: "journal_entry_id",
-	27: "journal_entry_year",
-	28: "journal_entry_number",
-	29: "source_document_id",
-	30: "source_document_number",
-	31: "reversal_entry_id",
-	32: "reversal_entry_year",
-	33: "reversal_entry_number",
-	34: "reversal_posting_date",
-	35: "reversal_reason",
-	36: "cancellation_reason",
-	37: "items",
+	13: "sold_to_id",
+	14: "sold_to_number",
+	15: "sold_to_name",
+	16: "kind",
+	17: "reference_invoice_id",
+	18: "reference_invoice_number",
+	19: "invoice_date",
+	20: "tax_date",
+	21: "posting_date",
+	22: "currency",
+	23: "net_amount",
+	24: "tax_amount",
+	25: "gross_amount",
+	26: "status",
+	27: "payment_term_code",
+	28: "net_due_date",
+	29: "journal_entry_id",
+	30: "journal_entry_year",
+	31: "journal_entry_number",
+	32: "source_document_id",
+	33: "source_document_number",
+	34: "reversal_entry_id",
+	35: "reversal_entry_year",
+	36: "reversal_entry_number",
+	37: "reversal_posting_date",
+	38: "reversal_reason",
+	39: "cancellation_reason",
+	40: "items",
 }
 
 // Decode decodes CustomerInvoice from json.
@@ -124525,7 +124666,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode CustomerInvoice to nil")
 	}
-	var requiredBitSet [5]uint8
+	var requiredBitSet [6]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -124683,8 +124824,38 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customer_name\"")
 			}
+		case "sold_to_id":
+			if err := func() error {
+				s.SoldToID.Reset()
+				if err := s.SoldToID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sold_to_id\"")
+			}
+		case "sold_to_number":
+			if err := func() error {
+				s.SoldToNumber.Reset()
+				if err := s.SoldToNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sold_to_number\"")
+			}
+		case "sold_to_name":
+			if err := func() error {
+				s.SoldToName.Reset()
+				if err := s.SoldToName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sold_to_name\"")
+			}
 		case "kind":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Kind = string(v)
@@ -124716,7 +124887,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reference_invoice_number\"")
 			}
 		case "invoice_date":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.InvoiceDate = v
@@ -124728,7 +124899,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"invoice_date\"")
 			}
 		case "tax_date":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.TaxDate = v
@@ -124750,7 +124921,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"posting_date\"")
 			}
 		case "currency":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -124762,7 +124933,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -124772,7 +124943,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "tax_amount":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -124782,7 +124953,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "gross_amount":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				if err := s.GrossAmount.Decode(d); err != nil {
 					return err
@@ -124792,7 +124963,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"gross_amount\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -124934,7 +125105,7 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancellation_reason\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 5
+			requiredBitSet[5] |= 1 << 0
 			if err := func() error {
 				s.Items = make([]CustomerInvoiceItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -124960,12 +125131,13 @@ func (s *CustomerInvoice) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [5]uint8{
+	for i, mask := range [6]uint8{
 		0b11011111,
-		0b00111111,
-		0b11111011,
+		0b00011111,
+		0b11011001,
+		0b00000111,
 		0b00000000,
-		0b00100000,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -271535,6 +271707,39 @@ func (s OptSalesOrderCaptured) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptSalesOrderCaptured) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SalesOrderParty as json.
+func (o OptSalesOrderParty) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes SalesOrderParty from json.
+func (o *OptSalesOrderParty) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptSalesOrderParty to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptSalesOrderParty) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptSalesOrderParty) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
