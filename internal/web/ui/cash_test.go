@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ import (
 // TestComponentsRender runs every write's error path.
 func cashComponents() map[string]templ.Component {
 	r := refusal()
-	return map[string]templ.Component{
+	out := map[string]templ.Component{
 		"Cash":               Cash(signedIn(), cashPosition(true)),
 		"cash plain":         cashPage(cashPosition(false)),
 		"cash no company":    cashPage(CashPage{CashState: CashState{NoCompany: true}}),
@@ -37,6 +38,8 @@ func cashComponents() map[string]templ.Component {
 		"flows refused":      cashFlowsPage(ForecastFlowsPage{CashState: CashState{Refusal: &r}}),
 		"flows none":         cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{ReadDate: day}}),
 	}
+	maps.Copy(out, liquidityComponents())
+	return out
 }
 
 // markupOf is the component's markup.

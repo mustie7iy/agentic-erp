@@ -154,6 +154,11 @@ type BankFileView struct {
 	Status   Label
 	Created  time.Time
 	Transmit *RunForm
+	// Download is the file's pain.001 as written at release, for a person
+	// who may read runs; Report the bank's status report on a transmitted
+	// file (lane scrpay).
+	Download string
+	Report   *BankFileReportForm
 }
 
 // FilesView is a released run's bank files: the run's page, the files,
@@ -162,6 +167,9 @@ type FilesView struct {
 	Run   string
 	Files []BankFileView
 	Error *Refusal
+	// Refusal is the API's refusal of a bank's report just sent, shown
+	// above the files (lane scrpay).
+	Refusal *Refusal
 }
 
 // The decisions on a run, by the verb of their route.

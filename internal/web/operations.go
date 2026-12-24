@@ -409,8 +409,8 @@ var Screens = func() map[string][]Operation {
 	// The Finance lanes of batch 117 list their routes in their own files
 	// (consolidation.go, cash.go, closing.go, suppliers.go, accounts.go,
 	// tax.go, yearend.go, clearings.go).
-	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, closingScreens, supplierScreens, masterdataScreens,
-		taxScreens, yearEndScreens, clearingScreens} {
+	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, liquidityScreens, closingScreens, supplierScreens,
+		masterdataScreens, taxScreens, yearEndScreens, clearingScreens} {
 		maps.Copy(screens, lane)
 	}
 	// So do the Purchasing lanes of batch 118 (purchaseorders.go,
@@ -468,10 +468,21 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, coSegmentScreens)
 	maps.Copy(screens, priceBatchScreens)
 	maps.Copy(screens, scheduleLineScreens)
+	// And lane scrpay's (scrpay.go).
+	maps.Copy(screens, scrpayScreens)
 	// And the screens' search (lane shellnav, screens_search.go).
 	maps.Copy(screens, screenSearchScreens)
 	// And the person's preferences: the fragment every page asks for once
 	// loaded, and their forms (lane shellnav, preferences.go).
 	maps.Copy(screens, prefScreens)
+	// Collections' and receivables' screens of the operations without one
+	// (lane scrcoll).
+	maps.Copy(screens, collRecordScreens)
+	maps.Copy(screens, arDocScreens)
+	// And the screens of sales and partners left to build (lane scrsales).
+	for _, more := range []map[string][]Operation{returnsScreens, memoRequestsScreens, salesDataScreens, privacyScreens,
+		partnerChanges, icBillingPageScreens, salesCaptureScreens} {
+		maps.Copy(screens, more)
+	}
 	return screens
 }()

@@ -55,5 +55,17 @@ func TestEditLines(t *testing.T) {
 	if strings.Contains(bare, "aria-describedby") || !strings.Contains(bare, `class="erp-input erp-input--num erp-input--code"`) {
 		t.Errorf("lines without help: got %s, want an amount's input described by nothing", bare)
 	}
+	chosen := html(t, locale(t), EditLines{ID: "s", Title: Raw("Lines"), Columns: []Column{{Label: Raw("Line")}, {Label: Raw("Location")}},
+		Lines: []EditLine{{Head: Raw("Line 1"), Cells: []EditCell{{ID: "loc", Name: "location", Value: "ignored", Error: Raw("Choose one."),
+			Options: []Option{{Value: "", Label: Raw("None")}, {Value: "sl1", Label: Raw("0001 Main"), Selected: true}}}}}}})
+	for _, want := range []string{`<select aria-describedby="loc-error" aria-invalid="true" aria-labelledby="s-r1 s-c1" class="erp-select" id="loc" name="location">`,
+		`<option selected value="sl1">0001 Main</option>`} {
+		if !strings.Contains(chosen, want) {
+			t.Errorf("a cell with options lacks %s:\n%s", want, chosen)
+		}
+	}
+	if strings.Contains(chosen, `value="ignored"`) || strings.Contains(chosen, `type="text"`) {
+		t.Errorf("a cell with options: got %s, want its value carried by its options alone", chosen)
+	}
 	cancelledRefused(t, lines)
 }

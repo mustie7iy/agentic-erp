@@ -93,7 +93,7 @@ func TestYearEndJob(t *testing.T) {
 	holds(t, "the close", p.mainText(), "Year close 2026 Open", "The year close is open.", "Company 2000 Acme GmbH", "Year ends 2026-12-31", "Tasks done 0 of 3",
 		"1 AUDIT Auditors' adjustments entered Manual", "2 EQUITY Retained earnings reviewed Manual", "Open Waits for AUDIT",
 		"3 PARKED No entry of the year left parked Check", "0L", "(leading ledger)", "12 Regular Open", "13 Special Closed")
-	want := []string{yearClosePath(id) + "/complete AUDIT", yearClosePath(id) + "/check PARKED", yearClosePath(id) + "/sign-off "}
+	want := []string{yearClosePath(id) + "/assign ", yearClosePath(id) + "/complete AUDIT", yearClosePath(id) + "/check PARKED", yearClosePath(id) + "/sign-off "}
 	if got := formsTo(p, yearClosePath(id)+"/"); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("the actions offered: got %v, want %v", got, want)
 	}

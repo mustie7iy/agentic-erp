@@ -46,7 +46,7 @@ var (
 		"internal_orders_settled": i18n.ClosingCheckOrdersSettled}
 	varianceBases = map[string]i18n.Key{"prior_period": i18n.ClosingBasisPriorPeriod, "prior_year": i18n.ClosingBasisPriorYear, "plan": i18n.ClosingBasisPlan}
 	closeDone     = map[string]i18n.Key{"started": i18n.ClosingDoneStarted, "completed": i18n.ClosingDoneCompleted, "passed": i18n.ClosingDonePassed,
-		"failed": i18n.ClosingDoneFailed, "reopened": i18n.ClosingDoneReopened, "signed": i18n.ClosingDoneSignedOff}
+		"failed": i18n.ClosingDoneFailed, "reopened": i18n.ClosingDoneReopened, "signed": i18n.ClosingDoneSignedOff, "assigned": i18n.ClosingDoneAssigned}
 )
 
 // variancesPath is a close's variance report.
@@ -58,6 +58,8 @@ func variancesPath(id uuid.UUID) string { return closePath(id) + ui.VariancesSuf
 type closeTyped struct {
 	verb, task, text string
 	textErr          i18n.Key
+	assignee         string // the person a task's assignment chose
+	assigneeErr      i18n.Key
 }
 
 // periodClose is a close's page.
@@ -133,6 +135,7 @@ func (s *Server) showClose(w http.ResponseWriter, r *http.Request, p *person, m 
 		chosen = task.Code
 		detail := taskDetail(*task, m)
 		detail.Forms, detail.Why = f.task(*task)
+		detail.Assign = s.closeAssign(r.Context(), f, *task)
 		cp.Task = &detail
 	}
 	cp.Tasks = taskRows(pc.Tasks, chosen)
@@ -146,7 +149,8 @@ func closeHeader(pc gen.PeriodClose, variances bool) ui.CloseHeader {
 	return ui.CloseHeader{Year: pc.FiscalYear, Period: pc.FiscalPeriod, Company: pc.CompanyName, Status: labelOf(closeStatuses, pc.Status),
 		PeriodEnd: pc.PeriodEnd, ReadDate: pc.ReadDate, TimeZone: pc.TimeZone, Total: pc.TasksTotal, Done: pc.TasksDone, Overdue: pc.TasksOverdue,
 		Tabs: []ui.StatusTab{{Label: i18n.ClosingTabTasks, Path: closePath(pc.ID), Current: !variances},
-			{Label: i18n.ClosingTabVariances, Path: variancesPath(pc.ID), Current: variances}}}
+			{Label: i18n.ClosingTabVariances, Path: variancesPath(pc.ID), Current: variances},
+			{Label: i18n.ClosingTabComments, Path: commentsPath(pc.ID)}}}
 }
 
 // closeLocked reports whether nothing of the close changes any more: it
@@ -300,10 +304,7 @@ func (s *Server) decideClose(verb string) func(http.ResponseWriter, *http.Reques
 		}
 		t := closeTyped{verb: verb, task: r.PostForm.Get(ui.FieldTask), text: r.PostForm.Get(ui.FieldComment)}
 		if verb != ui.CloseSignOff && !taskCode.MatchString(t.task) {
-			// Not the page's form (its task is one of the close's): nothing
-			// to keep or explain.
-			s.render(w, r, http.StatusBadRequest, ui.Problem(s.chrome(r, i18n.RefusedTitle), i18n.RefusedTitle, i18n.ProblemInvoiceBody, closePath(id),
-				i18n.ClosingCloseBack))
+			s.notTheForm(w, r, closePath(id), i18n.ClosingCloseBack)
 			return
 		}
 		m, ok := s.whoami(w, r, p)
@@ -375,7 +376,8 @@ func (s *Server) sendClose(ctx context.Context, id uuid.UUID, ifMatch, key strin
 
 // closeVariances is a close's variance report against the basis the
 // query names (listPeriodCloseVariances), the previous period by
-// default: the API's rows, figures and totals as they are.
+// default: the API's rows, figures and totals as they are, with the
+// comment form of the row the query chooses (?explain=).
 func (s *Server) closeVariances(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -386,17 +388,25 @@ func (s *Server) closeVariances(w http.ResponseWriter, r *http.Request, p *perso
 	if !ok {
 		return
 	}
+	q := r.URL.Query()
+	s.showVariances(w, r, p, m, id, http.StatusOK, varCommentTyped{basis: q.Get(ui.FieldBasis), rows: q.Get(ui.FieldRows), account: q.Get(ui.FieldExplain),
+		done: q.Get("done"), page: q.Get("page")}, nil)
+}
+
+// showVariances reads the close and its report and renders the report
+// with status: the comment form of the row chosen holding what the
+// person typed, and the API's refusal of what they asked.
+func (s *Server) showVariances(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t varCommentTyped, refused *ui.Refusal) {
 	pc, _, ok := s.readClose(w, r, p, m, id)
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
-	vp := ui.VariancePage{Header: closeHeader(pc, true), Action: variancesPath(id), Back: closePath(id), Basis: q.Get(ui.FieldBasis), Rows: q.Get(ui.FieldRows)}
+	vp := ui.VariancePage{Header: closeHeader(pc, true), Action: variancesPath(id), Back: closePath(id), Basis: t.basis, Rows: t.rows,
+		Done: varCommentDone[t.done], Refusal: refused}
 	if vp.Basis == "" {
 		vp.Basis = defaultBasis
 	}
-	status := http.StatusOK
-	if params, valid := varianceParams(id, vp, q.Get("page")); !valid {
+	if params, valid := varianceParams(id, vp, t.page); !valid {
 		vp.Invalid, status = true, http.StatusBadRequest
 	} else {
 		res, err := s.API.ListPeriodCloseVariances(r.Context(), params)
@@ -408,10 +418,12 @@ func (s *Server) closeVariances(w http.ResponseWriter, r *http.Request, p *perso
 			}
 			vp.Refusal, status = explainIn(i18n.ClosingProblems, i18n.ClosingVariancesRefusedTitle, prob, m), int(prob.Status)
 		} else {
-			vp.Report = varianceReport(*page)
+			links := rowLinks{id: id, vp: vp, page: t.page, explain: m.may(permComment) && !closeLocked(pc)}
+			vp.Report = varianceReport(*page, links)
 			if next := page.NextPageToken.Or(""); next != "" {
-				vp.Report.More = ui.ListPath(variancesPath(id), with(q, "page", next))
+				vp.Report.More = ui.ListPath(variancesPath(id), links.query("page", next))
 			}
+			vp.Comment = commentFormOf(*page, p, links, t)
 		}
 	}
 	s.render(w, r, status, ui.Variances(s.page(i18n.ClosingVariancesTitle, ui.ClosingPath, p, m), vp))
@@ -438,8 +450,10 @@ func varianceParams(id uuid.UUID, vp ui.VariancePage, page string) (gen.ListPeri
 	return params, valid
 }
 
-// varianceReport is a page of the report as the API gives it.
-func varianceReport(page gen.PeriodCloseVariancePage) *ui.VarianceReport {
+// varianceReport is a page of the report as the API gives it, each row
+// linked to its comments and, for a person who may write one, to its
+// explanation.
+func varianceReport(page gen.PeriodCloseVariancePage, links rowLinks) *ui.VarianceReport {
 	t := page.Totals
 	out := &ui.VarianceReport{Ledger: page.LedgerCode + " " + page.LedgerName, CompareYear: page.ComparisonFiscalYear,
 		ComparePeriod: page.ComparisonFiscalPeriod, Plan: strings.TrimSpace(page.PlanCategoryCode.Or("") + " " + page.PlanCategoryName.Or("")),
@@ -449,6 +463,7 @@ func varianceReport(page gen.PeriodCloseVariancePage) *ui.VarianceReport {
 		row := ui.VarianceRow{Number: v.AccountNumber, Name: v.AccountName, Actual: moneyOf(v.Actual), Comparison: moneyOf(v.Comparison),
 			Variance: moneyOf(v.Variance), Percent: string(v.VariancePercent.Or("")), Requires: v.RequiresComment, Explained: v.Explained,
 			Proposed: v.ProposedComments}
+		row.Comments, row.Explain = links.of(v.AccountID)
 		if c, ok := v.Comment.Get(); ok {
 			row.Stale, row.Comment, row.CommentBy = c.Stale, c.Text, ui.Name{Text: c.AuthorName, Agent: c.AuthorKind == "agent"}
 		}

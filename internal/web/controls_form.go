@@ -131,7 +131,7 @@ func (s *Server) grcControlMayWrite(w http.ResponseWriter, r *http.Request, p *p
 func (s *Server) showGrcControlForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.GrcControlForm, d supplierDraft,
 	owner ui.Option) {
 	f.CSRF, f.Values, f.Errors, f.Refusal = p.CSRF, d.values, d.errs, d.refusal
-	f.Owners = s.grcControlOwners(r.Context(), p, m, d.values[ui.FieldGrcControlOwner], owner)
+	f.Owners = s.activePeople(r.Context(), p, m, d.values[ui.FieldGrcControlOwner], owner)
 	title := i18n.GrcControlNewTitle
 	if f.Edit {
 		title = i18n.GrcControlEditTitle
@@ -139,7 +139,8 @@ func (s *Server) showGrcControlForm(w http.ResponseWriter, r *http.Request, p *p
 	s.render(w, r, status, ui.GrcControlFormPage(s.page(title, ui.GrcControlsPath, p, m), f))
 }
 
-// grcControlOwners are the people a control may be given to: the
+// activePeople are the people a control (or a close's task, which
+// closing_assign.go assigns) may be given to: the
 // tenant's active people by name (one page, the API's largest), the
 // person themselves and the control's owner as read (owner, zero for a
 // new control) always among them however many people the tenant has, the
@@ -148,7 +149,7 @@ func (s *Server) showGrcControlForm(w http.ResponseWriter, r *http.Request, p *p
 // (logged; listPrincipals needs identity.access.read) they are the person
 // and the owner alone, so the form can still be sent; the API checks
 // whoever is chosen.
-func (s *Server) grcControlOwners(ctx context.Context, p *person, m me, chosen string, owner ui.Option) []ui.Option {
+func (s *Server) activePeople(ctx context.Context, p *person, m me, chosen string, owner ui.Option) []ui.Option {
 	res, err := s.API.ListPrincipals(ctx, gen.ListPrincipalsParams{Kind: gen.NewOptString("human"), Status: gen.NewOptString("active"),
 		PageSize: gen.NewOptInt32(grcControlMaxPeople)})
 	people := map[string]string{}

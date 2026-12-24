@@ -103,6 +103,16 @@ type InvoiceList struct {
 	Refusal   *Refusal
 	Invalid   bool
 	Capture   bool // the person may capture an invoice from its document (advisory)
+	// Ways are the payables pages reached from the queue that the person
+	// may open (lane scrpay): an invoice entered without a document, the
+	// intercompany billings to enter, the down payment requests.
+	Ways []Way
+}
+
+// Way is a link from a page to another the person may open, by its name.
+type Way struct {
+	Path  string
+	Label i18n.Key
 }
 
 // QueuePath is the queue's path with the query, "" values left out.

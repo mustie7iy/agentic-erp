@@ -30,6 +30,7 @@ func (s *Server) arReceiptRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.ArReceiptsPath+"/{id}", s.signedIn(s.arReceiptDoc))
 	route("POST "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptReset, s.signedIn(s.csrf(s.arReceiptReset)))
 	route("GET "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptApply, s.signedIn(s.arReceiptApplyForm))
+	route("POST "+ui.ArReceiptsPath+"/{id}/applications/{no}/"+ui.ArReceiptApplicationReset, s.signedIn(s.csrf(s.arReceiptUndo)))
 	route("POST "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptApply, s.signedIn(s.csrf(s.arReceiptApply)))
 }
 
@@ -69,6 +70,8 @@ var arReceiptScreens = map[string][]Operation{
 	"GET /receipts/{id}": opArReceiptPage,
 	"POST /receipts/{id}/reset": append([]Operation{{ID: "resetIncomingPayment", HiddenBy: permApplyArReceipts, HumanOnly: true}},
 		opArReceiptPage...),
+	"POST /receipts/{id}/applications/{no}/reset": append([]Operation{{ID: "resetIncomingPaymentApplication", HiddenBy: permApplyArReceipts,
+		HumanOnly: true}}, opArReceiptPage...),
 	"GET /receipts/{id}/apply": opArReceiptApply,
 	"POST /receipts/{id}/apply": append([]Operation{{ID: "applyIncomingPaymentOnAccount", HiddenBy: permApplyArReceipts, HumanOnly: true}},
 		opArReceiptApply...),
@@ -91,7 +94,7 @@ var arReceiptProblems = func() map[string]i18n.Key {
 var arReceiptStatuses = map[string]i18n.Key{"applied": i18n.ArReceiptStatusApplied, "reset": i18n.ArReceiptStatusReset}
 
 // arReceiptDone is the notice of what was just done to a payment.
-var arReceiptDone = map[string]i18n.Key{"applied": i18n.ArReceiptDoneApplied, "reset": i18n.ArReceiptDoneReset}
+var arReceiptDone = map[string]i18n.Key{"applied": i18n.ArReceiptDoneApplied, "reset": i18n.ArReceiptDoneReset, "undone": i18n.ArDocDoneUndone}
 
 // arReceiptPath is an incoming payment's page.
 func arReceiptPath(id uuid.UUID) string { return ui.ArReceiptPath(id.String()) }
@@ -217,6 +220,7 @@ func (s *Server) showArReceipt(w http.ResponseWriter, r *http.Request, p *person
 		if rp.OnAccountOpen != nil {
 			rp.Apply = arReceiptPath(id) + "/" + ui.ArReceiptApply
 		}
+		rp.Undo = undoForm(ip, p, tag, typed.undo)
 	}
 	s.render(w, r, status, ui.ArReceipt(s.page(i18n.ArReceiptDocTitle, ui.ArReceiptsPath, p, m), rp))
 }
@@ -244,6 +248,7 @@ func arReceiptPage(ip gen.IncomingPayment, m me) ui.ArReceiptPage {
 	if rs, ok := ip.Reset.Get(); ok {
 		rp.ResetAt, rp.ResetReason, rp.ResetEntry = &rs.CreatedAt, rs.Reason, entryIf(m, rs.JournalEntryID)
 	}
+	rp.Applications = receiptApplications(ip, m)
 	for _, it := range ip.Items {
 		rp.Items = append(rp.Items, ui.ArReceiptItem{Number: it.JournalEntryNumber, Entry: entryIf(m, it.JournalEntryID),
 			Customer: ui.PartyName{Number: it.CustomerNumber, Name: it.CustomerName}, Reference: it.Reference, Amount: moneyOf(it.Amount), ItemAmount: moneyOf(it.ItemAmount),

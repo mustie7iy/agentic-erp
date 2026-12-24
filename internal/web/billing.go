@@ -103,6 +103,7 @@ func (s *Server) billingDocuments(w http.ResponseWriter, r *http.Request, p *per
 	ctx, q := r.Context(), r.URL.Query()
 	l := ui.BillingList{Tabs: billingStatusTabs(q), Filters: ui.BillingFilters{Status: q.Get(ui.FieldStatus), Order: q.Get(ui.BillingOrder),
 		Number: strings.TrimSpace(q.Get(ui.FieldNumber)), Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}}
+	l.Intercompany = ui.ICBillingsPath
 	status := http.StatusOK
 	params, valid := billingParams(q, l.Filters)
 	if !valid {

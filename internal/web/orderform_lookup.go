@@ -153,8 +153,16 @@ func (s *Server) typedCustomer(ctx context.Context, typed string) (uuid.UUID, i1
 // (several, unknown, or the lookup refused or failed: lookupUnread).
 func (s *Server) typedPartner(ctx context.Context, typed string, byNumber gen.ListBusinessPartnersParams, role gen.OptString,
 	several, unknown i18n.Key) (uuid.UUID, i18n.Key) {
+	b, why := s.typedPartnerOf(ctx, typed, byNumber, role, several, unknown)
+	return b.ID, why
+}
+
+// typedPartnerOf is typedPartner's partner as the API gave it, its number
+// and name with its id; an id typed is taken as it is, without them.
+func (s *Server) typedPartnerOf(ctx context.Context, typed string, byNumber gen.ListBusinessPartnersParams, role gen.OptString,
+	several, unknown i18n.Key) (gen.BusinessPartner, i18n.Key) {
 	if id, err := uuid.Parse(typed); err == nil {
-		return id, ""
+		return gen.BusinessPartner{ID: id}, ""
 	}
 	byNumber.Number = gen.NewOptString(typed)
 	for _, by := range []gen.ListBusinessPartnersParams{byNumber, {NamePrefix: gen.NewOptString(typed), Role: role, PageSize: gen.NewOptInt32(2)}} {
@@ -162,14 +170,21 @@ func (s *Server) typedPartner(ctx context.Context, typed string, byNumber gen.Li
 		page, ok := res.(*gen.BusinessPartnerPage)
 		switch {
 		case !ok:
-			return uuid.Nil, s.lookupUnread(ctx, "listBusinessPartners", res, err)
+			return gen.BusinessPartner{}, s.lookupUnread(ctx, "listBusinessPartners", res, err)
 		case len(page.Items) == 1:
-			return page.Items[0].ID, ""
+			return page.Items[0], ""
 		case len(page.Items) > 1:
-			return uuid.Nil, several
+			return gen.BusinessPartner{}, several
 		}
 	}
-	return uuid.Nil, unknown
+	return gen.BusinessPartner{}, unknown
+}
+
+// typedCustomerOf is typedCustomer's customer as the API gave it.
+func (s *Server) typedCustomerOf(ctx context.Context, typed string) (gen.BusinessPartner, i18n.Key) {
+	customer := gen.NewOptString("customer")
+	return s.typedPartnerOf(ctx, typed, gen.ListBusinessPartnersParams{Role: customer}, customer, i18n.CustomerTypedSeveral,
+		i18n.CustomerTypedUnknown)
 }
 
 // orderContract is the contract the person typed: an id as it is, else

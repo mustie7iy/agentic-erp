@@ -36,6 +36,12 @@ func NewArInvoice(s Shell, f ArInvoiceForm) templ.Component {
 func arInvoiceFormPage(f ArInvoiceForm) templ.Component {
 	header := ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ArInvoiceNav), Href: ArInvoicesPath}, {Label: ds.M(i18n.ArInvoiceNew)}},
 		Title: ds.M(i18n.ArInvoiceNew), Sub: ds.M(i18n.ArInvoiceFormLead)}
+	if e := f.Edit; e != nil {
+		header = ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ArInvoiceNav), Href: ArInvoicesPath}, {Label: ds.Raw(e.Number)}},
+			Title: ds.M(i18n.ArDocEditTitle), Code: e.Number, Sub: ds.M(i18n.ArDocEditLead), Facts: ds.Facts{Items: []ds.Fact{
+				{Label: ds.M(i18n.ProposeCompany), Value: ds.Data(e.CompanyName)}, {Label: ds.M(i18n.ArInvoiceKind), Value: labelMsg(e.Kind)},
+				{Label: ds.M(i18n.ArInvoiceCustomer), Value: code(f.Customer)}}}}
+	}
 	switch {
 	case f.Barred:
 		return barredPage(header, i18n.ArInvoiceBarredTitle, i18n.ArInvoiceBarred)
@@ -54,8 +60,16 @@ func arInvoiceFormOf(f ArInvoiceForm) ds.Form {
 	if f.CanAdd {
 		buttons = append(buttons, addLineButton("arinvoice-add-line"))
 	}
-	return ds.Form{ID: "arinvoice-form", Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
-		Sections: []ds.Section{{Title: ds.M(i18n.EntryHeaderTitle), Fields: arInvoiceHeader(f)}},
+	hidden, fields := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}, arInvoiceHeader(f)
+	if e := f.Edit; e != nil {
+		// The draft's company, kind and customer do not change: sent as
+		// they are, with the draft's ETag, and shown in the header.
+		hidden = append(hidden, ds.Hidden{Name: FieldIfMatch, Value: e.ETag}, ds.Hidden{Name: FieldCompany, Value: e.Company},
+			ds.Hidden{Name: FieldArInvoiceKind, Value: f.Kind}, ds.Hidden{Name: FieldArInvoiceCustomerNumber, Value: f.Customer})
+		fields = fields[3:]
+	}
+	return ds.Form{ID: "arinvoice-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
+		Sections: []ds.Section{{Title: ds.M(i18n.EntryHeaderTitle), Fields: fields}},
 		Body:     ds.Group(arInvoiceAccounts(f.Accounts), arInvoiceLines(f)), Actions: ds.Group(buttons...)}
 }
 

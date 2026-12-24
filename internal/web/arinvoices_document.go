@@ -29,7 +29,8 @@ import (
 
 // arInvoiceDone is the notice of each action done.
 var arInvoiceDone = map[string]i18n.Key{"created": i18n.ArInvoiceDoneCreated, "posted": i18n.ArInvoiceDonePosted,
-	"reversed": i18n.ArInvoiceDoneReversed, "cancelled": i18n.ArInvoiceDoneCancelled, "rendered": i18n.ArInvoiceDoneRendered, "sent": i18n.ArInvoiceDoneSent}
+	"reversed": i18n.ArInvoiceDoneReversed, "cancelled": i18n.ArInvoiceDoneCancelled, "rendered": i18n.ArInvoiceDoneRendered, "sent": i18n.ArInvoiceDoneSent,
+	"changed": i18n.ArDocDoneChanged}
 
 // maxArReason is the most characters a reversal's reason has
 // (CustomerInvoiceReverse.reason).
@@ -43,6 +44,7 @@ type arTyped struct {
 	typeErr                                            i18n.Key
 	cancel                                             string // a cancellation's reason
 	cancelErr                                          i18n.Key
+	more                                               *arDocTyped // lane scrcoll's: a relief's form
 }
 
 // arInvoice is a document's page.
@@ -76,6 +78,7 @@ func (s *Server) showArInvoice(w http.ResponseWriter, r *http.Request, p *person
 	tag := got.ETag.Or(etag.Format(inv.Version))
 	arInvoiceForms(&ip, inv, p, m, tag, t)
 	ip.Refund = memoRefundOffer(inv, p, m, tag)
+	s.arInvoiceMore(r, &ip, inv, p, m, tag, t.more)
 	if ip.EInvoice, ok = s.arEInvoicePanel(w, r, p, m, inv, t); !ok {
 		return
 	}

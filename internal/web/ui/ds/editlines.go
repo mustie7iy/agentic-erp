@@ -11,7 +11,8 @@ import (
 // EditCell is one field of an editable line: an input in a table's cell,
 // named for assistive technology by its line and its column, with what is
 // wrong with it said under the line and tied to it. With Check it is a
-// checkbox that sends Value (a line left out).
+// checkbox that sends Value (a line left out); with Options a select of
+// them (a storage location, a delivery: one of a few the line may name).
 type EditCell struct {
 	ID      string
 	Name    string
@@ -20,6 +21,7 @@ type EditCell struct {
 	Numeric bool // an amount or a quantity: aligned to the end, tabular
 	Code    bool // a code or a number: monospaced
 	Check   bool
+	Options []Option
 	Attrs   templ.Attributes // more of the input's attributes: inputmode, list, hx-*
 }
 
@@ -128,6 +130,16 @@ func (l EditLines) input(n, i int) templ.Attributes {
 		a["aria-describedby"] = by
 	}
 	return merge(a, c.Attrs)
+}
+
+// choose are the attributes of a cell's select: the input's but its type
+// and value, which its options carry.
+func (l EditLines) choose(n, i int) templ.Attributes {
+	a := l.input(n, i)
+	delete(a, "type")
+	delete(a, "value")
+	a["class"] = "erp-select"
+	return a
 }
 
 // check are the attributes of a cell's checkbox.

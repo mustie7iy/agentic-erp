@@ -61,6 +61,7 @@ func (s *Server) taxRoutes(route func(string, http.HandlerFunc)) {
 	for verb := range taxOps {
 		route("POST "+ui.TaxReturnsPath+"/{id}/"+verb, s.signedIn(s.csrf(s.decideTaxReturn(verb))))
 	}
+	s.auditRoutes(route)
 }
 
 // The reads of the tax pages: opTaxDraft those of a draft return (its
@@ -93,6 +94,7 @@ var taxScreens = func() map[string][]Operation {
 	for verb, op := range taxOps {
 		screens["POST /tax/returns/{id}/"+verb] = append([]Operation{op}, opTaxReturn...)
 	}
+	auditScreens(screens)
 	return screens
 }()
 
@@ -225,6 +227,9 @@ func (s *Server) taxRegistration(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	rp := ui.TaxRegistrationPage{Code: page.RegistrationCode, UpTo: page.StartDateTo, TimeZone: page.TimeZone.Or("")}
+	if m.may(permReadAuditFiles) {
+		rp.AuditFiles = auditFilesPath(id)
+	}
 	for _, period := range page.Items {
 		row := ui.TaxPeriodRow{Start: period.StartDate, End: period.EndDate}
 		if m.may(permReadReturns) {

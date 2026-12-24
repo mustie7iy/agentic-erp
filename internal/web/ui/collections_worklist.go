@@ -26,6 +26,7 @@ func collectionsPage(w CollectionWorklist) ds.ListPage {
 	p := ds.ListPage{
 		Header:  ds.PageHeader{Title: ds.M(i18n.CollectionTitle), Sub: ds.M(i18n.CollectionLead)},
 		Filters: collectionFilters(w),
+		Toolbar: ds.Toolbar{Start: collRecordLinks(w.Blocks)},
 	}
 	switch {
 	case w.Invalid:

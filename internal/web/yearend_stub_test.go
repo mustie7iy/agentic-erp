@@ -251,7 +251,7 @@ func TestYearCloseStubbed(t *testing.T) {
 		"Open Waits for EQUITY", "6 ROBOT Task ROBOT automatic 2027-01-04 skipped", "Note Entered in period 13", "Last check Failed",
 		"What it found 2 entries of the year are still parked.", "Checked by Avery Accountant", "Last check Passed", "0L Ledger 0L (leading ledger)",
 		"13 Special Closed", "13 Special frozen", "12 Regular Locked", "Sign-offs", "Carla Controller 2027-01-20 Reviewed with the CFO", "Sign off the year close")
-	want := []string{yearClosePath(id) + "/reopen AUDIT", yearClosePath(id) + "/complete EQUITY", yearClosePath(id) + "/check PARKED",
+	want := []string{yearClosePath(id) + "/assign ", yearClosePath(id) + "/reopen AUDIT", yearClosePath(id) + "/complete EQUITY", yearClosePath(id) + "/check PARKED",
 		yearClosePath(id) + "/check REVALUED", yearClosePath(id) + "/reopen REVALUED", yearClosePath(id) + "/sign-off "}
 	if got := formsTo(p, yearClosePath(id)+"/"); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("the actions offered: got %v, want %v", got, want)
@@ -287,9 +287,9 @@ func TestYearCloseStubbed(t *testing.T) {
 	}
 	st.routes["GET /v1/me"] = answer(200, meJSON(permYearEndRead, permYearEndManage, permYearEndSignOff))
 	p = b.get(yearClosePath(id)).page(t)
-	if got := formsTo(p, yearClosePath(id)+"/"); len(got) != 5 || strings.Contains(p.mainText(), "You may read this year close.") ||
+	if got := formsTo(p, yearClosePath(id)+"/"); len(got) != 6 || strings.Contains(p.mainText(), "You may read this year close.") ||
 		strings.Contains(p.mainText(), "Sign off the year") {
-		t.Errorf("a person who may not lock periods: got the actions %v, want the tasks' alone and no sign-off", got)
+		t.Errorf("a person who may not lock periods: got the actions %v, want the tasks' and the assignment alone and no sign-off", got)
 	}
 }
 

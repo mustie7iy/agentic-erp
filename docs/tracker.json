@@ -6475,7 +6475,7 @@
        },
        {
         "s": "T",
-        "t": "V302 screens: credit and debit memo requests listed, asked (against a billing document or without one, a credit or a debit), approved or declined, posted, cancelled and a credit paid out, in the sales and receivables workspaces (listCreditMemoRequests, createCreditMemoRequest, getCreditMemoRequest, releaseCreditMemoRequest, declineCreditMemoRequest, postCreditMemoRequest, cancelCreditMemoRequest, refundCreditMemoRequest)",
+        "t": "V302 screens: credit and debit memo requests: cancelling a posted one (cancelCreditMemoRequest), and asking for one without a billing document or as a debit from the screens; the screens batches 144 and 145 list, ask from a billing document, approve, decline, post and pay out, and batch 145 shows the kind and the cancelled status",
         "r": "V302 · V303 · V306 · V307 · ADR-0067 As built V302, V303, V307 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
         "src": "po:2026-12-22 · adr:ADR-0067",
         "c": []
@@ -10801,7 +10801,7 @@
      {
       "s": "T",
       "t": "Sales screens left for later (batch 119): a dispute case's creation and a customer's disputes from its page; a customer's change and blocking; a sales order's outbound delivery and goods issue for stocked items; bad debt relief; a form's line in ds.EditLines weighs 2.6 to 2.9 KB, so the sales order's and the quotation's forms reach 91 to 95 KB at 25 lines before the accounts' suggestions (the journal's and the purchase order's forms likewise): a lighter line for the design system",
-      "r": "ADR-0085 As built (batch 119) · internal/web/ui/ds (EditLines) · TestSalesPagesWeigh · internal/web/ui/nav.go",
+      "r": "ADR-0085 As built (batch 119) · internal/web/ui/ds (EditLines) · TestSalesPagesWeigh · internal/web/ui/nav.go · a dispute case's creation and bad debt relief screened since lane scrcoll (po:2026-12-22)",
       "src": "po:2026-12-09",
       "c": []
      },
@@ -11013,6 +11013,20 @@
       "t": "Screen coverage of the API, both ways (covmap, po:2026-12-16): every operation of api/openapi.yaml is called by a screen (the Screens inventory) or listed in internal/web/unscreened.go with a category (machine, operator, later naming an open tracker leaf, undecided for the product owner) and a reason, never both and never neither, so an operation nobody screens cannot merge unseen; docs/design/screen-coverage.md, generated and checked, shows per module the operations with a screen and the routes calling them, and those without with why, with totals",
       "r": "internal/web/unscreened.go · internal/web/operations_test.go (TestEveryOperationScreenedOrClassified, TestCoverageProblems, TestScreenCoverage) · docs/design/screen-coverage.md · ADR-0052 As built (screen coverage)",
       "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Screens for collections' and receivables' operations without one (lane scrcoll, po:2026-12-22): the collector's assignments, contacts, promises to pay and dunning blocks (lists, pages, forms, removal and release); a dispute case opened from its list and its assignee and note changed; customer down payments (list, page, request, receipt applied, clearing against an invoice and its reversal, reversal, cancellation), a customer refund of credit items requested, and bad debt reliefs (list, page), linked from the customer invoices' list (the refunds' list, page, cancellation and a posted credit memo's refund are scr142's, from whose list the two refund forms are linked); a written-off invoice's relief claimed from the document's page; a credit memo request's refund by its number; a draft customer document changed; an incoming payment's latest application undone from its page",
+      "r": "internal/web/{collrecords,collforms,disputeupdate,ardocs,ardocs_pages,ardocs_actions,ardocs_requests,arinvoice_more,arinvoice_edit,arreceipt_undo}.go · internal/web/ui/{collrecords,collrecord,collforms,disputeupdate,ardocs}.go · i18n problems_collrecords.go, problems_ardocs.go · TestCollRecord*Stubbed, TestArDoc*Stubbed, TestArRequestFormsStubbed, TestArInvoiceMoreStubbed, TestArInvoiceEditStubbed, TestArReceiptUndoStubbed · e2e TestRoundTripsOfCollRecords, TestRoundTripsOfArDocs, TestRoundTripsOfABadDebtRelief, TestCollRecordsInTheBrowser, TestArDocsInTheBrowser, TestArReliefInTheBrowser · docs/design/screen-coverage.md · ADR-0085",
+      "src": "po:2026-12-22",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of lane scrcoll's screens (guarded file): name i18n.CollRecProblems and i18n.ArDocProblems in internal/web/operations_test.go's list of problem catalogs, so a code no called operation answers is refused",
+      "r": "internal/web/operations_test.go (TestScreensAgainstTheContract) · lane scrcoll",
+      "src": "po:2026-12-22",
       "c": []
      },
      {

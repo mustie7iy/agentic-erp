@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -43,6 +44,32 @@ func taskOf(t *testing.T, s stack, who pgtest.Actor, path, code string) string {
 		return fmt.Sprintf("%s=%v note=%v passed=%s", code, k["status"], k["note"], passed)
 	}
 	return code + "=none"
+}
+
+// assigneeOfTask is what the API holds of the assignee of the task of the
+// code on the close at path (a period's or a year's close).
+func assigneeOfTask(t *testing.T, s stack, who pgtest.Actor, path, code string) string {
+	t.Helper()
+	status, body := apiRead(t, s, who, path)
+	if status != http.StatusOK {
+		return fmt.Sprintf("status=%d", status)
+	}
+	tasks, _ := body["tasks"].([]any) // a close without tasks holds none
+	for _, raw := range tasks {
+		if k, ok := raw.(map[string]any); ok && k["code"] == code {
+			return fmt.Sprintf("%s=%v", code, k["assignee_id"])
+		}
+	}
+	return code + "=none"
+}
+
+// assignees are the people a close's task is assigned to in a round
+// trip: one who may act in company 2000 and one who may act in none, whom
+// the API refuses; listing them takes identity.access.read.
+func assignees(t *testing.T, f fixture.Env, who pgtest.Actor) (paula, nina pgtest.Actor) {
+	t.Helper()
+	f.Tenant.Grant(t, "identity.access.read", who)
+	return f.Person(t, "Paula Preparer"), f.Reader(t, "Nina Nocompany")
 }
 
 // signedOff is what the API holds of the close at path once signed off:
@@ -124,8 +151,9 @@ func TestRoundTripsOfPeriods(t *testing.T) {
 // March's close rejected with its reason (refused without one), so
 // March's check, run again (a button), passes; February's close started
 // (refused first for a period that is none), its manual task done with a
-// note (refused for one too long) and reopened with a reason (refused
-// without one); and March, its periods closed, signed off with a note
+// note (refused for one too long), reopened with a reason (refused
+// without one) and assigned to a person (refused first to one without
+// the company); and March, its periods closed, signed off with a note
 // (refused for one too long).
 func TestRoundTripsOfTheCloseCockpit(t *testing.T) {
 	endToEnd(t)
@@ -191,6 +219,16 @@ func TestRoundTripsOfTheCloseCockpit(t *testing.T) {
 		list:   "/closing/tasks?" + url.Values{"assignee": {"all"}, "status": {"open"}}.Encode(),
 		listed: []string{"Period 2 of 2026", "Supplier invoices of the period entered"}})
 
+	paula, nina := assignees(t, s.f, who)
+	roundTrip(t, v, trip{route: "POST /closing/{id}/assign", page: febPage + "?task=AP_CUTOFF", form: "task-assign",
+		wrong: map[string]string{"assignee_id": nina.ID.String()}, field: "assignee_id", right: map[string]string{"assignee_id": paula.ID.String()},
+		read: func(t *testing.T) string {
+			t.Helper()
+			return assigneeOfTask(t, s.stack, who, febAPI, "AP_CUTOFF")
+		}, want: "AP_CUTOFF=" + paula.ID.String(), done: "The task is assigned.", shown: []string{"Paula Preparer"},
+		list:   "/closing/tasks?" + url.Values{"assignee": {"all"}, "status": {"open"}}.Encode(),
+		listed: []string{"Supplier invoices of the period entered", "Paula Preparer"}})
+
 	for _, l := range []string{"0L", "2L"} {
 		var period uuid.UUID
 		pgtest.Scan(t, `SELECT id FROM ledger.period_status WHERE tenant_id = $1 AND legal_entity_id = $2 AND ledger_id = $3 AND fiscal_year = 2026
@@ -211,7 +249,8 @@ func TestRoundTripsOfTheCloseCockpit(t *testing.T) {
 // TestRoundTripsOfTheYearEnd: company 2000's year close of 2026 started
 // (refused first for a year that is none); its auditors' task done with a
 // note (refused for one too long), reopened with a reason (refused
-// without one) and, the tasks done, its check run (a button) and the
+// without one), its equity task assigned (refused first to a person
+// without the company) and, the tasks done, its check run (a button) and the
 // year signed off with a note (refused for one too long); and 2026
 // carried forward (refused first for a year that is none).
 func TestRoundTripsOfTheYearEnd(t *testing.T) {
@@ -251,6 +290,16 @@ func TestRoundTripsOfTheYearEnd(t *testing.T) {
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "The auditors sent one more adjustment"},
 		read: audit, want: "AUDIT=open note=<nil> passed=<nil>", done: "The task is open again.",
 		detail: auditOf(id), shown: []string{"The auditors sent one more adjustment"}, list: "/year-end", listed: []string{"0 of 3"}})
+
+	paula, nina := assignees(t, s.f, who)
+	roundTrip(t, v, trip{route: "POST /year-end/{id}/assign", page: page, form: "year-assign",
+		wrong: map[string]string{"task": "EQUITY", "assignee_id": nina.ID.String()}, field: "assignee_id",
+		right: map[string]string{"assignee_id": paula.ID.String()},
+		read: func(t *testing.T) string {
+			t.Helper()
+			return assigneeOfTask(t, s.stack, who, api, "EQUITY")
+		}, want: "EQUITY=" + paula.ID.String(), done: "The task is assigned.", shown: []string{"Paula Preparer"}, list: "/year-end",
+		listed: []string{"0 of 3"}})
 
 	for _, code := range []string{"AUDIT", "EQUITY"} {
 		apiSend(t, s.stack, who, http.StatusOK, api+"/tasks/"+code+":complete", "", versionOf(t, s.stack, who, api))

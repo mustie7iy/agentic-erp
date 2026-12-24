@@ -29,6 +29,8 @@ func (s *Server) clearingRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.TemplatesPath+"/{id}", s.signedIn(s.templateDoc))
 	route("POST "+ui.TemplatesPath+"/{id}/"+ui.TemplatePark, s.signedIn(s.csrf(s.templatePark)))
 	route("POST "+ui.TemplatesPath+"/{id}/"+ui.TemplateRetire, s.signedIn(s.csrf(s.templateRetire)))
+	route("POST "+ui.TemplatesPath+"/{id}/"+ui.TemplateChange, s.signedIn(s.csrf(s.changeTemplate)))
+	route("POST "+ui.NewEntryTemplatePath, s.signedIn(s.csrf(s.saveAsTemplate)))
 }
 
 // permPostClearings is createClearing's x-permission: the list offers a
@@ -63,6 +65,9 @@ var clearingScreens = map[string][]Operation{
 		opTemplate...),
 	"POST /templates/{id}/retire": append([]Operation{{ID: "retireEntryTemplate", HiddenBy: permParkEntries}},
 		opTemplate...),
+	"POST /templates/{id}/change": append([]Operation{{ID: "updateEntryTemplate", HiddenBy: permParkEntries}},
+		opTemplate...),
+	"POST /journal/new/template": append(append([]Operation{{ID: "createEntryTemplate", HiddenBy: permParkEntries}}, opEntryForm...), opLookups...),
 }
 
 // clearingPageSize is how many clearings, and how many templates, a list

@@ -188,6 +188,7 @@ type YearClosePage struct {
 	Ledgers       []YearEndLedger
 	SignOffs      []YearEndSignOffRow
 	SignOff       *YearEndForm // nil: not offered
+	Assign        *AssignForm  // nil: not offered
 	Why           i18n.Key     // why nothing is offered; "" when something is
 	DoneNotice    i18n.Key
 	Refusal       *Refusal

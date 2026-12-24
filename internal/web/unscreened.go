@@ -40,7 +40,6 @@ type noScreen struct {
 // yet.
 const (
 	lPurchasing    = "Purchasing screens left for later (batch 118's plan)"
-	lSales         = "Sales screens left for later (batch 119)"
 	lLossAllowance = "V020 screens: the provision matrix"
 	lContacts      = "V231 screens: a customer's contact persons"
 	lMemoRequests  = "V302 screens: credit and debit memo requests"
@@ -58,45 +57,24 @@ const (
 	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
 	rMigration       = "The implementation team runs a data migration from the command line (erp migrate, docs/migration.md)."
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
-	rSalesLater      = "Planned among the Sales screens left for later (batch 119)."
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rLossAllowance   = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
-	rMemoRequests    = "Planned with the screens of credit and debit memo requests (T85c, V302, V303, V306, V307): asked, decided, posted, cancelled and paid out."
+	rMemoRequests    = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
 	rWriteDown       = "Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting."
 	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
-	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
-	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
-	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
-	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
-	uCollections   = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
-	uConsolidation = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
-	uEInvoices     = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
+	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
-	uTemplates     = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
-	uPrivacy       = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
-	uDownPayment   = "No screen yet, and no tracker leaf plans one: cancelling a down payment request."
 	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
-	uDirectInvoice = "No screen yet, and no tracker leaf plans one: entering a supplier invoice without a document (the workspace captures one from its document)."
-	uBankFile      = "No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it."
-	uGap           = "No screen yet, and no tracker leaf plans one: accepting a gap between bank statements."
 	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
 	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
-	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
-	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
-	uDraftInvoice  = "No screen yet, and no tracker leaf plans one: changing a draft customer invoice (V002; the invoices' screens enter, post and cancel one)." + gapOfADR
 	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
-	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
-	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
-	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
-	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -111,88 +89,26 @@ var unscreened = map[string]noScreen{
 	"failAgentRun":         {catMachine, rAgentRunner, ""},
 	"renewAgentRun":        {catMachine, rAgentRunner, ""},
 	// cash
-	"listCashActualLines":                   {catUndecided, uCash, ""},
-	"getCashActuals":                        {catUndecided, uCash, ""},
-	"listCashExports":                       {catUndecided, uCash, ""},
-	"getCashExport":                         {catUndecided, uCash, ""},
-	"listCashSnapshots":                     {catUndecided, uCash, ""},
-	"takeCashSnapshot":                      {catUndecided, uCash, ""},
-	"getCashSnapshot":                       {catUndecided, uCash, ""},
-	"createCashExport":                      {catUndecided, uCash, ""},
-	"listCashSnapshotFlows":                 {catUndecided, uCash, ""},
-	"getGroupLiquidityForecast":             {catUndecided, uCash, ""},
-	"getLiquidityForecastVariance":          {catUndecided, uCash, ""},
-	"proposeForecastVarianceComment":        {catMachine, rProposal, ""},
-	"createForecastVarianceComment":         {catUndecided, uCash, ""},
-	"listForecastVarianceComments":          {catUndecided, uCash, ""},
-	"getForecastVarianceComment":            {catUndecided, uCash, ""},
-	"acceptForecastVarianceCommentProposal": {catUndecided, uCash, ""},
-	"rejectForecastVarianceCommentProposal": {catUndecided, uCash, ""},
-	"listForecastVarianceDocuments":         {catUndecided, uCash, ""},
-	"proposeMemoRecord":                     {catMachine, rProposal, ""},
-	"uploadMemoRecords":                     {catUndecided, uMemo, ""},
-	"createMemoRecord":                      {catUndecided, uMemo, ""},
-	"listMemoRecords":                       {catUndecided, uMemo, ""},
-	"getMemoRecord":                         {catUndecided, uMemo, ""},
-	"updateMemoRecord":                      {catUndecided, uMemo, ""},
-	"acceptMemoRecordProposal":              {catUndecided, uMemo, ""},
-	"cancelMemoRecord":                      {catUndecided, uMemo, ""},
-	"realiseMemoRecord":                     {catUndecided, uMemo, ""},
-	"rejectMemoRecordProposal":              {catUndecided, uMemo, ""},
+	"proposeForecastVarianceComment": {catMachine, rProposal, ""},
+	"proposeMemoRecord":              {catMachine, rProposal, ""},
 	// closing
 	"proposeAccrual":         {catMachine, rProposal, ""},
-	"getCloseCalendar":       {catUndecided, uClose, ""},
-	"updateCloseTask":        {catUndecided, uClose, ""},
 	"proposeVarianceComment": {catMachine, rProposal, ""},
-	"createVarianceComment":  {catUndecided, uClose, ""},
-	"listVarianceComments":   {catUndecided, uClose, ""},
-	"getVarianceComment":     {catUndecided, uClose, ""},
-	"acceptVarianceComment":  {catUndecided, uClose, ""},
-	"rejectVarianceComment":  {catUndecided, uClose, ""},
-	"updateYearCloseTask":    {catUndecided, uClose, ""},
 	// collections
-	"createCollectorAssignment": {catUndecided, uCollections, ""},
-	"listCollectorAssignments":  {catUndecided, uCollections, ""},
-	"getCollectorAssignment":    {catUndecided, uCollections, ""},
-	"removeCollectorAssignment": {catUndecided, uCollections, ""},
-	"listCustomerContacts":      {catUndecided, uCollections, ""},
-	"createCustomerContact":     {catUndecided, uCollections, ""},
-	"getCustomerContact":        {catUndecided, uCollections, ""},
-	"updateDisputeCase":         {catUndecided, uCollections, ""},
-	"listDunningBlocks":         {catUndecided, uCollections, ""},
-	"createDunningBlock":        {catUndecided, uCollections, ""},
-	"getDunningBlock":           {catUndecided, uCollections, ""},
-	"getDunningLetter":          {catUndecided, uCollections, ""},
-	"sendDunningRun":            {catUndecided, uCollections, ""},
-	"listDunningEmails":         {catUndecided, uCollections, ""},
-	"listDunningRecipients":     {catUndecided, uCollections, ""},
-	"createDunningRecipient":    {catUndecided, uCollections, ""},
-	"updateDunningRecipient":    {catUndecided, uCollections, ""},
-	"releaseDunningBlock":       {catUndecided, uCollections, ""},
-	"listPromisesToPay":         {catUndecided, uCollections, ""},
-	"createPromiseToPay":        {catUndecided, uCollections, ""},
-	"getPromiseToPay":           {catUndecided, uCollections, ""},
+	"getDunningLetter":       {catUndecided, uCollections, ""},
+	"sendDunningRun":         {catUndecided, uCollections, ""},
+	"listDunningEmails":      {catUndecided, uCollections, ""},
+	"listDunningRecipients":  {catUndecided, uCollections, ""},
+	"createDunningRecipient": {catUndecided, uCollections, ""},
+	"updateDunningRecipient": {catUndecided, uCollections, ""},
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling
 	// consolidation
-	"getConsolidationGroup":            {catMachine, rOneByID, ""},
-	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
-	"listGroupAccounts":                {catUndecided, uConsolidation, ""},
+	"getConsolidationGroup": {catMachine, rOneByID, ""},
 	// credit
 	"getCreditLimit": {catMachine, rOneByID, ""},
 	// einvoicing
-	"listEInvoiceTransmissionDeadlines": {catUndecided, uEInvoices, ""},
-	"listEInvoices":                     {catUndecided, uEInvoices, ""},
-	"getEInvoice":                       {catUndecided, uEInvoices, ""},
-	"getEInvoiceContent":                {catUndecided, uEInvoices, ""},
-	"dismissEInvoice":                   {catUndecided, uEInvoices, ""},
-	"linkEInvoice":                      {catUndecided, uEInvoices, ""},
-	"retryEInvoice":                     {catUndecided, uEInvoices, ""},
-	"fetchEInvoices":                    {catUndecided, uEInvoices, ""},
-	"getOutgoingEInvoice":               {catMachine, rOneByID, ""},
-	"retryOutgoingEInvoiceTaxData":      {catUndecided, uEInvoices, ""},
-	"withdrawOutgoingEInvoiceTaxData":   {catUndecided, uEInvoices, ""},
 	// integration
 	"listMigrationRuns":     {catOperator, rMigration, ""},
 	"createMigrationRun":    {catOperator, rMigration, ""},
@@ -217,9 +133,7 @@ var unscreened = map[string]noScreen{
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	// ledger
-	"createEntryTemplate": {catUndecided, uTemplates, ""},
-	"updateEntryTemplate": {catUndecided, uTemplates, ""},
-	"getExchangeRate":     {catMachine, rOneByID, ""},
+	"getExchangeRate": {catMachine, rOneByID, ""},
 	// materials
 	"createUnitOfMeasure":      {catUndecided, uUnits, ""},
 	"updateUnitOfMeasure":      {catUndecided, uUnits, ""},
@@ -228,37 +142,20 @@ var unscreened = map[string]noScreen{
 	"createMaterialMassChange": {catLater, rMassChange, lMassChange},
 	"listMaterialMassChanges":  {catLater, rMassChange, lMassChange},
 	// partner
-	"requestBankAccountChange": {catLater, rMasterData, "T73k"},
-	"getBankAccount":           {catLater, rMasterData, "T73k"},
-	"requestBankAccountEnd":    {catLater, rMasterData, "T73k"},
-	"blockPersonalData":        {catUndecided, uPrivacy, ""},
-	"unblockPersonalData":      {catUndecided, uPrivacy, ""},
-	"createPartnerChange":      {catLater, rMasterData, "T73k"},
-	"listContactPersons":       {catLater, rContacts, lContacts},
-	"createContactPerson":      {catLater, rContacts, lContacts},
-	"getContactPerson":         {catLater, rContacts, lContacts},
-	"updateContactPerson":      {catLater, rContacts, lContacts},
+	"listContactPersons":  {catLater, rContacts, lContacts},
+	"createContactPerson": {catLater, rContacts, lContacts},
+	"getContactPerson":    {catLater, rContacts, lContacts},
+	"updateContactPerson": {catLater, rContacts, lContacts},
 	// payables
-	"createDownPaymentRequest":         {catLater, rPurchasingLater, lPurchasing},
-	"getDownPaymentRequest":            {catMachine, rOneByID, ""},
-	"cancelDownPaymentRequest":         {catUndecided, uDownPayment, ""},
-	"listExpenseReports":               {catUndecided, uExpenses, ""},
-	"createExpenseReport":              {catUndecided, uExpenses, ""},
-	"postExpenseReport":                {catUndecided, uExpenses, ""},
-	"submitExpenseReport":              {catUndecided, uExpenses, ""},
-	"listMyExpenseReports":             {catUndecided, uExpenses, ""},
-	"createExpenseEmployee":            {catUndecided, uExpenses, ""},
-	"listExpenseEmployees":             {catUndecided, uExpenses, ""},
-	"removeExpenseEmployee":            {catUndecided, uExpenses, ""},
-	"enterIntercompanySupplierInvoice": {catUndecided, uIntercompany, ""},
-	"getMatchResult":                   {catMachine, rOneByID, ""},
-	"createSupplierInvoice":            {catUndecided, uDirectInvoice, ""},
+	"submitExpenseReport":   {catUndecided, uExpenses, ""},
+	"listMyExpenseReports":  {catUndecided, uExpenses, ""},
+	"createExpenseEmployee": {catUndecided, uExpenses, ""},
+	"listExpenseEmployees":  {catUndecided, uExpenses, ""},
+	"removeExpenseEmployee": {catUndecided, uExpenses, ""},
+	"getMatchResult":        {catMachine, rOneByID, ""},
 	// payments
 	"getBankFile":              {catMachine, rOneByID, ""},
-	"getBankFileContent":       {catUndecided, uBankFile, ""},
-	"reportBankFileStatus":     {catUndecided, uBankFile, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
-	"acceptBankStatementGap":   {catUndecided, uGap, ""},
 	// procurement
 	"listCatalogItems":                      {catLater, rPurchasingLater, lPurchasing},
 	"createCatalogItem":                     {catUndecided, uCatalogManage, ""},
@@ -281,32 +178,17 @@ var unscreened = map[string]noScreen{
 	"cancelStockTransportOrder":             {catUndecided, uSTO, ""},
 	"postStockTransportGoodsIssue":          {catUndecided, uSTO, ""},
 	"postStockTransportGoodsReceipt":        {catUndecided, uSTO, ""},
-	// receivables
-	"createBadDebtRelief":                {catLater, rSalesLater, lSales},
-	"listBadDebtReliefs":                 {catLater, rSalesLater, lSales},
-	"getBadDebtRelief":                   {catLater, rSalesLater, lSales},
-	"listCustomerDownPayments":           {catUndecided, uCustomerDP, ""},
-	"createCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
-	"getCustomerDownPayment":             {catUndecided, uCustomerDP, ""},
-	"cancelCustomerDownPayment":          {catUndecided, uCustomerDP, ""},
-	"refundCreditMemoRequest":            {catLater, rMemoRequests, lMemoRequests},
-	"clearCustomerDownPayment":           {catUndecided, uCustomerDP, ""},
-	"receiveCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
-	"reverseCustomerDownPayment":         {catUndecided, uCustomerDP, ""},
-	"reverseCustomerDownPaymentClearing": {catUndecided, uCustomerDP, ""},
-	"resetIncomingPaymentApplication":    {catUndecided, uReset, ""},
-	"updateCustomerInvoice":              {catUndecided, uDraftInvoice, ""},
-	"createCreditLossMatrix":             {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossMatrix":                {catLater, rLossAllowance, lLossAllowance},
-	"updateCreditLossMatrix":             {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossRateProposal":          {catLater, rLossAllowance, lLossAllowance},
-	"listCreditLossRuns":                 {catLater, rLossAllowance, lLossAllowance},
-	"createCreditLossRun":                {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossRun":                   {catLater, rLossAllowance, lLossAllowance},
-	"listCreditLossRunCustomers":         {catLater, rLossAllowance, lLossAllowance},
-	"postCreditLossRun":                  {catLater, rLossAllowance, lLossAllowance},
-	"reverseCreditLossRun":               {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossRunReport":             {catLater, rLossAllowance, lLossAllowance},
+	"createCreditLossMatrix":                {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossMatrix":                   {catLater, rLossAllowance, lLossAllowance},
+	"updateCreditLossMatrix":                {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossRateProposal":             {catLater, rLossAllowance, lLossAllowance},
+	"listCreditLossRuns":                    {catLater, rLossAllowance, lLossAllowance},
+	"createCreditLossRun":                   {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossRun":                      {catLater, rLossAllowance, lLossAllowance},
+	"listCreditLossRunCustomers":            {catLater, rLossAllowance, lLossAllowance},
+	"postCreditLossRun":                     {catLater, rLossAllowance, lLossAllowance},
+	"reverseCreditLossRun":                  {catLater, rLossAllowance, lLossAllowance},
+	"getCreditLossRunReport":                {catLater, rLossAllowance, lLossAllowance},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},
@@ -315,36 +197,11 @@ var unscreened = map[string]noScreen{
 	"getPersonalDataInventory":         {catUndecided, uRecords, ""},
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
 	// sales
-	"listCreditMemoRequests":          {catLater, rMemoRequests, lMemoRequests},
-	"createCreditMemoRequest":         {catLater, rMemoRequests, lMemoRequests},
-	"getCreditMemoRequest":            {catLater, rMemoRequests, lMemoRequests},
-	"declineCreditMemoRequest":        {catLater, rMemoRequests, lMemoRequests},
-	"postCreditMemoRequest":           {catLater, rMemoRequests, lMemoRequests},
-	"releaseCreditMemoRequest":        {catLater, rMemoRequests, lMemoRequests},
-	"cancelCreditMemoRequest":         {catLater, rMemoRequests, lMemoRequests},
-	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
-	"getCustomerSalesData":            {catMachine, rOneByID, ""},
-	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
-	"createIntercompanyBilling":       {catUndecided, uIntercompany, ""},
-	"listIntercompanyBillings":        {catUndecided, uIntercompany, ""},
-	"getIntercompanyBilling":          {catUndecided, uIntercompany, ""},
-	"listReturnsOrders":               {catUndecided, uReturns, ""},
-	"createReturnsOrder":              {catUndecided, uReturns, ""},
-	"getReturnsOrder":                 {catUndecided, uReturns, ""},
-	"confirmReturnReceipt":            {catUndecided, uReturns, ""},
-	"listReturnReceipts":              {catUndecided, uReturns, ""},
-	"reverseReturnReceipt":            {catUndecided, uReturns, ""},
-	"confirmReturnsOrder":             {catUndecided, uReturns, ""},
-	"createSalesOrderUpload":          {catUndecided, uOrderCapture, ""},
-	"getSalesOrderUpload":             {catUndecided, uOrderCapture, ""},
-	"withdrawSalesOrderItemRejection": {catUndecided, uRejection, ""},
-	"captureSalesOrder":               {catUndecided, uOrderCapture, ""},
-	"getSalesPrice":                   {catMachine, rOneByID, ""},
+	"getCustomerSalesData":      {catMachine, rOneByID, ""},
+	"createIntercompanyBilling": {catUndecided, uIntercompany, ""},
+	"getSalesPrice":             {catMachine, rOneByID, ""},
+	"cancelCreditMemoRequest":   {catLater, rMemoRequests, lMemoRequests},
 	// tax
-	"listTaxAuditFiles":      {catUndecided, uTaxAudit, ""},
-	"generateTaxAuditFile":   {catUndecided, uTaxAudit, ""},
-	"getTaxAuditFile":        {catUndecided, uTaxAudit, ""},
-	"getTaxAuditFileContent": {catUndecided, uTaxAudit, ""},
 	// inventory: the write-down to net realisable value (V373)
 	"loadNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
 	"listNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
