@@ -88,12 +88,12 @@ type arDocState struct {
 // arStateOf is the document's state (a down payment's; a relief takes
 // no decision).
 func arStateOf(doc any) arDocState {
-	switch d := doc.(type) {
-	case gen.CustomerDownPayment:
-		active := slices.ContainsFunc(d.Clearings, func(c gen.CustomerDownPaymentClearing) bool { return c.Status == "active" })
-		return arDocState{status: d.Status, currency: d.Amount.Currency, company: d.LegalEntityID, customer: d.CustomerID, clearing: active}
+	d, ok := doc.(gen.CustomerDownPayment)
+	if !ok {
+		return arDocState{}
 	}
-	return arDocState{}
+	active := slices.ContainsFunc(d.Clearings, func(c gen.CustomerDownPaymentClearing) bool { return c.Status == "active" })
+	return arDocState{status: d.Status, currency: d.Amount.Currency, company: d.LegalEntityID, customer: d.CustomerID, clearing: active}
 }
 
 // arDocActions are the person's decisions on the document, each fresh or,
