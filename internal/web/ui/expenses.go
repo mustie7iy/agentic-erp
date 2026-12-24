@@ -147,7 +147,7 @@ func Expense(s Shell, d ExpenseDoc) templ.Component {
 		notices = append(notices, RefusalMessage(*d.Refusal))
 	}
 	if d.Status.Raw == "submitted" {
-		notices = append(notices, ds.Message{Tone: ds.Warning, ID: "expense-waiting", Title: ds.M(i18n.ExpWaitingTitle), Body: ds.M(i18n.ExpWaiting)})
+		notices = append(notices, ds.Message{Tone: ds.Warning, ID: "expense-waiting", Title: ds.M(i18n.ExpPendingTitle), Body: ds.M(i18n.ExpPending)})
 	}
 	origin := i18n.ExpOriginEntered
 	if d.Submitted {
