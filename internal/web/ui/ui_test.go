@@ -1005,7 +1005,7 @@ func TestNavFor(t *testing.T) {
 		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
 		"suppliers":     {"partner.supplier.read", "/ /suppliers /customers /health"},
 		"cash":          {"cash.position.read", "/ /cash /health"},
-		"closing":       {"closing.close.read", "/ /health"},
+		"closing":       {"closing.close.read", "/ /closing/calendar /health"},
 		"tax":           {"tax.registration.read", "/ /tax /health"},
 		"consolidation": {"consolidation.read", "/ /health"},
 		"requisitions":  {"procurement.requisition.read", "/ /purchasing/requisitions /health"},

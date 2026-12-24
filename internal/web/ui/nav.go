@@ -93,15 +93,16 @@ import (
 // area's row is not (TestNavPruning). Screens batch 144 adds three such
 // rows: the down payment requests under the supplier invoices, the
 // outgoing e-invoices and their transmission deadlines under the
-// e-invoices. Screens batch 145 adds ten: the close calendar under the
-// closes; the intercompany billings under the billing documents; the
+// e-invoices. Screens batch 145 adds eight: the intercompany billings under the billing documents; the
 // customer down payments and the bad debt reliefs under the customer
 // invoices; the customer refunds under the incoming payments; the
 // collector assignments, the contacts with customers and the promises to
 // pay under the collections worklist; the dunning blocks under dunning.
 // Its returns orders and credit memo requests have rows of their own:
 // their reads (sales.return.read, sales.credit_memo_request.read) are not
-// the billing documents' (sales.billing.read).
+// the billing documents' (sales.billing.read). So has the close calendar:
+// the closes' row needs ledger.entry.read too (All), which the calendar's
+// read does not (TestNavigationNeedsWhatThePageNeeds).
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -128,8 +129,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Under: ClosingPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Under: ClosingPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}, All: alsoEntries},
-	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingCalendarPath, Under: ClosingPath, Label: i18n.ClosingCalendarTitle, Icon: "calendar-month",
-		Any: []string{"closing.close.read"}, All: alsoEntries},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingCalendarPath, Label: i18n.ClosingCalendarTitle, Icon: "calendar-month", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: FixedAssetsPath, Label: i18n.FixedAssetNav, Icon: "building-factory", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: AcquisitionsPath, Under: FixedAssetsPath, Label: i18n.AssetPostNav, Icon: "add-circle", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: ClearingItemsPath, Under: FixedAssetsPath, Label: i18n.AssetPostNavClearing, Icon: "clipboard-paste", Any: []string{"assets.asset.read"}, All: alsoEntries},
