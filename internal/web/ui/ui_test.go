@@ -1017,10 +1017,10 @@ func TestNavFor(t *testing.T) {
 		"quotations":    {"sales.quotation.read", "/ /quotations /health"},
 		"sales orders":  {"sales.order.read", "/ /sales-orders /credit-blocks /health"},
 		"prices":        {"sales.price.read", "/ /sales-prices /health"},
-		"billing":       {"sales.billing.read", "/ /billing /health"},
-		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /receipts /receivables/aging /receivables/statement /health"},
-		"collections":   {"collections.worklist.read", "/ /collections /health"},
-		"dunning":       {"collections.dunning.read", "/ /dunning /health"},
+		"billing":       {"sales.billing.read", "/ /billing /intercompany-billings /health"},
+		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /customer-down-payments /bad-debt-reliefs /receipts /customer-refunds /receivables/aging /receivables/statement /health"},
+		"collections":   {"collections.worklist.read", "/ /collections /collector-assignments /customer-contacts /promises-to-pay /health"},
+		"dunning":       {"collections.dunning.read", "/ /dunning /dunning-blocks /health"},
 		"disputes":      {"collections.dispute.read", "/ /disputes /health"},
 		"materials":     {"materials.material.read", "/ /materials /health"},
 		"valuation":     {"inventory.valuation.read", "/ /valuations /health"},
@@ -1067,9 +1067,9 @@ func TestNavFor(t *testing.T) {
 		held []string
 		want string
 	}{
-		"closing with entries":   {[]string{"closing.close.read", "ledger.entry.read"}, "/ /journal /templates /clearings /closing /accruals /year-end /reports /health"},
+		"closing with entries":   {[]string{"closing.close.read", "ledger.entry.read"}, "/ /journal /templates /clearings /closing /accruals /year-end /closing/calendar /reports /health"},
 		"centers with entries":   {[]string{"ledger.cost_center.read", "ledger.entry.read"}, "/ /journal /templates /clearings /reports /cost-centers /profit-centers /segments /hierarchies /center-changes /center-balances /health"},
-		"profitability, billing": {[]string{"controlling.profitability.read", "sales.billing.read"}, "/ /billing /profitability /health"},
+		"profitability, billing": {[]string{"controlling.profitability.read", "sales.billing.read"}, "/ /billing /intercompany-billings /profitability /health"},
 		"spend with its reads": {append([]string{"analytics.query.run"}, spendReads...), "/ /accounts /companies /suppliers /invoices /down-payment-requests /purchasing/orders /purchasing/contracts" +
 			" /purchasing/spend /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /org-units /health"},
 		"spend, one read short": {append([]string{"analytics.query.run"}, spendReads[1:]...), "/ /accounts /suppliers /invoices /down-payment-requests /purchasing/orders /purchasing/contracts" +
@@ -1082,13 +1082,14 @@ func TestNavFor(t *testing.T) {
 		})
 	}
 	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
-		" /close /closing /accruals /year-end" +
+		" /close /closing /accruals /year-end /closing/calendar" +
 		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
 		" /purchasing/delivery-performance" +
-		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices /returns-orders /credit-memo-requests" +
-		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes" +
+		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /intercompany-billings /customer-invoices" +
+		" /customer-down-payments /bad-debt-reliefs /returns-orders /credit-memo-requests /receipts /customer-refunds /receivables/aging" +
+		" /receivables/statement /collections /collector-assignments /customer-contacts /promises-to-pay /dunning /dunning-blocks /disputes" +
 		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +

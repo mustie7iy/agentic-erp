@@ -93,7 +93,15 @@ import (
 // area's row is not (TestNavPruning). Screens batch 144 adds three such
 // rows: the down payment requests under the supplier invoices, the
 // outgoing e-invoices and their transmission deadlines under the
-// e-invoices.
+// e-invoices. Screens batch 145 adds ten: the close calendar under the
+// closes; the intercompany billings under the billing documents; the
+// customer down payments and the bad debt reliefs under the customer
+// invoices; the customer refunds under the incoming payments; the
+// collector assignments, the contacts with customers and the promises to
+// pay under the collections worklist; the dunning blocks under dunning.
+// Its returns orders and credit memo requests have rows of their own:
+// their reads (sales.return.read, sales.credit_memo_request.read) are not
+// the billing documents' (sales.billing.read).
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -120,6 +128,8 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Under: ClosingPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Under: ClosingPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}, All: alsoEntries},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingCalendarPath, Under: ClosingPath, Label: i18n.ClosingCalendarTitle, Icon: "calendar-month",
+		Any: []string{"closing.close.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: FixedAssetsPath, Label: i18n.FixedAssetNav, Icon: "building-factory", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: AcquisitionsPath, Under: FixedAssetsPath, Label: i18n.AssetPostNav, Icon: "add-circle", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: ClearingItemsPath, Under: FixedAssetsPath, Label: i18n.AssetPostNavClearing, Icon: "clipboard-paste", Any: []string{"assets.asset.read"}, All: alsoEntries},
@@ -148,14 +158,24 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: CreditBlocksPath, Under: SalesOrdersPath, Label: i18n.SalesOrderNavBlockedOrders, Icon: "prohibited", Any: []string{"sales.order.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesPricesPath, Label: i18n.OrderEntryNavPrices, Icon: "tag", Any: []string{"sales.price.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: BillingPath, Label: i18n.BillingNav, Icon: "document-arrow-right", Any: []string{"sales.billing.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: ICBillingsPath, Under: BillingPath, Label: i18n.ICBillTitle, Icon: "building-multiple", Any: []string{"sales.billing.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: ArInvoicesPath, Label: i18n.ArInvoiceNav, Icon: "receipt-money", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: CustomerDownPaymentsPath, Under: ArInvoicesPath, Label: i18n.ArDocDownPaymentsTitle, Icon: "money-hand",
+		Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: BadDebtReliefsPath, Under: ArInvoicesPath, Label: i18n.ArDocReliefsTitle, Icon: "document-dismiss",
+		Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: ReturnsPath, Label: i18n.ReturnsNav, Icon: "arrow-undo", Any: []string{"sales.return.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: MemoRequestsPath, Label: i18n.MemoRequestsNav, Icon: "receipt", Any: []string{"sales.credit_memo_request.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ArReceiptsPath, Label: i18n.ArReceiptNav, Icon: "money-hand", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: CustomerRefundsPath, Under: ArReceiptsPath, Label: i18n.RefundTitle, Icon: "arrow-undo", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesAgingPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavAging, Icon: "data-histogram", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesStatementPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavStatement, Icon: "document-table", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectionsPath, Label: i18n.CollectionNav, Icon: "phone", Any: []string{"collections.worklist.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectorsPath, Under: CollectionsPath, Label: i18n.CollRecCollectorsTitle, Icon: "people", Any: []string{"collections.worklist.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: ContactsPath, Under: CollectionsPath, Label: i18n.CollRecContactsTitle, Icon: "phone", Any: []string{"collections.worklist.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: PromisesPath, Under: CollectionsPath, Label: i18n.CollRecPromisesTitle, Icon: "handshake", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DunningPath, Label: i18n.CollectionNavDunning, Icon: "mail", Any: []string{"collections.dunning.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: BlocksPath, Under: DunningPath, Label: i18n.CollRecBlocksTitle, Icon: "prohibited", Any: []string{"collections.dunning.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: ValuationsPath, Label: i18n.ValuationNav, Icon: "money-calculator", Any: []string{"inventory.valuation.read"}},
