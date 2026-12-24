@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -102,11 +103,24 @@ func (e *Endpoints) PostCredit(ctx context.Context, id uuid.UUID, ifMatch func(i
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
-	v, err := e.creditMemo(ctx, tx, r, b, date)
+	rules, _, err := e.memoRules(ctx, r.LegalEntityID)
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
-	return e.markCredited(ctx, tx, p, r, v, le)
+	dates := debitDatesOf(rules, r, b, date)
+	v, err := e.creditMemo(ctx, tx, r, b, date, rules, dates)
+	if err != nil {
+		return CreditMemoRequest{}, err
+	}
+	return e.markCredited(ctx, tx, p, r, v, le, posting{deadline: taxDeadline(rules, r, v.Tax), dates: dates})
+}
+
+// posting is what memo rules add to a request's posting (V303b, V302b):
+// the date its tax document was due by and a debit's tax dates, each nil
+// where they add none.
+type posting struct {
+	deadline *time.Time
+	dates    *debitDates
 }
 
 // creditDocument is the request's billing document, read with its sales
@@ -128,9 +142,11 @@ func creditDocument(ctx context.Context, tx pgx.Tx, r CreditMemoRequest) (*Billi
 }
 
 // markCredited moves the request to posted with the credit memo v and its
-// entry, reads it back and records its posting.
+// entry, and what the company's memo rules add (the date its tax document
+// was due by, V303b; a debit's tax dates, V302b), reads it back and
+// records its posting.
 func (e *Endpoints) markCredited(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r CreditMemoRequest, v receivables.Invoice,
-	le tenancy.Entity) (CreditMemoRequest, error) {
+	le tenancy.Entity, m posting) (CreditMemoRequest, error) {
 	// A posted credit memo names its entry, the entry's year and its posting date (customer_invoice_posted).
 	entries, err := e.Entries.Numbers(ctx, []uuid.UUID{*v.EntryID})
 	if err != nil {
@@ -140,9 +156,16 @@ func (e *Endpoints) markCredited(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 	if err != nil {
 		return CreditMemoRequest{}, fmt.Errorf("sales: customer of credit memo request %s: %w", r.ID, err)
 	}
+	var original, rate *time.Time
+	var period *string
+	if d := m.dates; d != nil {
+		original, rate, period = d.original, &d.rate, &d.period
+	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.credit_memo_request SET status = $2, posting_date = $3, customer_invoice_id = $4, customer_invoice_number = $5,
-			journal_entry_year = $6, journal_entry_id = $7, version = version + 1, updated_by = $8
-		WHERE id = $1 AND status = $9`, r.ID, Posted, v.PostingDate, v.ID, v.DocumentNumber, v.EntryYear, v.EntryID, p.ID, Approved); err != nil {
+			journal_entry_year = $6, journal_entry_id = $7, tax_document_deadline = $10, original_supply_date = $11, tax_rate_date = $12,
+			tax_reporting_period = $13, version = version + 1, updated_by = $8
+		WHERE id = $1 AND status = $9`, r.ID, Posted, v.PostingDate, v.ID, v.DocumentNumber, v.EntryYear, v.EntryID, p.ID, Approved, m.deadline,
+		original, rate, period); err != nil {
 		return CreditMemoRequest{}, fmt.Errorf("sales: mark credit memo request %s posted: %w", r.ID, err)
 	}
 	posted, err := scanCredit(tx.QueryRow(ctx, requestSelect+` WHERE r.id = $1`, r.ID))
@@ -167,10 +190,12 @@ func (e *Endpoints) markCredited(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 // memo never does, its tax calculated so from its items' codes, the
 // billing items' or its own, as for a debit memo a person enters (T75j;
 // the rate date of an upward correction is the tax specialist's open
-// question, ADR-0067 As built V302). It posts at the version it was
+// question, ADR-0067 As built V302), unless memo rules link it to the
+// original (debitLinked, V302b). It posts at the version it was
 // entered at: no one else can have read it, it being of this transaction.
 // It is returned posted, with its entry.
-func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b *BillingDocument, date time.Time) (receivables.Invoice, error) {
+func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b *BillingDocument, date time.Time,
+	rules *config.MemoTax, dates *debitDates) (receivables.Invoice, error) {
 	in := receivables.Input{LegalEntityID: r.LegalEntityID, CustomerID: r.CustomerID, Kind: memoKinds[r.Kind],
 		InvoiceDate: date, PostingDate: &date, Currency: r.Currency, Items: make([]receivables.ItemInput, len(r.Items)),
 		Source: &receivables.Source{ID: r.ID, Number: r.DocumentNumber}}
@@ -188,6 +213,18 @@ func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoReque
 		for i := range in.Items {
 			in.Items[i].Tax = &taxes[i]
 		}
+		if r.CreditTax != nil && *r.CreditTax == CreditWithoutTax { // the supplier's choice where memo rules leave it optional (V303b)
+			if err := e.reviewItems(ctx, rules, r, date); err != nil {
+				return receivables.Invoice{}, err
+			}
+			var none money.Minor
+			for i := range in.Items {
+				in.Items[i].TaxCode, in.Items[i].TaxJurisdiction, in.Items[i].Tax = nil, nil, &none
+			}
+		}
+	}
+	if err := e.debitLinked(ctx, rules, r, b, dates, &in); err != nil {
+		return receivables.Invoice{}, err
 	}
 	memo := strings.ReplaceAll(in.Kind, "_", " ")
 	lead := "Credit memo request " + r.DocumentNumber + " cannot be posted as a customer " + memo + ": "
@@ -275,6 +312,6 @@ func recordCreditPosted(ctx context.Context, r CreditMemoRequest, v receivables.
 	detail := map[string]any{"document_number": r.DocumentNumber, "kind": r.Kind, "customer_id": r.CustomerID, "billing_document_id": r.BillingDocumentID,
 		"status": r.Status, "status_before": Approved, "posting_date": on, "net_amount": amount(r.Net), "tax_amount": amount(v.Tax),
 		"gross_amount": amount(v.Gross), "customer_invoice_id": v.ID, "customer_invoice_number": v.DocumentNumber, "reference_invoice_id": v.ReferenceInvoiceID,
-		"journal_entry_id": v.EntryID, "journal_entry_number": entryNumber}
+		"journal_entry_id": v.EntryID, "journal_entry_number": entryNumber, "tax_document_deadline": r.TaxDocumentDeadline, "tax_document_late": r.late()}
 	return recordBeside(ctx, "sales.credit_memo_request.post", "credit_memo_request", "credit_memo_request_posted", r.ID, r.v1(), detail, payload)
 }

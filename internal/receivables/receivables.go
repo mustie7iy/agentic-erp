@@ -118,6 +118,7 @@ type Postings interface {
 	// company keeps: a credit loss run posting or reversing a change of
 	// zero, which posts no entry, is held to the period locks with it (V020).
 	Postable(ctx context.Context, legalEntity uuid.UUID, date time.Time) error
+	ClearItems(ctx context.Context, legalEntity uuid.UUID, date time.Time, items []ledger.ItemRef) (ledger.Clearing, error) // V307b
 }
 
 // Entries names journal entries by their document numbers and by their
@@ -342,8 +343,17 @@ func scanInvoice(row pgx.Row) (Invoice, error) {
 func load(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Invoice, error) {
 	lock := ""
 	if forUpdate {
-		lock = " FOR UPDATE OF i"
+		lock = lockUpdate
 	}
+	return loadLocked(ctx, tx, id, lock)
+}
+
+// lockUpdate is the row lock an invoice is read under to change it, or
+// to decide on it while nothing else changes it (LockedInvoice, V307b).
+const lockUpdate = " FOR UPDATE OF i"
+
+// loadLocked is load under the row lock given ("" for none).
+func loadLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock string) (Invoice, error) {
 	v, err := scanInvoice(tx.QueryRow(ctx, invoiceSelect+` WHERE i.id = $1`+lock, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Invoice{}, problem.NotFoundOf("customer invoice")
@@ -392,6 +402,17 @@ func HoldInvoice(ctx context.Context, id uuid.UUID) (string, error) {
 	return status, nil
 }
 
+// LockedInvoice is GetInvoice under the row lock (ADR-0008), as sales
+// reads a credit memo before deciding how its request is cancelled
+// (V307b).
+func (e *Endpoints) LockedInvoice(ctx context.Context, id uuid.UUID) (Invoice, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return Invoice{}, err
+	}
+	return getLocked(ctx, tx, id, lockUpdate)
+}
+
 // Invoice is GetInvoice as another context reads it through a port of
 // its own: sales reads the tax a billed invoice's items bore to credit
 // it back (T85d).
@@ -402,11 +423,20 @@ func (e *Endpoints) Invoice(ctx context.Context, id uuid.UUID) (Invoice, error) 
 // get reads an invoice of a legal entity the caller may act in, forUpdate
 // under its row lock.
 func get(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Invoice, error) {
+	lock := ""
+	if forUpdate {
+		lock = lockUpdate
+	}
+	return getLocked(ctx, tx, id, lock)
+}
+
+// getLocked is get under the row lock given ("" for none).
+func getLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock string) (Invoice, error) {
 	access, err := authz.Companies(ctx)
 	if err != nil {
 		return Invoice{}, fmt.Errorf("receivables: company access for customer invoice %s: %w", id, err)
 	}
-	v, err := load(ctx, tx, id, forUpdate)
+	v, err := loadLocked(ctx, tx, id, lock)
 	if err == nil && !access.Allows(v.LegalEntityID) {
 		return Invoice{}, problem.NotFoundOf("customer invoice")
 	}

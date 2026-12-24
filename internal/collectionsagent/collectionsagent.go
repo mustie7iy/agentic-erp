@@ -73,13 +73,20 @@ const MaxCustomers = 20
 // the bad debt relief of an invoice written off (ADR-0049 As built, a
 // person's tax-relevant step), or releasing or rejecting a sales order
 // blocked for credit (ADR-0066 As built T77f: the credit manager's
-// decision), or e-mailing a run's letters to its customers or setting the
+// decision), e-mailing a run's letters to its customers or setting the
 // address they go to (ADR-0065 As built V071: the contract's only e-mail
-// to a customer, sent by a person); its tools hold none of these.
+// to a customer, sent by a person), or entering, posting or cancelling a
+// document that changes a customer's tax: a credit or debit memo request,
+// a customer invoice, credit memo or debit memo (V307b; the product
+// owner's rule of 2026-12-23: output tax down is a tax credit note, up a
+// tax invoice, unchanged a non-tax memo, always linked to the original,
+// and an unlinked tax adjustment goes to a person; no agent decides which,
+// so none enters one); its tools hold none of these.
 var Never = []string{"createDunningRun", "confirmDunningRun", "cancelDunningRun", "createDisputeCase", "updateDisputeCase", "closeDisputeCase", "resolveDisputeCase",
 	"createDunningBlock", "releaseDunningBlock", "createPromiseToPay", "createCustomerContact", "createBadDebtRelief", "createCollectorAssignment",
 	"removeCollectorAssignment", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock", "sendDunningRun", "createDunningRecipient",
-	"updateDunningRecipient"}
+	"updateDunningRecipient", "createCreditMemoRequest", "postCreditMemoRequest",
+	"cancelCreditMemoRequest", "createCustomerInvoice", "postCustomerInvoice"}
 
 // Reads are the operations the agent reads with (ADR-0072 As built,
 // T105b): the plan's, the dunning runs a notice is listed under, a

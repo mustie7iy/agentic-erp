@@ -17,9 +17,9 @@ import (
 // sources it rests on; unsigned, since no legal specialist has confirmed
 // the periods (packs/<cc>/LEGAL-PENDING-V493.md). Canada's follows a
 // signed-off version; the UAE's follows 2026.11, itself unsigned (V005).
-// Canada's is followed by 2026.15 (V012) and 2026.16 (V294), the UAE's by
-// 2026.13 (A004), 2026.14 (A005), 2026.15 (A013), 2026.16 (V012) and
-// 2026.17 (V294), unsigned too.
+// Canada's is followed by 2026.15 (V012), 2026.16 (V294) and 2026.17
+// (V307b), the UAE's by 2026.13 (A004), 2026.14 (A005), 2026.15 (A013),
+// 2026.16 (V012), 2026.17 (V294) and 2026.18 (V307b), unsigned too.
 func TestRetentionPacks(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -32,8 +32,8 @@ func TestRetentionPacks(t *testing.T) {
 		years               int
 		source, url         string
 	}{
-		{"CA", "2026.13", "2026.14", "2026.16", true, 6, "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b)", "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-230.html"},
-		{"AE", "2026.11", "2026.12", "2026.17", false, 7, "Federal Decree-Law No. 47 of 2022", "https://mof.gov.ae/wp-content/uploads/2022/12/Federal-Decree-Law-No.-47-of-2022-EN.pdf"},
+		{"CA", "2026.13", "2026.14", "2026.17", true, 6, "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b)", "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-230.html"},
+		{"AE", "2026.11", "2026.12", "2026.18", false, 7, "Federal Decree-Law No. 47 of 2022", "https://mof.gov.ae/wp-content/uploads/2022/12/Federal-Decree-Law-No.-47-of-2022-EN.pdf"},
 	} {
 		t.Run(c.country, func(t *testing.T) {
 			prev, next := lib.Get(c.country, c.prev), lib.Get(c.country, c.next)

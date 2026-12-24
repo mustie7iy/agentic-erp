@@ -153,8 +153,12 @@ func jurisdiction(i int, it Item, code ledger.TaxCode) error {
 // given says whether the invoice's items bear the tax they were entered
 // with rather than what their codes give at posting: a credit memo
 // entered from a source document (givenTax; sales' credit memo request,
-// T85d), whose taxes are shares of what the credited invoice bore.
-func given(v Invoice) bool { return v.Kind == KindCreditMemo && v.SourceDocumentID != nil }
+// T85d), whose taxes are shares of what the credited invoice bore, or a
+// debit memo entered from one naming the document it corrects (V307b: the
+// additional tax invoice giving back a cancelled credit's tax).
+func given(v Invoice) bool {
+	return v.SourceDocumentID != nil && (v.Kind == KindCreditMemo || v.Kind == KindDebitMemo && v.ReferenceInvoiceID != nil)
+}
 
 // shareGiven makes the document's tax per code and component the items'
 // taxes as entered (given): each coded item's tax is shared out among
@@ -173,7 +177,7 @@ func (c *calculated) shareGiven(v Invoice) error {
 		if total == 0 {
 			if it.Tax != 0 {
 				return problem.Conflict("receivables.tax_changed", fmt.Sprintf("Item %d's tax code %s gives no tax on the invoice date; "+
-					"the credit memo was entered with %s %s.", it.ItemNo, *it.TaxCode, it.Tax.Plain(v.Exponent), v.Currency))
+					"the memo was entered with %s %s.", it.ItemNo, *it.TaxCode, it.Tax.Plain(v.Exponent), v.Currency))
 			}
 			continue
 		}

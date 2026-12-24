@@ -3046,3 +3046,20 @@ listed or left out, so none is cited as its rule.
   question for the tax adviser (packs/ae/TAX-PENDING-V294.md). The VAT in
   AED stays the entry's, converted at the posting date's rate (review:
   taxdate, a question for the adviser).
+
+### V307b: the additional tax invoice (po:2026-12-23)
+
+A posted customer debit memo naming the document it corrects (a credit
+memo whose cancelled request's tax it gives back, ADR-0067 As built
+V307b) renders as a tax invoice, type 380, citing that document in the
+billing reference (IBT-025): PINT AE has no debit note type, and the
+product owner's direction of 2026-12-23 (to be confirmed by the tax
+adviser) maps such a debit to an additional tax invoice referencing the
+original. A debit memo naming none stays refused
+(`einvoicing.unsupported_document`). `einvoicing.Documents.Rendered` tells
+another context that a valid e-invoice was rendered for a customer
+document, which sales reads as the credit note's issue. The dates from
+which e-invoicing is mandatory (AED 50M or more 1 January 2027, under
+1 July 2027, government 1 October 2027) are recorded in
+`packs/ae/TAX-PENDING-memos.md` only; rendering stays a person's action.
+Test `TestRenderAdditionalTaxInvoice`.

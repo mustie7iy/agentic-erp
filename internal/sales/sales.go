@@ -122,6 +122,9 @@ type Partners interface {
 type Accounts interface {
 	IsPostable(ctx context.Context, legalEntity, account uuid.UUID) (bool, error)
 	TaxCode(ctx context.Context, legalEntity uuid.UUID, code string, date time.Time) (ledger.TaxCode, bool, error)
+	// Determination is the account the company's key names (V303b:
+	// goodwill_expense), found false when it names none.
+	Determination(ctx context.Context, legalEntity uuid.UUID, key string) (uuid.UUID, bool, error)
 }
 
 // References names the accounts a document's items carry by id (ledger
@@ -135,12 +138,16 @@ type References interface {
 // invoice or credit memo entered and posted, in the request's
 // transaction, a posted invoice read for the tax its items bore, and a
 // credit memo entered from a credit memo request reversed for it when the
-// request is cancelled (V307).
+// request is cancelled (V307), or, issued or reported, cleared against the
+// additional tax invoice that gives its tax back (V307b).
 type Invoices interface {
 	Invoice(ctx context.Context, id uuid.UUID) (receivables.Invoice, error)
 	CreateInvoice(ctx context.Context, in receivables.Input) (receivables.Invoice, error)
 	PostInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, postingDate *time.Time) (receivables.Invoice, error)
 	ReverseSourced(ctx context.Context, id, source uuid.UUID, in receivables.Reversal) (receivables.Invoice, error)
+	ClearLinked(ctx context.Context, id uuid.UUID) error
+	// LockedInvoice is Invoice under its row lock (V307b).
+	LockedInvoice(ctx context.Context, id uuid.UUID) (receivables.Invoice, error)
 }
 
 // Entries names journal entries by their document numbers (ledger
@@ -177,13 +184,17 @@ type Endpoints struct {
 	References    References
 	Invoices      Invoices
 	Refunds       Refunds
-	Entries       Entries
-	Numbers       Numbers
-	Calendar      Calendar
-	Settings      Settings
-	Rates         Rates
-	Credit        Credit
-	People        People
+	// TaxReports and EInvoices tell whether a credit memo was reported or
+	// issued, which decides how its request is cancelled (V307b).
+	TaxReports TaxReports
+	EInvoices  EInvoices
+	Entries    Entries
+	Numbers    Numbers
+	Calendar   Calendar
+	Settings   Settings
+	Rates      Rates
+	Credit     Credit
+	People     People
 	// Materials are the materials items name (S1f1).
 	Materials Materials
 	// Stock is the plants' stock an order's availability check reads

@@ -37719,9 +37719,12 @@ paths:
         - sales.amount_not_positive
         - sales.billing_document_not_posted
         - sales.credit_memo_request_basis
+        - sales.credit_tax_not_optional
         - sales.currency_mismatch
         - sales.customer_not_usable
+        - sales.event_after_request
         - sales.exceeds_billed_amount
+        - sales.goodwill_without_tax
         - sales.item_repeated
         - sales.nothing_to_credit
         - sales.returns_order_of_other_document
@@ -38030,7 +38033,7 @@ paths:
       tags:
         - sales
       summary: Post an approved credit memo request as a customer credit memo
-      description: "Posts an `approved` credit memo request, once (ADR-0067, As built T85d), at the version the caller read (`If-Match`): a customer credit memo is entered in accounts receivable and posted, in the same transaction as the request's change, so either all of it happens or none. The credit memo (`kind` `credit_memo`) has the billing document's company, customer and currency, names the billing document's customer invoice as the invoice it credits (`reference_invoice_id`) and the request as its source (`source_document_id`, `source_document_number`), and has the request's items one for one, each with the billing item's description, revenue account and output tax code and the request item's net amount. Its tax is what the billed invoice's item bore, shared out: of each billing item, the credits posted so far, this one included, bear the share of the item's tax that their net amounts are of the item's, shared out with money.Allocate, less what the earlier credits bore, so the credits of an item's whole billed amount give back its tax to the minor unit; the ledger holds that tax to the code's rate on the credit memo's date within a minor unit per line (422 `ledger.output_tax_mismatch` when the rate changed since billing). Its date, which is its tax date, and its posting date are the request's `posting_date`, else today, the company's date in its time zone, in an open period (409 `ledger.period_not_open`). Without a payment term of its own it keeps the invoice's term from the invoice's date (ADR-0063 §7). Accounts receivable posts the entry (document type `DG`, `source_context` `receivables`): it credits the customer's reconciliation account with the credit memo's gross, the customer's open credit item (`GET /v1/open-items`), and debits each item's revenue account with its amount and output tax per code. The credit reduces what the customer owes, and so its credit exposure; it clears against the invoice by the ledger's clearing or nets when an incoming payment is applied. The credit memos naming the invoice may not together exceed its gross (422 `receivables.credit_exceeds_invoice`, under the invoice's row lock). The request becomes `posted` and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the credit memo's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; the billing document's items show the amount credited (`credited_amount`). An audit record and CreditMemoRequestPosted are written with it, beside the credit memo's own (CustomerInvoiceChanged, CustomerInvoicePosted). The request's row is read under a lock, then its billing document's sales order's, under which the credits of one order are counted: of two requests to post one request, one posts it and the other meets another version (412). One that is not `approved` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted request. What accounts receivable or the ledger refuses leaves the request `approved` and nothing posted, and is answered with their code, the request's number leading the detail and the request's own fields named: a customer that is not active, no longer a customer or blocked for posting (422 `receivables.customer_not_usable`, `customer_id`); an item's account that can no longer be posted (422 `receivables.account_not_postable`, `items[i].account_id`); a tax code that is no longer an output tax code of the company with a rate on the date (422 `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422 `config.no_number_range`). Revenue contracts are not touched. A request without a billing document (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax calculated from each item's code at its rate on the credit memo's date as a credit memo a person enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and `receivables.account_not_postable` name the request's items when a code or account can no longer be used); only its own row is locked, as it has no sales order. A posted request is cancelled by `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302) posts as a customer debit memo naming no invoice, document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company without it): it debits the customer, its open item, and credits each item's revenue account and output tax, the tax calculated from each item's code, the billing item's or its own, at its rate on the memo's date, with the customer's payment term from that date; it gives back no tax an invoice bore. Posting takes the billing clerk's permission, `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`)."
+      description: "Posts an `approved` credit memo request, once (ADR-0067, As built T85d), at the version the caller read (`If-Match`): a customer credit memo is entered in accounts receivable and posted, in the same transaction as the request's change, so either all of it happens or none. The credit memo (`kind` `credit_memo`) has the billing document's company, customer and currency, names the billing document's customer invoice as the invoice it credits (`reference_invoice_id`) and the request as its source (`source_document_id`, `source_document_number`), and has the request's items one for one, each with the billing item's description, revenue account and output tax code and the request item's net amount. Its tax is what the billed invoice's item bore, shared out: of each billing item, the credits posted so far, this one included, bear the share of the item's tax that their net amounts are of the item's, shared out with money.Allocate, less what the earlier credits bore, so the credits of an item's whole billed amount give back its tax to the minor unit; the ledger holds that tax to the code's rate on the credit memo's date within a minor unit per line (422 `ledger.output_tax_mismatch` when the rate changed since billing). Its date, which is its tax date, and its posting date are the request's `posting_date`, else today, the company's date in its time zone, in an open period (409 `ledger.period_not_open`). Without a payment term of its own it keeps the invoice's term from the invoice's date (ADR-0063 §7). Accounts receivable posts the entry (document type `DG`, `source_context` `receivables`): it credits the customer's reconciliation account with the credit memo's gross, the customer's open credit item (`GET /v1/open-items`), and debits each item's revenue account with its amount and output tax per code. The credit reduces what the customer owes, and so its credit exposure; it clears against the invoice by the ledger's clearing or nets when an incoming payment is applied. The credit memos naming the invoice may not together exceed its gross (422 `receivables.credit_exceeds_invoice`, under the invoice's row lock). The request becomes `posted` and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the credit memo's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; the billing document's items show the amount credited (`credited_amount`). An audit record and CreditMemoRequestPosted are written with it, beside the credit memo's own (CustomerInvoiceChanged, CustomerInvoicePosted). The request's row is read under a lock, then its billing document's sales order's, under which the credits of one order are counted: of two requests to post one request, one posts it and the other meets another version (412). One that is not `approved` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers the posted request. What accounts receivable or the ledger refuses leaves the request `approved` and nothing posted, and is answered with their code, the request's number leading the detail and the request's own fields named: a customer that is not active, no longer a customer or blocked for posting (422 `receivables.customer_not_usable`, `customer_id`); an item's account that can no longer be posted (422 `receivables.account_not_postable`, `items[i].account_id`); a tax code that is no longer an output tax code of the company with a rate on the date (422 `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422 `config.no_number_range`). Revenue contracts are not touched. A request without a billing document (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax calculated from each item's code at its rate on the credit memo's date as a credit memo a person enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and `receivables.account_not_postable` name the request's items when a code or account can no longer be used); only its own row is locked, as it has no sales order. A posted request is cancelled by `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302) posts as a customer debit memo naming no invoice, document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company without it): it debits the customer, its open item, and credits each item's revenue account and output tax, the tax calculated from each item's code, the billing item's or its own, at its rate on the memo's date, with the customer's payment term from that date; it gives back no tax an invoice bore. Under the company's memo rules (V303b, V302b; the product owner's direction of 2026-12-23, to be confirmed by the tax adviser) a credit with `credit_tax` `without_tax` posts no tax; a tax document's due date is shown (`tax_document_deadline`, `tax_document_late`); and a debit memo request against a billing document names its invoice, takes its tax at `tax_rate_date` and records its tax dates, refused when dated before the supply it corrects (422 `sales.debit_before_supply` naming `posting_date`); a linked debit or a credit without tax taxed in a jurisdiction the rules leave to a person is refused (409 `sales.memo_tax_manual_review`). Posting takes the billing clerk's permission, `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`)."
       x-permission: sales.billing.post
       x-agent: false
       x-problem-codes:
@@ -38112,7 +38115,10 @@ paths:
         - receivables.unknown_tax_code
         - request.invalid_amount
         - request.version_mismatch
+        - sales.debit_before_supply
         - sales.invalid_status
+        - sales.memo_tax_manual_review
+        - sales.unknown_tax_code
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
@@ -38165,11 +38171,12 @@ paths:
       tags:
         - sales
       summary: Cancel a posted credit memo request, reversing its credit memo
-      description: "Cancels a `posted` credit memo request, once (V307; ADR-0067 As built V307), at the version the caller read (`If-Match`; 412 `request.version_mismatch`): its customer credit memo (`customer_invoice_id`) is reversed in accounts receivable in the same transaction, as `reverseCustomerInvoice` reverses a credit memo a person entered, so either all of it happens or none. The ledger posts the reversal of the credit memo's entry, its lines with the signs turned and its tax items taken back on the credit memo's tax date, and clears the credit memo's open item against the reversal's: the customer owes again what the credit took off, and the credit memo becomes `reversed` with the `reason`. The reversal posts on `posting_date`, else on the credit memo's own posting date, in an open period (409 `ledger.period_not_open`: give a date in an open period) and not before the credit memo posted (422 `receivables.reversal_before_posting` naming `posting_date`). The request becomes `cancelled` and names the `reason` (`cancellation_reason`), the date the reversal posted on (`cancellation_date`) and the reversal's entry (`reversal_journal_entry_id`, `reversal_journal_entry_year`, `reversal_journal_entry_number`); it keeps its posting, its credit memo and its entry. A cancelled request no longer counts against its billing items' amounts nor against its returns order's received quantities, which a new request may take, nor does it hold its billing document from being cancelled, and the billing items' `credited_amount` no longer counts it. Net revenue by profitability segment counts its credit on its posting date and the reversal, taken back, on `cancellation_date`, as it counts a billing document's cancellation. A credit that has left the customer's open items is not cancelled, by the reversal's own rules: a credit memo whose open item is cleared, netted when a payment was applied, cleared against its invoice or paid out by a refund (409 `receivables.document_cleared`; `ledger.entry_cleared` when the clearing committed while the request ran), or held by a refund requested and not yet paid or by a payment run (409 `ledger.item_reserved`: cancel the refund, `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409 `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming `reason`). The request's row is read under a lock, then its billing document's sales order's, under which the credits of one order are counted (a request without a billing document has none, V303), then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched. A debit memo request (V302) is cancelled the same way, its debit memo reversed and the charge taken back. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`)."
+      description: "Cancels a `posted` credit memo request, once (V307; ADR-0067 As built V307), at the version the caller read (`If-Match`; 412 `request.version_mismatch`): its customer credit memo (`customer_invoice_id`) is reversed in accounts receivable in the same transaction, as `reverseCustomerInvoice` reverses a credit memo a person entered, so either all of it happens or none. The ledger posts the reversal of the credit memo's entry, its lines with the signs turned and its tax items taken back on the credit memo's tax date, and clears the credit memo's open item against the reversal's: the customer owes again what the credit took off, and the credit memo becomes `reversed` with the `reason`. The reversal posts on `posting_date`, else on the credit memo's own posting date, in an open period (409 `ledger.period_not_open`: give a date in an open period) and not before the credit memo posted (422 `receivables.reversal_before_posting` naming `posting_date`). The request becomes `cancelled` and names the `reason` (`cancellation_reason`), the date the reversal posted on (`cancellation_date`) and the reversal's entry (`reversal_journal_entry_id`, `reversal_journal_entry_year`, `reversal_journal_entry_number`); it keeps its posting, its credit memo and its entry. A cancelled request no longer counts against its billing items' amounts nor against its returns order's received quantities, which a new request may take, nor does it hold its billing document from being cancelled, and the billing items' `credited_amount` no longer counts it. Net revenue by profitability segment counts its credit on its posting date and the reversal, taken back, on `cancellation_date`, as it counts a billing document's cancellation. A credit that has left the customer's open items is not cancelled, by the reversal's own rules: a credit memo whose open item is cleared, netted when a payment was applied, cleared against its invoice or paid out by a refund (409 `receivables.document_cleared`; `ledger.entry_cleared` when the clearing committed while the request ran), or held by a refund requested and not yet paid or by a payment run (409 `ledger.item_reserved`: cancel the refund, `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409 `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming `reason`). The request's row is read under a lock, then its billing document's sales order's, under which the credits of one order are counted (a request without a billing document has none, V303), then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched. A debit memo request (V302) is cancelled the same way, its debit memo reversed and the charge taken back. Under the company's memo rules (its country pack's `tax_settings.memos`: UAE 2026.18 and Canada 2026.17, unsigned; the product owner's direction of 2026-12-23, to be confirmed by the tax adviser; V307b) a credit memo that bore tax and was issued to the customer (a valid e-invoice was rendered for it, or `issued_to_customer` says it was given otherwise) or reported (a tax return prepared, approved or filed claims its tax) is never reversed or changed: an additional tax invoice gives its tax back instead, a customer debit memo (document type `DD`) naming the credit memo (`reference_invoice_id`), the request as its source, with the credit memo's items one for one and the tax each bore, at the credit's rate, dated and posted on `posting_date`, else the company's date today, so the tax is reported in the period of the cancellation; one before the credit memo posted is refused (422 `sales.cancellation_before_posting` naming `posting_date`); the ledger holds that tax to the codes' rates on its date, so a rate changed since the credit refuses it (422 `ledger.output_tax_mismatch`). The tax invoice's open item and the credit memo's clear each other at once, so the credit is neither paid out nor cleared again; one whose amounts in the company's currency do not net (a foreign currency whose rate moved) is refused by the clearing (422 `ledger.clearing_not_balanced`). The request shows `cancellation_document` `tax_invoice` and the document (`cancellation_invoice_id`, `cancellation_invoice_number`), and `reversal_journal_entry_id` names its entry. A credit memo never issued nor reported, or one that bore no tax, is reversed as above. Such a credit memo, issued or reported, one of whose items is taxed in a jurisdiction the rules leave to a person (Canada: Quebec's QST, the provincial sales taxes of British Columbia, Saskatchewan and Manitoba) is refused for a person to handle by hand (409 `sales.memo_tax_manual_review`); never issued nor reported, it is reversed. The credit memo is read under its row lock before the decision, and an e-invoice being rendered of it meanwhile is waited for. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`)."
       x-permission: sales.billing.post
       x-agent: false
       x-problem-codes:
         - config.no_number_range
+        - config.not_bootstrapped
         - config.number_range_exhausted
         - ledger.account_not_postable
         - ledger.already_reversed
@@ -38177,41 +38184,99 @@ paths:
         - ledger.asset_reconciliation_account
         - ledger.automatic_account
         - ledger.cannot_reverse_reversal
+        - ledger.clearing_before_item
+        - ledger.clearing_not_balanced
         - ledger.cost_center_invalid
         - ledger.cost_center_required
+        - ledger.currency_mismatch
+        - ledger.duplicate_item
         - ledger.entry_cleared
         - ledger.entry_is_copy
         - ledger.entry_owned_elsewhere
+        - ledger.entry_reversed
         - ledger.gr_ir_currency_mismatch
         - ledger.internal_order_closed
         - ledger.internal_order_invalid
+        - ledger.invalid_tax_code
         - ledger.item_already_cleared
         - ledger.item_reserved
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.ledger_not_kept
+        - ledger.ledger_or_group
+        - ledger.ledger_specific_reconciliation
         - ledger.legal_entity_not_active
+        - ledger.mixed_items
+        - ledger.no_exchange_rate
         - ledger.no_fiscal_period
+        - ledger.no_fx_account
+        - ledger.no_gr_ir_account
         - ledger.no_price_difference_account
+        - ledger.no_tax_rate
+        - ledger.not_an_open_item
+        - ledger.output_tax_mismatch
         - ledger.partner_not_allowed
         - ledger.partner_not_postable
         - ledger.partner_required
         - ledger.period_not_open
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.rate_not_recordable
         - ledger.secondary_account
         - ledger.segment_mismatch
         - ledger.special_gl_account
+        - ledger.special_gl_item
         - ledger.special_gl_required
+        - ledger.tax_base_inconsistent
+        - ledger.tax_base_mismatch
+        - ledger.tax_base_not_import
+        - ledger.tax_code_components
+        - ledger.tax_code_off_leading
+        - ledger.tax_date_in_return
         - ledger.trading_partner_conflict
         - ledger.trading_partner_invalid
+        - ledger.unbalanced
+        - ledger.unknown_currency
+        - ledger.unknown_ledger
+        - ledger.unknown_ledger_group
+        - ledger.unknown_tax_code
         - ledger.unknown_unit
+        - ledger.zero_amount
+        - ledger.zero_tax_base
+        - receivables.account_not_postable
+        - receivables.amount_not_positive
+        - receivables.amount_too_large
+        - receivables.credit_exceeds_invoice
+        - receivables.currency_mismatch
+        - receivables.customer_not_usable
         - receivables.document_cleared
         # TestProblemCodes finds receivables.entered_from_source in receivables' reversal, which this
         # operation calls; it cannot occur here, since the request reverses the credit memo it entered itself.
         - receivables.entered_from_source
+        - receivables.invalid_reference_invoice
         - receivables.invalid_status
+        - receivables.items_required
+        - receivables.no_tax_account
+        - receivables.not_reverse_charge
+        - receivables.reference_not_allowed
+        - receivables.relieved_invoice_clearing
         - receivables.reversal_before_posting
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
+        - receivables.tax_changed
+        - receivables.tax_jurisdiction_not_levied
+        - receivables.tax_jurisdiction_required
+        - receivables.unknown_currency
+        - receivables.unknown_kind
+        - receivables.unknown_payment_term
+        - receivables.unknown_tax_code
+        - request.invalid_amount
         - request.validation_failed
         - request.version_mismatch
+        - sales.cancellation_before_posting
         - sales.invalid_status
+        - sales.memo_tax_manual_review
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
@@ -81827,6 +81892,11 @@ components:
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "The request's currency (ISO 4217). Only without `billing_document_id`, whose currency is the request's."}
         returns_order_id: {type: string, format: uuid, description: "A returns order of that billing document: the request credits what was received of its items and is not yet requested, at the billed amount of those quantities. Not with `items`."}
         reason: {type: string, minLength: 1, maxLength: 500, description: "Why the customer is credited. Required with `items`; optional with `returns_order_id`, the returns order carrying its own reason."}
+        credit_tax:
+          type: string
+          x-extensible-enum: [with_tax, without_tax]
+          description: "Whether the credit takes the tax the invoice bore (V303b): `with_tax`, the default, credits each billing item's share of it; `without_tax` credits the net amount alone, the credit memo's items naming no tax code. Only on a credit memo request against a billing document (422 `sales.credit_memo_request_basis` without one) of a company whose memo rules (its country pack's `tax_settings.memos`) leave the tax of a price reduction to the supplier, as Canada 2026.17's do; elsewhere refused (422 `sales.credit_tax_not_optional`). The product owner's direction of 2026-12-23, to be confirmed by the tax adviser. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        event_date: {type: string, format: date, description: "The date of the event the request answers: the price agreed lower or higher, the goodwill given (V303b). Not after the request's date (422 `sales.event_after_request`). Absent: the request date. Under memo rules with a day count (UAE 2026.18: 14 days) the tax credit note, or the additional tax invoice of a debit, is due within that many days of it (`tax_document_deadline`)."}
         items:
           type: array
           minItems: 1
@@ -81841,8 +81911,8 @@ components:
       properties:
         billing_item_no: {type: integer, format: int32, minimum: 1, description: "The billing document item's number (`BillingDocument.items[].item_no`). Required with `billing_document_id`, refused without."}
         description: {type: string, minLength: 1, maxLength: 200, description: "What is credited; never white space alone. Required without `billing_document_id`, refused with it (the billing item's is the credit's)."}
-        account_id: {type: string, format: uuid, description: "The revenue account the credit memo debits: one that can be posted in the company. Required without `billing_document_id`, refused with it."}
-        tax_code: {type: string, minLength: 1, maxLength: 20, description: "The output tax code the credit memo's tax is calculated with; absent: untaxed. Only without `billing_document_id`."}
+        account_id: {type: string, format: uuid, description: "The revenue account the credit memo debits: one that can be posted in the company. Required without `billing_document_id`, refused with it; but under the company's memo rules (V303b) a credit memo request's item naming none takes the company's goodwill expense account (account determination key `goodwill_expense`)."}
+        tax_code: {type: string, minLength: 1, maxLength: 20, description: "The output tax code the credit memo's tax is calculated with; absent: untaxed. Only without `billing_document_id`. Under the company's memo rules (V303b) a credit memo request without a billing document is a goodwill credit, which bears no tax: a tax code is refused (422 `sales.goodwill_without_tax`), a credit that reduces the price of a supply naming its billing document instead."}
         tax_jurisdiction: {type: string, pattern: "^[A-Z]{2}-[A-Z0-9]{1,3}$", description: "The province or emirate (ISO 3166-2, `AE-DU`) the tax code levies, as a sales order item's. Only without `billing_document_id`."}
         net_amount: {$ref: "#/components/schemas/Money", description: "The net amount credited, or charged by a debit memo request: more than zero, in the request's currency; credited of a billing item, at most the item's billed amount less what the document's other credit memo requests that are not rejected or cancelled ask for."}
     CreditMemoRequestItem:
@@ -81909,6 +81979,21 @@ components:
             reversal_journal_entry_id: {type: string, format: uuid, description: "The journal entry that reversed its credit memo's entry (`GET /v1/journal-entries/{id}`). Absent unless it is `cancelled`.", readOnly: true}
             reversal_journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year. Absent unless it is `cancelled`.", readOnly: true}
             reversal_journal_entry_number: {type: string, description: "That entry's document number. Absent unless it is `cancelled`.", readOnly: true}
+            credit_tax: {type: string, x-extensible-enum: [with_tax, without_tax], description: "The supplier's choice to credit the tax or not, where the company's memo rules leave it optional (V303b); absent: the default, with tax. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
+            event_date: {type: string, format: date, description: "The date of the event the request answers, as created (V303b); absent: its request date.", readOnly: true}
+            tax_document_deadline: {type: string, format: date, description: "Under the company's memo rules with a day count (V303b, V302b: UAE 2026.18, 14 days), the date the request's tax document (its tax credit note, or a debit's additional tax invoice) was due by: `event_date`, else the request date, plus the days. Absent before posting, without such rules, and for a document that bore no tax.", readOnly: true}
+            tax_document_late: {type: boolean, description: "Whether the request posted after `tax_document_deadline`: a warning shown, never a refusal. Absent without a deadline.", readOnly: true}
+            original_supply_date: {type: string, format: date, description: "A debit memo request posted under the company's memo rules (V302b): the date of the supply it corrects, its billing document's posting date. Absent for a new supply naming no billing document, and otherwise.", readOnly: true}
+            tax_rate_date: {type: string, format: date, description: "A debit memo request posted under memo rules (V302b): the date its tax codes' rates were read on. A price increase on an earlier supply takes the original supply's date where the rules say so (UAE 2026.18) and its own document date otherwise (Canada 2026.17: the date the extra amount is paid or falls due, whichever is earlier, which is never after the debit's date); a new supply its own date. Its tax is the codes' at that rate, posted on `document_date`; the ledger holds it to the rate on that date, so a rate changed since the supply refuses the posting (422 `ledger.output_tax_mismatch`).", readOnly: true}
+            document_date: {type: string, format: date, description: "A debit memo request posted under memo rules (V302b): its debit memo's date, the posting date.", readOnly: true}
+            tax_reporting_period: {type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "A debit memo request posted under memo rules (V302b): the month of its document date, whose tax return reports its tax, separate from the rate date.", readOnly: true}
+            cancellation_document:
+              type: string
+              x-extensible-enum: [reversal, tax_invoice]
+              description: "How the credit was taken back (V307b): `reversal`, its credit memo reversed (`reversal_journal_entry_id` the reversal's entry); `tax_invoice`, by the company's memo rules a tax credit note issued or reported is kept and an additional tax invoice (`cancellation_invoice_id`) gives its tax back (`reversal_journal_entry_id` that invoice's entry). Absent unless it is `cancelled`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            cancellation_invoice_id: {type: string, format: uuid, description: "The additional tax invoice that gave the credit's tax back (`GET /v1/customer-invoices/{id}`: a customer debit memo naming the credit memo in `reference_invoice_id`; V307b). Absent unless `cancellation_document` is `tax_invoice`.", readOnly: true}
+            cancellation_invoice_number: {type: string, description: "That document's number. Absent unless `cancellation_document` is `tax_invoice`.", readOnly: true}
             currency: {type: string, pattern: "^[A-Z]{3}$", description: "The request's currency (ISO 4217): the billing document's, or the one a request without a billing document named.", readOnly: true}
             net_amount: {$ref: "#/components/schemas/Money", description: "The sum of the items' amounts."}
             items:
@@ -81969,7 +82054,8 @@ components:
       additionalProperties: false
       properties:
         reason: {type: string, minLength: 1, maxLength: 200, description: "Why the request is cancelled; never white space alone. The credit memo's reversal keeps it too."}
-        posting_date: {type: string, format: date, description: "The date the credit memo's reversal posts on: not before the credit memo posted, in an open period; absent: the credit memo's own posting date."}
+        posting_date: {type: string, format: date, description: "The date the credit is taken back on, not before the credit memo posted, in an open period: the reversal's posting date (absent: the credit memo's own posting date), or the additional tax invoice's date and posting date (V307b; absent: the company's date today)."}
+        issued_to_customer: {type: boolean, description: "The credit memo was given to the customer outside the ERP (V307b): under the company's memo rules (its country pack's `tax_settings.memos`), it counts as issued, as one whose e-invoice was rendered does, so a credit memo that bore tax is not reversed but given its tax back by an additional tax invoice. Absent: false. Without memo rules it changes nothing."}
       examples:
         - reason: Credited to the wrong customer
           posting_date: "2026-12-21"

@@ -117474,6 +117474,72 @@ func (s *CreditMemoRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CreditTax.Set {
+			e.FieldStart("credit_tax")
+			s.CreditTax.Encode(e)
+		}
+	}
+	{
+		if s.EventDate.Set {
+			e.FieldStart("event_date")
+			s.EventDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.TaxDocumentDeadline.Set {
+			e.FieldStart("tax_document_deadline")
+			s.TaxDocumentDeadline.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.TaxDocumentLate.Set {
+			e.FieldStart("tax_document_late")
+			s.TaxDocumentLate.Encode(e)
+		}
+	}
+	{
+		if s.OriginalSupplyDate.Set {
+			e.FieldStart("original_supply_date")
+			s.OriginalSupplyDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.TaxRateDate.Set {
+			e.FieldStart("tax_rate_date")
+			s.TaxRateDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.DocumentDate.Set {
+			e.FieldStart("document_date")
+			s.DocumentDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.TaxReportingPeriod.Set {
+			e.FieldStart("tax_reporting_period")
+			s.TaxReportingPeriod.Encode(e)
+		}
+	}
+	{
+		if s.CancellationDocument.Set {
+			e.FieldStart("cancellation_document")
+			s.CancellationDocument.Encode(e)
+		}
+	}
+	{
+		if s.CancellationInvoiceID.Set {
+			e.FieldStart("cancellation_invoice_id")
+			s.CancellationInvoiceID.Encode(e)
+		}
+	}
+	{
+		if s.CancellationInvoiceNumber.Set {
+			e.FieldStart("cancellation_invoice_number")
+			s.CancellationInvoiceNumber.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("currency")
 		e.Str(s.Currency)
 	}
@@ -117491,7 +117557,7 @@ func (s *CreditMemoRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCreditMemoRequest = [38]string{
+var jsonFieldsNameOfCreditMemoRequest = [49]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -117527,9 +117593,20 @@ var jsonFieldsNameOfCreditMemoRequest = [38]string{
 	32: "reversal_journal_entry_id",
 	33: "reversal_journal_entry_year",
 	34: "reversal_journal_entry_number",
-	35: "currency",
-	36: "net_amount",
-	37: "items",
+	35: "credit_tax",
+	36: "event_date",
+	37: "tax_document_deadline",
+	38: "tax_document_late",
+	39: "original_supply_date",
+	40: "tax_rate_date",
+	41: "document_date",
+	42: "tax_reporting_period",
+	43: "cancellation_document",
+	44: "cancellation_invoice_id",
+	45: "cancellation_invoice_number",
+	46: "currency",
+	47: "net_amount",
+	48: "items",
 }
 
 // Decode decodes CreditMemoRequest from json.
@@ -117537,7 +117614,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode CreditMemoRequest to nil")
 	}
-	var requiredBitSet [5]uint8
+	var requiredBitSet [7]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -117921,8 +117998,118 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"reversal_journal_entry_number\"")
 			}
+		case "credit_tax":
+			if err := func() error {
+				s.CreditTax.Reset()
+				if err := s.CreditTax.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"credit_tax\"")
+			}
+		case "event_date":
+			if err := func() error {
+				s.EventDate.Reset()
+				if err := s.EventDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"event_date\"")
+			}
+		case "tax_document_deadline":
+			if err := func() error {
+				s.TaxDocumentDeadline.Reset()
+				if err := s.TaxDocumentDeadline.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_document_deadline\"")
+			}
+		case "tax_document_late":
+			if err := func() error {
+				s.TaxDocumentLate.Reset()
+				if err := s.TaxDocumentLate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_document_late\"")
+			}
+		case "original_supply_date":
+			if err := func() error {
+				s.OriginalSupplyDate.Reset()
+				if err := s.OriginalSupplyDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"original_supply_date\"")
+			}
+		case "tax_rate_date":
+			if err := func() error {
+				s.TaxRateDate.Reset()
+				if err := s.TaxRateDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_rate_date\"")
+			}
+		case "document_date":
+			if err := func() error {
+				s.DocumentDate.Reset()
+				if err := s.DocumentDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"document_date\"")
+			}
+		case "tax_reporting_period":
+			if err := func() error {
+				s.TaxReportingPeriod.Reset()
+				if err := s.TaxReportingPeriod.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_reporting_period\"")
+			}
+		case "cancellation_document":
+			if err := func() error {
+				s.CancellationDocument.Reset()
+				if err := s.CancellationDocument.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancellation_document\"")
+			}
+		case "cancellation_invoice_id":
+			if err := func() error {
+				s.CancellationInvoiceID.Reset()
+				if err := s.CancellationInvoiceID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancellation_invoice_id\"")
+			}
+		case "cancellation_invoice_number":
+			if err := func() error {
+				s.CancellationInvoiceNumber.Reset()
+				if err := s.CancellationInvoiceNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancellation_invoice_number\"")
+			}
 		case "currency":
-			requiredBitSet[4] |= 1 << 3
+			requiredBitSet[5] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -117934,7 +118121,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[4] |= 1 << 4
+			requiredBitSet[5] |= 1 << 7
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -117944,7 +118131,7 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "items":
-			requiredBitSet[4] |= 1 << 5
+			requiredBitSet[6] |= 1 << 0
 			if err := func() error {
 				s.Items = make([]CreditMemoRequestItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -117970,12 +118157,14 @@ func (s *CreditMemoRequest) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [5]uint8{
+	for i, mask := range [7]uint8{
 		0b11011111,
 		0b00111111,
 		0b01010000,
 		0b00000000,
-		0b00111000,
+		0b00000000,
+		0b11000000,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -118040,11 +118229,18 @@ func (s *CreditMemoRequestCancel) encodeFields(e *jx.Encoder) {
 			s.PostingDate.Encode(e, json.EncodeDate)
 		}
 	}
+	{
+		if s.IssuedToCustomer.Set {
+			e.FieldStart("issued_to_customer")
+			s.IssuedToCustomer.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfCreditMemoRequestCancel = [2]string{
+var jsonFieldsNameOfCreditMemoRequestCancel = [3]string{
 	0: "reason",
 	1: "posting_date",
+	2: "issued_to_customer",
 }
 
 // Decode decodes CreditMemoRequestCancel from json.
@@ -118077,6 +118273,16 @@ func (s *CreditMemoRequestCancel) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"posting_date\"")
+			}
+		case "issued_to_customer":
+			if err := func() error {
+				s.IssuedToCustomer.Reset()
+				if err := s.IssuedToCustomer.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"issued_to_customer\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -118186,6 +118392,18 @@ func (s *CreditMemoRequestCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CreditTax.Set {
+			e.FieldStart("credit_tax")
+			s.CreditTax.Encode(e)
+		}
+	}
+	{
+		if s.EventDate.Set {
+			e.FieldStart("event_date")
+			s.EventDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
 		if s.Items != nil {
 			e.FieldStart("items")
 			e.ArrStart()
@@ -118197,7 +118415,7 @@ func (s *CreditMemoRequestCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCreditMemoRequestCreate = [8]string{
+var jsonFieldsNameOfCreditMemoRequestCreate = [10]string{
 	0: "kind",
 	1: "billing_document_id",
 	2: "legal_entity_id",
@@ -118205,7 +118423,9 @@ var jsonFieldsNameOfCreditMemoRequestCreate = [8]string{
 	4: "currency",
 	5: "returns_order_id",
 	6: "reason",
-	7: "items",
+	7: "credit_tax",
+	8: "event_date",
+	9: "items",
 }
 
 // Decode decodes CreditMemoRequestCreate from json.
@@ -118285,6 +118505,26 @@ func (s *CreditMemoRequestCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"reason\"")
+			}
+		case "credit_tax":
+			if err := func() error {
+				s.CreditTax.Reset()
+				if err := s.CreditTax.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"credit_tax\"")
+			}
+		case "event_date":
+			if err := func() error {
+				s.EventDate.Reset()
+				if err := s.EventDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"event_date\"")
 			}
 		case "items":
 			if err := func() error {

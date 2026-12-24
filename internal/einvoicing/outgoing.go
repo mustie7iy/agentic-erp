@@ -25,11 +25,16 @@ const (
 )
 
 // The kinds of a customer document the format renders (receivables'
-// kinds); a debit memo is not one (a specialist question: PINT AE has no
-// debit note type, the coordinator's plan default 6).
+// kinds). A debit memo is rendered only when it names the document it
+// corrects, as an additional tax invoice (380) citing it (IBT-025): PINT
+// AE has no debit note type (the coordinator's plan default 6), and the
+// product owner's direction of 2026-12-23 maps such a debit to a tax
+// invoice referencing the original (V307b, V302b; to be confirmed by the
+// tax adviser).
 const (
 	saleInvoice    = "invoice"
 	saleCreditMemo = "credit_memo"
+	saleDebitMemo  = "debit_memo"
 	salePosted     = "posted"
 	// SaleDownPayment is a customer's advance received (receivables'
 	// down payment), rendered as its tax invoice where the company's rule
