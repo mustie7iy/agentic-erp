@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -76,6 +77,7 @@ type ArReceiptList struct {
 	Rows      []ArReceiptRow
 	More      string
 	Unapplied string
+	Refunds   string // the customer refunds' list (batch 142's screens)
 	Refusal   *Refusal
 	Invalid   bool
 }
@@ -169,12 +171,45 @@ type ArReceiptItem struct {
 	Application int32
 }
 
+// ArReceiptApplication is an application of the payment's credit on
+// account: its number, posting date, what it applied and left on account,
+// its clearing entry, and whether it was undone.
+type ArReceiptApplication struct {
+	No                 int32
+	Date               time.Time
+	Amount, OnAccount  Money
+	Entry, EntryNumber string
+	Reset              bool
+}
+
+// ArReceiptApplicationReset is the segment of an application's undoing
+// under the payment's page: /receipts/{id}/applications/{no}/reset.
+const ArReceiptApplicationReset = "reset"
+
+// ArReceiptApplicationPath is an application's undoing.
+func ArReceiptApplicationPath(id string, no int32) string {
+	return ArReceiptPath(id) + "/applications/" + strconv.Itoa(int(no)) + "/" + ArReceiptApplicationReset
+}
+
 // ArReceiptResetForm undoes the payment: its ETag as If-Match, the form's
 // own idempotency key, and the reason as typed with what is wrong with it.
 type ArReceiptResetForm struct {
 	Action, CSRF, ETag, Key string
 	Reason                  string
 	ReasonError             i18n.Key
+}
+
+// ArReceiptDispute is the segment of a dispute case opened on what a
+// payment paid short (V078).
+const ArReceiptDispute = "dispute"
+
+// ArReceiptDisputeForm opens a dispute case on what the payment paid
+// short: the form's own idempotency key, and the reason as typed with
+// what is wrong with it.
+type ArReceiptDisputeForm struct {
+	Action, CSRF, Key string
+	Reason            string
+	ReasonError       i18n.Key
 }
 
 // ArReceiptPage is one incoming payment (getIncomingPayment): its
@@ -210,6 +245,10 @@ type ArReceiptPage struct {
 	ResetEntry     string
 	Reset          *ArReceiptResetForm
 	Apply          string
+	Applications   []ArReceiptApplication // its credit's, in their order (lane scrcoll)
+	Undo           *ArAction              // the latest application's undoing; nil: not offered
+	Refund         *RefundOffer           // a refund of its credit on account (V011)
+	Dispute        *ArReceiptDisputeForm  // a dispute case on what it paid short (V078)
 	Done           i18n.Key
 	Refusal        *Refusal
 }

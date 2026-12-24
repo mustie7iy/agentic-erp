@@ -39,7 +39,7 @@ type mrpSupply struct {
 	procurement *procurement.Endpoints
 }
 
-// opens are rows in the mrp context's type.
+// opens are rows in a consuming context's type (mrp's, sales').
 func opens[T, U any](rows []T, of func(T) U) []U {
 	out := make([]U, len(rows))
 	for i, r := range rows {

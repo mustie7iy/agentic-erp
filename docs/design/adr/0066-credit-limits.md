@@ -396,7 +396,7 @@ The check that blocked nothing now blocks a sales order
   on an order billed in full, or a partial index on orders with
   something open. Not a tracker item (review round 1, a nit).
 - **Not built, by the plan's "Later":** checking again at delivery or
-  when an order changes (built by V063, below), automatic release on payment, rejecting a
+  when an order changes (built by V063, below), automatic release on payment (built by V064, below), rejecting a
   blocked order, a worklist of blocked orders, approval of a release
   above an amount, group limits, risk classes.
 
@@ -637,7 +637,7 @@ order.
   `step_credit_block`: the third order rejected with a reason.
 - **Not built (the leaf's remainder):** checking again at delivery or
   when an order changes (built by V063, below), automatic release when a payment brings the
-  customer within the limit, and approval of a release above an amount,
+  customer within the limit (built by V064, below), and approval of a release above an amount,
   a security posture and money question for the product owner.
 
 ### As built A008: credit limits taken over from SAP (po:2026-12-02)
@@ -782,3 +782,114 @@ specialist); the choices below follow it where the ADRs leave room.
   `TestRejectedRestOfABlockedOrder` and
   `TestWithdrawalOfABlockedOrReleasedOrder` read with the lift;
   walkthrough `step_credit_recheck` (step 193).
+
+### As built V064: a credit block released by a payment (po:2026-12-02 · po:2026-12-20; migration 000647)
+
+The approved list's V064 (product owner 2 December: "release a credit
+block automatically when a payment brings the customer within limit",
+a good-to-have; built from 20 December). SAP's credit management checks
+blocked documents again when the customer's exposure changes, a payment
+included, and releases those within the limit (stated from memory, for
+the SAP specialist); the choices below follow V063 where this ADR leaves
+room.
+
+- **Trigger.** Receivables publishes IncomingPaymentApplied when an
+  incoming payment is applied to open items (T75c, T75h). The sales
+  context consumes it from the bus (`sales.CreditReleases`, the durable
+  consumer `sales-credit-releases`, wired in `cmd/erp-server`'s
+  `startRelay` beside the revenue and webhook consumers), in the event's
+  tenant, as the system's principal (`sales.ReleaseActor`): the person
+  who applied the payment did not ask for a release and need not hold
+  `sales.order.credit_release`. Sales does not import receivables; the
+  event's fields read are the payment's id and number, its company, the
+  payer and each customer it paid (`customers`, T75h).
+- **The rule** (`releaseWithin` in `internal/sales/credit_release.go`).
+  For each customer the payment paid, the customer's orders of the
+  payment's company that are `confirmed` and `blocked` are checked again,
+  the longest blocked first (`credit_blocked_at`, then id: the
+  worklist's order, T77e), each as a change checks a blocked order
+  (`blockedCheck`, V063, with occasion `payment`): what is open of it,
+  with the customer's exposure. One within the limit has its block lifted
+  (`none`, its record cleared) and then counts in the exposure the next is
+  checked against. The first one over the limit stops the run: it and
+  every younger order stay blocked, written nothing, so a smaller younger
+  order never takes the room an older one waits for. Decided by default,
+  listed for the product owner: (1) oldest first, and only while the
+  customer stays within the limit, the run stopping at the first order
+  that does not fit (first come, first served; SAP's automatic re-check
+  orders by date too, from memory); (2) a lifted block reads `none`, not
+  `released`, as V063's lift by a change: no credit manager released it,
+  and SalesOrderCreditReleased, which names the person, is not published;
+  (3) a customer without a limit in effect any more is within it, so its
+  blocked orders are all lifted, as a confirmation would not block them;
+  (4) only IncomingPaymentApplied triggers the check: a credit memo, a
+  payment on account applied later (IncomingPaymentOnAccountApplied), a
+  raised limit or a cancelled order lower the exposure too, but leave the
+  blocked orders to the credit manager or to the next payment (listed as
+  a gap, not built).
+- **Audit and events.** Each lift is audited as
+  `sales.sales_order.check_credit` by the system, its `credit_check`
+  carrying `occasion` `payment`, the amount checked, the limit and the
+  exposure, with `credit_block_before` `blocked` and the payment's id and
+  number (`incoming_payment_id`, `incoming_payment_number`), and published
+  as SalesOrderChanged (`credit_block` `none`) through the sales outbox in
+  the same transaction (ADR-0007, ADR-0011). An order left blocked writes
+  nothing. `occasion` `payment` never reaches SalesOrderCreditBlocked: the
+  check only lifts.
+- **Idempotency.** The event's id is recorded in `sales.inbox` in the
+  transaction that lifts the blocks, so a second reading changes nothing;
+  the same payment published again under another id finds the lifted
+  orders `none` and the others still over the limit, and writes nothing.
+- **Refusals and failures.** A malformed event, or one whose subject
+  names another tenant, is logged and acknowledged; a company that is not
+  there leaves nothing to check. A customer whose blocked order cannot be
+  checked (a 4xx refusal of its valuation: a tax code no longer an output
+  code, no exchange rate, an amount too large) is logged and its run
+  stops there, the orders lifted before staying lifted and the payment's
+  other customers checked all the same; the blocks left wait for a
+  person. A refusal standing for a database error is not one of these: a
+  database error rolls the whole reading back, the inbox record with it,
+  and the event is read again.
+- **Locks.** A customer's blocked orders are locked `FOR UPDATE` first,
+  all of them in the run's order, and only then the customer's limit, by
+  the first check (`credit.Endpoints.Check`): the order a change or a
+  delivery takes an order's row and the limit in, so the consumer and a
+  person's request never wait for each other in a circle. The payment's
+  customers are taken in the order of their ids (`release`), whatever the
+  event's order, so two payments of the same customers lock them in the
+  same order too.
+- **Schema.** Migration 000647 admits the new move in the order's change
+  rule (`sales_order_confirmed_once`): a confirmed order's block from
+  `blocked` to `none` without a change. 000636's record trigger already
+  clears the block's record on a lift. Its down restores 000636's rule and
+  refuses nothing: an order lifted by a payment reads as one never
+  blocked. Tests in `db/sales_credit_release_test.go`
+  (`TestSalesOrderCreditReleaseRules`, `TestSalesOrderCreditReleaseRecord`,
+  `TestSalesOrderCreditReleaseDown`).
+- **Contract.** No new operation or field: IncomingPaymentApplied and
+  SalesOrderChanged say who reads and what is published,
+  `createIncomingPayment`, `confirmSalesOrder`, the order's
+  `credit_block` and `getCreditBlockWorklist` say a payment may lift a
+  block, and SalesOrderCreditBlocked's `occasion` says `payment` is never
+  sent there.
+- **Tests.** `internal/sales/credit_release_test.go`
+  (`TestCreditReleasedByPayment`: the oldest lifted, the next over the
+  limit stopping the run, the event read twice and published again
+  changing nothing; `TestCreditReleaseSkipsAndRefuses`;
+  `TestCreditReleaseDatabaseFailures`; `TestPaymentContexts`;
+  `TestRefused` in `credit_release_internal_test.go`); walkthrough
+  `step_credit_release` (step 202): Ruth first releases Northwind's orders
+  still blocked from earlier steps, which the check would take first;
+  Northwind then pays an invoice, its first new blocked order is released
+  by the consumer and the second, over the room left, stays on the
+  worklist. Step 143's conditional release now gives the turn back to
+  Sally: with V064 an order lifted by an earlier payment counts in the
+  exposure again, so its order there may be confirmed blocked.
+  Step 193 (`step_credit_recheck`, V063) runs right after step 192's
+  payment of Northwind, whose check the consumer reads from the bus a
+  moment later: batch 144's integration found it lifting an older blocked
+  order of Northwind in the middle of step 193, once Ruth had raised the
+  limit, which moved the exposure the step measures. Step 193 now starts
+  as step 202 does, Ruth releasing Northwind's orders still blocked from
+  earlier steps (`release_left_blocks`), so the check finds nothing to
+  lift.

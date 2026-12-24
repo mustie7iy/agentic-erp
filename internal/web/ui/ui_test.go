@@ -139,7 +139,8 @@ func components() map[string]templ.Component {
 	}
 	// The Sales lanes of batch 119, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{customerComponents, quotationComponents, salesOrderComponents,
-		orderEntryComponents, billingComponents, arInvoiceComponents, arReceiptComponents, receivableComponents, collectionComponents} {
+		orderEntryComponents, billingComponents, arInvoiceComponents, arReceiptComponents, receivableComponents, collectionComponents,
+		returnsComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -153,7 +154,7 @@ func components() map[string]templ.Component {
 	}
 	// The Controlling lanes of batch 121, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{centerComponents, profitCtrComponents, hierComponents,
-		costPlanComponents, coReportComponents, intOrderComponents, settleComponents, allocComponents} {
+		costPlanComponents, coReportComponents, intOrderComponents, settleComponents, allocComponents, scr142Components} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -181,8 +182,25 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The screens of lane scrclose (PO 2026-12-22), in their own test file.
+	for name, c := range scrcloseComponents() {
+		out[name] = c
+	}
 	// The screens of what batches 140 and 141 built (lane scr141).
 	for name, c := range scr141Components() {
+		out[name] = c
+	}
+	// Lane scrpay's: e-invoices, payables and payments screens.
+	for name, c := range scrpayComponents() {
+		out[name] = c
+	}
+	// The screens' search (lane shellnav, screens_test.go).
+	for name, c := range screensComponents() {
+		out[name] = c
+	}
+	// The screens of collections' and receivables' operations without
+	// one (lane scrcoll).
+	for name, c := range scrcollComponents() {
 		out[name] = c
 	}
 	return out
@@ -723,6 +741,19 @@ func find(n *html.Node, tag string) *html.Node {
 	return nil
 }
 
+// findWith is the first element with tag below n whose attribute key is val.
+func findWith(n *html.Node, tag, key, val string) *html.Node {
+	if got, _ := attr(n, key); n.Type == html.ElementNode && n.Data == tag && got == val {
+		return n
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if f := findWith(c, tag, key, val); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
 func parse(t *testing.T, ctx context.Context, c templ.Component) *html.Node {
 	t.Helper()
 	var out bytes.Buffer
@@ -759,7 +790,7 @@ func continuing() Shell {
 func TestSignedInLayout(t *testing.T) {
 	ctx := locale(t)
 	doc := parse(t, ctx, Home(signedIn(), HomePage{}))
-	form := find(doc, "form")
+	form := findWith(doc, "form", "class", "erp-shell-signout")
 	if got, _ := attr(form, "action"); got != "/logout" {
 		t.Errorf("sign-out form: action %q", got)
 	}
@@ -964,7 +995,7 @@ func TestNavFor(t *testing.T) {
 	}{
 		"none":          {"", "/ /health"},
 		"approvals":     {"workflow.request.read", "/ /approvals /health"},
-		"invoices":      {"payables.invoice.read", "/ /invoices /health"},
+		"invoices":      {"payables.invoice.read", "/ /invoices /down-payment-requests /health"},
 		"bank":          {"payments.statement.read", "/ /bank /reports /health"},
 		"payments":      {"payments.run.read", "/ /payments /health"},
 		"close":         {"ledger.period.read", "/ /close /health"},
@@ -974,7 +1005,7 @@ func TestNavFor(t *testing.T) {
 		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
 		"suppliers":     {"partner.supplier.read", "/ /suppliers /customers /health"},
 		"cash":          {"cash.position.read", "/ /cash /health"},
-		"closing":       {"closing.close.read", "/ /health"},
+		"closing":       {"closing.close.read", "/ /closing/calendar /health"},
 		"tax":           {"tax.registration.read", "/ /tax /health"},
 		"consolidation": {"consolidation.read", "/ /health"},
 		"requisitions":  {"procurement.requisition.read", "/ /purchasing/requisitions /health"},
@@ -986,10 +1017,10 @@ func TestNavFor(t *testing.T) {
 		"quotations":    {"sales.quotation.read", "/ /quotations /health"},
 		"sales orders":  {"sales.order.read", "/ /sales-orders /credit-blocks /health"},
 		"prices":        {"sales.price.read", "/ /sales-prices /health"},
-		"billing":       {"sales.billing.read", "/ /billing /health"},
-		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /receipts /receivables/aging /receivables/statement /health"},
-		"collections":   {"collections.worklist.read", "/ /collections /health"},
-		"dunning":       {"collections.dunning.read", "/ /dunning /health"},
+		"billing":       {"sales.billing.read", "/ /billing /intercompany-billings /health"},
+		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /customer-down-payments /bad-debt-reliefs /receipts /customer-refunds /receivables/aging /receivables/statement /health"},
+		"collections":   {"collections.worklist.read", "/ /collections /collector-assignments /customer-contacts /promises-to-pay /health"},
+		"dunning":       {"collections.dunning.read", "/ /dunning /dunning-blocks /health"},
 		"disputes":      {"collections.dispute.read", "/ /disputes /health"},
 		"materials":     {"materials.material.read", "/ /materials /health"},
 		"valuation":     {"inventory.valuation.read", "/ /valuations /health"},
@@ -1036,12 +1067,12 @@ func TestNavFor(t *testing.T) {
 		held []string
 		want string
 	}{
-		"closing with entries":   {[]string{"closing.close.read", "ledger.entry.read"}, "/ /journal /templates /clearings /closing /accruals /year-end /reports /health"},
+		"closing with entries":   {[]string{"closing.close.read", "ledger.entry.read"}, "/ /journal /templates /clearings /closing /accruals /year-end /closing/calendar /reports /health"},
 		"centers with entries":   {[]string{"ledger.cost_center.read", "ledger.entry.read"}, "/ /journal /templates /clearings /reports /cost-centers /profit-centers /segments /hierarchies /center-changes /center-balances /health"},
-		"profitability, billing": {[]string{"controlling.profitability.read", "sales.billing.read"}, "/ /billing /profitability /health"},
-		"spend with its reads": {append([]string{"analytics.query.run"}, spendReads...), "/ /accounts /companies /suppliers /invoices /purchasing/orders /purchasing/contracts" +
+		"profitability, billing": {[]string{"controlling.profitability.read", "sales.billing.read"}, "/ /billing /intercompany-billings /profitability /health"},
+		"spend with its reads": {append([]string{"analytics.query.run"}, spendReads...), "/ /accounts /companies /suppliers /invoices /down-payment-requests /purchasing/orders /purchasing/contracts" +
 			" /purchasing/spend /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /org-units /health"},
-		"spend, one read short": {append([]string{"analytics.query.run"}, spendReads[1:]...), "/ /accounts /suppliers /invoices /purchasing/orders /purchasing/contracts" +
+		"spend, one read short": {append([]string{"analytics.query.run"}, spendReads[1:]...), "/ /accounts /suppliers /invoices /down-payment-requests /purchasing/orders /purchasing/contracts" +
 			" /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1050,14 +1081,15 @@ func TestNavFor(t *testing.T) {
 			}
 		})
 	}
-	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /payments /bank /cash" +
-		" /close /closing /accruals /year-end" +
+	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
+		" /close /closing /accruals /year-end /closing/calendar" +
 		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
 		" /purchasing/delivery-performance" +
-		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices" +
-		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes" +
+		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /intercompany-billings /customer-invoices" +
+		" /customer-down-payments /bad-debt-reliefs /returns-orders /credit-memo-requests /receipts /customer-refunds /receivables/aging" +
+		" /receivables/statement /collections /collector-assignments /customer-contacts /promises-to-pay /dunning /dunning-blocks /disputes" +
 		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
@@ -1101,7 +1133,18 @@ func TestNavPlanned(t *testing.T) {
 		if row.Path == "" {
 			continue
 		}
-		if got := strings.Contains(out.String(), `href="`+row.Path+`"`); got == row.Planned {
+		page := out.String()
+		if row.Under != "" {
+			// A pruned screen is linked from its area's page instead.
+			area := s
+			area.Current = row.Under
+			var b bytes.Buffer
+			if err := Screen(area, Value("c")).Render(locale(t), &b); err != nil {
+				t.Fatal(err)
+			}
+			page = b.String()
+		}
+		if got := strings.Contains(page, `href="`+row.Path+`"`); got == row.Planned {
 			t.Errorf("%s: planned %v, linked %v, want a link exactly to a screen that is built", row.Path, row.Planned, got)
 		}
 	}

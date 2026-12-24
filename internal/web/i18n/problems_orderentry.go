@@ -7,6 +7,7 @@ package i18n
 // and the price.
 var OrderEntryProblems = map[string]Key{
 	"config.no_number_range":                OrderEntryProblemNumberRange,
+	"sales.unknown_delivery_block":          OrderEntryBlockUnknown,
 	"request.version_mismatch":              OrderEntryProblemVersion,
 	"sales.account_not_postable":            OrderEntryProblemAccount,
 	"sales.amount_not_positive":             OrderEntryProblemPositive,

@@ -80,6 +80,7 @@ type CollectionWorklist struct {
 	Rows         []CollectionCustomer
 	More         string
 	Statements   bool // the person may read a customer's account statement
+	Blocks       bool // the person may read the dunning blocks
 }
 
 // CollectionTotals are the worklist's totals over every customer it
@@ -270,6 +271,7 @@ type DisputeRow struct {
 // DisputeList is the cases' list: the status tabs, the company filter, a
 // page of cases with the next page's path, and the API's refusal.
 type DisputeList struct {
+	New       string // the form that opens a case, for a person who may
 	Tabs      []StatusTab
 	Status    string
 	Companies []Option // nil: the companies could not be listed
@@ -302,6 +304,8 @@ type DisputeCaseView struct {
 	CustomerPath  string
 	Document      string
 	Reference     string
+	Payment       string // the short payment the case was opened from (V078), "" for none
+	PaymentPath   string
 	Disputed      Money
 	LocalDisputed Money
 	Reason        string
@@ -370,5 +374,6 @@ type DisputePage struct {
 	Refusal *Refusal
 	Resolve *DisputeResolveForm
 	Close   *DisputeCloseForm
+	Update  *DisputeUpdateForm
 	Why     i18n.Key
 }

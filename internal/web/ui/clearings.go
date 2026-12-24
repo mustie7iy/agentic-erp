@@ -214,6 +214,7 @@ type TemplatePage struct {
 	Lines     []JournalLine
 	Park      *TemplateParkForm
 	Retire    *TemplateRetireForm
+	Change    *TemplateChangeForm
 	Why       i18n.Key
 	Done      i18n.Key
 	Refusal   *Refusal

@@ -28,4 +28,12 @@ var SalesOrderProblems = map[string]Key{
 	"sales.unit_mismatch":            SalesOrderProblemUnit,
 	"sales.unknown_order_item":       SalesOrderProblemUnknownItem,
 	"sales.order_item_removed":       SalesOrderProblemItemRemoved,
+	// Lane scrsales: a delivery refused by the order's delivery block or
+	// its partial delivery rule (V259, V260), and a rejection's withdrawal
+	// refused (T78g).
+	"sales.order_delivery_blocked":             SalesOrderProblemDeliveryBlocked,
+	"sales.partial_delivery_not_allowed":       SalesOrderProblemPartial,
+	"sales.order_item_not_rejected":            SalesOrderProblemNotRejected,
+	"sales.order_item_rejection_withdrawn":     SalesOrderProblemWithdrawn,
+	"sales.order_item_changed_since_rejection": SalesOrderProblemChangedSince,
 }

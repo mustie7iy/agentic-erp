@@ -100,7 +100,14 @@ func parts() map[string]templ.Component {
 	approval := Approval{Title: Raw("Your approval"), Requester: Raw("Amira"), Subject: Raw("Invoice"), Note: &AgentNote{Agent: Raw("Agent:"), Text: Raw("check"), Basis: Raw("why")}}
 	doc := DocumentPage{Header: PageHeader{Title: Raw("Invoice")}, Lines: &lines, Approval: &approval, Timeline: Timeline{{What: Raw("created")}}, History: Raw("History")}
 	shell := Shell{}
+	prefs := Shell{CSRF: "token", Quick: "/q", Pinned: []NavRow{row}, Recent: []NavRow{row}, Sidebar: "stone",
+		Prefs: &PrefForms{PinAction: "/pin", Pinned: true, SidebarAction: "/colour", Path: row.Path}}
 	return map[string]templ.Component{
+		"search form": searchForm("/screens"), "all screens link": allScreensLink("/screens"), "quick placeholder": quickPlaceholder(prefs),
+		"slot": slotFor(PinID), "preferences": prefs.Preferences(), "quick rows": quickRows(prefs.Pinned, prefs.Recent), "pin form": pinForm(prefs),
+		"colour form": colourForm(prefs), "shell with preferences": prefs.Page(Raw("c")),
+		"shell in an area": Shell{Title: Raw("x"), Nav: prunedTable, Current: "/asset-transfers", Search: "/screens"}.Page(Raw("c")),
+		"side bar rows":    Shell{Nav: prunedTable, Current: "/asset-transfers"}.sideBarRows(), "area nav": areaNav(prunedTable[1:4], "/asset-transfers"),
 		"button": Button{Label: Raw("Post")}, "button link": Button{Label: Raw("Open"), Href: "/x", Icon: "open", IconOnly: true}, "link": Link{Label: Raw("x"), Href: "/x"},
 		"tag": Tag{Label: Raw("Paid")}, "status": Status{Label: Raw("Matched"), Tone: Success}, "message": Message{Tone: Danger, Title: Raw("No"), Body: Raw("why")},
 		"empty": Empty{Icon: "document", Title: Raw("None"), Body: Raw("yet"), Actions: Button{Label: Raw("Add")}}, "card": Card{Title: Raw("Card"), Body: Raw("body"), Span: 3},
@@ -119,11 +126,11 @@ func parts() map[string]templ.Component {
 		"text area": field(1, 3).textArea(), "required": requiredMark(), "optional": optionalMark(), "help": fieldHelp("f", Raw("h")), "error": fieldError("f", Raw("e")),
 		"paragraph": paragraph(Raw("p")), "form": form, "filter bar": FilterBar{Action: "/x", Fields: []Field{{ID: "q", Label: Raw("Search")}}},
 		"filter chips": filterChips(FilterBar{Summary: Raw("3"), Chips: []Chip{{Label: Raw("Open"), Remove: "/x"}}}),
-		"sheet link":   sheetLink("/static/css/workspace.0.css"), "refresh": refreshMeta("/x"), "sheet": sheet(Raw("c")), "nav head": navHead(i18n.ModuleFinance), "nav group": navGroup(i18n.NavGroupLedger),
+		"sheet link":   sheetLink("/static/css/workspace.0.css"), "refresh": refreshMeta("/x"), "sheet": sheet(Raw("c")), "nav group": navGroup(i18n.NavGroupLedger),
 		"decision button": decisionButton(ActionForm{ID: "d", Help: Raw("h"), Submit: Button{Label: Raw("b")}}),
 		"decision fold":   decisionFold(ActionForm{ID: "d", Submit: Button{Label: Raw("b"), Kind: DangerKind}}),
 		"decisions":       Decisions{Forms: []ActionForm{{Submit: Button{Label: Raw("b")}}}}.view(),
-		"nav link":        navLink(row, true), "nav soon": navSoon(row), "account": accountMenu("token"), "shell bare": shell.Page(nil),
+		"nav link":        navLink(row, row.Path), "nav soon": navSoon(row), "account": accountMenu(Shell{CSRF: "token"}), "shell bare": shell.Page(nil),
 		"list page": ListPage{Header: PageHeader{Title: Raw("Invoices")}, Table: sampleTable()}, "document page": doc, "document aside": documentAside(doc),
 		"document bare": DocumentPage{Header: PageHeader{Title: Raw("Entry")}}, "form page": FormPage{Header: PageHeader{Title: Raw("New")}, Form: form},
 		"dashboard": DashboardPage{Header: PageHeader{Title: Raw("Home")}, Tiles: []Stat{stat}, Cards: []templ.Component{Card{Body: Raw("c")}}},
@@ -297,7 +304,7 @@ func TestShell(t *testing.T) {
 		}
 	}
 	one := Shell{Title: Raw("x"), Nav: NavFor(navTable, func(p string) bool { return p == "cash.position.read" })}
-	if got := html(t, ctx, one.Page(Value("c"))); !strings.Contains(got, `<p class="erp-sidenav-head">Finance</p><p>Treasury</p>`) {
+	if got := html(t, ctx, one.Page(Value("c"))); !strings.Contains(got, `<span>Finance</span>`) || !strings.Contains(got, `</summary> <p>Treasury</p>`) {
 		t.Errorf("one group seen: got %s, want the module's heading, then the group's", got)
 	}
 	out := html(t, ctx, pages()["shell signed out"])

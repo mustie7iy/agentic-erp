@@ -28,7 +28,7 @@ const customerListSize = 25
 // names, and the notices of what was just done.
 var (
 	limitStatuses = map[string]i18n.Key{"pending": i18n.CustomerLimitPending, "active": i18n.CustomerLimitActive}
-	customerDone  = map[string]i18n.Key{"created": i18n.CustomerDoneCreated}
+	customerDone  = map[string]i18n.Key{"created": i18n.CustomerDoneCreated, "sales_data": i18n.SalesDataDone}
 )
 
 // customer is a customer's page.
@@ -52,6 +52,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request, p *person) {
 		SalesShown: m.may(permReadSalesData)}
 	current := shownCompany(bp, q.Get(ui.FieldCompany))
 	cp.Companies = customerCompanies(bp, companies, current, m)
+	cp.Partner.Privacy = ui.PersonalDataPath(ui.CustomersPath, id.String())
 	customerLinks(&cp, id, current, m)
 	if cp.CreditShown && !s.customerCredit(w, r, p, m, id, current, q, &cp) {
 		return
@@ -152,6 +153,9 @@ func customerLinks(cp *ui.CustomerPage, id, company uuid.UUID, m me) {
 	if m.may(permWriteCredit) {
 		cp.NewLimit = ui.CustomerCreditLimitPath(id.String())
 	}
+	if m.may(permWriteSalesData) {
+		cp.NewSales = ui.CustomerSalesDataPath(id.String(), "")
+	}
 }
 
 // customerCredit reads the customer's credit limits and its exposure in
@@ -223,8 +227,12 @@ func (s *Server) customerSales(w http.ResponseWriter, r *http.Request, p *person
 	res, err := s.API.ListCustomerSalesData(r.Context(), sp)
 	if page, ok := res.(*gen.CustomerSalesDataPage); ok {
 		for _, d := range page.Items {
-			cp.Sales = append(cp.Sales, ui.CustomerSales{Company: d.CompanyCode + " " + d.CompanyName, PriceGroup: d.PriceGroup.Or(""),
-				PriceGroupName: d.PriceGroupName.Or("")})
+			v := ui.CustomerSales{Company: d.CompanyCode + " " + d.CompanyName, PriceGroup: d.PriceGroup.Or(""),
+				PriceGroupName: d.PriceGroupName.Or(""), Partial: labelOf(ui.PartialDeliveryKeys, d.PartialDelivery)}
+			if m.may(permWriteSalesData) {
+				v.Change = ui.CustomerSalesDataPath(id.String(), d.LegalEntityID.String())
+			}
+			cp.Sales = append(cp.Sales, v)
 		}
 		if next := page.NextPageToken.Or(""); next != "" {
 			cp.SalesMore = customerPath(id) + "?" + with(without(q, "done"), "sales_page", next).Encode()

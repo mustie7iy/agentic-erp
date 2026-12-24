@@ -42,7 +42,7 @@ body {
 .erp-icon { display: inline-flex; inline-size: var(--icon-md); block-size: var(--icon-md); flex: none; color: inherit; }
 .erp-icon svg { inline-size: 100%; block-size: 100%; fill: currentColor; display: block; }
 /* A navigation row's icon is the svg itself, without the class (navGlyph): sized here as .erp-icon is. */
-.erp-sidenav > :is(a, span) > svg { display: block; inline-size: var(--icon-md); block-size: var(--icon-md); flex: none; fill: currentColor; }
+.erp-sidenav :is(a, span, summary) > svg { display: block; inline-size: var(--icon-md); block-size: var(--icon-md); flex: none; fill: currentColor; }
 .erp-icon--sm { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
 .erp-icon--lg { inline-size: 32px; block-size: 32px; }
 [dir="rtl"] .erp-icon--flip svg { transform: scaleX(-1); }
@@ -193,7 +193,7 @@ body {
   border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; text-align: start; text-decoration: none; cursor: pointer;
 }
 .erp-option:hover, .erp-menu-item:hover, .erp-option[data-active] { background: var(--layer-hover); }
-.erp-option[aria-selected="true"], .erp-menu-item[aria-checked="true"] { background: var(--layer-selected); }
+.erp-option[aria-selected="true"], .erp-menu-item[aria-checked="true"], .erp-menu-item[aria-pressed="true"] { background: var(--layer-selected); }
 .erp-option[aria-selected="true"]::after { content: ""; margin-inline-start: auto; inline-size: 16px; block-size: 16px; background: var(--brand); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center / contain no-repeat; }
 [data-theme="dark"] .erp-option[aria-selected="true"]::after { background: var(--text-primary); }
 .erp-option-meta, .erp-menu-meta { margin-inline-start: auto; color: var(--text-helper); font-size: 12px; }
@@ -246,7 +246,14 @@ body {
 .erp-shell-action:hover { background: var(--shell-hover); }
 .erp-shell-action[aria-pressed="true"], .erp-shell-action[aria-expanded="true"] { background: var(--shell-selected); }
 .erp-shell :is(.erp-shell-header, .erp-sidenav) :focus-visible { outline-color: var(--shell-accent); }
-.erp-shell-search { flex: 1; max-inline-size: 480px; margin-inline: auto; display: flex; align-items: center; gap: var(--space-8); block-size: var(--control-sm); padding-inline: var(--space-12); border-radius: var(--radius-md); background: var(--shell-layer); color: var(--shell-text-secondary); border: 1px solid var(--shell-border); }
+/* The search may shrink below its field's own width (an input's default
+   size, 20 characters of the font, so a width that follows the font): at
+   a phone's width that width squeezed the header's buttons below their
+   40px and pushed the account menu past the page's edge where the font
+   or a classic scrollbar left less room (CI's Linux Chrome). Below 900px
+   the search starts from 10rem instead and the product's name gives way
+   first. */
+.erp-shell-search { flex: 1; min-inline-size: 0; max-inline-size: 480px; margin-inline: auto; display: flex; align-items: center; gap: var(--space-8); block-size: var(--control-sm); padding-inline: var(--space-12); border-radius: var(--radius-md); background: var(--shell-layer); color: var(--shell-text-secondary); border: 1px solid var(--shell-border); }
 .erp-shell-search input { flex: 1; min-inline-size: 0; border: 0; background: none; color: var(--shell-text); font: inherit; outline: 0; }
 .erp-shell-search input::placeholder { color: var(--shell-text-secondary); opacity: 1; }
 .erp-shell-search:focus-within { outline: 2px solid var(--shell-accent); outline-offset: -1px; }
@@ -256,10 +263,10 @@ body {
 .erp-shell-context small { color: var(--shell-text-secondary); font-size: 12px; }
 .erp-sidenav { inline-size: var(--shell-nav); background: var(--shell-layer); color: var(--shell-text); padding-block: var(--space-8); overflow-y: auto; border-inline-end: 1px solid var(--shell-border); }
 .erp-sidenav-head { padding: var(--space-16) var(--space-16) var(--space-4); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
-/* A row of the shell's navigation is a link without a class (navAttrs): .erp-sidenav > a, the close link apart. */
-.erp-sidenav-item, .erp-sidenav > a:not(.erp-sidenav-close) { display: flex; align-items: center; gap: var(--space-12); min-block-size: var(--control-md); padding-inline: 14px var(--space-12); color: var(--shell-text); text-decoration: none; border-inline-start: 3px solid transparent; }
-.erp-sidenav-item:hover, .erp-sidenav > a:not(.erp-sidenav-close):hover { background: var(--shell-hover); }
-.erp-sidenav-item[aria-current="page"], .erp-sidenav > a:not(.erp-sidenav-close)[aria-current="page"] { background: var(--shell-selected); border-inline-start-color: var(--shell-accent); font-weight: 600; }
+/* A row of the shell's navigation is a link without a class (navAttrs): .erp-sidenav a, the close link apart. */
+.erp-sidenav-item, .erp-sidenav a:not(.erp-sidenav-close) { display: flex; align-items: center; gap: var(--space-12); min-block-size: var(--control-md); padding-inline: 14px var(--space-12); color: var(--shell-text); text-decoration: none; border-inline-start: 3px solid transparent; }
+.erp-sidenav-item:hover, .erp-sidenav a:not(.erp-sidenav-close):hover { background: var(--shell-hover); }
+.erp-sidenav-item[aria-current], .erp-sidenav a:not(.erp-sidenav-close)[aria-current] { background: var(--shell-selected); border-inline-start-color: var(--shell-accent); font-weight: 600; }
 .erp-shell-main { min-inline-size: 0; padding: var(--space-24) var(--space-32); }
 
 /* ---------- Breadcrumb ---------- */
@@ -804,7 +811,7 @@ body { overflow-wrap: anywhere; }
    assistive technology. */
 @media (min-width: 900px) {
   [data-nav="rail"] .erp-sidenav { inline-size: var(--shell-rail); }
-  [data-nav="rail"] :is(.erp-sidenav-item > span:not(.erp-tag), .erp-sidenav > a:not(.erp-sidenav-close) > span, .erp-sidenav-head, .erp-sidenav > p, .erp-sidenav-soon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-nav="rail"] :is(.erp-sidenav-item > span:not(.erp-tag), .erp-sidenav a:not(.erp-sidenav-close) > span, .erp-sidenav-head > span, p.erp-sidenav-head, .erp-sidenav p, .erp-sidenav-soon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Below 900px the navigation is over the page when the header's switch,
@@ -947,6 +954,7 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-tabs--contained { max-inline-size: 100%; }
 .erp-shell-header { min-inline-size: 0; }
 .erp-shell-product { min-inline-size: 0; overflow: hidden; }
+@media (max-width: 899px) { .erp-shell-search { flex-basis: 10rem; } .erp-shell-product { flex-shrink: 100; } }
 :where(.erp-page, .erp-page-list, .erp-page-document, .erp-dashboard, .erp-page-header, .erp-page-header-main, .erp-card, .erp-stack, .erp-row, .erp-action-form, .erp-live, .erp-filterbar, .erp-toolbar, .erp-form-actions) > * { min-inline-size: 0; }
 .erp-action-form > * { max-inline-size: 100%; }
 .erp-dashboard { grid-template-columns: repeat(12, minmax(0, 1fr)); }
@@ -974,8 +982,8 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
    from the design system later. */
 .erp-sidenav-head { font-weight: 600; }
 /* A group's heading is a plain p (navGroup). */
-.erp-sidenav > p:not(.erp-sidenav-head) { margin: var(--space-8) var(--space-16) 0; padding-block: var(--space-8) var(--space-4); border-block-start: 1px solid var(--shell-border); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
-.erp-sidenav > .erp-sidenav-head + p { margin-block-start: 0; padding-block-start: 0; border-block-start: 0; }
+.erp-sidenav details > p { margin: var(--space-8) var(--space-16) 0; padding-block: var(--space-8) var(--space-4); border-block-start: 1px solid var(--shell-border); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
+.erp-sidenav summary + p { margin-block-start: 0; padding-block-start: 0; border-block-start: 0; }
 
 /* f-consolidation: Statement: a financial statement as one table. A
    section's title heads its lines, which are indented under it; a
@@ -1116,7 +1124,7 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
    row is low in a long navigation opens with it in view. */
 @media (min-width: 900px) {
   .erp-sidenav { position: sticky; inset-block-start: 0; align-self: start; max-block-size: 100vh; overflow-y: auto; overscroll-behavior: contain; }
-  .erp-sidenav > a[aria-current="page"] { scroll-initial-target: nearest; scroll-margin-block: 33vh; }
+  .erp-sidenav a[aria-current] { scroll-initial-target: nearest; scroll-margin-block: 33vh; }
 }
 
 /* theme1 (design system 2.2): the navigation's fill, a gradient by
@@ -1173,3 +1181,30 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
    fold is either clear of the buttons by a target's 24px or wholly under
    the bar (WCAG 2.5.8), wherever the fold falls. */
 @media (min-width: 721px) { .erp-form-actions { padding-block: var(--space-24); } }
+
+/* shellnav (product owner 2026-12-21): each module of the side bar is a
+   disclosure, one open at a time (details sharing a name), the page's
+   open; its summary is the module's heading with a chevron that turns
+   when it is open. In the rail the chevron alone stays. A pruned
+   screen's area is a row of links over the page (.erp-subnav), the
+   page's own underlined. */
+.erp-sidenav summary { display: flex; align-items: center; gap: var(--space-8); cursor: pointer; list-style: none; padding-block-end: var(--space-8); }
+.erp-sidenav summary::-webkit-details-marker { display: none; }
+.erp-sidenav summary > span { flex: 1; }
+.erp-sidenav summary:hover { color: var(--shell-text); }
+.erp-sidenav details[open] > summary > svg { transform: rotate(180deg); }
+.erp-sidenav details + details > summary { border-block-start: 1px solid var(--shell-border); }
+@media (min-width: 900px) {
+  [data-nav="rail"] .erp-sidenav summary { justify-content: center; padding-inline: 0; }
+}
+.erp-subnav { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-16); margin-block-end: var(--space-16); border-block-end: 1px solid var(--border-subtle); }
+.erp-subnav a { padding-block: var(--space-8); border-block-end: 2px solid transparent; margin-block-end: -1px; color: var(--text-secondary); text-decoration: none; }
+.erp-subnav a:hover { color: var(--text-primary); }
+.erp-subnav a[aria-current="page"] { color: var(--text-primary); border-block-end-color: var(--brand); font-weight: 600; }
+.erp-shell-foot a { color: var(--link); }
+
+/* The person's preferences (lane shellnav): the header's pin, and the
+   account menu's side bar colours above the sign-out. */
+#erp-quick, #erp-pin, #erp-colours, .erp-shell-pin { display: contents; }
+.erp-shell-colours { display: grid; margin-block: 0 var(--space-4); margin-inline: 0; padding-block-end: var(--space-4); border-block-end: 1px solid var(--border-subtle); }
+.erp-shell-colours > p { margin: 0; padding: var(--space-4) var(--space-8); color: var(--text-secondary); }

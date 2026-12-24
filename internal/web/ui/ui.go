@@ -22,6 +22,7 @@ package ui
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/a-h/templ"
 
@@ -49,6 +50,9 @@ type Shell struct {
 	// Continue, when set, is the same-site path the page goes on to at
 	// once (a continue page, ADR-0052 §5).
 	Continue string
+	// Prefs are the signed-in person's preferences; nil when they were
+	// not read (a fragment, a form's answer) or could not be.
+	Prefs *Preferences
 }
 
 // Design are the design system's files a page loads.
@@ -99,6 +103,9 @@ func (s Shell) shell(sheet bool) ds.Shell {
 	}
 	if s.Person != nil {
 		out.CSRF = s.Person.CSRF
+		out.Search = ScreensPath
+		out.Quick = QuickPath + "?" + url.Values{QuickAt: {s.Current}}.Encode()
+		s.preferences(&out)
 	}
 	return out
 }

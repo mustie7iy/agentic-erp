@@ -220,6 +220,7 @@ type LeasePage struct {
 	ScheduleError              *Refusal
 	Activate                   *LeaseAction
 	Edit, Runs, Split          string
+	Modify, Modifications      string // an active contract's modification form and list (V093, V105)
 	Done                       i18n.Key
 	Refusal                    *Refusal
 }
@@ -289,6 +290,7 @@ type LeaseRunPage struct {
 	Lines                  []LeasePosting
 	Prev, More             string
 	Done                   i18n.Key
+	Payments               LeaseRunPayments // what it posted as the lessors' open items (V102)
 }
 
 // LeaseSplitItem is one contract's liability at the key date, split.

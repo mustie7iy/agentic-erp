@@ -26,6 +26,9 @@ func disputesPage(l DisputeList) ds.ListPage {
 	if l.Companies != nil {
 		p.Filters.Fields = append(p.Filters.Fields, companyChoice("disputes-company", l.Companies))
 	}
+	if l.New != "" {
+		p.Header.Actions = ds.Button{Label: ds.M(i18n.CollRecDisputesNew), Kind: ds.Primary, Icon: "add", Href: l.New}
+	}
 	switch {
 	case l.Invalid:
 		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.CollectionDisputesRefusedTitle), Body: ds.M(i18n.FilterInvalid)}
@@ -84,7 +87,7 @@ func disputeDocument(dp DisputePage) ds.DocumentPage {
 	if dp.Refusal != nil {
 		notices = append(notices, RefusalMessage(*dp.Refusal))
 	}
-	if dp.Why != "" || dp.Resolve != nil || dp.Close != nil {
+	if dp.Why != "" || dp.Resolve != nil || dp.Close != nil || dp.Update != nil {
 		body = append(body, disputeActions(dp))
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.CollectionCaseTitle), Body: disputeFacts(c)})
@@ -119,6 +122,7 @@ func disputeFacts(c DisputeCaseView) ds.Facts {
 	return ds.Facts{Rows: true, Items: []ds.Fact{
 		{Label: ds.M(i18n.CollectionDocument), Value: code(c.Document)},
 		{Label: ds.M(i18n.CollectionReference), Value: reference},
+		{Label: ds.M(i18n.ShortDisputePayment), Value: optionalCodeLink(c.Payment, c.PaymentPath)},
 		{Label: ds.M(i18n.CollectionReason), Value: ds.Data(c.Reason)},
 		{Label: ds.M(i18n.CollectionAssignee), Value: party(c.Assignee)},
 		{Label: ds.M(i18n.CollectionNote), Value: note},
@@ -177,6 +181,9 @@ func disputeActions(dp DisputePage) ds.Decisions {
 	}
 	if dp.Resolve != nil {
 		d.Forms = append(d.Forms, disputeResolveForm(*dp.Resolve))
+	}
+	if dp.Update != nil {
+		d.Forms = append(d.Forms, disputeUpdateForm(*dp.Update))
 	}
 	if dp.Close != nil {
 		d.Forms = append(d.Forms, disputeCloseForm(*dp.Close))

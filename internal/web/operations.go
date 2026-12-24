@@ -62,6 +62,9 @@ const (
 	permReadShipping  = "shipping.delivery.read"
 	permWriteShipping = "shipping.delivery.write"
 	permReadSop       = "mrp.sop.read"
+	// An expense report's read, which an expense report's approval links
+	// its summary by (ADR-0074 As built V111b).
+	permReadExpenses = "payables.expense.read"
 	// Controlling's, declared once for its lanes (batch 121): a cost or
 	// profit center's, a segment's and a hierarchy's requests (each a
 	// center change, ADR-0050), the internal orders' read (the orders'
@@ -117,7 +120,7 @@ var objectApprovers = map[string]string{
 	"payment_run_release": "payments.run.release", "gr_ir_clearing": "procurement.gr_ir.clear.approve",
 	"tax_return": "tax.return.approve", "material_change": "materials.change.approve",
 	"credit_limit_change": "credit.limit.approve", "inventory_difference": "inventory.difference.approve",
-	"sop_plan": "mrp.sop.approve",
+	"sop_plan": "mrp.sop.approve", "expense_report": "payables.expense.approve",
 }
 
 // Operation is one API operation a route calls: its operationId, the
@@ -406,8 +409,8 @@ var Screens = func() map[string][]Operation {
 	// The Finance lanes of batch 117 list their routes in their own files
 	// (consolidation.go, cash.go, closing.go, suppliers.go, accounts.go,
 	// tax.go, yearend.go, clearings.go).
-	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, closingScreens, supplierScreens, masterdataScreens,
-		taxScreens, yearEndScreens, clearingScreens} {
+	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, liquidityScreens, closingScreens, supplierScreens,
+		masterdataScreens, taxScreens, yearEndScreens, clearingScreens} {
 		maps.Copy(screens, lane)
 	}
 	// So do the Purchasing lanes of batch 118 (purchaseorders.go,
@@ -421,7 +424,7 @@ var Screens = func() map[string][]Operation {
 	// salesorders.go, orderentry.go, billing.go, arinvoices.go,
 	// arreceipts.go, receivables.go, collections.go).
 	for _, lane := range []map[string][]Operation{customerScreens, quotationScreens, salesOrderScreens, orderEntryScreens, billingScreens,
-		arInvoiceScreens, arReceiptScreens, receivableScreens, collectionScreens} {
+		arInvoiceScreens, arReceiptScreens, receivableScreens, collectionScreens, refundScreens} {
 		maps.Copy(screens, lane)
 	}
 	// And the Stock and supply lanes of batch 120 (outbound.go, stock.go,
@@ -435,13 +438,13 @@ var Screens = func() map[string][]Operation {
 	// profitcenters.go, hierarchies.go, costplans.go, coreports.go,
 	// intorders.go, settlements.go, allocations.go).
 	for _, lane := range []map[string][]Operation{centerScreens, profitCtrScreens, hierScreens, costPlanScreens, coReportScreens,
-		intOrderScreens, settleScreens, allocScreens} {
+		intOrderScreens, settleScreens, allocScreens, coLevelsScreens} {
 		maps.Copy(screens, lane)
 	}
 	// And the lanes of batch 122 (fixedassets.go, assetpostings.go,
 	// deprruns.go, leases.go, savedreports.go, revrec.go, assetretire.go,
 	// metrics.go, explore.go).
-	for _, lane := range []map[string][]Operation{fixedAssetScreens, assetPostScreens, deprRunScreens, leaseScreens, savedRepScreens,
+	for _, lane := range []map[string][]Operation{fixedAssetScreens, assetPostScreens, deprRunScreens, leaseScreens, leaseModScreens, savedRepScreens,
 		revRecScreens, assetRetScreens, metricScreens, exploreScreens} {
 		maps.Copy(screens, lane)
 	}
@@ -465,5 +468,21 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, coSegmentScreens)
 	maps.Copy(screens, priceBatchScreens)
 	maps.Copy(screens, scheduleLineScreens)
+	// And lane scrpay's (scrpay.go).
+	maps.Copy(screens, scrpayScreens)
+	// And the screens' search (lane shellnav, screens_search.go).
+	maps.Copy(screens, screenSearchScreens)
+	// And the person's preferences: the fragment every page asks for once
+	// loaded, and their forms (lane shellnav, preferences.go).
+	maps.Copy(screens, prefScreens)
+	// Collections' and receivables' screens of the operations without one
+	// (lane scrcoll).
+	maps.Copy(screens, collRecordScreens)
+	maps.Copy(screens, arDocScreens)
+	// And the screens of sales and partners left to build (lane scrsales).
+	for _, more := range []map[string][]Operation{returnsScreens, memoRequestsScreens, salesDataScreens, privacyScreens,
+		partnerChanges, icBillingPageScreens, salesCaptureScreens} {
+		maps.Copy(screens, more)
+	}
 	return screens
 }()

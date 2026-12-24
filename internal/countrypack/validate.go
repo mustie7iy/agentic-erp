@@ -173,7 +173,8 @@ func (v *validator) taxCodes(p *Pack) {
 // taxSettings checks the pack's tax settings as a document's are checked,
 // their thresholds in whole units of the country's currency, so that any
 // currency's digits read them; a tier pending the tax specialist's
-// confirmation has no place in a pack signed off.
+// confirmation, or a payment difference's rule (V012), has no place in a
+// pack signed off.
 func (v *validator) taxSettings(p *Pack) {
 	v.out = append(v.out, config.CheckTaxSettings("tax.yaml: tax_settings", p.Tax.Settings, 0)...)
 	for i, r := range p.Tax.Settings.DocumentaryRequirements {
@@ -183,6 +184,11 @@ func (v *validator) taxSettings(p *Pack) {
 	}
 	if d := p.Tax.Settings.DownPayments; d != nil && d.PendingSignOff && p.Manifest.signedOff() {
 		v.err("tax.yaml: tax_settings.down_payments.pending_sign_off", "a pack signed off holds no rule pending sign-off")
+	}
+	for i, d := range p.Tax.Settings.PaymentDifferences {
+		if d.PendingSignOff && p.Manifest.signedOff() {
+			v.err(fmt.Sprintf("tax.yaml: tax_settings.payment_differences[%d].pending_sign_off", i), "a pack signed off holds no rule pending sign-off")
+		}
 	}
 }
 

@@ -74,9 +74,12 @@ func entryFormOf(f EntryForm) ds.Form {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.EntryFileButton), Icon: "arrow-upload", Submit: true, Attrs: templ.Attributes{
 			"id": "entry-file-button", "formaction": string(templ.URL(NewEntryFile)), "formenctype": "multipart/form-data", "formmethod": "post"}})
 	}
-	return ds.Form{ID: "entry-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
-		Sections: []ds.Section{{Title: ds.M(i18n.EntryHeaderTitle), Fields: entryHeaderFields(f)}},
-		Body:     ds.Group(body...), Actions: ds.Group(actions...)}
+	if f.CanTemplate {
+		body = append(body, entryTemplateSection(f))
+		actions = append(actions, entryTemplateButton())
+	}
+	return ds.Form{ID: "entry-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden, Sections: []ds.Section{{Title: ds.M(i18n.EntryHeaderTitle),
+		Fields: entryHeaderFields(f)}}, Body: ds.Group(body...), Actions: ds.Group(actions...)}
 }
 
 // entryHeaderFields are the entry's header: a new entry's company, its

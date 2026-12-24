@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/capture"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
@@ -61,7 +62,7 @@ func endpoints(x capture.Extractor) *payables.Endpoints {
 		Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{}, Calendar: ledger.Calendar{LegalEntities: tenancy.Directory{}},
 		Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, Rates: rates, Approvals: fixture.Approvals(), Payments: payments.Reservations{},
 		Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, OrderNumbers: orderNumbers{}, Extractor: x,
-		ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}}
+		ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}, People: app.LedgerPeople{}}
 }
 
 func extraction() *capture.Extraction {

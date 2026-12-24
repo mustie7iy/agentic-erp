@@ -22,7 +22,7 @@ type leases struct {
 func newLeases(t *testing.T) leases {
 	t.Helper()
 	f := fixture.NewWith(t, nil, func(doc *config.Config) { fixture.LeaseAccounts(doc, true) }, "tenancy.org.read", "ledger.entry.read",
-		"ledger.cost_center.read", "leases.contract.read", "leases.contract.write", "leases.contract.activate", "leases.run.post")
+		"ledger.cost_center.read", "leases.contract.read", "leases.contract.write", "leases.contract.activate", "leases.run.post", "leases.contract.modify")
 	center := f.CostCenterFrom(t, f.DE, "CC-LEASE", "2026-01-01", nil)
 	body := fmt.Sprintf(`{"legal_entity_id":%q,"lessor_id":%q,"commencement_date":"2026-01-01","term_months":36,"payment_amount":{"amount":"1000.00",
 		"currency":"EUR"},"payment_frequency":"monthly","payment_timing":"advance","annual_discount_rate_percent":"6","cost_center_id":%q}`, f.DE, f.Supplier, center)
@@ -45,7 +45,7 @@ func checkLeasePages(t *testing.T, s leases, langs []lang) {
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
 	paths := []string{"/leases?status=all", "/leases/new", s.active, s.active + "?tab=schedule", s.draft, s.draft + "?tab=schedule", s.draft + "/edit",
-		"/lease-runs", "/lease-runs/new", s.run, "/lease-liability-split?legal_entity_id=" + s.company + "&key_date=2026-01-31"}
+		"/lease-runs", "/lease-runs/new", s.run, s.active + "/modify", s.active + "/modifications", "/lease-liability-split?legal_entity_id=" + s.company + "&key_date=2026-01-31"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

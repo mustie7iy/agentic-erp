@@ -21,7 +21,7 @@ import (
 
 // salesOrderDoneOf is the notice's parameter of each action done.
 var salesOrderDoneOf = map[string]string{ui.SalesOrderConfirm: "confirmed", ui.SalesOrderCancel: "cancelled",
-	ui.SalesOrderRelease: "released", ui.SalesOrderReject: "rejected"}
+	ui.SalesOrderRelease: "released", ui.SalesOrderReject: "rejected", ui.SalesOrderWithdraw: "withdrawn"}
 
 // deliveryQuantity is a quantity as a delivery's line takes it: a
 // decimal of at most six places (a quantity's scale), never negative.
@@ -52,13 +52,37 @@ func salesOrderActions(o gen.SalesOrder, m me, p *person, tag string, t salesOrd
 	case o.Status == "confirmed":
 		verbs = []string{ui.SalesOrderCancel}
 	}
-	var out []ui.SalesOrderAction
+	out := withdrawals(o, m, p, tag, t)
 	for _, verb := range verbs {
 		if !m.may(salesOrderOps[verb].HiddenBy) {
 			continue
 		}
 		a := ui.SalesOrderAction{Verb: verb, Action: salesOrderPath(o.ID) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
 		if t.verb == verb {
+			a.Reason, a.ReasonError = t.reason, t.reasonErr
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// withdrawals are the withdrawals of the rejections of the order's items
+// (T78g) a person who may change orders is offered: one for each item
+// whose rest is rejected and the rejection not withdrawn, of an order
+// neither cancelled nor rejected for credit; the reason typed kept on
+// the item it was typed for.
+func withdrawals(o gen.SalesOrder, m me, p *person, tag string, t salesOrderTyped) []ui.SalesOrderAction {
+	if o.Status == "cancelled" || !m.may(permWriteSalesOrders) {
+		return nil
+	}
+	var out []ui.SalesOrderAction
+	for _, it := range o.Items {
+		if !it.RejectedInChange.Set || it.RejectionWithdrawnInChange.Set {
+			continue
+		}
+		a := ui.SalesOrderAction{Verb: ui.SalesOrderWithdraw, Action: salesOrderPath(o.ID) + "/" + ui.SalesOrderWithdraw, CSRF: p.CSRF, ETag: tag,
+			Key: uuid.NewString(), Item: it.ItemNo}
+		if t.verb == ui.SalesOrderWithdraw && t.item == it.ItemNo {
 			a.Reason, a.ReasonError = t.reason, t.reasonErr
 		}
 		out = append(out, a)
@@ -85,12 +109,15 @@ func (s *Server) salesOrderAct(verb string) func(http.ResponseWriter, *http.Requ
 			return
 		}
 		t := salesOrderTyped{verb: verb, reason: r.PostForm.Get(ui.FieldComment)}
-		reasoned := verb == ui.SalesOrderCancel || verb == ui.SalesOrderReject
+		if item, err := strconv.ParseInt(r.PostForm.Get(ui.FieldWithdrawItem), 10, 32); err == nil {
+			t.item = int32(item)
+		}
+		reasoned := verb == ui.SalesOrderCancel || verb == ui.SalesOrderReject || verb == ui.SalesOrderWithdraw
 		if t.reasonErr = reasonError(t.reason, reasoned); t.reasonErr != "" {
 			s.showSalesOrder(w, r, p, m, id, http.StatusUnprocessableEntity, t, nil)
 			return
 		}
-		res, err := s.sendSalesOrderAction(r, verb, id, ifMatch, key, t.reason)
+		res, err := s.sendSalesOrderAction(r, verb, id, ifMatch, key, t)
 		if _, ok := res.(*gen.CancelSalesOrderOKHeaders); ok {
 			http.Redirect(w, r, salesOrderPath(id)+"?done="+salesOrderDoneOf[verb], http.StatusSeeOther)
 			return
@@ -103,9 +130,12 @@ func (s *Server) salesOrderAct(verb string) func(http.ResponseWriter, *http.Requ
 
 // sendSalesOrderAction calls the verb's operation, with the reason where
 // it takes one.
-func (s *Server) sendSalesOrderAction(r *http.Request, verb string, id uuid.UUID, ifMatch, key, reason string) (any, error) {
-	ctx := r.Context()
+func (s *Server) sendSalesOrderAction(r *http.Request, verb string, id uuid.UUID, ifMatch, key string, t salesOrderTyped) (any, error) {
+	ctx, reason := r.Context(), t.reason
 	switch verb {
+	case ui.SalesOrderWithdraw:
+		return s.API.WithdrawSalesOrderItemRejection(ctx, &gen.SalesOrderRejectionWithdrawal{ItemNo: t.item, Reason: reason},
+			gen.WithdrawSalesOrderItemRejectionParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
 	case ui.SalesOrderConfirm:
 		return s.API.ConfirmSalesOrder(ctx, gen.ConfirmSalesOrderParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
 	case ui.SalesOrderCancel:

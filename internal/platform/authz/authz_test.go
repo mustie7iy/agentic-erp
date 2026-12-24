@@ -688,6 +688,27 @@ func TestAssignableWith(t *testing.T) {
 	}
 }
 
+// TestRequirement: an assignable principal fails no rule; every other
+// judgement names the rule the principal fails.
+func TestRequirement(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		a    authz.Assignability
+		want string
+	}{
+		{"assignable", authz.Assignable, ""},
+		{"no company access", authz.NoCompanyAccess, "a person with access to company 1000"},
+		{"lacks the permission", authz.LacksPermission, "a person who may use p.use"},
+		{"not an active person", authz.NotActivePerson, "an active person of the tenant"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.a.Requirement("1000", "p.use"); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // TestVisible: a missing row and a row in a company outside the caller's
 // access are the same notFound; other read errors are wrapped with context;
 // an accessible row is no error.

@@ -463,6 +463,25 @@ func AssignableWith(ctx context.Context, principal, legalEntity uuid.UUID, permi
 	return Assignable, nil
 }
 
+// Requirement is the rule a principal AssignableWith did not judge
+// Assignable fails, as the field error naming the principal says it, and
+// "" for an Assignable one: the company it may not act in, by its code,
+// or the permission the work needs that it may not use. Each context
+// refuses with its own problem code (a customer's collector, an expense
+// report's employee), so the code stays where the contract can trace it.
+func (a Assignability) Requirement(company, permission string) string {
+	switch a {
+	case Assignable:
+		return ""
+	case NoCompanyAccess:
+		return "a person with access to company " + company
+	case LacksPermission:
+		return "a person who may use " + permission
+	default:
+		return "an active person of the tenant"
+	}
+}
+
 // Holders reports, in one read in the request's transaction, which of the
 // principals AssignableWith would judge Assignable now: active persons of
 // the tenant who may act in the company and hold the permission, through

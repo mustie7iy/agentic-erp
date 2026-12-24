@@ -228,15 +228,26 @@ func filesBody(v FilesView) templ.Component {
 	t := ds.Table{
 		Caption: ds.M(i18n.RunFilesTitle),
 		Columns: []ds.Column{{Label: ds.M(i18n.FileFormat)}, {Label: ds.M(i18n.FileMethod)}, {Label: ds.M(i18n.FileStatus)}, {Label: ds.M(i18n.FileCreated)},
-			{Label: ds.M(i18n.FileTransmit), Hidden: true}},
+			{Label: ds.M(i18n.FileDownload), Hidden: true}, {Label: ds.M(i18n.FileTransmit), Hidden: true}},
+	}
+	var reports []templ.Component
+	if v.Refusal != nil {
+		reports = append(reports, RefusalMessage(*v.Refusal))
 	}
 	for _, f := range v.Files {
-		var transmit templ.Component
+		var transmit, download templ.Component
 		if f.Transmit != nil {
 			transmit = runFormView(*f.Transmit)
 		}
+		if f.Download != "" {
+			download = ds.Button{Label: ds.M(i18n.FileDownload), Kind: ds.Subtle, Size: "xs", Icon: "arrow-download", Href: f.Download,
+				Attrs: templ.Attributes{"download": true}}
+		}
+		if f.Report != nil {
+			reports = append(reports, fileReportForm(*f.Report))
+		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(f.Format), code(f.Method), labelTag(f.Status, fileTone(f.Status)),
-			ds.Date(f.Created.UTC()), transmit}})
+			ds.Date(f.Created.UTC()), download, transmit}})
 	}
-	return t
+	return ds.Group(append([]templ.Component{t}, reports...)...)
 }

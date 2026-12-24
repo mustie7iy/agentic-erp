@@ -21,6 +21,9 @@ func arInvoicesPage(l ArInvoiceList) ds.ListPage {
 		Header: ds.PageHeader{Title: ds.M(i18n.ArInvoiceNav), Sub: ds.M(i18n.ArInvoiceListLead),
 			Tabs: statusTabs(i18n.ArInvoiceStatusNav, l.Tabs)},
 		Filters: arInvoiceFilters(l),
+		// The receivables documents of lane scrcoll, read with the list's
+		// own permission.
+		Toolbar: ds.Toolbar{Start: ds.Group(arLinkOf(ArLink{Kind: ArDownPayments}), arLinkOf(ArLink{Kind: ArRefunds}), arLinkOf(ArLink{Kind: ArReliefs}))},
 	}
 	if l.New != "" {
 		p.Header.Actions = ds.Button{Label: ds.M(i18n.ArInvoiceNew), Kind: ds.Primary, Icon: "add", Href: l.New}

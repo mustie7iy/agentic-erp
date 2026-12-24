@@ -762,9 +762,9 @@ func TestSalesOrderCreditBlockRules(t *testing.T) {
 		{"a confirmed order blocked afterwards, as the check at a delivery blocks it (V063, migration 000636)", func(tx pgx.Tx, s scene) error {
 			return all(tx, confirmed(s, "none", step(`UPDATE sales.sales_order SET credit_block = 'blocked', version = version + 1 WHERE id = $1`, s.order))...)
 		}, ""},
-		{"a confirmed order's block lifted without a change", func(tx pgx.Tx, s scene) error {
+		{"a confirmed order's block lifted without a change, as the check after a payment lifts it (V064, migration 000647)", func(tx pgx.Tx, s scene) error {
 			return all(tx, confirmed(s, "blocked", step(`UPDATE sales.sales_order SET credit_block = 'none', version = version + 1 WHERE id = $1`, s.order))...)
-		}, "only a draft changes"},
+		}, ""},
 		{"released without who released it", func(tx pgx.Tx, s scene) error {
 			return all(tx, confirmed(s, "blocked", step(release, s.order, "released", nil, at, "Ruth Receivables"))...)
 		}, "sales_order_credit_release"},

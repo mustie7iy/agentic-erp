@@ -107,8 +107,11 @@ func orderEntryHeader(f OrderEntryForm) []ds.Field {
 		Label: ds.M(i18n.OrderEntryRequested), Optional: true})
 	term := orderEntryField(f, ds.Field{ID: "orderentry-term", Name: FieldOrderEntryTerm, Label: ds.M(i18n.OrderEntryTerm),
 		Help: ds.M(i18n.OrderEntryTermHint), Code: true, Optional: true})
+	block := orderEntryField(f, ds.Field{ID: "orderentry-block", Name: FieldOrderEntryBlock, Label: ds.M(i18n.SalesOrderDeliveryBlock),
+		Help: ds.M(i18n.OrderEntryBlockHint), Code: true, Optional: true})
 	if f.Edit {
-		return []ds.Field{requested, term, orderEntryField(f, ds.Field{ID: "orderentry-reason", Name: FieldOrderEntryReason, Label: ds.M(i18n.OrderEntryReason),
+		block.Help = ds.M(i18n.OrderEntryBlockChangeHint)
+		return []ds.Field{requested, term, block, orderEntryField(f, ds.Field{ID: "orderentry-reason", Name: FieldOrderEntryReason, Label: ds.M(i18n.OrderEntryReason),
 			Help: ds.M(i18n.OrderEntryReasonHint), Optional: true, Wide: true})}
 	}
 	currencyHelp := ds.M(i18n.OrderEntryCurrencyHint)
@@ -126,6 +129,7 @@ func orderEntryHeader(f OrderEntryForm) []ds.Field {
 		term,
 		orderEntryField(f, ds.Field{ID: "orderentry-plant", Name: FieldOrderEntryPlant, Label: ds.M(i18n.OrderEntryPlant), Help: ds.M(i18n.OrderEntryPlantHint),
 			Code: true, Optional: true, Attrs: templ.Attributes{"list": oePlants, "autocomplete": "off"}}),
+		block,
 	}
 }
 

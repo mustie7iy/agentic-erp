@@ -188,6 +188,7 @@ type SupplierAccount struct {
 	Last4, BIC, Institution, Transit, Country, Holder string
 	From                                              time.Time
 	To                                                *time.Time
+	Path                                              string // its page (lane scrsales)
 }
 
 // SupplierDuplicate is an existing partner a new one may duplicate, and
@@ -246,4 +247,8 @@ type SupplierPage struct {
 	Action                                            *SupplierAction
 	Done                                              i18n.Key
 	Refusal                                           *Refusal
+	// The partner's other pages (lane scrsales): its personal data, the
+	// request of a new bank account and of a change of its master data;
+	// "" where the person may not open them.
+	Privacy, NewAccount, Change string
 }

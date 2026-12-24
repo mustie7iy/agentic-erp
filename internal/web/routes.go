@@ -84,8 +84,33 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.numberingRoutes,
 		// The Administration lanes of batch 135 (wave 2), each in its own file.
 		s.recordRoutes, s.controlRoutes, s.riskRoutes, s.oversightRoutes,
+		// The screens built since batch 140, in a list of their own.
+		s.laterScreenRoutes,
+	} {
+		routes(route)
+	}
+}
+
+// laterScreenRoutes routes the screens built since batch 140: the lanes'
+// routes functions in this order, kept apart from screenRoutes so that
+// neither list outgrows a function's length.
+func (s *Server) laterScreenRoutes(route func(string, http.HandlerFunc)) {
+	for _, routes := range []func(func(string, http.HandlerFunc)){
 		// The screens of what batches 140 and 141 built (lane scr141).
 		s.coSegmentRoutes, s.priceBatchRoutes, s.scheduleLineRoutes,
+		// The screens' search and the person's preferences (lane
+		// shellnav, screens_search.go, preferences.go).
+		s.screenSearchRoutes, s.prefRoutes,
+		s.refundRoutes, s.coLevelsRoutes,
+		// The screens of lane scrpay: e-invoices, payables, payments (scrpay.go).
+		s.scrpayRoutes,
+		// The screens of every operation without one (PO 2026-12-22), each
+		// lane in its own file.
+		s.liquidityRoutes,
+		// Collections' and receivables' screens of the operations without one (lane scrcoll).
+		s.collRecordRoutes, s.arDocRoutes,
+		// The screens of sales and partners left to build (lane scrsales).
+		s.returnsRoutes, s.memoRequestsRoutes, s.salesDataRoutes, s.privacyRoutes, s.partnerChangeRoutes, s.icBillingPageRoutes, s.salesCaptureRoutes,
 	} {
 		routes(route)
 	}

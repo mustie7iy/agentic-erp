@@ -132,11 +132,12 @@ func taxRegistrationDocument(rp TaxRegistrationPage) ds.DocumentPage {
 	if rp.Returns != nil {
 		body = append(body, taxReturnsCard(*rp.Returns))
 	}
-	return ds.DocumentPage{
-		Header: ds.PageHeader{Breadcrumb: taxCrumbs("", "", ds.Raw(rp.Code)), Title: ds.M(i18n.TaxRegistrationTitle), Code: rp.Code,
-			Facts: ds.Facts{Items: facts}},
-		Body: ds.Group(body...),
+	h := ds.PageHeader{Breadcrumb: taxCrumbs("", "", ds.Raw(rp.Code)), Title: ds.M(i18n.TaxRegistrationTitle), Code: rp.Code,
+		Facts: ds.Facts{Items: facts}}
+	if rp.AuditFiles != "" {
+		h.Actions = ds.Button{Label: ds.M(i18n.TaxAuditTitle), Href: rp.AuditFiles}
 	}
+	return ds.DocumentPage{Header: h, Body: ds.Group(body...)}
 }
 
 // taxPeriodsTable is a page of the registration's periods, the latest

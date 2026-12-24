@@ -28,7 +28,9 @@ const maxRecommendations = 20
 var invoiceDone = map[string]i18n.Key{"matched": i18n.InvoiceDoneMatched, "posted": i18n.InvoiceDonePosted,
 	"held": i18n.InvoiceDoneHeld, "released": i18n.InvoiceDoneReleased, "cancelled": i18n.InvoiceDoneCancelled,
 	"reversed": i18n.InvoiceDoneReversed, "decided": i18n.InvoiceDoneDecided, "changed": i18n.InvoiceDoneChanged,
-	"unchanged": i18n.InvoiceDoneUnchanged, "cleared": i18n.InvoiceDoneCleared}
+	"unchanged": i18n.InvoiceDoneUnchanged, "cleared": i18n.InvoiceDoneCleared,
+	// Lane scrpay: an invoice entered without its document, a billing entered.
+	"entered": i18n.NewInvDone, "billing_entered": i18n.ICBillDone}
 
 // typed is what the person sent in a form the API refused or that was
 // not valid: the action's verb (or the recommendation's id), its text,

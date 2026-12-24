@@ -481,6 +481,10 @@ type CreateExchangeRateRes interface {
 	createExchangeRateRes()
 }
 
+type CreateExpenseEmployeeRes interface {
+	createExpenseEmployeeRes()
+}
+
 type CreateExpenseReportRes interface {
 	createExpenseReportRes()
 }
@@ -1337,6 +1341,10 @@ type GetMrpRunRes interface {
 	getMrpRunRes()
 }
 
+type GetMyPreferencesRes interface {
+	getMyPreferencesRes()
+}
+
 type GetNumberRangeRes interface {
 	getNumberRangeRes()
 }
@@ -1973,6 +1981,10 @@ type ListExchangeRatesRes interface {
 	listExchangeRatesRes()
 }
 
+type ListExpenseEmployeesRes interface {
+	listExpenseEmployeesRes()
+}
+
 type ListExpenseReportsRes interface {
 	listExpenseReportsRes()
 }
@@ -2147,6 +2159,10 @@ type ListMigrationRunsRes interface {
 
 type ListMrpRunsRes interface {
 	listMrpRunsRes()
+}
+
+type ListMyExpenseReportsRes interface {
+	listMyExpenseReportsRes()
 }
 
 type ListNumberRangesRes interface {
@@ -2653,6 +2669,10 @@ type RecordAgentToolCallRes interface {
 	recordAgentToolCallRes()
 }
 
+type RecordScreenVisitRes interface {
+	recordScreenVisitRes()
+}
+
 type RecountPhysicalInventoryItemsRes interface {
 	recountPhysicalInventoryItemsRes()
 }
@@ -2759,6 +2779,10 @@ type RemoveControlLinkRes interface {
 
 type RemoveCycleCountMaterialRes interface {
 	removeCycleCountMaterialRes()
+}
+
+type RemoveExpenseEmployeeRes interface {
+	removeExpenseEmployeeRes()
 }
 
 type RemoveHierarchyNodeRes interface {
@@ -3009,6 +3033,10 @@ type SubmitChangeRequestRes interface {
 	submitChangeRequestRes()
 }
 
+type SubmitExpenseReportRes interface {
+	submitExpenseReportRes()
+}
+
 type SubmitPaymentRunRes interface {
 	submitPaymentRunRes()
 }
@@ -3163,6 +3191,10 @@ type UpdateMaterialValuationRes interface {
 
 type UpdateMemoRecordRes interface {
 	updateMemoRecordRes()
+}
+
+type UpdateMyPreferencesRes interface {
+	updateMyPreferencesRes()
 }
 
 type UpdateOrgUnitRes interface {

@@ -71,6 +71,7 @@ type entryTyped struct {
 	refusal                                         *ui.Refusal
 	changed                                         bool
 	file                                            *ui.LinesUpload
+	templateName                                    string // the name a new entry is saved as a template under
 }
 
 // fail records what is wrong with a header's field.
@@ -90,7 +91,7 @@ func readEntryForm(r *http.Request) (entryTyped, int) {
 	t := entryTyped{company: f.Get(ui.FieldCompany), docType: f.Get(ui.FieldDocType), docDate: f.Get(ui.FieldDocDate), postingDate: f.Get(ui.FieldPostingDate),
 		taxDate: f.Get(ui.FieldTaxDate), currency: f.Get(ui.FieldCurrency), reference: f.Get(ui.FieldReference), header: f.Get(ui.FieldHeaderText),
 		ifMatch: f.Get(ui.FieldIfMatch), op: f.Get(ui.FieldOp), filledFor: f.Get(ui.FieldFilledFor), filledOn: f.Get(ui.FieldFilledOn),
-		postTo: f.Get(ui.FieldPostTo), was: map[string]string{}}
+		postTo: f.Get(ui.FieldPostTo), was: map[string]string{}, templateName: f.Get(ui.FieldTemplateName)}
 	for _, name := range ui.EntryWasFields {
 		t.was[name] = f.Get(ui.FieldWas + name)
 	}
@@ -266,7 +267,7 @@ func shaped(lines []entryLine) bool {
 func (t entryTyped) view(loc i18n.Locale, action string, p *person, ch chart) ui.EntryForm {
 	f := ui.EntryForm{Action: action, CSRF: p.CSRF, Key: uuid.NewString(), ETag: t.ifMatch, Was: t.was, DocType: t.docType, DocDate: t.docDate, PostingDate: t.postingDate,
 		TaxDate: t.taxDate, Currency: t.currency, Reference: t.reference, Header: t.header, Errors: t.errs, LinesError: t.linesErr, Accounts: ch.options(),
-		Refusal: t.refusal, Totals: totalsOf(loc, t.lines, t.currency)}
+		Refusal: t.refusal, Totals: totalsOf(loc, t.lines, t.currency), TemplateName: t.templateName}
 	for _, l := range t.lines {
 		in := ui.LineInput{No: l.no, Account: l.account, Amount: l.amount, CostCenter: l.costCenter, ProfitCenter: l.profitCenter, Segment: l.segment,
 			Partner: l.partner, TaxCode: l.taxCode, TaxArea: l.taxArea, TaxBase: l.taxBase, Quantity: l.quantity, Unit: l.unit, Text: l.text,
@@ -363,7 +364,7 @@ func (s *Server) showNewEntry(w http.ResponseWriter, r *http.Request, p *person,
 	f := t.view(loc, ui.NewEntryPath, p, *ch)
 	f.Companies, f.Back, f.FilledFor, f.FilledOn, f.Changed, f.CompanyError = options, ui.JournalPath, t.filledFor, t.filledOn, t.changed,
 		t.errs[ui.FieldCompany]
-	f.Local, f.CanPost, f.File = entities[company].LocalCurrency, m.may(permPostEntries), t.file
+	f.Local, f.CanPost, f.File, f.CanTemplate = entities[company].LocalCurrency, m.may(permPostEntries), t.file, m.may(permParkEntries)
 	if f.File == nil {
 		f.File = &ui.LinesUpload{}
 	}

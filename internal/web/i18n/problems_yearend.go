@@ -27,4 +27,5 @@ var YearEndProblems = map[string]Key{
 	"ledger.next_year_not_set_up":       YearEndProblemNextYear,
 	"ledger.no_fiscal_period":           YearEndProblemNoPeriod,
 	"ledger.retained_earnings_missing":  YearEndProblemRetained,
+	"closing.assignee_invalid":          ClosingProblemAssignee,
 }

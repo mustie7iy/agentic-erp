@@ -40,14 +40,17 @@ func (s *Server) closingRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.ClosingPath, s.signedIn(s.closes))
 	route("POST "+ui.ClosingStartPath, s.signedIn(s.csrf(s.startClose)))
 	route("GET "+ui.ClosingTasksPath, s.signedIn(s.closeTasks))
+	route("GET "+ui.ClosingCalendarPath, s.signedIn(s.closeCalendar))
 	route("GET "+ui.ClosingPath+"/{id}", s.signedIn(s.periodClose))
 	route("GET "+ui.ClosingPath+"/{id}"+ui.VariancesSuffix, s.signedIn(s.closeVariances))
 	for verb := range closeOps {
 		route("POST "+ui.ClosingPath+"/{id}/"+verb, s.signedIn(s.csrf(s.decideClose(verb))))
 	}
+	route("POST "+ui.ClosingPath+"/{id}/"+ui.TaskAssign, s.signedIn(s.csrf(s.assignCloseTask)))
 	route("GET "+ui.AccrualsPath, s.signedIn(s.accruals))
 	route("GET "+ui.AccrualsPath+"/{id}", s.signedIn(s.accrual))
 	route("POST "+ui.AccrualsPath+"/{id}/"+ui.AccrualReject, s.signedIn(s.csrf(s.rejectAccrual)))
+	s.commentRoutes(route)
 }
 
 // The cockpit's reads: opCloses those of the closes' list (the company's
@@ -56,7 +59,7 @@ func (s *Server) closingRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opGetClose = Operation{ID: "getPeriodClose", HiddenBy: permReadCloses}
 	opCloses   = []Operation{opMe, opCompanies, opToday, {ID: "listPeriodCloses", HiddenBy: permReadCloses}}
-	opClose    = []Operation{opMe, opGetClose}
+	opClose    = append([]Operation{opMe, opGetClose}, opPeople...)
 	opAccrual  = []Operation{opMe, {ID: "getAccrualProposal", HiddenBy: permReadCloses}}
 )
 
@@ -77,8 +80,9 @@ var closingScreens = func() map[string][]Operation {
 		"GET /closing":                opCloses,
 		"POST /closing/start":         append([]Operation{{ID: "createPeriodClose", HiddenBy: permManageCloses, HumanOnly: true}}, opCloses...),
 		"GET /closing/tasks":          {opMe, opCompanies, {ID: "listCloseTasks", HiddenBy: permReadCloses}},
+		"GET /closing/calendar":       opCloseCalendar,
 		"GET /closing/{id}":           opClose,
-		"GET /closing/{id}/variances": {opMe, opGetClose, {ID: "listPeriodCloseVariances", HiddenBy: permReadCloses}},
+		"GET /closing/{id}/variances": opVariances,
 		"GET /accruals":               {opMe, opCompanies, {ID: "listAccrualProposals", HiddenBy: permReadCloses}},
 		"GET /accruals/{id}":          opAccrual,
 		"POST /accruals/{id}/reject":  append([]Operation{{ID: "rejectAccrualProposal", HiddenBy: permDecideAccruals, HumanOnly: true}}, opAccrual...),
@@ -86,6 +90,8 @@ var closingScreens = func() map[string][]Operation {
 	for verb, op := range closeOps {
 		screens["POST /closing/{id}/"+verb] = append([]Operation{op}, opClose...)
 	}
+	screens["POST /closing/{id}/"+ui.TaskAssign] = append([]Operation{{ID: "updateCloseTask", HiddenBy: permManageCloses, HumanOnly: true}}, opClose...)
+	commentScreens(screens)
 	return screens
 }()
 
