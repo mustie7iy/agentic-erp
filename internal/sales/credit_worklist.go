@@ -32,6 +32,7 @@ type blockedOrder struct {
 	Version    int32
 	OrderDate  time.Time
 	CustomerID uuid.UUID
+	PayerID    uuid.UUID // whose limit blocked it (V251 billing)
 	Currency   string
 	Exponent   int
 	BlockedAt  time.Time
@@ -43,7 +44,8 @@ type blockedOrder struct {
 // credit, of one customer ($2) or all, by the partial index
 // sales_order_credit_blocked. The id it keys its page by is the order's,
 // the only table with one.
-const blockedOrders = `SELECT o.id, o.document_number, o.version, o.order_date, o.customer_id, o.currency, c.exponent, o.credit_blocked_at,
+const blockedOrders = `SELECT o.id, o.document_number, o.version, o.order_date, o.customer_id, coalesce(o.payer_id, o.customer_id), o.currency,
+		c.exponent, o.credit_blocked_at,
 		o.credit_block_gross, o.credit_block_gross_local
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency
 	WHERE o.legal_entity_id = $1 AND o.status = 'confirmed' AND o.credit_block = 'blocked' AND ($2::uuid IS NULL OR o.customer_id = $2)`
@@ -79,9 +81,9 @@ func (e *Endpoints) GetCreditBlockWorklist(ctx context.Context, params gen.GetCr
 	if err != nil {
 		return nil, fmt.Errorf("sales: currency of company %s: %w", le.Code, err)
 	}
-	ids := make([]uuid.UUID, len(page))
-	for i, b := range page {
-		ids[i] = b.CustomerID
+	ids := make([]uuid.UUID, 0, 2*len(page))
+	for _, b := range page {
+		ids = append(ids, b.CustomerID, b.PayerID)
 	}
 	names, err := e.Partners.Names(ctx, ids)
 	if err != nil {
@@ -93,7 +95,7 @@ func (e *Endpoints) GetCreditBlockWorklist(ctx context.Context, params gen.GetCr
 		out.NextPageToken = gen.NewOptString(next)
 	}
 	for i, b := range page {
-		out.Items[i] = blockedAPI(b, names[b.CustomerID], today, le.LocalCurrency, exp)
+		out.Items[i] = blockedAPI(b, names, today, le.LocalCurrency, exp)
 	}
 	return out, nil
 }
@@ -129,7 +131,7 @@ func (e *Endpoints) blockedPage(ctx context.Context, tx pgx.Tx, le tenancy.Entit
 	rows, _ := tx.Query(ctx, query, args...)
 	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (blockedOrder, error) {
 		var b blockedOrder
-		return b, r.Scan(&b.ID, &b.Number, &b.Version, &b.OrderDate, &b.CustomerID, &b.Currency, &b.Exponent, &b.BlockedAt, &b.Gross, &b.Local)
+		return b, r.Scan(&b.ID, &b.Number, &b.Version, &b.OrderDate, &b.CustomerID, &b.PayerID, &b.Currency, &b.Exponent, &b.BlockedAt, &b.Gross, &b.Local)
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("sales: read the credit block worklist of company %s: %w", le.Code, err)
@@ -139,15 +141,18 @@ func (e *Endpoints) blockedPage(ctx context.Context, tx pgx.Tx, le tenancy.Entit
 }
 
 // blockedAPI is a blocked order as the worklist gives it, with its
-// customer's number and name: its age is the company's date today less
+// customer's and its payer's numbers and names (names; the payer's limit
+// is the one it is blocked over, V251 billing): its age is the company's date today less
 // the company's date it was blocked on, both at midnight UTC as
 // clock.DayIn gives them, so whole days apart. A block dated after today
 // (the database's clock ahead of the application's, for a block a server
 // of the previous version wrote; migration 000538) is 0 days old.
-func blockedAPI(b blockedOrder, customer partner.Named, today config.CompanyDay, companyCurrency string, exp int) gen.CreditBlockedSalesOrder {
+func blockedAPI(b blockedOrder, names map[uuid.UUID]partner.Named, today config.CompanyDay, companyCurrency string, exp int) gen.CreditBlockedSalesOrder {
 	on := clock.DayIn(b.BlockedAt, today.Zone)
+	customer, payer := names[b.CustomerID], names[b.PayerID]
 	out := gen.CreditBlockedSalesOrder{SalesOrderID: b.ID, DocumentNumber: b.Number, Version: b.Version, OrderDate: b.OrderDate,
-		CustomerID: b.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name, BlockedAt: b.BlockedAt, BlockedOn: on,
+		CustomerID: b.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name, PayerID: gen.NewOptUUID(b.PayerID),
+		PayerNumber: gen.NewOptString(payer.Number), PayerName: gen.NewOptString(payer.Name), BlockedAt: b.BlockedAt, BlockedOn: on,
 		AgeDays: int32(max(0, today.Date.Sub(on)/(24*time.Hour)))}
 	if b.Gross != nil && b.Local != nil { // the record keeps both or neither (sales_order_credit_block_record)
 		out.GrossAmount = gen.NewOptMoney(apitypes.Money(*b.Gross, b.Currency, b.Exponent))

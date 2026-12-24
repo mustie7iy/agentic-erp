@@ -7211,11 +7211,12 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The order's payer (V251 billing), whose credit limit and exposure `limit` and `exposure` are: `partner.business_partner.id`, the customer unless the order names another payer; its number is the order's (`GET /v1/sales-orders/{id}`, `payer`). Always sent from V251 billing; optional, as events published before it lack it."}
         occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). The check after a payment of the customer (`payment`, V064) only lifts a block and is never sent here. Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
         checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
-        limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
-        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
+        limit: {$ref: '#/components/schemas/Money', description: "The payer's credit limit in the company when the order was checked (the customer's, unless the order names another payer)."}
+        exposure: {$ref: '#/components/schemas/Money', description: "The payer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
         version: {type: integer, description: "The order's version after what checked it."}
     SalesOrderCreditReleasedV1:
       type: object
@@ -7368,6 +7369,10 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        bill_to_id: {$ref: '#/components/schemas/Uuid', description: "The party the document is addressed to, its sales order's bill-to party (V251 billing): `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        bill_to_number: {type: string, description: "The bill-to party's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The party that pays the document, its sales order's payer (V251 billing), to whom its customer invoice is posted: `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        payer_number: {type: string, description: "The payer's business partner number."}
         sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order billed: `sales.sales_order.id`.'}
         sales_order_number: {type: string, description: "The sales order's document number."}
         billing_date: {$ref: '#/components/schemas/Date', description: 'The billing date.'}
@@ -8056,6 +8061,10 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        bill_to_id: {$ref: '#/components/schemas/Uuid', description: "The party the document is addressed to, its sales order's bill-to party (V251 billing): `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        bill_to_number: {type: string, description: "The bill-to party's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The party that pays the document, its sales order's payer (V251 billing), to whom its customer invoice is posted: `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        payer_number: {type: string, description: "The payer's business partner number."}
         sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order billed: `sales.sales_order.id`.'}
         sales_order_number: {type: string, description: "The sales order's document number."}
         billing_date: {$ref: '#/components/schemas/Date', description: "The billing date: the customer invoice's invoice and tax date."}
@@ -8081,6 +8090,10 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        bill_to_id: {$ref: '#/components/schemas/Uuid', description: "The party the document is addressed to, its sales order's bill-to party (V251 billing): `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        bill_to_number: {type: string, description: "The bill-to party's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The party that pays the document, its sales order's payer (V251 billing), to whom its customer invoice is posted: `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        payer_number: {type: string, description: "The payer's business partner number."}
         sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order billed: `sales.sales_order.id`.'}
         sales_order_number: {type: string, description: "The sales order's document number."}
         cancellation_id: {$ref: '#/components/schemas/Uuid', description: '`sales.billing_cancellation.id`: the credit memo names it as its source.'}

@@ -154,7 +154,10 @@ func (e *Endpoints) markCredited(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 
 // creditMemo enters the request as a customer credit memo in receivables
 // naming the billing document's invoice and posts it (ADR-0067, As built
-// T85d): the request's company, customer and currency, the date as its
+// T85d): the request's company, its billing document's payer, whose
+// open item the memo corrects, with the request's customer as the party
+// sold to when the payer is another (V251 billing; the customer itself
+// for a request without a billing document), its currency, the date as its
 // date and posting date, no payment term of its own (it keeps the
 // invoice's, ADR-0063 §7), an item per item of the request with the
 // billing item's description, revenue account, tax code and jurisdiction, its net
@@ -171,7 +174,7 @@ func (e *Endpoints) markCredited(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 // entered at: no one else can have read it, it being of this transaction.
 // It is returned posted, with its entry.
 func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b *BillingDocument, date time.Time) (receivables.Invoice, error) {
-	in := receivables.Input{LegalEntityID: r.LegalEntityID, CustomerID: r.CustomerID, Kind: memoKinds[r.Kind],
+	in := receivables.Input{LegalEntityID: r.LegalEntityID, CustomerID: r.Payer, SoldToID: &r.CustomerID, Kind: memoKinds[r.Kind],
 		InvoiceDate: date, PostingDate: &date, Currency: r.Currency, Items: make([]receivables.ItemInput, len(r.Items)),
 		Source: &receivables.Source{ID: r.ID, Number: r.DocumentNumber}}
 	for i, it := range r.Items {

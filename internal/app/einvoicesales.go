@@ -108,7 +108,10 @@ func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale,
 	if err != nil || !ok {
 		return einvoicing.Sale{}, false, err
 	}
-	out := einvoicing.Sale{ID: v.ID, Number: v.DocumentNumber, Kind: v.Kind, Status: v.Status, CompanyID: v.LegalEntityID, CustomerID: v.CustomerID,
+	// The buyer is the party sold to, its customer unless another pays it,
+	// as before the payer was split off (ADR-0067 As built V251 billing:
+	// a question for the tax adviser).
+	out := einvoicing.Sale{ID: v.ID, Number: v.DocumentNumber, Kind: v.Kind, Status: v.Status, CompanyID: v.LegalEntityID, CustomerID: v.SoldTo(),
 		IssueDate: v.InvoiceDate, DueDate: v.NetDueDate, Currency: v.Currency, Exponent: v.Exponent, Net: v.Net, Tax: v.Tax, Gross: v.Gross,
 		ReferenceNumber: v.ReferenceInvoiceNumber, SourceID: v.SourceDocumentID, SourceNumber: v.SourceDocumentNumber,
 		LocalCurrency: le.LocalCurrency, Location: le.CountryCode}

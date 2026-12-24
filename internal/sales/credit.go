@@ -83,15 +83,18 @@ type openOrder struct {
 	Lines    []openLine
 }
 
-// openOrders reads a customer's confirmed orders of a company that are
-// not blocked for credit, each with what is open of its items: an item's
+// openOrders reads the confirmed orders of a company a customer pays for
+// (its payer's, V251 billing: those whose payer it is, which are its own
+// unless they name another payer) that are not blocked for credit, each
+// with what is open of its items: an item's
 // net value less what posted billing documents billed of it. Posting a
 // billing document (T79b, PostBilling) moves it from `created` to
 // `posted` and enters its customer invoice in the same transaction: from
 // then on the part posted is the customer's open item and is no longer
 // counted here, so nothing counts twice. A removed item (T78e) is not
 // open. Orders with nothing open are left out. By order date, then id.
-const openOrders = `SELECT o.document_number, o.order_date, o.currency, x.lines` + openOrdersOf + ` AND o.customer_id = $2 ORDER BY o.order_date, o.id`
+const openOrders = `SELECT o.document_number, o.order_date, o.currency, x.lines` + openOrdersOf +
+	` AND coalesce(o.payer_id, o.customer_id) = $2 ORDER BY o.order_date, o.id`
 
 // openOrdersOf is the company's ($1) confirmed orders not blocked for
 // credit, each with its open lines (x.lines), as openOrders reads them for
@@ -139,7 +142,8 @@ func openPart(ctx context.Context, tx pgx.Tx, o Order, items []OrderItem) ([]Ord
 
 // OpenOrders is the sales context's published read for the customer's
 // credit exposure (ADR-0066 §3, As built T77b): how many confirmed
-// orders of the company the customer has with a part not yet billed,
+// orders of the company the customer pays for (its payer's; V251
+// billing) have a part not yet billed,
 // those blocked for credit left out, and what those parts come to in the
 // company's currency, each at its net value plus its output tax
 // (valuation). Company access is the caller's to check. An order whose
@@ -422,11 +426,13 @@ func linesOf(o Order, items []OrderItem) openOrder {
 	return openOrder{Number: o.DocumentNumber, Date: o.OrderDate, Currency: o.Currency, Lines: lines}
 }
 
-// askCredit asks credit whether c's amount is within the order's
-// customer's limit and blocks c when it is not.
+// askCredit asks credit whether c's amount is within the order's payer's
+// limit and blocks c when it is not: the limit and the exposure are the
+// party whose open items the order's invoices become (V251 billing), the
+// customer itself unless the order names another payer.
 func (e *Endpoints) askCredit(ctx context.Context, o Order, le tenancy.Entity, c *checked) error {
 	var err error
-	if c.answer, err = e.Credit.Check(ctx, le.ID, o.CustomerID, c.amount); err != nil {
+	if c.answer, err = e.Credit.Check(ctx, le.ID, o.Parties.Payer, c.amount); err != nil {
 		return fmt.Errorf("sales: credit check of sales order %s: %w", o.DocumentNumber, err)
 	}
 	if !c.answer.Within {
@@ -476,12 +482,15 @@ func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o Order, after
 
 // blockedEvent is SalesOrderCreditBlocked for the order: what checked
 // it, its gross value, the amount checked, and the limit and the exposure
-// it was checked against, the last three in the company's currency.
+// it was checked against, the last three in the company's currency, with
+// the payer whose limit and exposure they are (V251 billing), by id as
+// SalesOrderChanged names it (ADR-0067 As built V251, decision 6).
 func (c checked) blockedEvent(o Order, le tenancy.Entity, customerNumber string) outbox.Event {
 	local := func(m money.Minor) map[string]string { return money.EventAmount(m, le.LocalCurrency, c.exp) }
 	return outbox.Event{Context: "sales", Name: "sales_order_credit_blocked", AggregateType: "sales.sales_order", AggregateID: o.ID,
 		Payload: map[string]any{"sales_order_id": o.ID, "document_number": o.DocumentNumber, "legal_entity_id": o.LegalEntityID,
-			"legal_entity_code": le.Code, "customer_id": o.CustomerID, "customer_number": customerNumber, "occasion": c.occasion,
+			"legal_entity_code": le.Code, "customer_id": o.CustomerID, "customer_number": customerNumber, "payer_id": o.Parties.Payer,
+			"occasion":     c.occasion,
 			"gross_amount": money.EventAmount(c.gross, o.Currency, o.Exponent), "checked_amount": local(c.amount),
 			"limit": local(c.answer.Limit), "exposure": local(c.answer.Exposure), "version": o.Version}}
 }

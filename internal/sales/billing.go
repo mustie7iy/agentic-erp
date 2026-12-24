@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -54,10 +55,15 @@ type BillingItem struct {
 // as, by id and number, and the journal entry that invoice posted (T79b);
 // they are nil until then.
 type BillingDocument struct {
-	ID              uuid.UUID
-	DocumentNumber  string
-	LegalEntityID   uuid.UUID
-	CustomerID      uuid.UUID
+	ID             uuid.UUID
+	DocumentNumber string
+	LegalEntityID  uuid.UUID
+	CustomerID     uuid.UUID
+	// BillTo is the party the document is addressed to and Payer the one
+	// its customer invoice, the open item, is posted to: its order's
+	// (V251 billing; ADR-0067 As built V251 billing), the customer for a
+	// document stored without them.
+	BillTo, Payer   uuid.UUID
 	OrderID         uuid.UUID
 	OrderNumber     string
 	PaymentTermCode string
@@ -106,7 +112,8 @@ type BillingInput struct {
 // order item's price changes once nothing of it is billed (T78d): the
 // conditions are the order item's, for its whole quantity, and add up to
 // its net value then, of which this item's amount is the share billed.
-const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.customer_id, b.sales_order_id,
+const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.customer_id, coalesce(b.bill_to_id, b.customer_id),
+		coalesce(b.payer_id, b.customer_id), b.sales_order_id,
 		(SELECT o.document_number FROM sales.sales_order o WHERE o.tenant_id = b.tenant_id AND o.id = b.sales_order_id),
 		(SELECT o.payment_term_code FROM sales.sales_order o WHERE o.tenant_id = b.tenant_id AND o.id = b.sales_order_id),
 		b.billing_date, coalesce(b.tax_date, b.billing_date), b.supply_date, b.tax_date_warnings, b.currency, c.exponent, b.net_amount, b.status, b.posting_date, b.customer_invoice_id, b.customer_invoice_number,
@@ -132,7 +139,7 @@ const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.cust
 
 func scanBilling(row pgx.Row) (BillingDocument, error) {
 	var b BillingDocument
-	err := row.Scan(&b.ID, &b.DocumentNumber, &b.LegalEntityID, &b.CustomerID, &b.OrderID, &b.OrderNumber, &b.PaymentTermCode, &b.BillingDate,
+	err := row.Scan(&b.ID, &b.DocumentNumber, &b.LegalEntityID, &b.CustomerID, &b.BillTo, &b.Payer, &b.OrderID, &b.OrderNumber, &b.PaymentTermCode, &b.BillingDate,
 		&b.TaxDate, &b.SupplyDate, &b.TaxDateWarnings, &b.Currency, &b.Exponent, &b.Net, &b.Status, &b.PostingDate, &b.InvoiceID, &b.InvoiceNumber, &b.EntryYear, &b.EntryID, &b.Items, &b.Cancellation, &b.Version, &b.CreatedAt, &b.CreatedBy, &b.UpdatedAt, &b.UpdatedBy)
 	return b, errs.Wrapf(err, "scan billing document")
 }
@@ -165,7 +172,9 @@ func billing(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Bill
 // sales.nothing_to_bill), as is one whose item can no longer be billed
 // (billableOn). The document is created `created`, dated the billing
 // date given, else the company's date today, numbered from the company's
-// billing_document range of that date's fiscal year. The database adds
+// billing_document range of that date's fiscal year, addressed to the
+// order's bill-to party and to be posted to its payer (V251 billing),
+// which the database holds to the order's. The database adds
 // each quantity to the order item's billed quantity and moves the
 // order's version (migration 000293). The audit record and
 // BillingDocumentChanged are written in the request's transaction.
@@ -202,15 +211,15 @@ func (e *Endpoints) CreateBilling(ctx context.Context, in BillingInput) (Billing
 	if err != nil {
 		return BillingDocument{}, err
 	}
-	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
+	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID, o.Parties.BillTo, o.Parties.Payer})
 	if err != nil {
-		return BillingDocument{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
+		return BillingDocument{}, fmt.Errorf("sales: customer and parties of sales order %s: %w", o.ID, err)
 	}
 	b, err := insertBilling(ctx, tx, p, o, number, date, dating, items)
 	if err != nil {
 		return BillingDocument{}, err
 	}
-	return b, recordBilling(ctx, b, le, names[o.CustomerID].Number)
+	return b, recordBilling(ctx, b, le, names)
 }
 
 // billingDate is the billing date given, else the company's date today
@@ -362,9 +371,10 @@ func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, 
 	}
 	net, _ := money.Sum(amounts...) // at most the order's net value, which is in range
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.billing_document (tenant_id, id, document_number, legal_entity_id, customer_id, sales_order_id,
-			billing_date, currency, net_amount, status, created_by, updated_by, tax_date, supply_date, tax_date_warnings)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13, $14)`,
-		p.TenantID, id, number, o.LegalEntityID, o.CustomerID, o.ID, date, o.Currency, net, Created, p.ID, dating.date, dating.supply, dating.warnings); err != nil {
+			billing_date, currency, net_amount, status, created_by, updated_by, tax_date, supply_date, tax_date_warnings, bill_to_id, payer_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13, $14, $15, $16)`,
+		p.TenantID, id, number, o.LegalEntityID, o.CustomerID, o.ID, date, o.Currency, net, Created, p.ID, dating.date, dating.supply, dating.warnings,
+		o.Parties.BillTo, o.Parties.Payer); err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: insert billing document %s: %w", id, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount)
@@ -381,17 +391,32 @@ func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, 
 
 // recordBilling adds the audit record of a billing document's creation
 // and publishes BillingDocumentChanged in the same transaction (ADR-0007,
-// ADR-0011). The event names the customer by id and number, never by
-// name (product owner, 2026-11-05), and carries the net value, not the
-// items; a created document had no status before.
-func recordBilling(ctx context.Context, b BillingDocument, le tenancy.Entity, customerNumber string) error {
+// ADR-0011). The event names the customer, the bill-to party and the
+// payer by id and number, never by name (product owner, 2026-11-05;
+// names gives the numbers), and carries the net value, not the items; a
+// created document had no status before.
+func recordBilling(ctx context.Context, b BillingDocument, le tenancy.Entity, names map[uuid.UUID]partner.Named) error {
 	net := money.EventAmount(b.Net, b.Currency, b.Exponent)
 	date := b.BillingDate.Format(time.DateOnly)
-	payload := map[string]any{"billing_document_id": b.ID, "document_number": b.DocumentNumber, "legal_entity_id": b.LegalEntityID,
-		"legal_entity_code": le.Code, "customer_id": b.CustomerID, "customer_number": customerNumber, "sales_order_id": b.OrderID,
-		"sales_order_number": b.OrderNumber, "billing_date": date, "net_amount": net, "status": b.Status, "status_before": nil, "version": b.Version}
-	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "sales_order_id": b.OrderID,
-		"sales_order_number": b.OrderNumber, "billing_date": date, "tax_date": b.TaxDate.Format(time.DateOnly), "tax_date_warnings": len(b.TaxDateWarnings),
-		"status": b.Status, "net_amount": net, "items": len(b.Items)}
+	payload := b.parties(names, map[string]any{"billing_document_id": b.ID, "document_number": b.DocumentNumber, "legal_entity_id": b.LegalEntityID,
+		"legal_entity_code": le.Code, "sales_order_id": b.OrderID, "sales_order_number": b.OrderNumber, "billing_date": date, "net_amount": net,
+		"status": b.Status, "status_before": nil, "version": b.Version})
+	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "bill_to_id": b.BillTo, "payer_id": b.Payer,
+		"sales_order_id": b.OrderID, "sales_order_number": b.OrderNumber, "billing_date": date, "tax_date": b.TaxDate.Format(time.DateOnly),
+		"tax_date_warnings": len(b.TaxDateWarnings), "status": b.Status, "net_amount": net, "items": len(b.Items)}
 	return record(ctx, "sales.billing_document.create", "billing_document", "billing_document_changed", b.ID, detail, payload)
 }
+
+// parties adds to an event's payload the document's customer, bill-to
+// party and payer, each by id and number (names; V251 billing), and
+// returns it.
+func (b BillingDocument) parties(names map[uuid.UUID]partner.Named, payload map[string]any) map[string]any {
+	payload["customer_id"], payload["customer_number"] = b.CustomerID, names[b.CustomerID].Number
+	payload["bill_to_id"], payload["bill_to_number"] = b.BillTo, names[b.BillTo].Number
+	payload["payer_id"], payload["payer_number"] = b.Payer, names[b.Payer].Number
+	return payload
+}
+
+// partyIDs are the document's customer, bill-to party and payer, whose
+// numbers its events carry.
+func (b BillingDocument) partyIDs() []uuid.UUID { return []uuid.UUID{b.CustomerID, b.BillTo, b.Payer} }
