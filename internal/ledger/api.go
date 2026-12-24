@@ -332,9 +332,13 @@ func (e *Endpoints) ListJournalEntries(ctx context.Context, params gen.ListJourn
 	// The page is chosen in a subquery, so the lines' per-entry cost does
 	// not reach the scan's choice of index, which it once tipped to the page
 	// index without the ledger (ADR-0045 As built finfix).
-	pageSQL, args := ks.SQL(`SELECT e.* FROM ledger.journal_entry e WHERE ($1 OR e.legal_entity_id = ANY($2))`+where,
+	pageSQL := ks.SQL
+	if pageIndexServes(params) {
+		pageSQL = ks.FirstRowsSQL
+	}
+	page, args := pageSQL(`SELECT e.* FROM ledger.journal_entry e WHERE ($1 OR e.legal_entity_id = ANY($2))`+where,
 		append([]any{access.All, access.IDs}, args...))
-	rows, _ := tx.Query(ctx, entryColumns+` FROM (`+pageSQL+`) e`+entryJoins+` ORDER BY `+ks.Order(), args...)
+	rows, _ := tx.Query(ctx, entryColumns+` FROM (`+page+`) e`+entryJoins+` ORDER BY `+ks.Order(), args...)
 	entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) { return scanEntry(r) })
 	if err != nil {
 		return nil, fmt.Errorf("ledger: list journal entries: %w", err)
@@ -358,6 +362,23 @@ func (e *Endpoints) ListJournalEntries(ctx context.Context, params gen.ListJourn
 		page.NextPageToken.SetTo(next)
 	}
 	return &page, nil
+}
+
+// pageIndexServes reports whether a ledger page index (000477, 000478)
+// serves every condition of a company's list: the company and the ledger
+// and nothing else. Its page is then planned for its first rows
+// (FirstRowsSQL): the planner multiplies the tenant's, the company's and
+// the ledger's frequencies as if independent, and in a journal many
+// tenants share it estimated a company's ledger of 2,000 entries at 49,
+// below a page, where reading them all and sorting them cost it no more
+// than walking the page index (TestListReadsOnlyItsPageInASharedJournal,
+// ADR-0045 As built flaky). With another condition the walk tests it entry
+// by entry and a sort of the entries it picks may be right, so the page
+// is planned for the rows it expects.
+func pageIndexServes(params gen.ListJournalEntriesParams) bool {
+	return params.LegalEntityID.Set && !params.DocumentNumber.Set && !params.PostingDateFrom.Set && !params.PostingDateTo.Set &&
+		!params.SourceContext.Set && !params.SourceDocumentID.Set && !params.CostCenterID.Set && !params.ProfitCenterID.Set &&
+		!params.AccountID.Set && !params.TradingPartnerID.Set && !params.FiscalPeriod.Set
 }
 
 // entryFilter is the condition and the arguments (from $3) of the journal

@@ -121,7 +121,8 @@ func (k *Keyset) Field() string { return k.field.Name }
 // soak's drift). Planning each call costs far less than that. It works
 // only with Query (a Batch does not read the mode) and needs pgx's
 // description cache (description_cache_capacity above zero). Keyset.SQL
-// adds it; a listing that pages by other means passes it itself.
+// and FirstRowsSQL add it; a listing that pages by other means passes it
+// itself.
 const PlanPerCall = pgx.QueryExecModeCacheDescribe
 
 // SQL completes a query whose WHERE clause is where (args numbered from $1)
@@ -129,6 +130,25 @@ const PlanPerCall = pgx.QueryExecModeCacheDescribe
 // more than the page so Page can tell whether another page follows. The
 // arguments it returns start with PlanPerCall, for pgx's Query.
 func (k *Keyset) SQL(query string, args []any) (string, []any) {
+	return k.sql(query, args, "$%d")
+}
+
+// FirstRowsSQL is SQL with the limit given as a scalar subquery, so the
+// planner plans the page for its first rows (a tenth of the rows it
+// expects) rather than for every row it expects. For a page an index
+// serves in full: a filter the planner underestimates, as it does a
+// company's ledger in a journal many tenants share (the frequencies of
+// columns that are not independent, multiplied), makes reading every row
+// and sorting them cost no more, to it, than walking the index to the
+// page's end. A sort reads every row before its first, so planned for the
+// first rows it loses unless it costs less than a tenth of the whole walk,
+// which is why a page with a condition the index does not serve keeps
+// SQL (ADR-0045 As built, flaky).
+func (k *Keyset) FirstRowsSQL(query string, args []any) (string, []any) {
+	return k.sql(query, args, "(SELECT $%d::int)")
+}
+
+func (k *Keyset) sql(query string, args []any, limit string) (string, []any) {
 	cmp := ">"
 	if k.desc {
 		cmp = "<"
@@ -138,7 +158,7 @@ func (k *Keyset) SQL(query string, args []any) (string, []any) {
 		query += fmt.Sprintf(" AND (%s, id) %s (CAST($%d::text AS %s), $%d)", k.field.Column, cmp, len(args)-1, k.field.Type, len(args))
 	}
 	args = append(args, k.size+1)
-	return query + fmt.Sprintf(" ORDER BY %s LIMIT $%d", k.Order(), len(args)), append([]any{PlanPerCall}, args...)
+	return query + fmt.Sprintf(" ORDER BY %s LIMIT "+limit, k.Order(), len(args)), append([]any{PlanPerCall}, args...)
 }
 
 // Order is the page's order, the sort column then id, both in the
