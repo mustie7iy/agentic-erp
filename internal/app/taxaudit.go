@@ -87,7 +87,9 @@ func (auditSources) Supplies(ctx context.Context, company uuid.UUID, from, to ti
 }
 
 // supply is a customer document as the audit file lists it, with the
-// entry given (its own, or its reversal's, when reversal).
+// entry given (its own, or its reversal's, when reversal). Its partner is
+// the party sold to, the payer's being only the open item (ADR-0067 As
+// built V251 billing, for the tax adviser to confirm).
 func supply(d receivables.Invoice, entry ledger.EntryRef, reversal bool) taxfiling.TaxDocument {
 	lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
 	for k, it := range d.Items {
@@ -95,7 +97,7 @@ func supply(d receivables.Invoice, entry ledger.EntryRef, reversal bool) taxfili
 		lines[k] = taxfiling.TaxDocumentLine{No: it.ItemNo, Description: deref(it.Description), Net: it.Net, Tax: &tax, Code: deref(it.TaxCode)}
 	}
 	return taxfiling.TaxDocument{ID: d.ID, Credit: (d.Kind == receivables.KindCreditMemo) != reversal, Number: d.DocumentNumber,
-		DocumentNumber: d.DocumentNumber, Date: d.InvoiceDate, PartnerID: d.CustomerID, Currency: d.Currency, Exponent: d.Exponent,
+		DocumentNumber: d.DocumentNumber, Date: d.InvoiceDate, PartnerID: d.SoldTo(), Currency: d.Currency, Exponent: d.Exponent,
 		Entry: entry, Lines: lines}
 }
 

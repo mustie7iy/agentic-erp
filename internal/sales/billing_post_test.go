@@ -153,6 +153,7 @@ func TestBillingPosted(t *testing.T) {
 		money := func(a string) map[string]any { return map[string]any{"amount": a, "currency": "EUR"} }
 		want := map[string]any{"billing_document_id": doc, "document_number": got["document_number"], "legal_entity_id": e.DE.String(),
 			"legal_entity_code": "2000", "customer_id": e.customer.String(), "customer_number": "BP70000001", "sales_order_id": order,
+			"bill_to_id": e.customer.String(), "bill_to_number": "BP70000001", "payer_id": e.customer.String(), "payer_number": "BP70000001",
 			"sales_order_number": got["sales_order_number"], "billing_date": today, "posting_date": today, "net_amount": money("28.03"),
 			"tax_amount": money("4.76"), "gross_amount": money("32.79"), "customer_invoice_id": invoiceID,
 			"customer_invoice_number": got["customer_invoice_number"], "journal_entry_id": entry, "journal_entry_year": got["journal_entry_year"],
