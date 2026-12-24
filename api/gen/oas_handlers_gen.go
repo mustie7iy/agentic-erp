@@ -139176,9 +139176,10 @@ func (s *Server) handlePostCreditLossRunRequest(args [1]string, argsEscaped bool
 // `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302)
 // posts as a customer debit memo, naming no invoice without memo rules, document type `DD` (number
 // range `journal_dd`; 422 `config.no_number_range` in a company without it): it debits the customer,
-// its open item, and credits each item's revenue account and output tax, the tax calculated from each
+// the billing document's payer (V251 billing; the customer itself without a billing document), its
+// open item, and credits each item's revenue account and output tax, the tax calculated from each
 // item's code, the billing item's or its own, at its rate on the memo's date (under memo rules, on
-// `tax_rate_date`), with the customer's payment term from that date; it gives back no tax an invoice
+// `tax_rate_date`), with that customer's payment term from that date; it gives back no tax an invoice
 // bore. Under the company's memo rules (V303b, V302b; the product owner's direction of 2026-12-23, to
 // be confirmed by the tax adviser) a credit with `credit_tax` `without_tax` posts no tax; a tax
 // document's due date is shown (`tax_document_deadline`, `tax_document_late`); and a debit memo

@@ -31158,7 +31158,7 @@ step_order_parties() {
   say "Contoso is no bill-to party of Northwind's, so an order naming it so is refused, the field named:"
   refused 422 request.validation_failed createSalesOrder -body "{$body, \"bill_to_id\": \"$contoso\"}"
   expect "the field refused" "$(field '"\(.errors[0].field) \(.errors[0].code)"')" "bill_to_id not_a_party"
-  say "The parties are the order's as created; its billing is addressed to the bill-to party and posted to the payer (step 215)."
+  say "The parties are the order's as created; its billing is addressed to the bill-to party and posted to the payer (step 219)."
   passed
 }
 

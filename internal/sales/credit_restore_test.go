@@ -222,10 +222,12 @@ func (e env) reported(t *testing.T, entry any) {
 	}
 }
 
-// TestTaxInvoiceKeepsTheParties (V307b x V251 billing): the additional
-// tax invoice given back for a credit memo posted to the order's payer
-// goes to that payer and keeps the customer as the party sold to, as the
-// credit memo does, so it clears against the credit memo's open item.
+// TestTaxInvoiceKeepsTheParties (V307b, V302b x V251 billing): the
+// additional tax invoice given back for a credit memo posted to the
+// order's payer goes to that payer and keeps the customer as the party
+// sold to, as the credit memo does, so it clears against the credit
+// memo's open item; a linked debit under memo rules goes to them too,
+// naming the payer's invoice.
 func TestTaxInvoiceKeepsTheParties(t *testing.T) {
 	e := memoSetup(t)
 	billTo := e.partner(t, "BP70000012", "Northwind Accounts", "active", "customer")
@@ -242,4 +244,11 @@ func TestTaxInvoiceKeepsTheParties(t *testing.T) {
 	if items := e.openItemsOf(t, payer); items != "35.70 EUR" {
 		t.Errorf("the payer's open items: got %q, want the invoice's 35.70 EUR alone", items)
 	}
+	t.Run("a linked debit", func(t *testing.T) {
+		billing, _ := e.Must(200, "GET", billings+"/"+doc, "", "")
+		debit := e.approvedRequest(t, debitByAmount(doc, "Price increase agreed after delivery", "1 40.00"))["id"].(string)
+		posted, _ := e.Must(200, "POST", creditPosting(debit), "", `"2"`)
+		fields(t, e.creditMemoOf(t, posted), map[string]any{"kind": "debit_memo", "customer_id": payer.String(), "sold_to_id": e.customer.String(),
+			"reference_invoice_id": billing["customer_invoice_id"]})
+	})
 }
