@@ -9,7 +9,7 @@
 -- (event_date) and, once posted, the date its tax credit note was due by
 -- (tax_document_deadline).
 --
--- Expand (06 §6.4): a wider key check and three nullable columns with
+-- Expand (06 §6.4): a wider key check (000661's keys and goodwill_expense) and three nullable columns with
 -- their checks, all NOT VALID, reading no row under the lock (no company
 -- names the key and no request the columns yet), which 000679 validates;
 -- the update grant posting needs. The previous version neither reads nor
@@ -20,8 +20,9 @@ ALTER TABLE ledger.account_determination ADD CONSTRAINT account_determination_ke
                  'cash_discount', 'fx_gain', 'fx_loss', 'rounding', 'down_payment', 'retained_earnings', 'contract_asset',
                  'contract_liability', 'right_of_use_asset', 'lease_liability', 'lease_interest', 'right_of_use_depreciation',
                  'right_of_use_accumulated_depreciation', 'payment_difference_expense', 'payment_difference_revenue',
-                 'cash_discount_granted', 'supplier_rebate', 'customer_down_payment', 'goodwill_expense')
-         OR key ~ '^inventory_(stock|receipt|initial_entry|consumption|scrapping|price_difference|revaluation|difference|cost_of_goods_sold):[0-9A-Z]{1,4}$') NOT VALID;
+                 'cash_discount_granted', 'supplier_rebate', 'customer_down_payment', 'lease_modification_gain', 'lease_modification_loss',
+                 'goodwill_expense')
+         OR key ~ '^inventory_(stock|receipt|initial_entry|consumption|scrapping|price_difference|revaluation|difference|cost_of_goods_sold|write_down|write_down_allowance):[0-9A-Z]{1,4}$') NOT VALID;
 
 ALTER TABLE sales.credit_memo_request
   ADD COLUMN credit_tax text,                  -- with_tax or without_tax: the supplier's choice where the rules leave it optional
