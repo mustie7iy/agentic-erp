@@ -24,7 +24,7 @@ func TestListReadsOnlyItsPage(t *testing.T) {
 	e := setup(t)
 	bank, revenue := e.account(t, "2000", "100000"), e.account(t, "2000", "400000")
 	je, _ := e.Must(201, "POST", "/v1/journal-entries", entry(e.de, "2026-06-15", "EUR", line{bank, "1.00", ""}, line{revenue, "-1.00", ""}), "")
-	seedCopies(t, je["id"].(string), 1999)
+	seedCopies(t, 1999, je["id"].(string))
 	const size = 50
 	for _, order := range []string{"posting_date", "posting_date desc", "document_number", "document_number desc"} {
 		t.Run(order, func(t *testing.T) {
@@ -57,11 +57,28 @@ func TestListReadsOnlyItsPage(t *testing.T) {
 	}
 }
 
-// seedCopies copies an entry and its lines n times with new ids and
-// document numbers, in one transaction so that each copy balances at commit.
-func seedCopies(t *testing.T, id string, n int) {
+// seedCopies copies the entries ids n times with new ids and document
+// numbers, in one transaction so that each copy balances at commit. The
+// k-th copies of the entries are written together, in the order given,
+// with UUIDv7 ids made in that order, as a posting writes its copy in each
+// ledger (entryIDs): their keys follow one another, so the page indexes
+// are built as the journal builds them, the same on every run. With
+// random ids each run split the index pages differently, and the ledger
+// page index and the shallower one without the ledger came out up to a
+// tenth larger or smaller from run to run, more than the few per cent
+// their costs differ by for the leading ledger's page: about one run in
+// ten of TestListReadsOnlyItsLedgersPage took the shallower index and read
+// a page of each ledger (GitHub's race run of PR #248).
+func seedCopies(t *testing.T, n int, ids ...string) {
 	t.Helper()
 	ctx := context.Background()
+	var src, copies []uuid.UUID
+	var nos []int32
+	for g := 1; g <= n; g++ {
+		for _, id := range ids {
+			src, copies, nos = append(src, uuid.MustParse(id)), append(copies, uuid.Must(uuid.NewV7())), append(nos, int32(g))
+		}
+	}
 	tx, err := pgtest.Admin(t).Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -71,16 +88,17 @@ func seedCopies(t *testing.T, id string, n int) {
 		sql  string
 		args []any
 	}{
-		{`CREATE TEMP TABLE seed ON COMMIT DROP AS SELECT g, gen_random_uuid() AS id FROM generate_series(1, $1::int) g`, []any{n}},
+		{`CREATE TEMP TABLE seed ON COMMIT DROP AS SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::int[]) WITH ORDINALITY s(src, id, g, ord)`,
+			[]any{src, copies, nos}},
 		{`INSERT INTO ledger.journal_entry (tenant_id, fiscal_year, id, legal_entity_id, ledger_id, fiscal_period, document_type, document_number,
 			document_date, posting_date, currency_tc, currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, reference, source_context, posted_by)
 		 SELECT e.tenant_id, e.fiscal_year, s.id, e.legal_entity_id, e.ledger_id, e.fiscal_period, e.document_type, 'SEED' || lpad(s.g::text, 6, '0'),
 			e.document_date, e.posting_date, e.currency_tc, e.currency_lc, e.currency_gc, e.rate_tc_lc, e.rate_lc_gc, 'seed-' || s.g, e.source_context, e.posted_by
-		 FROM ledger.journal_entry e, seed s WHERE e.id = $1`, []any{id}},
+		 FROM seed s JOIN ledger.journal_entry e ON e.id = s.src ORDER BY s.ord`, nil},
 		{`INSERT INTO ledger.journal_line (tenant_id, fiscal_year, journal_entry_id, line_no, legal_entity_id, ledger_id, fiscal_period, posting_date,
 			account_id, amount_tc, amount_lc, amount_gc)
 		 SELECT l.tenant_id, l.fiscal_year, s.id, l.line_no, l.legal_entity_id, l.ledger_id, l.fiscal_period, l.posting_date, l.account_id, l.amount_tc, l.amount_lc, l.amount_gc
-		 FROM ledger.journal_line l, seed s WHERE l.journal_entry_id = $1`, []any{id}},
+		 FROM seed s JOIN ledger.journal_line l ON l.journal_entry_id = s.src ORDER BY s.ord, l.line_no`, nil},
 	} {
 		if _, err := tx.Exec(ctx, st.sql, st.args...); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -117,8 +135,7 @@ func TestListReadsOnlyItsLedgersPage(t *testing.T) {
 	var copyID, local string
 	pgtest.Scan(t, `SELECT c.id::text, c.ledger_id::text FROM ledger.journal_entry e JOIN ledger.journal_entry c ON c.tenant_id = e.tenant_id
 		AND c.posting_group_id = e.posting_group_id AND c.id <> e.id WHERE e.id = $1`, []any{je["id"]}, &copyID, &local)
-	seedCopies(t, je["id"].(string), 1999)
-	seedCopies(t, copyID, 1999)
+	seedCopies(t, 1999, je["id"].(string), copyID)
 	t.Run("company alone", func(t *testing.T) { readsLedgersPage(t, e, local) })
 	usBank, usRevenue := e.account(t, "1000", "100000"), e.account(t, "1000", "400000")
 	e.rate(t, "USD", "EUR", "2026-01-01", "0.9")
@@ -128,7 +145,7 @@ func TestListReadsOnlyItsLedgersPage(t *testing.T) {
 		pgtest.Exec(t, `ALTER TABLE ledger.journal_entry_y2026 ALTER COLUMN tenant_id RESET (n_distinct)`)
 		pgtest.Exec(t, `ANALYZE ledger.journal_entry`)
 	})
-	seedCopies(t, us["id"].(string), 5999) // its ANALYZE takes the setting
+	seedCopies(t, 5999, us["id"].(string)) // its ANALYZE takes the setting
 	t.Run("larger journal", func(t *testing.T) { readsLedgersPage(t, e, local) })
 }
 
