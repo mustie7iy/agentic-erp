@@ -6176,6 +6176,8 @@ erDiagram
     date valid_until "not before quotation_date"
     char currency
     bigint net_amount "sum of the items'"
+    bigint tax_amount "the items' output tax, not negative; none before V244"
+    int tax_revision "the revision it was calculated at; shown while it is revision's"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
     jsonb header_conditions "list, as entered (V266)"
@@ -6265,6 +6267,7 @@ erDiagram
     uuid rejection_withdrawn_by "with rejection_withdrawn_in_change"
     text rejection_withdrawn_by_name "with rejection_withdrawn_in_change"
     text rejection_withdrawal_reason "with rejection_withdrawn_in_change"
+    date requested_delivery_date "optional, its own, on order_date or later (V253)"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -6441,7 +6444,16 @@ erDiagram
   moves `revision` (1 as made, `quotation_revision_positive`) by one to a
   revision kept in `sales.quotation_revision`. The application may update
   `status`, `valid_until`, `net_amount`, `revision`, `version` and
-  `updated_by` alone and delete nothing.
+  `updated_by` alone and delete nothing. V244 (migration 000675; ADR-0067
+  As built V244) adds `tax_amount`, the output tax of its items as
+  calculated when it was made or last revised (`quotation_tax_not_negative`;
+  none for a quotation made before V244 and not revised since), with
+  `tax_revision`, the revision it was calculated at, set with it and not
+  after `revision` (`quotation_tax_revision`): it is shown only while that
+  is the quotation's revision, so a revision the previous version writes
+  during a rolling release hides it rather than shows it beside another
+  net value. The customer's answer leaves both as they are, a revision may
+  calculate the tax again, and the application may update both.
   The list reads a company's quotations by date and a customer's
   (`quotation_by_date`, `quotation_by_customer`).
 - `sales.quotation_item`: a description, and an item key when it has
@@ -6692,6 +6704,16 @@ erDiagram
   `conditions_before` (`sales_order_item_rejection_withdrawn_figures`);
   without it, as the previous version keeps an entry, both leave the
   conditions as they are.
+  V253 (migration 000674; ADR-0067 As built V253) adds
+  `requested_delivery_date`, the day the item itself is asked to be
+  delivered on, null for an item that takes its order's: its order's
+  `order_date` or later when written and when changed
+  (`sales_order_item_requested_delivery`, a trigger), and changed only in
+  the transaction that keeps the order's next change, of an order not
+  cancelled (`sales_order_item_requested_delivery_changed`), for the
+  tables' owner too; the application may update it. The availability
+  check, the schedule lines, what a delivery takes of a later line and the
+  planning run's demand read the item's own date, else the order's.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6719,7 +6741,11 @@ erDiagram
   `delivery_block_before`, `delivery_block_code_after`,
   `delivery_block_after`): each side a code with its description or
   neither, named only by a change that changed the block, and then to
-  another block or none (`sales_order_change_delivery_block`).
+  another block or none (`sales_order_change_delivery_block`). V253
+  (migration 000674) adds to an entry of `items` the item's own requested
+  delivery date before and after (`requested_delivery_date_changed`,
+  `_before`, `_after`), and the kind `redated`, a change of that date
+  alone, whose values before and after are the same.
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.quotation_revision` (T78a2, migration 000551): a revision of an

@@ -311527,6 +311527,18 @@ func (s *Quotation) encodeFields(e *jx.Encoder) {
 		s.NetAmount.Encode(e)
 	}
 	{
+		if s.TaxAmount.Set {
+			e.FieldStart("tax_amount")
+			s.TaxAmount.Encode(e)
+		}
+	}
+	{
+		if s.GrossAmount.Set {
+			e.FieldStart("gross_amount")
+			s.GrossAmount.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("status")
 		e.Str(s.Status)
 	}
@@ -311554,7 +311566,7 @@ func (s *Quotation) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfQuotation = [22]string{
+var jsonFieldsNameOfQuotation = [24]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -311573,10 +311585,12 @@ var jsonFieldsNameOfQuotation = [22]string{
 	15: "valid_until",
 	16: "currency",
 	17: "net_amount",
-	18: "status",
-	19: "revision",
-	20: "items",
-	21: "header_conditions",
+	18: "tax_amount",
+	19: "gross_amount",
+	20: "status",
+	21: "revision",
+	22: "items",
+	23: "header_conditions",
 }
 
 // Decode decodes Quotation from json.
@@ -311798,8 +311812,28 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
+		case "tax_amount":
+			if err := func() error {
+				s.TaxAmount.Reset()
+				if err := s.TaxAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tax_amount\"")
+			}
+		case "gross_amount":
+			if err := func() error {
+				s.GrossAmount.Reset()
+				if err := s.GrossAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"gross_amount\"")
+			}
 		case "status":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -311811,7 +311845,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "revision":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				v, err := d.Int32()
 				s.Revision = int32(v)
@@ -311823,7 +311857,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"revision\"")
 			}
 		case "items":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				s.Items = make([]SalesItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -311869,7 +311903,7 @@ func (s *Quotation) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11011111,
 		0b10111111,
-		0b00011111,
+		0b01110011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -355730,6 +355764,12 @@ func (s *SalesItemCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.RequestedDeliveryDate.Set {
+			e.FieldStart("requested_delivery_date")
+			s.RequestedDeliveryDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
 		if s.BillingBasis.Set {
 			e.FieldStart("billing_basis")
 			s.BillingBasis.Encode(e)
@@ -355737,17 +355777,18 @@ func (s *SalesItemCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesItemCreate = [10]string{
-	0: "item_key",
-	1: "material_id",
-	2: "description",
-	3: "quantity",
-	4: "unit_price",
-	5: "price_unit",
-	6: "account_id",
-	7: "tax_code",
-	8: "tax_jurisdiction",
-	9: "billing_basis",
+var jsonFieldsNameOfSalesItemCreate = [11]string{
+	0:  "item_key",
+	1:  "material_id",
+	2:  "description",
+	3:  "quantity",
+	4:  "unit_price",
+	5:  "price_unit",
+	6:  "account_id",
+	7:  "tax_code",
+	8:  "tax_jurisdiction",
+	9:  "requested_delivery_date",
+	10: "billing_basis",
 }
 
 // Decode decodes SalesItemCreate from json.
@@ -355850,6 +355891,16 @@ func (s *SalesItemCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_jurisdiction\"")
+			}
+		case "requested_delivery_date":
+			if err := func() error {
+				s.RequestedDeliveryDate.Reset()
+				if err := s.RequestedDeliveryDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_delivery_date\"")
 			}
 		case "billing_basis":
 			if err := func() error {
@@ -357833,9 +357884,27 @@ func (s *SalesOrderChangeItem) encodeFields(e *jx.Encoder) {
 			s.RejectionReason.Encode(e)
 		}
 	}
+	{
+		if s.RequestedDeliveryDateChanged.Set {
+			e.FieldStart("requested_delivery_date_changed")
+			s.RequestedDeliveryDateChanged.Encode(e)
+		}
+	}
+	{
+		if s.RequestedDeliveryDateBefore.Set {
+			e.FieldStart("requested_delivery_date_before")
+			s.RequestedDeliveryDateBefore.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.RequestedDeliveryDateAfter.Set {
+			e.FieldStart("requested_delivery_date_after")
+			s.RequestedDeliveryDateAfter.Encode(e, json.EncodeDate)
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesOrderChangeItem = [12]string{
+var jsonFieldsNameOfSalesOrderChangeItem = [15]string{
 	0:  "item_no",
 	1:  "change",
 	2:  "quantity_before",
@@ -357848,6 +357917,9 @@ var jsonFieldsNameOfSalesOrderChangeItem = [12]string{
 	9:  "net_amount_after",
 	10: "rejection_reason_code",
 	11: "rejection_reason",
+	12: "requested_delivery_date_changed",
+	13: "requested_delivery_date_before",
+	14: "requested_delivery_date_after",
 }
 
 // Decode decodes SalesOrderChangeItem from json.
@@ -357986,6 +358058,36 @@ func (s *SalesOrderChangeItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rejection_reason\"")
+			}
+		case "requested_delivery_date_changed":
+			if err := func() error {
+				s.RequestedDeliveryDateChanged.Reset()
+				if err := s.RequestedDeliveryDateChanged.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_delivery_date_changed\"")
+			}
+		case "requested_delivery_date_before":
+			if err := func() error {
+				s.RequestedDeliveryDateBefore.Reset()
+				if err := s.RequestedDeliveryDateBefore.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_delivery_date_before\"")
+			}
+		case "requested_delivery_date_after":
+			if err := func() error {
+				s.RequestedDeliveryDateAfter.Reset()
+				if err := s.RequestedDeliveryDateAfter.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_delivery_date_after\"")
 			}
 		default:
 			return d.Skip()
@@ -358829,6 +358931,12 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.RequestedDeliveryDate.Set {
+			e.FieldStart("requested_delivery_date")
+			s.RequestedDeliveryDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
 		e.FieldStart("billed_quantity")
 		s.BilledQuantity.Encode(e)
 	}
@@ -358898,7 +359006,7 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderItem = [35]string{
+var jsonFieldsNameOfSalesOrderItem = [36]string{
 	0:  "item_no",
 	1:  "item_key",
 	2:  "material_id",
@@ -358922,18 +359030,19 @@ var jsonFieldsNameOfSalesOrderItem = [35]string{
 	20: "lead_time_quantity",
 	21: "lead_time_date",
 	22: "schedule_lines",
-	23: "billed_quantity",
-	24: "returned_quantity",
-	25: "removed_in_change",
-	26: "rejected_in_change",
-	27: "rejected_quantity",
-	28: "rejection_reason_code",
-	29: "rejection_reason",
-	30: "rejection_withdrawn_in_change",
-	31: "rejection_withdrawn_by",
-	32: "rejection_withdrawn_by_name",
-	33: "rejection_withdrawn_at",
-	34: "rejection_withdrawal_reason",
+	23: "requested_delivery_date",
+	24: "billed_quantity",
+	25: "returned_quantity",
+	26: "removed_in_change",
+	27: "rejected_in_change",
+	28: "rejected_quantity",
+	29: "rejection_reason_code",
+	30: "rejection_reason",
+	31: "rejection_withdrawn_in_change",
+	32: "rejection_withdrawn_by",
+	33: "rejection_withdrawn_by_name",
+	34: "rejection_withdrawn_at",
+	35: "rejection_withdrawal_reason",
 }
 
 // Decode decodes SalesOrderItem from json.
@@ -359206,8 +359315,18 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"schedule_lines\"")
 			}
+		case "requested_delivery_date":
+			if err := func() error {
+				s.RequestedDeliveryDate.Reset()
+				if err := s.RequestedDeliveryDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_delivery_date\"")
+			}
 		case "billed_quantity":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				if err := s.BilledQuantity.Decode(d); err != nil {
 					return err
@@ -359217,7 +359336,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"billed_quantity\"")
 			}
 		case "returned_quantity":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				if err := s.ReturnedQuantity.Decode(d); err != nil {
 					return err
@@ -359338,8 +359457,8 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 	for i, mask := range [5]uint8{
 		0b11111001,
 		0b00111111,
-		0b10000110,
-		0b00000001,
+		0b00000110,
+		0b00000011,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -359417,13 +359536,20 @@ func (s *SalesOrderItemChange) encodeFields(e *jx.Encoder) {
 			s.PriceUnit.Encode(e)
 		}
 	}
+	{
+		if s.RequestedDeliveryDate.Set {
+			e.FieldStart("requested_delivery_date")
+			s.RequestedDeliveryDate.Encode(e, json.EncodeDate)
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesOrderItemChange = [4]string{
+var jsonFieldsNameOfSalesOrderItemChange = [5]string{
 	0: "item_no",
 	1: "quantity",
 	2: "unit_price",
 	3: "price_unit",
+	4: "requested_delivery_date",
 }
 
 // Decode decodes SalesOrderItemChange from json.
@@ -359476,6 +359602,16 @@ func (s *SalesOrderItemChange) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_unit\"")
+			}
+		case "requested_delivery_date":
+			if err := func() error {
+				s.RequestedDeliveryDate.Reset()
+				if err := s.RequestedDeliveryDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_delivery_date\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

@@ -51,7 +51,8 @@ func openRows(t *testing.T, e env, m extract.Manifest, names map[uuid.UUID]strin
 
 // TestOpenOrders: what is not yet delivered of the items of confirmed
 // sales orders is the open orders, one file per month of the day each is
-// due (the requested delivery date, else the order date), valued as
+// due (the item's own requested delivery date, V253: the later order's
+// hinges, else the order's, else the order date), valued as
 // billing values the part delivered: 30.00 less a third is 20.00, 100 yen
 // less a third 67. An item delivered in full and a draft order have no
 // row; a day before the company's date is past due, one in 2099 is not
@@ -64,13 +65,15 @@ func TestOpenOrders(t *testing.T) {
 	customer := e.Customer(t, "BP90000008", "Northwind")
 	bracket := e.SalesOrder(t, e.DE, customer, "EUR", "2026-03-10", "confirmed", fixture.SalesItem{Key: "BRACKET", Net: 3000, Quantity: "3", Delivered: "1"},
 		fixture.SalesItem{Net: 1250, Quantity: "2.5"})
-	later := e.SalesOrderDue(t, e.DE, customer, "EUR", "2026-03-11", "2099-06-15", "confirmed", fixture.SalesItem{Key: "BOLT", Net: 800, Quantity: "4", Delivered: "0"})
+	later := e.SalesOrderDue(t, e.DE, customer, "EUR", "2026-03-11", "2099-06-15", "confirmed", fixture.SalesItem{Key: "BOLT", Net: 800, Quantity: "4", Delivered: "0"},
+		fixture.SalesItem{Key: "HINGE", Net: 400, Quantity: "2", Delivered: "0", Requested: "2026-03-11"})
 	yen := e.SalesOrder(t, e.DE, customer, "JPY", "2026-03-12", "confirmed", fixture.SalesItem{Key: "BOLT", Net: 100, Quantity: "3", Delivered: "1"})
 	draft := e.SalesOrder(t, e.DE, customer, "EUR", "2026-03-13", "draft", fixture.SalesItem{Key: "DRAFT", Net: 999, Quantity: "1", Delivered: "0"})
 	names := map[uuid.UUID]string{bracket: "bracket", later: "later", yen: "yen", draft: "draft"}
 	rows, months := openRows(t, e, e.manifest(t, e.run(t).ManifestKey), names)
 	want := []string{
 		"bracket/1 2000 2026-03-10 past due true BP90000008 Northwind BRACKET 2000 EUR e2",
+		"later/2 2000 2026-03-11 past due true BP90000008 Northwind HINGE 400 EUR e2",
 		"yen/1 2000 2026-03-12 past due true BP90000008 Northwind BOLT 67 JPY e0",
 		"later/1 2000 2099-06-15 past due false BP90000008 Northwind BOLT 800 EUR e2",
 	}
@@ -84,7 +87,7 @@ func TestOpenOrders(t *testing.T) {
 	t.Run("delivered in full", func(t *testing.T) {
 		pgtest.Exec(t, `UPDATE sales.sales_order_item SET delivered_quantity = quantity WHERE tenant_id = $1 AND sales_order_id = $2`, e.Tenant.ID, yen)
 		rows, _ := openRows(t, e, e.manifest(t, e.run(t).ManifestKey), names)
-		if want := []string{want[0], want[2]}; !slices.Equal(rows, want) {
+		if want := []string{want[0], want[1], want[3]}; !slices.Equal(rows, want) {
 			t.Errorf("open orders:\n got %q\nwant %q", rows, want)
 		}
 	})
@@ -94,11 +97,11 @@ func TestOpenOrders(t *testing.T) {
 		m := e.manifest(t, e.run(t).ManifestKey)
 		rows, _ := openRows(t, e, m, names)
 		sales, _ := salesRows(t, e, m, names)
-		// The bracket and the later bolts are open; the four confirmed
-		// orders' five items are sales lines: every row is still there,
-		// masked.
-		if len(rows) != 2 || len(sales) != 5 {
-			t.Fatalf("rows: got %d open and %d sales lines, want 2 and 5: %q %q", len(rows), len(sales), rows, sales)
+		// The bracket and the later bolts and hinges are open; the four
+		// confirmed orders' six items are sales lines: every row is still
+		// there, masked.
+		if len(rows) != 3 || len(sales) != 6 {
+			t.Fatalf("rows: got %d open and %d sales lines, want 3 and 6: %q %q", len(rows), len(sales), rows, sales)
 		}
 		for _, r := range append(rows, sales...) {
 			if !strings.Contains(r, " BP90000008 [blocked] ") {

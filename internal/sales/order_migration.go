@@ -130,5 +130,5 @@ func (e *Endpoints) takenOver(ctx context.Context, tx pgx.Tx, in MigratedOrder) 
 	if err != nil {
 		return ordered{}, "", partner.Customer{}, err
 	}
-	return src, term, customer, deliveryDateFrom(in.DeliveryDate, doc.date)
+	return src, term, customer, deliveryDateFrom("requested_delivery_date", in.DeliveryDate, doc.date)
 }

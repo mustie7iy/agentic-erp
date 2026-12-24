@@ -4063,3 +4063,175 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   request exists. Schema tests `db/sales_credit_debit_test.go`.
 - Tests: sales' `TestDebitMemoRequest`, `TestDebitMemoRequestKinds`.
   Walkthrough step 214 (`step_debit_memo_request`).
+
+### V253 Requested delivery date per order item (migration 000674)
+
+Approved list V253 (product owner 2026-12-02, 2026-12-20; "later: sales
+order variants", requested delivery date and schedule lines per item).
+SAP keeps a requested delivery date on each item's schedule line
+(VBEP-EDATU), which VA01 proposes from the header's (VBAK-VDATU) and a
+person may change per item (from memory, for the specialist).
+
+- `internal/sales/item_dates.go` (`itemDates`, `noItemDates`,
+  `ItemChangeInput.datesOnly`, `redateItems`, `redatedRecord`,
+  `writeItemDates`, `dateMoved`, `ItemRedated`); `orders.go`
+  (`OrderItem.Requested`, `Order.requestedOf`, `makeOrder` writes the
+  items' dates); `items.go` (`ItemInput.Requested`, `insertItems` writes
+  an order's items' dates); `order_items.go` (`addItems`,
+  `writeItemsAddedRemoved`: an item added asks for its own);
+  `order_change.go` (`ItemChangeInput.DateSet` and `Date`,
+  `ItemChange.DateChanged`, `RequestedBefore`, `RequestedAfter`;
+  `planItems` and `itemChangeable`: a date alone is no pricing;
+  `writeChange` writes the dates; `recheck` and `rechecked` check again
+  the items whose day changes); `leadtime.go` (`leadDays`, `leadDays.of`:
+  a lead time judged per item); `availability.go` (`allocate` per item);
+  `schedule.go`, `deliveries.go`, `shipments.go` (an item's later line on
+  its own day); `demand.go` (the planning run's demand due on the item's
+  day); `quotations.go`, `quotation_revision.go` (a quotation's item asks
+  for none). Outside the context, the readers that date an order's item
+  date it by its own day too: the demand agent's forecast
+  (`internal/demandagent/forecast.go`, the week an item is due in) and
+  the open orders of analytics, on the API path
+  (`internal/analytics/sales.go`) and in the store's extract
+  (`internal/analytics/extract/openorders.go`, `due_date` and
+  `past_due`); the fixture's `SalesItem.Requested` writes one.
+- Migration 000674: `sales.sales_order_item.requested_delivery_date`; the
+  trigger `sales_order_item_requested_delivery` (the order's date or
+  later, `sales_order_item_requested_delivery`; changed only with the
+  order's next change kept, of an order not cancelled,
+  `sales_order_item_requested_delivery_changed`, for the tables' owner
+  too); the grant of its update (03-data-model §3.29). Schema tests in
+  `db/sales_item_requested_delivery_test.go`; the down refuses while an
+  item has its own date.
+- Contract, additive, no new operation: `requested_delivery_date` on
+  `SalesItemCreate` (a sales order's item, on `createSalesOrder` and
+  `changeSalesOrder`'s `new_items`), on `SalesOrderItem` (read-only) and,
+  nullable, on `SalesOrderItemChange`; `SalesOrderChangeItem`'s
+  `requested_delivery_date_changed`, `_before` and `_after`, and the kind
+  `redated` (open enumeration). Refusals: 422
+  `sales.invalid_requested_delivery_date` naming
+  `items[i].requested_delivery_date` or `new_items[i]...` on
+  `createSalesOrder` and `changeSalesOrder`, and on `createQuotation` and
+  `changeQuotation`, whose items ask for none (the code added to both).
+- Walkthrough step 215 (`step_order_item_dates`).
+- **Decided by default:** (1) an item asks for one day of its own, or
+  takes the order's (`Order.requestedOf`); the order's
+  `requested_delivery_date` stays, and a change of it moves the items
+  without a day of their own. Items wanted on different days are items of
+  their own; several requested days for one item (SAP's several schedule
+  lines asked for, each with its quantity) is remainder: the schedule
+  lines stay the availability check's, at most two, read from the item
+  (S2j3), now on the item's day; (2) the item's day is the one its
+  availability check, its schedule lines, what its outbound deliveries
+  take of a later line and the planning run's demand go by, by the
+  existing rules (S2j2-S2j5): nothing else reads a requested date to
+  refuse or allow a delivery, as before; (3) set when the order is created
+  directly or a change adds the item; an order from a quotation, or
+  captured (T90a), has items without, and a quotation's item asks for
+  none (refused rather than ignored): dates on quotation items copied to
+  the order are remainder; (4) changed or cleared by `changeSalesOrder`
+  per item, kept in the change's items with the date before and after; a
+  date alone is no pricing (the item is not priced again, its price
+  record not re-read) and is taken by an item something of which is
+  billed or delivered, while a removed item and one whose rest is
+  rejected are refused as for any change of them; a date the item has
+  already changes nothing (422 `sales.nothing_changed` when it is all the
+  change does); (5) a confirmed order with a plant checks again, by the
+  rules of a change of the order's date (S2j4), the items whose day
+  changes, their own or the order's: those of a material with a lead
+  time at the plant; (6) the database holds the day to the order's date
+  and to a kept change, as it holds the order's own date and the
+  delivery block (V259); (7) `SalesOrderChanged` carries no items and is
+  unchanged; the change's audit record counts the items it changed,
+  `redated` ones included; (8) the liquidity forecast (ADR-0051, As built
+  T53l1) still dates an open order's receipt from the order's requested
+  delivery date, one flow per order: splitting it by the items' own days
+  is remainder (listed for the product owner); (9) no web screen (January).
+- **Fixes after the batch 145 review (review:batch145):** (a) a
+  repricing (V275) prices again an item the same change names for its
+  date alone, as it prices one the change does not name: the item's
+  change is marked (`ItemChangeInput.repriced`, set by `orderRepriced`)
+  rather than skipped as no pricing; its refusal names `reprice`
+  (`TestOrderRepriced`, items named for their date alone).
+  (b) where the company counts planned receipts (V445, ADR-0082 As
+  built V445), each item counts those due by its own day, its own date
+  or its order's, not by its order's: `addReceipts` reads them once per
+  day the checked items are asked for (`receiptDays`), and
+  `stockLeft.free` adds to what is left of the stock those due by the
+  item's day, its audit record naming that day; before, an item asked
+  for sooner than its order's date counted receipts due after its day
+  and was promised more than the plant could deliver on it
+  (`TestPlannedReceiptsByItemDay`).
+
+### V244 Output tax shown on a quotation (migration 000675)
+
+Approved list V244 (product owner 2026-12-02, 2026-12-20; "later:
+quotation variants", the tax shown on it). SAP's VA21 shows a quotation's
+tax beside its net value, from the pricing procedure's tax condition
+(from memory, for the specialist).
+
+- `internal/sales/quotation_tax.go` (`quotationTax`); `credit.go`
+  (`openOrder.Kind`, `openOrder.kind`: the valuation's refusals and
+  errors name a quotation as they name a sales order); `quotations.go`
+  (`Quotation.Tax`, `MakeQuotation` writes it, the audit detail's
+  `tax_amount`, `eventAmount`); `quotation_revision.go` (`revised.tax`,
+  `revise` calculates it again, `writeRevision` writes it, the audit
+  detail's `tax_amount_before`); `quotation_api.go` (`tax_amount`,
+  `gross_amount`).
+- Migration 000675: `sales.quotation.tax_amount` (none or not negative,
+  `quotation_tax_not_negative`) and `tax_revision`, the revision it was
+  calculated at (set with it, not after `revision`,
+  `quotation_tax_revision`); the tax is read only while `tax_revision` is
+  the quotation's `revision` (`quotationSelect`), so a revision the
+  previous version writes during a rolling release, which leaves the tax
+  as it was, hides it until the next revision rather than showing it
+  beside a net value it was not calculated on (review:V244 round 1);
+  `check_quotation_change` re-created so
+  the customer's answer leaves it as it was (`quotation_answered_once`,
+  for the tables' owner too) while a revision kept may calculate it
+  again; the grant of its update (03-data-model §3.29). Schema tests in
+  `db/sales_quotation_tax_test.go`; the down refuses while a quotation
+  shows its tax and restores 000551's rule.
+- Contract, additive, no new operation and no new code:
+  `Quotation.tax_amount` and `gross_amount` (read-only, absent together);
+  `createQuotation` and `changeQuotation` say how they are calculated and
+  that `sales.amount_too_large` and `sales.unknown_tax_code` (both listed
+  already) refuse a value with its tax out of range and a code no longer
+  an output code on the quotation's date.
+- Walkthrough `step_quotation` (Step 62) extended: the GST of the
+  quotation as made (86.88 on 1,737.53 at GO5) and as revised (37.50 on
+  750.00).
+- **Decided by default (no tax rule, rate or legal reference of its
+  own):** (1) the tax is the one the product already calculates for a
+  sales order's value with its tax (`valuation.gross`, ADR-0066 As built
+  T77b): the calculator's (`internal/tax`) over the items that carry an
+  output tax code, on the day its items are priced and their codes
+  checked (its pricing date, V275, else its date; fix below), rounded as
+  the company's tax settings say, which is how receivables calculates an
+  invoice's (ADR-0063 §4); that day stands in for the invoice date as
+  the order's date does for the credit check, and the invoice calculates
+  its tax again at its own date; (2) kept on the quotation as calculated
+  when it was made and at each revision (a revision of the validity alone
+  included), not calculated on each read: the quotation shows what the
+  customer was given even after a tax code's configuration changes, and a
+  list reads no tax codes; (3) a quotation made before V244 shows none
+  (`tax_amount` and `gross_amount` absent) until a revision calculates it;
+  no backfill, and none either after a revision of the previous version
+  until the next; (4) one tax amount for the quotation, in its currency,
+  never converted; the tax per item and per tax code, and the tax in
+  `QuotationChanged` (whose contract is unchanged), are remainder, listed
+  in the quotation variants' later leaf; the audit records carry it; (5)
+  a revision does not keep the tax before and after in
+  `quotation_revision` (its net values do): the revision's audit record
+  has `tax_amount_before`; (6) no web screen (January).
+- **Fix after the batch 145 review (review:batch145):** the tax is
+  calculated on the day the quotation's items are priced and their tax
+  codes checked, its pricing date (V275) else its date
+  (`doc.date`, `pricedOn`), where a revision calculated it on the
+  quotation's date while it checked the codes on the pricing date, so a
+  repricing across a rate change showed the old rate. **Decided by
+  default, to be confirmed by the tax adviser:** no tax rule of its own;
+  the quotation is checked and taxed on one day, as main's V275 already
+  checks its codes, and default (1) reads "on that day" for "on the
+  quotation's date" (`TestQuotationTaxOnThePricingDate`). The invoice's
+  tax date stays the billing document's (V294).

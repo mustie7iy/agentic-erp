@@ -11699,7 +11699,13 @@ func (s *Server) handleChangeMaterialPriceRequest(args [1]string, argsEscaped bo
 // quotation's `revision` is the latest's number. An order created from the quotation once it is
 // accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
 // published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
-// quotation. Human-only (`x-agent: false`).
+// quotation. Human-only (`x-agent: false`). An item added asks for no delivery date of its own (V253;
+// 422 `sales.invalid_requested_delivery_date` naming `new_items[i].requested_delivery_date`). Each
+// revision calculates the quotation's output tax again over its items as they stand, on the day they
+// are priced and their codes checked (its `pricing_date`, else its date; `tax_amount`, `gross_amount`;
+// V244), also when it moves only the validity; a tax code no longer an output code of the company on
+// that date is refused (422 `sales.unknown_tax_code` naming the quotation and the item), and a value
+// with its tax too large for an amount too (422 `sales.amount_too_large`).
 //
 // POST /v1/quotations/{id}:change
 func (s *Server) handleChangeQuotationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -11989,7 +11995,16 @@ func (s *Server) handleChangeQuotationRequest(args [1]string, argsEscaped bool, 
 // sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
 // null, removes the order's block (V259); the change keeps the block before and after. Of an order
 // delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
-// (422 `sales.partial_delivery_not_allowed`).
+// (422 `sales.partial_delivery_not_allowed`). An item's own requested delivery date (V253) is set,
+// changed or cleared by `items[i].requested_delivery_date`, the order's date or later (422
+// `sales.invalid_requested_delivery_date` naming it): sent alone it changes nothing else of the item,
+// which is not priced again and may have something billed, and the change keeps it as `redated` with
+// the date before and after; a removed item, or one whose rest is rejected, is refused as for any
+// change of it. An item added may ask for its own (`new_items[i].requested_delivery_date`). A change
+// of the order's `requested_delivery_date` moves the items that have no date of their own. A confirmed
+// order with a plant checks again, as a change of the order's date does, the items whose day changes,
+// its own or the order's for an item without one: those of a material with a replenishment lead time
+// at the plant.
 //
 // POST /v1/sales-orders/{id}:change
 func (s *Server) handleChangeSalesOrderRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -35969,8 +35984,16 @@ func (s *Server) handleCreatePurchaseOrderChangeRequest(args [1]string, argsEsca
 // net price: no discount is taken off it, and its price is its only condition. Header conditions
 // (`header_conditions`, V266) are discounts entered on the whole quotation, applied to its items
 // priced from the price records once they are priced, each item keeping its part as a condition marked
-// `header`. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A
-// retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
+// `header`. Item amounts are net. The quotation shows its output tax (V244; ADR-0067, As built V244):
+// `tax_amount`, the tax the items' output tax codes give on the day they are priced and their codes
+// checked (its `pricing_date`, V275, else its date), rounded as the company's tax settings say, as a
+// sales order's value with its tax is calculated for the customer's credit, and `gross_amount`, its
+// net value plus that tax; an item without a tax code bears none. The invoice calculates its tax again
+// at its own date. A value with its tax too large for an amount is refused (422
+// `sales.amount_too_large`). A retry with the same `Idempotency-Key` answers the quotation created.
+// Human-only (`x-agent: false`). A quotation's item asks for no delivery date of its own (V253): one
+// that sends `requested_delivery_date` is refused (422 `sales.invalid_requested_delivery_date` naming
+// `items[i].requested_delivery_date`).
 //
 // POST /v1/quotations
 func (s *Server) handleCreateQuotationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -39008,6 +39031,11 @@ func (s *Server) handleCreateRoleAssignmentRequest(args [0]string, argsEscaped b
 // `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422
 // `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for
 // delivery: it is confirmed as any order is, but takes no delivery until a change removes the block.
+// An item may ask for its own delivery date (`items[i].requested_delivery_date`, V253), the order's
+// date or later (422 `sales.invalid_requested_delivery_date` naming it); an item without one takes the
+// order's `requested_delivery_date`. Its availability check at the confirmation, its schedule lines
+// and its outbound deliveries go by the item's day. An order from a quotation, or captured, takes
+// none.
 //
 // POST /v1/sales-orders
 func (s *Server) handleCreateSalesOrderRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

@@ -18,8 +18,9 @@ import (
 // orders, as the semantic layer's database path reads it from
 // /v1/sales-orders, held to it by the parity test. An item's open value
 // is its net value less the share of its delivered quantity, the share a
-// billing document bills (money.Remainder); it is due on its order's
-// requested delivery date, else on its order date, and past due when
+// billing document bills (money.Remainder); it is due on its own
+// requested delivery date (V253), else its order's, else on its order
+// date, and past due when
 // that day is before its company's date at the run's as_of, in the
 // company's time zone by the active configuration, as
 // getLegalEntityToday tells the database path. A delivery, an order's
@@ -49,7 +50,8 @@ type openOrderRow struct {
 // and item, so the same rows always give the same file. The customer's
 // name is the one /v1/business-partners shows (partnerName). A draft or
 // cancelled order and an item removed from its order (T78e) are left out.
-const openOrdersSQL = `SELECT o.tenant_id, o.id, i.item_no, le.code, coalesce(o.requested_delivery_date, o.order_date) AS due_date, bp.number, ` + partnerName + `,
+const openOrdersSQL = `SELECT o.tenant_id, o.id, i.item_no, le.code,
+		coalesce(i.requested_delivery_date, o.requested_delivery_date, o.order_date) AS due_date, bp.number, ` + partnerName + `,
 		i.item_key, i.net_amount, i.quantity::text, i.delivered_quantity::text, o.currency, c.exponent
 	FROM sales.sales_order o
 	JOIN sales.sales_order_item i ON i.tenant_id = o.tenant_id AND i.sales_order_id = o.id

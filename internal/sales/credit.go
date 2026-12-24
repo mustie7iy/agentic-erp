@@ -76,11 +76,24 @@ type openLine struct {
 
 // openOrder is an order as its value is calculated: its number, the date
 // its tax and its rate are taken on, its currency and its open lines.
+// Kind names another document valued the same way, a quotation's items
+// for the tax shown on it (V244); "" is a sales order.
 type openOrder struct {
 	Number   string
 	Date     time.Time
 	Currency string
 	Lines    []openLine
+	Kind     string
+}
+
+// kind names the document valued in full and in short, the short name
+// for "the order's date" and "the order's value" in a refusal: "sales
+// order" and "order", or its Kind twice.
+func (o openOrder) kind() (string, string) {
+	if o.Kind == "" {
+		return "sales order", "order"
+	}
+	return o.Kind, o.Kind
 }
 
 // openOrders reads a customer's confirmed orders of a company that are
@@ -242,7 +255,8 @@ func (v *valuation) gross(ctx context.Context, o openOrder) (money.Minor, error)
 	if len(doc.Lines) > 0 {
 		res, err := tax.Calculate(doc)
 		if err != nil { // the codes were read on the date with their rates: only the range is expected
-			return 0, fmt.Errorf("sales: output tax of sales order %s on %s: %w", o.Number, o.Date.Format(time.DateOnly), err)
+			kind, _ := o.kind()
+			return 0, fmt.Errorf("sales: output tax of %s %s on %s: %w", kind, o.Number, o.Date.Format(time.DateOnly), err)
 		}
 		for _, it := range res.Items {
 			amounts = append(amounts, it.Tax)
@@ -250,7 +264,8 @@ func (v *valuation) gross(ctx context.Context, o openOrder) (money.Minor, error)
 	}
 	sum, err := money.Sum(amounts...)
 	if err != nil {
-		return 0, fmt.Errorf("sales: gross value of sales order %s: %w", o.Number, err)
+		kind, _ := o.kind()
+		return 0, fmt.Errorf("sales: gross value of %s %s: %w", kind, o.Number, err)
 	}
 	return sum, nil
 }
@@ -262,18 +277,19 @@ func (v *valuation) gross(ctx context.Context, o openOrder) (money.Minor, error)
 // value is not guessed.
 func (v *valuation) code(ctx context.Context, o openOrder, l openLine) (ledger.TaxCode, error) {
 	day := o.Date.Format(time.DateOnly)
+	kind, short := o.kind()
 	key := *l.TaxCode + " " + day
 	if t, ok := v.codes[key]; ok {
 		return t, nil
 	}
 	t, ok, err := v.e.Accounts.TaxCode(ctx, v.le.ID, *l.TaxCode, o.Date)
 	if err != nil {
-		return ledger.TaxCode{}, fmt.Errorf("sales: tax code %s of sales order %s: %w", *l.TaxCode, o.Number, err)
+		return ledger.TaxCode{}, fmt.Errorf("sales: tax code %s of %s %s: %w", *l.TaxCode, kind, o.Number, err)
 	}
 	if !ok || t.Direction != config.TaxOutput {
 		return ledger.TaxCode{}, problem.Unprocessable("sales.unknown_tax_code", fmt.Sprintf(
-			"Tax code %s of item %d of sales order %s is not an output tax code of the legal entity on the order's date %s; the order's value with its tax cannot be calculated.",
-			*l.TaxCode, l.ItemNo, o.Number, day))
+			"Tax code %s of item %d of %s %s is not an output tax code of the legal entity on the %s's date %s; the %s's value with its tax cannot be calculated.",
+			*l.TaxCode, l.ItemNo, kind, o.Number, short, day, short))
 	}
 	v.codes[key] = t
 	return t, nil

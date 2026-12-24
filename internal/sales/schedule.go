@@ -90,7 +90,7 @@ func (it OrderItem) openOn(requested, day *time.Time) *big.Rat {
 // the company's date today, which decides whether a later part is due
 // (notYet); nil, read from nothing, for an order with no later part.
 func (e *Endpoints) deliveryDay(ctx context.Context, o Order) (*time.Time, error) {
-	if !slices.ContainsFunc(o.Standing(), func(it OrderItem) bool { return it.later(o.DeliveryDate) != nil }) {
+	if !slices.ContainsFunc(o.Standing(), func(it OrderItem) bool { return it.later(o.requestedOf(it)) != nil }) {
 		return nil, nil
 	}
 	le, _, err := e.LegalEntities.Entity(ctx, o.LegalEntityID) // a stored order's legal entity exists

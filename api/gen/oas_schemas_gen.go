@@ -129870,6 +129870,13 @@ type Quotation struct {
 	Currency string `json:"currency"`
 	// The sum of the items' net values.
 	NetAmount Money `json:"net_amount"`
+	// The output tax of the items (V244): what their tax codes give on the day they are priced (the
+	// quotation's `pricing_date`, else its date), rounded as the company's tax settings say, as when it
+	// was made or last revised; an item without a tax code bears none. The invoice calculates its tax
+	// again at its own date. Absent for a quotation made before V244 and not revised since.
+	TaxAmount OptMoney `json:"tax_amount"`
+	// The net value plus the output tax (`tax_amount`, V244); absent with it.
+	GrossAmount OptMoney `json:"gross_amount"`
 	// `open`: made, the customer has not answered; `accepted` or `rejected`: the customer's answer,
 	// recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not
 	// listed here; values may be added within /v1.
@@ -129977,6 +129984,16 @@ func (s *Quotation) GetCurrency() string {
 // GetNetAmount returns the value of NetAmount.
 func (s *Quotation) GetNetAmount() Money {
 	return s.NetAmount
+}
+
+// GetTaxAmount returns the value of TaxAmount.
+func (s *Quotation) GetTaxAmount() OptMoney {
+	return s.TaxAmount
+}
+
+// GetGrossAmount returns the value of GrossAmount.
+func (s *Quotation) GetGrossAmount() OptMoney {
+	return s.GrossAmount
 }
 
 // GetStatus returns the value of Status.
@@ -130087,6 +130104,16 @@ func (s *Quotation) SetCurrency(val string) {
 // SetNetAmount sets the value of NetAmount.
 func (s *Quotation) SetNetAmount(val Money) {
 	s.NetAmount = val
+}
+
+// SetTaxAmount sets the value of TaxAmount.
+func (s *Quotation) SetTaxAmount(val OptMoney) {
+	s.TaxAmount = val
+}
+
+// SetGrossAmount sets the value of GrossAmount.
+func (s *Quotation) SetGrossAmount(val OptMoney) {
+	s.GrossAmount = val
 }
 
 // SetStatus sets the value of Status.
@@ -145920,6 +145947,14 @@ type SalesItemCreate struct {
 	// item's default and whether the item differs from it. The customer invoice its billing posts names it
 	// on the item.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The day this item is asked to be delivered on (V253; SAP's requested delivery date of the item's
+	// schedule line, from memory), for a sales order's item alone: the order's date or later (422
+	// `sales.invalid_requested_delivery_date` naming `items[i].requested_delivery_date`, or
+	// `new_items[i].requested_delivery_date` in a change). Its availability check, its schedule lines and
+	// what its outbound deliveries take of a later line go by this day, and the planning run counts it due
+	// then. Absent: the item takes the order's `requested_delivery_date`, as every item did before V253. A
+	// quotation's item asks for none (422 `sales.invalid_requested_delivery_date` naming it).
+	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
 	// What a billing document bills of the item (V287; ADR-0067, As built V287): `delivery`, what is
 	// delivered of it and not yet billed; `order`, what is ordered and not yet billed, with no delivery: a
 	// service or a charge, billed once its order is confirmed (`createBillingDocument`). Absent:
@@ -145975,6 +146010,11 @@ func (s *SalesItemCreate) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
 }
 
+// GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
+func (s *SalesItemCreate) GetRequestedDeliveryDate() OptDate {
+	return s.RequestedDeliveryDate
+}
+
 // GetBillingBasis returns the value of BillingBasis.
 func (s *SalesItemCreate) GetBillingBasis() OptString {
 	return s.BillingBasis
@@ -146023,6 +146063,11 @@ func (s *SalesItemCreate) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *SalesItemCreate) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
+func (s *SalesItemCreate) SetRequestedDeliveryDate(val OptDate) {
+	s.RequestedDeliveryDate = val
 }
 
 // SetBillingBasis sets the value of BillingBasis.
@@ -147125,10 +147170,12 @@ type SalesOrderChangeItem struct {
 	ItemNo int32 `json:"item_no"`
 	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e),
 	// `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after
-	// the value of that), or `rejection_withdrawn`: withdrew that rejection (T78g,
-	// `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before).
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// the value of that), `rejection_withdrawn`: withdrew that rejection (T78g,
+	// `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before), or
+	// `redated`: changed its requested delivery date alone (V253: its quantity, price and net value after
+	// are those before; `requested_delivery_date_before` and `_after` say how). A `changed` item whose
+	// date changed with its quantity or price says so too. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
 	Change string `json:"change"`
 	// Its quantity before.
 	QuantityBefore Quantity `json:"quantity_before"`
@@ -147151,6 +147198,15 @@ type SalesOrderChangeItem struct {
 	RejectionReasonCode OptString `json:"rejection_reason_code"`
 	// That reason's description as the configuration gave it then; absent for any other change.
 	RejectionReason OptString `json:"rejection_reason"`
+	// Whether the change set, changed or cleared the item's own requested delivery date (V253); absent for
+	// a change that kept it, and for an item added, whose date is its `requested_delivery_date`.
+	RequestedDeliveryDateChanged OptBool `json:"requested_delivery_date_changed"`
+	// The item's own requested delivery date before the change; absent when it had none, and while
+	// `requested_delivery_date_changed` is absent.
+	RequestedDeliveryDateBefore OptDate `json:"requested_delivery_date_before"`
+	// The item's own requested delivery date after the change; absent when it has none (it takes the
+	// order's), and while `requested_delivery_date_changed` is absent.
+	RequestedDeliveryDateAfter OptDate `json:"requested_delivery_date_after"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -147213,6 +147269,21 @@ func (s *SalesOrderChangeItem) GetRejectionReason() OptString {
 	return s.RejectionReason
 }
 
+// GetRequestedDeliveryDateChanged returns the value of RequestedDeliveryDateChanged.
+func (s *SalesOrderChangeItem) GetRequestedDeliveryDateChanged() OptBool {
+	return s.RequestedDeliveryDateChanged
+}
+
+// GetRequestedDeliveryDateBefore returns the value of RequestedDeliveryDateBefore.
+func (s *SalesOrderChangeItem) GetRequestedDeliveryDateBefore() OptDate {
+	return s.RequestedDeliveryDateBefore
+}
+
+// GetRequestedDeliveryDateAfter returns the value of RequestedDeliveryDateAfter.
+func (s *SalesOrderChangeItem) GetRequestedDeliveryDateAfter() OptDate {
+	return s.RequestedDeliveryDateAfter
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderChangeItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -147271,6 +147342,21 @@ func (s *SalesOrderChangeItem) SetRejectionReasonCode(val OptString) {
 // SetRejectionReason sets the value of RejectionReason.
 func (s *SalesOrderChangeItem) SetRejectionReason(val OptString) {
 	s.RejectionReason = val
+}
+
+// SetRequestedDeliveryDateChanged sets the value of RequestedDeliveryDateChanged.
+func (s *SalesOrderChangeItem) SetRequestedDeliveryDateChanged(val OptBool) {
+	s.RequestedDeliveryDateChanged = val
+}
+
+// SetRequestedDeliveryDateBefore sets the value of RequestedDeliveryDateBefore.
+func (s *SalesOrderChangeItem) SetRequestedDeliveryDateBefore(val OptDate) {
+	s.RequestedDeliveryDateBefore = val
+}
+
+// SetRequestedDeliveryDateAfter sets the value of RequestedDeliveryDateAfter.
+func (s *SalesOrderChangeItem) SetRequestedDeliveryDateAfter(val OptDate) {
+	s.RequestedDeliveryDateAfter = val
 }
 
 // One page of a sales order's changes.
@@ -147786,18 +147872,23 @@ type SalesOrderItem struct {
 	// schedule line (`schedule_lines`). Absent with `lead_time_quantity`.
 	LeadTimeDate OptDate `json:"lead_time_date"`
 	// What the availability check confirmed of the item by day (S2j3; SAP's schedule lines, from memory),
-	// the earlier first: `confirmed_quantity` less a part confirmed later on the requested delivery date,
-	// and that part, if any, on the day the replenishment lead time ends (`lead_time_date`), later than
-	// asked for, which only a company that confirms on a later date than asked for gives (its
-	// configuration's `companies[].availability.later_confirmation`). Each line is more than zero, and the
-	// lines add up to `confirmed_quantity`. A part on the lead time that is not confirmed later (S2j2's,
-	// in time for the date the check was for) is on the requested date's line even where a change has
-	// since asked for an earlier date than `lead_time_date`: it is delivered at once, as S2j2 delivers it.
-	// A change of the item's quantity keeps each line on its day, a lower quantity taken off the later
-	// line first (S2j5; `changeSalesOrder`). An outbound delivery takes a later line from its day
-	// (`createOutboundDelivery`), and the planning run counts it due then. Absent with
-	// `confirmed_quantity`, and empty for an item confirmed nothing.
+	// the earlier first: `confirmed_quantity` less a part confirmed later on the item's requested delivery
+	// date (its own, V253, else the order's), and that part, if any, on the day the replenishment lead
+	// time ends (`lead_time_date`), later than asked for, which only a company that confirms on a later
+	// date than asked for gives (its configuration's `companies[].availability.later_confirmation`). Each
+	// line is more than zero, and the lines add up to `confirmed_quantity`. A part on the lead time that
+	// is not confirmed later (S2j2's, in time for the date the check was for) is on the requested date's
+	// line even where a change has since asked for an earlier date than `lead_time_date`: it is delivered
+	// at once, as S2j2 delivers it. A change of the item's quantity keeps each line on its day, a lower
+	// quantity taken off the later line first (S2j5; `changeSalesOrder`). An outbound delivery takes a
+	// later line from its day (`createOutboundDelivery`), and the planning run counts it due then. Absent
+	// with `confirmed_quantity`, and empty for an item confirmed nothing.
 	ScheduleLines []SalesOrderScheduleLine `json:"schedule_lines"`
+	// The day the item itself is asked to be delivered on (V253), set when it was entered or by a change
+	// (`changeSalesOrder`'s `items[i].requested_delivery_date`). Absent: the item takes the order's
+	// `requested_delivery_date`. Its schedule lines, its availability check and its outbound deliveries go
+	// by the day that applies to it.
+	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
 	// The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's
 	// unit; at most `delivered_quantity`.
 	BilledQuantity Quantity `json:"billed_quantity"`
@@ -147953,6 +148044,11 @@ func (s *SalesOrderItem) GetLeadTimeDate() OptDate {
 // GetScheduleLines returns the value of ScheduleLines.
 func (s *SalesOrderItem) GetScheduleLines() []SalesOrderScheduleLine {
 	return s.ScheduleLines
+}
+
+// GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
+func (s *SalesOrderItem) GetRequestedDeliveryDate() OptDate {
+	return s.RequestedDeliveryDate
 }
 
 // GetBilledQuantity returns the value of BilledQuantity.
@@ -148130,6 +148226,11 @@ func (s *SalesOrderItem) SetScheduleLines(val []SalesOrderScheduleLine) {
 	s.ScheduleLines = val
 }
 
+// SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
+func (s *SalesOrderItem) SetRequestedDeliveryDate(val OptDate) {
+	s.RequestedDeliveryDate = val
+}
+
 // SetBilledQuantity sets the value of BilledQuantity.
 func (s *SalesOrderItem) SetBilledQuantity(val Quantity) {
 	s.BilledQuantity = val
@@ -148190,7 +148291,8 @@ func (s *SalesOrderItem) SetRejectionWithdrawalReason(val OptString) {
 	s.RejectionWithdrawalReason = val
 }
 
-// A change of one item of a sales order: its new quantity, its new unit price, or both.
+// A change of one item of a sales order: its new quantity, its new unit price, its requested delivery
+// date (V253), or any of them.
 // Ref: #/components/schemas/SalesOrderItemChange
 type SalesOrderItemChange struct {
 	// The order's item that changes.
@@ -148207,6 +148309,13 @@ type SalesOrderItemChange struct {
 	// The quantity the new unit price refers to; 1 when absent. It is sent with `unit_price` alone (422
 	// `request.validation_failed` naming `items[i].price_unit`).
 	PriceUnit OptInt32 `json:"price_unit"`
+	// The day the item is asked to be delivered on from now on (V253): the order's date or later (422
+	// `sales.invalid_requested_delivery_date` naming `items[i].requested_delivery_date`); `null` clears
+	// it, and the item takes the order's date again. Sent alone, it changes the date and nothing else: the
+	// item is not priced again, and an item something of which is billed takes it too. A removed item, or
+	// one whose rest is rejected, is not changed (422 `sales.order_item_removed`,
+	// `sales.order_item_rejected`). Absent: the item's date stays.
+	RequestedDeliveryDate OptNilDate `json:"requested_delivery_date"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -148229,6 +148338,11 @@ func (s *SalesOrderItemChange) GetPriceUnit() OptInt32 {
 	return s.PriceUnit
 }
 
+// GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
+func (s *SalesOrderItemChange) GetRequestedDeliveryDate() OptNilDate {
+	return s.RequestedDeliveryDate
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderItemChange) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -148247,6 +148361,11 @@ func (s *SalesOrderItemChange) SetUnitPrice(val OptMoney) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesOrderItemChange) SetPriceUnit(val OptInt32) {
 	s.PriceUnit = val
+}
+
+// SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
+func (s *SalesOrderItemChange) SetRequestedDeliveryDate(val OptNilDate) {
+	s.RequestedDeliveryDate = val
 }
 
 // The rejection of an item's undelivered rest (T78f; SAP's reason for rejection, VBAP-ABGRU, from
@@ -148390,8 +148509,8 @@ func (s *SalesOrderRejectionWithdrawal) SetReason(val string) {
 type SalesOrderScheduleLine struct {
 	// The line's number within the item, the earlier day first.
 	LineNo int32 `json:"line_no"`
-	// The day it is confirmed for: the order's requested delivery date, or a later line's day. Absent on
-	// the first line of an order asked for no date.
+	// The day it is confirmed for: the item's requested delivery date (its own, V253, else the order's),
+	// or a later line's day. Absent on the first line of an item asked for no date.
 	Date OptDate `json:"date"`
 	// What is confirmed for that day, in the item's unit.
 	ConfirmedQuantity Quantity `json:"confirmed_quantity"`
