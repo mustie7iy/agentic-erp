@@ -283,6 +283,9 @@ func TestICBillingPageStubbed(t *testing.T) {
 	l := br.get(ui.ICBillingsPath + "?page=n1").page(t)
 	holds(t, "the list", l.mainText(), "90000001", "1000", "2000", "4500000001", "33.00")
 	holds(t, "the billing's link", l.raw, `href="`+ui.ICBillingPath(id.String())+`"`)
+	if !strings.Contains(l.raw, `href="`+ui.BillingPath+`"`) || strings.Contains(l.raw, `href="`+ui.InvoicesPath+`"`) {
+		t.Error("the list for a person who may not read supplier invoices: got no breadcrumb to the billing documents, or one to the supplier invoices")
+	}
 	holds(t, "the next page", l.raw, `href="`+ui.ICBillingsPath+`?page=n2"`)
 	p := br.get(ui.ICBillingPath(id.String())).page(t)
 	holds(t, "the billing", p.mainText(), "Intercompany billing", "Receiving company", "4900000001", "100000", "Widget", "per 10 EA", "410000 Intercompany revenue",

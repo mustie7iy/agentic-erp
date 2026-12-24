@@ -52,7 +52,8 @@ func (s *Server) icBillings(w http.ResponseWriter, r *http.Request, p *person) {
 func (s *Server) showICBillings(w http.ResponseWriter, r *http.Request, p *person, m me, status int, refused *ui.Refusal) {
 	ctx, q := r.Context(), r.URL.Query()
 	companies := s.companies(ctx, m)
-	l := ui.ICBillingList{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Refusal: refused, Shown: refused != nil}
+	l := ui.ICBillingList{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Refusal: refused, Shown: refused != nil,
+		FromInvoices: m.may(permReadInvoices)}
 	params := gen.ListIntercompanyBillingsParams{PageSize: gen.NewOptInt32(icBillingPageSize)}
 	var valid bool
 	if params.ReceivingLegalEntityID, params.PageToken, valid = companyAndPage(q); !valid {
@@ -70,7 +71,7 @@ func (s *Server) showICBillings(w http.ResponseWriter, r *http.Request, p *perso
 			l.Rows, l.More = icBillingRows(page.Items, p, m, r.URL.RawQuery), nextList(ui.ICBillingsFor, q, page.NextPageToken)
 		}
 	}
-	s.render(w, r, status, ui.ICBillings(s.page(i18n.ICBillTitle, ui.InvoicesPath, p, m), l))
+	s.render(w, r, status, ui.ICBillings(s.page(i18n.ICBillTitle, ui.ICBillingsPath, p, m), l))
 }
 
 // icBillingRows are a page of billings, each with its entry for a person

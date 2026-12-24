@@ -48,7 +48,7 @@ func (s *Server) icBilling(w http.ResponseWriter, r *http.Request, p *person) {
 		s.docRefused(w, r, p, m, opICBilling.ID, res, err, ui.ICBillingsPath, i18n.ICBillingDocTitle, i18n.ICBillingDocRefused, i18n.ReturnsBack)
 		return
 	}
-	s.render(w, r, http.StatusOK, ui.ICBilling(s.page(i18n.ICBillingDocTitle, ui.BillingPath, p, m), icBillingPage(got.Response, m)))
+	s.render(w, r, http.StatusOK, ui.ICBilling(s.page(i18n.ICBillingDocTitle, ui.ICBillingsPath, p, m), icBillingPage(got.Response, m)))
 }
 
 // icBillingPage is the billing as its page shows it.

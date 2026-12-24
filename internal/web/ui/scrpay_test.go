@@ -78,7 +78,7 @@ func scrpayPayables() map[string]templ.Component {
 		"NewInvoice":            NewInvoice(signedIn(), newInv),
 		"NewInvoice barred":     NewInvoice(signedIn(), NewInvoiceForm{Barred: true}),
 		"NewInvoice fresh":      NewInvoice(signedIn(), NewInvoiceForm{CSRF: "c", Key: "k"}),
-		"ICBillings":            ICBillings(signedIn(), ICBillingList{Companies: companies, Rows: []ICBillingRow{bill, {Number: "BD2", Date: day, Net: m, Tax: m, Gross: m}}, More: "/x?page=2"}),
+		"ICBillings":            ICBillings(signedIn(), ICBillingList{FromInvoices: true, Companies: companies, Rows: []ICBillingRow{bill, {Number: "BD2", Date: day, Net: m, Tax: m, Gross: m}}, More: "/x?page=2"}),
 		"ICBillings refused":    ICBillings(signedIn(), ICBillingList{Refusal: &r}),
 		"ICBillings entry":      ICBillings(signedIn(), ICBillingList{Refusal: &r, Shown: true, Rows: []ICBillingRow{bill}}),
 		"ICBillings invalid":    ICBillings(signedIn(), ICBillingList{Invalid: true}),

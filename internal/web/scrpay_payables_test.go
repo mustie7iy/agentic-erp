@@ -524,6 +524,7 @@ func TestICBillingsStubbed(t *testing.T) {
 	l := b.get(ui.ICBillingsPath + "?company=" + c.company.String())
 	status(t, "the list", l, http.StatusOK)
 	holds(t, "the list", l.page(t).mainText(), "BD000001", "AE01", "PO000042", "320.00", "Enter as supplier invoice")
+	holds(t, "the list's breadcrumb for a person who may read supplier invoices", l.body, `href="`+ui.InvoicesPath+`"`)
 	forms := l.page(t).all("form", "erp-action-form")
 	if len(forms) != 1 {
 		t.Fatalf("the list: got %d entry forms, want 1", len(forms))

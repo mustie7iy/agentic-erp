@@ -36,6 +36,10 @@ type ICBillingList struct {
 	Invalid   bool
 	Refusal   *Refusal
 	Shown     bool // the refusal is an entry's: the list is still shown
+	// FromInvoices: the person may read the supplier invoices, whose
+	// queue the list is reached from; anyone else reaches it from the
+	// billing documents, and its breadcrumb leads there.
+	FromInvoices bool
 }
 
 // ICBillingRow is one billing: its page, who billed whom, for which
@@ -56,7 +60,11 @@ type ICBillingEnterForm struct {
 
 // ICBillings is the list on the list template.
 func ICBillings(s Shell, l ICBillingList) templ.Component {
-	header := ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.InvoicesTitle), Href: InvoicesPath}, {Label: ds.M(i18n.ICBillTitle)}},
+	back := ds.Crumb{Label: ds.M(i18n.BillingNav), Href: BillingPath}
+	if l.FromInvoices {
+		back = ds.Crumb{Label: ds.M(i18n.InvoicesTitle), Href: InvoicesPath}
+	}
+	header := ds.PageHeader{Breadcrumb: ds.Breadcrumb{back, {Label: ds.M(i18n.ICBillTitle)}},
 		Title: ds.M(i18n.ICBillTitle), Sub: ds.M(i18n.ICBillLead)}
 	t := ds.Table{Caption: ds.M(i18n.ICBillTitle),
 		Columns: append(columns([]i18n.Key{i18n.ICBillNumber, i18n.ICBillDate, i18n.ICBillSupplying, i18n.ICBillReceiving, i18n.DPReqOrder, i18n.ExpNet,
