@@ -139,6 +139,21 @@ func newReturnsStub(t *testing.T, perms ...string) (*returnsStub, *browser, stri
 	return rs, b, token
 }
 
+// TestDebitMemoRequestStubbed: a posted debit memo request is titled as
+// one, its notice names the debit memo, and it offers no payout even to a
+// person who may request refunds (a debit memo pays nothing out, V302).
+func TestDebitMemoRequestStubbed(t *testing.T) {
+	rs, b, _ := newReturnsStub(t, returnsPerms...)
+	debit := stubCredit(rs, rs.posted, "DR3", "posted")
+	debit.Kind = memoRequestDebit
+	rs.st.routes["GET /v1/credit-memo-requests/"+rs.posted.String()] = answerOf(t, &debit)
+	page := b.get(rs.postPath + "?done=posted")
+	holds(t, "the posted debit memo request", page.page(t).mainText(), "Debit memo request", "posted as a customer debit memo")
+	if strings.Contains(page.body, ui.MemoRequestRefundsPath) {
+		t.Error("a posted debit memo request: got a payout offered")
+	}
+}
+
 // TestReturnsStubbed: the list leads to each order and keeps its filters;
 // a draft is confirmed at its version; a confirmed order's receipt is
 // sent with the lines typed (the location, the batch, the serials and

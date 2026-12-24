@@ -67,6 +67,9 @@ func (s *Server) showCreditRequest(w http.ResponseWriter, r *http.Request, p *pe
 	c := got.Response
 	cp := memoRequestsPage(c, m)
 	cp.Done, cp.Refusal = memoRequestsDone[r.URL.Query().Get("done")], refused
+	if cp.Debit && cp.Done == i18n.MemoRequestsDonePosted {
+		cp.Done = i18n.MemoRequestsDonePostedDebit
+	}
 	memoRequestsForms(&cp, c, p, m, got.ETag.Or(etag.Format(c.Version)), t)
 	s.render(w, r, status, ui.CreditRequest(s.page(i18n.MemoRequestsDocTitle, ui.MemoRequestsPath, p, m), cp))
 }

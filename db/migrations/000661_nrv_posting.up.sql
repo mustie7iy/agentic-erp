@@ -9,7 +9,8 @@
 --
 -- Expand only (06 §6.4): the account determination key check widened NOT
 -- VALID (000662 validates it; no row breaks it, since no company names the
--- new keys yet); the run gains nullable columns and a version the previous
+-- new keys yet), keeping every key 000632 left it (the lease modification's
+-- gain and loss among them: batch 145's integration composed the two); the run gains nullable columns and a version the previous
 -- version neither reads nor writes, its status and line count checks widened, and an
 -- insert-only trigger replaced by one that allows the two transitions
 -- alone, which the previous version never makes.
@@ -19,7 +20,7 @@ ALTER TABLE ledger.account_determination ADD CONSTRAINT account_determination_ke
                  'cash_discount', 'fx_gain', 'fx_loss', 'rounding', 'down_payment', 'retained_earnings', 'contract_asset',
                  'contract_liability', 'right_of_use_asset', 'lease_liability', 'lease_interest', 'right_of_use_depreciation',
                  'right_of_use_accumulated_depreciation', 'payment_difference_expense', 'payment_difference_revenue',
-                 'cash_discount_granted', 'supplier_rebate', 'customer_down_payment')
+                 'cash_discount_granted', 'supplier_rebate', 'customer_down_payment', 'lease_modification_gain', 'lease_modification_loss')
          OR key ~ '^inventory_(stock|receipt|initial_entry|consumption|scrapping|price_difference|revaluation|difference|cost_of_goods_sold|write_down|write_down_allowance):[0-9A-Z]{1,4}$') NOT VALID;
 
 -- A run is computed, then posted, then reversed by the company's next

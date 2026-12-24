@@ -150,13 +150,15 @@ func returnsFormOf(full bool) ReturnsForm {
 func memoRequestsList() MemoRequestsList {
 	row := func(number, memo string, status Label) MemoRequestsRow {
 		return MemoRequestsRow{Path: CreditRequestPath(number), Number: number, Company: "2000 Acme GmbH", BillingDoc: "BD1", Memo: memo,
-			Customer: PartyName{Number: "BP7", Name: "Northwind"}, Date: day, Amount: Money{Amount: "10.00", Currency: "EUR"}, Status: status}
+			Customer: PartyName{Number: "BP7", Name: "Northwind"}, Date: day, Amount: Money{Amount: "10.00", Currency: "EUR"}, Status: status,
+			Kind: Label{Key: i18n.MemoRequestsKindCredit}}
 	}
 	rows := []MemoRequestsRow{row("CR1", "", Label{Key: i18n.MemoRequestsStatusOpen}), row("CR2", "", Label{Key: i18n.MemoRequestsStatusApproved}),
 		row("CR3", "", Label{Key: i18n.MemoRequestsStatusRejected}), row("CR4", "CI9", Label{Key: i18n.MemoRequestsStatusPosted}), row("CR5", "", Label{Raw: "frozen"}),
 		row("DR6", "DM1", Label{Key: i18n.MemoRequestsStatusCancelled})}
 	rows[1].Returns = "RO1"
-	rows[5].Debit, rows[5].BillingDoc = true, ""
+	rows[4].Kind = Label{Raw: "barter"}
+	rows[5].Kind, rows[5].BillingDoc = Label{Key: i18n.MemoRequestsKindDebit}, ""
 	return MemoRequestsList{Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: MemoRequestsPath, Current: true}}, Companies: []Option{{Value: "c1", Text: "Acme"}},
 		More: MemoRequestsPath + "?page=t2", Billing: "/sales/billing?status=posted", Rows: rows}
 }
@@ -217,10 +219,42 @@ func TestMemoRequestDebit(t *testing.T) {
 		t.Error("the debit memo request's page is titled a credit memo request")
 	}
 	list := markupOf(t, locale(t), Credits(signedIn(), memoRequestsList()))
-	for _, want := range []string{"Debit memo", "Credit memo"} {
+	for _, want := range []string{"Debit memo", "Credit memo", "barter"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list lacks the kind %q", want)
 		}
+	}
+}
+
+// TestMemoRequestWords: an approved debit memo request posts a debit memo
+// and says so, a posted one names its debit memo, and a credit without a
+// billing document takes its tax from its items' codes (V302, V303).
+func TestMemoRequestWords(t *testing.T) {
+	approved := debitRequestPage()
+	approved.Status = Label{Key: i18n.MemoRequestsStatusApproved}
+	approved.Post = &MemoRequestsAction{Action: "/p", CSRF: "c", ETag: `"2"`, Key: "k"}
+	got := markupOf(t, locale(t), CreditRequest(signedIn(), approved))
+	for _, want := range []string{"Post the debit memo", "posts the customer debit memo", "posting it enters the customer debit memo"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("an approved debit memo request: lacks %q", want)
+		}
+	}
+	posted := debitRequestPage()
+	posted.Status, posted.Memo = Label{Key: i18n.MemoRequestsStatusPosted}, "DM1"
+	got = markupOf(t, locale(t), CreditRequest(signedIn(), posted))
+	for _, want := range []string{"Posted as the debit memo below", "Debit memo"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a posted debit memo request: lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "credit memo") {
+		t.Error("a posted debit memo request: names a credit memo")
+	}
+	own := debitRequestPage()
+	own.Debit, own.Status, own.Post = false, Label{Key: i18n.MemoRequestsStatusApproved}, approved.Post
+	got = markupOf(t, locale(t), CreditRequest(signedIn(), own))
+	if !strings.Contains(got, "at each item&#39;s tax code") || strings.Contains(got, "billing document&#39;s codes") {
+		t.Error("a credit without a billing document: its posting hint does not take the tax from the items' codes")
 	}
 }
 

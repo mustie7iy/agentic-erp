@@ -76,7 +76,9 @@ var memoRequestsScreens = func() map[string][]Operation {
 var (
 	memoRequestsStatuses = map[string]i18n.Key{"open": i18n.MemoRequestsStatusOpen, "approved": i18n.MemoRequestsStatusApproved,
 		"rejected": i18n.MemoRequestsStatusRejected, "posted": i18n.MemoRequestsStatusPosted, "cancelled": i18n.MemoRequestsStatusCancelled}
-	memoRequestsTabs = []string{"", "open", "approved", "posted", "rejected"}
+	memoRequestsTabs = []string{"", "open", "approved", "posted", "rejected", "cancelled"}
+	// memoRequestsKinds name a request's kind (V302); an unknown one shows as sent.
+	memoRequestsKinds = map[string]i18n.Key{"credit_memo": i18n.MemoRequestsKindCredit, memoRequestDebit: i18n.MemoRequestsKindDebit}
 )
 
 // creditRequestPath is a request's page.
@@ -135,7 +137,7 @@ func memoRequestsRows(items []gen.CreditMemoRequest) []ui.MemoRequestsRow {
 		out = append(out, ui.MemoRequestsRow{Path: creditRequestPath(c.ID), Number: c.DocumentNumber, Company: codeName(c.CompanyCode, c.CompanyName),
 			BillingDoc: c.BillingDocumentNumber.Or(""), Returns: c.ReturnsOrderNumber.Or(""), Memo: c.CustomerInvoiceNumber.Or(""),
 			Customer: ui.PartyName{Number: c.CustomerNumber, Name: c.CustomerName}, Date: c.RequestDate, Amount: moneyOf(c.NetAmount),
-			Status: labelOf(memoRequestsStatuses, c.Status), Debit: c.Kind == memoRequestDebit})
+			Status: labelOf(memoRequestsStatuses, c.Status), Kind: labelOf(memoRequestsKinds, c.Kind)})
 	}
 	return out
 }

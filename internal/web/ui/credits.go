@@ -73,7 +73,7 @@ type MemoRequestsRow struct {
 	Date                                             time.Time
 	Amount                                           Money
 	Status                                           Label
-	Debit                                            bool // a debit memo request (V302)
+	Kind                                             Label // a credit or a debit memo request (V302)
 }
 
 // Credits is the requests' list (ADR-0085), the latest first.
@@ -96,23 +96,15 @@ func memoRequestsTable(l MemoRequestsList) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.MemoRequestsTitle),
 		Columns: columns([]i18n.Key{i18n.MemoRequestsNumber, i18n.MemoRequestsDate, i18n.BillingCustomer, i18n.ReturnsBillingDoc, i18n.MemoRequestsReturnsOrder,
-			i18n.InvoiceCompany, i18n.BillingAmount, i18n.PeriodStatus, i18n.MemoRequestsKind, i18n.MemoRequestsMemo}, i18n.BillingAmount),
+			i18n.InvoiceCompany, i18n.BillingAmount, i18n.PeriodStatus, i18n.MemoRequestsKind, i18n.MemoRequestsMemoColumn}, i18n.BillingAmount),
 		Empty:      ds.Empty{Icon: "receipt-money", Title: ds.M(i18n.MemoRequestsEmpty), Body: ds.M(i18n.MemoRequestsEmptyBody)},
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), partyCell(r.Customer),
-			code(r.BillingDoc), code(r.Returns), ds.Data(r.Company), money(r.Amount), memoRequestsStatus(r.Status), ds.M(memoRequestsKind(r.Debit)), code(r.Memo)}})
+			code(r.BillingDoc), code(r.Returns), ds.Data(r.Company), money(r.Amount), memoRequestsStatus(r.Status), labelText(r.Kind), code(r.Memo)}})
 	}
 	return t
-}
-
-// memoRequestsKind names a request's kind: a credit or a debit memo (V302).
-func memoRequestsKind(debit bool) i18n.Key {
-	if debit {
-		return i18n.MemoRequestsKindDebit
-	}
-	return i18n.MemoRequestsKindCredit
 }
 
 // memoRequestsStatus is a request's status in words.
@@ -120,7 +112,8 @@ func memoRequestsStatus(l Label) ds.Tag {
 	return labelTag(l, memoRequestsTones[l.Key])
 }
 
-// memoRequestsTones are the tones of the statuses that are not neutral.
+// memoRequestsTones are the tones of the statuses that are not neutral
+// (a cancelled request's, like an unknown one's, is).
 var memoRequestsTones = map[i18n.Key]string{i18n.MemoRequestsStatusOpen: ds.Warning, i18n.MemoRequestsStatusApproved: ds.Info,
 	i18n.MemoRequestsStatusPosted: ds.Success, i18n.MemoRequestsStatusRejected: ds.Danger}
 
