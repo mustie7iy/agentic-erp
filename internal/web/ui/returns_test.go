@@ -188,9 +188,18 @@ func memoRequestsFormOf(byAmount bool) MemoRequestsForm {
 	}
 	r := refusal()
 	f.Reason, f.ReasonError, f.LinesError, f.Refusal = "Goodwill", i18n.BillingReasonTooLong, i18n.ReturnsLinesNone, &r
-	f.Lines = []ReturnsFormLine{{No: 1, Key: "BRACKET-M8", Description: "Bracket", Unit: "EUR", Amount: "25.03", Credited: "5.00", Quantity: "x",
+	f.Lines = []ReturnsFormLine{{No: 1, Key: "BRACKET-M8", Description: "Bracket", Unit: "EUR", Amount: "25.03", Credited: "5.00", CreditedCurrency: "USD", Quantity: "x",
 		Error: i18n.ReturnsQuantityInvalid}}
 	return f
+}
+
+// TestMemoRequestLineCredited: a line of the request's form names what
+// was credited already with that amount's own currency.
+func TestMemoRequestLineCredited(t *testing.T) {
+	got := markupOf(t, locale(t), NewMemoRequests(signedIn(), memoRequestsFormOf(true)))
+	if !strings.Contains(got, "credited: 5.00 USD") {
+		t.Errorf("the line: got no %q in %s", "credited: 5.00 USD", got)
+	}
 }
 
 // TestReturnsPaths: the addresses carry what they name.

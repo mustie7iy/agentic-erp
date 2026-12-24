@@ -172,7 +172,7 @@ func (s *Server) showMemoRequestsForm(w http.ResponseWriter, r *http.Request, p 
 		f.Billing = billingView(*doc, m)
 		for _, it := range doc.Items {
 			f.Lines = append(f.Lines, ui.ReturnsFormLine{No: it.ItemNo, Key: it.ItemKey.Or(""), Description: it.Description, Unit: doc.Currency,
-				Amount: it.NetAmount.Amount, Credited: it.CreditedAmount.Amount, Quantity: t.quantity[it.ItemNo], Error: t.errs[it.ItemNo]})
+				Amount: it.NetAmount.Amount, Credited: it.CreditedAmount.Amount, CreditedCurrency: it.CreditedAmount.Currency, Quantity: t.quantity[it.ItemNo], Error: t.errs[it.ItemNo]})
 		}
 	}
 	s.render(w, r, status, ui.NewMemoRequests(page, f))

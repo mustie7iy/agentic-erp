@@ -11906,7 +11906,7 @@
   "credits.byreturns.hint": "La demande crédite ce que la commande de retour a reçu et qu'aucune demande ne crédite encore, au montant facturé de ces quantités.",
   "credits.line.amount": "Montant net crédité",
   "credits.lines.hint": "Saisissez le montant net crédité de chaque article, dans la devise du document; laissez les autres vides. Avec les demandes antérieures, il ne dépasse pas le montant facturé de l'article.",
-  "credits.line.billed": "%d %s (facturé : %s %s, crédité : %s)",
+  "credits.line.billed": "%d %s (facturé : %s %s, crédité : %s %s)",
   "credits.new.title": "Demander un crédit",
   "credits.new.lead": "Demande de créditer le client d'un document de facturation comptabilisé. Rien n'est comptabilisé avant que la demande soit approuvée et comptabilisée en note de crédit.",
   "credits.new.section": "La demande",

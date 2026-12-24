@@ -11906,7 +11906,7 @@
   "credits.byreturns.hint": "The request credits what the returns order received and no request credits yet, at the billed amount of those quantities.",
   "credits.line.amount": "Net amount credited",
   "credits.lines.hint": "Enter the net amount credited of each item, in the document's currency; leave the others empty. Together with earlier requests it is at most the item's billed amount.",
-  "credits.line.billed": "%d %s (billed: %s %s, credited: %s)",
+  "credits.line.billed": "%d %s (billed: %s %s, credited: %s %s)",
   "credits.new.title": "Request a credit",
   "credits.new.lead": "Asks to credit the customer of a posted billing document. Nothing is posted until the request is approved and posted as a credit memo.",
   "credits.new.section": "The request",
