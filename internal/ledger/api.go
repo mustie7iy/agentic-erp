@@ -336,9 +336,9 @@ func (e *Endpoints) ListJournalEntries(ctx context.Context, params gen.ListJourn
 	if pageIndexServes(params) {
 		pageSQL = ks.FirstRowsSQL
 	}
-	page, args := pageSQL(`SELECT e.* FROM ledger.journal_entry e WHERE ($1 OR e.legal_entity_id = ANY($2))`+where,
+	pageQuery, args := pageSQL(`SELECT e.* FROM ledger.journal_entry e WHERE ($1 OR e.legal_entity_id = ANY($2))`+where,
 		append([]any{access.All, access.IDs}, args...))
-	rows, _ := tx.Query(ctx, entryColumns+` FROM (`+page+`) e`+entryJoins+` ORDER BY `+ks.Order(), args...)
+	rows, _ := tx.Query(ctx, entryColumns+` FROM (`+pageQuery+`) e`+entryJoins+` ORDER BY `+ks.Order(), args...)
 	entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) { return scanEntry(r) })
 	if err != nil {
 		return nil, fmt.Errorf("ledger: list journal entries: %w", err)
