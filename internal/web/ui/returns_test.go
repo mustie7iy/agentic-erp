@@ -151,14 +151,14 @@ func memoRequestsList() MemoRequestsList {
 	row := func(number, memo string, status Label) MemoRequestsRow {
 		return MemoRequestsRow{Path: CreditRequestPath(number), Number: number, Company: "2000 Acme GmbH", BillingDoc: "BD1", Memo: memo,
 			Customer: PartyName{Number: "BP7", Name: "Northwind"}, Date: day, Amount: Money{Amount: "10.00", Currency: "EUR"}, Status: status,
-			Kind: Label{Key: i18n.MemoRequestsKindCredit}}
+			Kind: Label{Key: i18n.MemoRequestsKindCM}}
 	}
 	rows := []MemoRequestsRow{row("CR1", "", Label{Key: i18n.MemoRequestsStatusOpen}), row("CR2", "", Label{Key: i18n.MemoRequestsStatusApproved}),
 		row("CR3", "", Label{Key: i18n.MemoRequestsStatusRejected}), row("CR4", "CI9", Label{Key: i18n.MemoRequestsStatusPosted}), row("CR5", "", Label{Raw: "frozen"}),
 		row("DR6", "DM1", Label{Key: i18n.MemoRequestsStatusCancelled})}
 	rows[1].Returns = "RO1"
 	rows[4].Kind = Label{Raw: "barter"}
-	rows[5].Kind, rows[5].BillingDoc = Label{Key: i18n.MemoRequestsKindDebit}, ""
+	rows[5].Kind, rows[5].BillingDoc = Label{Key: i18n.MemoRequestsKindDM}, ""
 	return MemoRequestsList{Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: MemoRequestsPath, Current: true}}, Companies: []Option{{Value: "c1", Text: "Acme"}},
 		More: MemoRequestsPath + "?page=t2", Billing: "/sales/billing?status=posted", Rows: rows}
 }

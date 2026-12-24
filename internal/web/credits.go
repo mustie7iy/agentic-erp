@@ -78,7 +78,7 @@ var (
 		"rejected": i18n.MemoRequestsStatusRejected, "posted": i18n.MemoRequestsStatusPosted, "cancelled": i18n.MemoRequestsStatusCancelled}
 	memoRequestsTabs = []string{"", "open", "approved", "posted", "rejected", "cancelled"}
 	// memoRequestsKinds name a request's kind (V302); an unknown one shows as sent.
-	memoRequestsKinds = map[string]i18n.Key{"credit_memo": i18n.MemoRequestsKindCredit, memoRequestDebit: i18n.MemoRequestsKindDebit}
+	memoRequestsKinds = map[string]i18n.Key{"credit_memo": i18n.MemoRequestsKindCM, memoRequestDebit: i18n.MemoRequestsKindDM}
 )
 
 // creditRequestPath is a request's page.
