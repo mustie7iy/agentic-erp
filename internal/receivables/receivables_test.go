@@ -100,7 +100,13 @@ func setup(t *testing.T) env { t.Helper(); return setupRounding(t, "") }
 
 func setupRounding(t *testing.T, rounding string) env {
 	t.Helper()
-	f := fixture.NewWith(t, nil, outputCodes(rounding), perms...)
+	return setupWith(t, outputCodes(rounding))
+}
+
+// setupWith is setup on the configuration configure gives.
+func setupWith(t *testing.T, configure func(*config.Config)) env {
+	t.Helper()
+	f := fixture.NewWith(t, nil, configure, perms...)
 	e := env{Env: f, revenue: f.Account(t, "2000", "400000"), other: f.Account(t, "2000", "530000"), receivable: f.Account(t, "2000", "120000"),
 		tax: f.Account(t, "2000", "230000"), bank: f.Account(t, "2000", "102000"), incoming: f.Account(t, "2000", "103000")}
 	e.customer = e.partner(t, "BP70000001", "Northwind Traders", "active", "customer")

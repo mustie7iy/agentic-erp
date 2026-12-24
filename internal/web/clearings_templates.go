@@ -31,7 +31,7 @@ var (
 	templateTabs        = []string{"", "active", "retired"}
 	templateFrequencies = map[string]i18n.Key{"monthly": i18n.ClearingFrequencyMonthly, "quarterly": i18n.ClearingFrequencyQuarterly,
 		"yearly": i18n.ClearingFrequencyYearly}
-	templateDone = map[string]i18n.Key{"retired": i18n.ClearingDoneRetired}
+	templateDone = map[string]i18n.Key{"retired": i18n.ClearingDoneRetired, "changed": i18n.TemplateDoneChanged, "saved": i18n.TemplateDoneSaved}
 )
 
 // templatePath is a template's page.
@@ -124,6 +124,7 @@ func (s *Server) templateDoc(w http.ResponseWriter, r *http.Request, p *person) 
 type templateTyped struct {
 	posting, docDate, reference    string
 	postingErr, docDateErr, refErr i18n.Key
+	change                         *templateChange // the template's change sent
 }
 
 // showTemplate reads the template and renders its page with status: the
@@ -164,6 +165,7 @@ func (s *Server) showTemplate(w http.ResponseWriter, r *http.Request, p *person,
 			tp.Why = i18n.ClearingRetireOthers
 		} else {
 			tp.Retire = &ui.TemplateRetireForm{Action: templatePath(id) + "/" + ui.TemplateRetire, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
+			tp.Change = templateChangeOf(et, id, p, tag, t.change)
 		}
 	}
 	s.render(w, r, status, ui.Template(s.page(i18n.ClearingTemplateTitle, ui.TemplatesPath, p, m), tp))

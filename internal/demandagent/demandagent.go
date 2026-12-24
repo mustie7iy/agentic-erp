@@ -87,9 +87,9 @@ var Never = []string{
 	"createSalesOrder", "captureSalesOrder", "createSalesOrderUpload", "confirmSalesOrder", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock", "changeSalesOrder",
 	"cancelSalesOrder", "withdrawSalesOrderItemRejection", "confirmSalesDelivery", "createOutboundDelivery", "pickOutboundDelivery", "releaseOutboundDeliveryTradeComplianceBlock",
 	"confirmOutboundDeliveryProofOfDelivery", "closeOutboundDeliveryShort", "cancelOutboundDelivery",
-	"createReturnsOrder", "confirmReturnsOrder", "confirmReturnReceipt",
+	"createReturnsOrder", "confirmReturnsOrder", "confirmReturnReceipt", "reverseReturnReceipt",
 	"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
-	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",
+	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder", "setPurchaseOrderItemDeliveryCompleted",
 	"createPurchaseOrderChange", "updatePurchaseOrderChange", "cancelPurchaseOrderChange", "submitPurchaseOrderChange",
 	"createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "withdrawRfqAward", "createScheduleLine", "updateScheduleLine", "deleteScheduleLine", "callOffScheduleLine", "createGrIrClearing",
 	"startMrpRun", "createMaterialPlan", "updateMaterialPlan", "createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan"}

@@ -136,7 +136,12 @@ func TestExploreShows(t *testing.T) {
 			"2026-08, 2026-09", "Moving average", "An arithmetic projection.", "erp-chart"}},
 		"forecast bars": {exploreForecastPage(exploreForecastOf(false)), []string{"Type a whole number from 1 to 36.", "(5)", "c-neg"}},
 		"process": {exploreProcessPage(exploreProcessOf(true)), []string{"Enter invoice", "Audit invoice", "1 d 1 h", "1 h 2 min", "42 s", "No activity yet",
-			"Enter invoice → Post invoice", "50.00%", "The ten most frequent of 2 paths", `href="/process-maps/event-log.csv?legal_entity_id=1"`}},
+			"Enter invoice → Post invoice", "50.00%", "The ten most frequent of 2 paths", `href="/process-maps/event-log.csv?legal_entity_id=1"`,
+			"Cases at each step of the most frequent variant", `aria-label="Enter invoice: 2 · 100.0%"`, `aria-label="Post invoice: 0 · 0.0%"`}},
+		"process repeats a step": {exploreProcessPage(ExploreProcess{Map: &ExploreProcessMap{Activities: []ExploreActivity{{Name: Label{Raw: "A"}, Cases: 4},
+			{Name: Label{Raw: "B"}, Cases: 3}}, Paths: []ExploreVariant{{Activities: []Label{{Raw: "A"}, {Raw: "B"}, {Raw: "A"}}}}}}),
+			[]string{`aria-label="B: 3 · 75.0%"`, "<td>B</td><td"}},
+		"process without variants": {exploreProcessPage(ExploreProcess{Map: &ExploreProcessMap{}}), []string{"Activities"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := markup(t, tc.c)

@@ -31,6 +31,7 @@ func ArInvoicePath(id string) string { return ArInvoicesPath + "/" + id }
 const (
 	ArInvoicePost            = "post"
 	ArInvoiceReverse         = "reverse"
+	ArInvoiceCancel          = "cancel"
 	ArInvoiceEInvoice        = "e-invoice"
 	ArInvoiceEInvoiceSend    = "e-invoice/send"
 	ArInvoiceEInvoiceContent = "e-invoice/content"
@@ -116,6 +117,7 @@ type ArInvoicePage struct {
 	Reversal, ReversalPath   string
 	ReversalDate             *time.Time
 	ReversalReason           string
+	CancellationReason       string
 	Items                    []ArInvoiceItem
 	Memos, NewMemo           string // the credit memos naming the invoice; the form of one
 	Audit                    string
@@ -123,7 +125,13 @@ type ArInvoicePage struct {
 	Refusal                  *Refusal
 	Post                     *ArInvoicePostForm
 	Reverse                  *ArInvoiceReverseForm
+	Cancel                   *ArInvoiceCancelForm
+	Refund                   *RefundOffer     // a posted credit memo's refund (V015)
 	EInvoice                 *ArEInvoicePanel // nil: not shown
+	// Lane scrcoll: a posted memo's refund and a written-off invoice's bad
+	// debt relief, the draft's change and the invoice's reliefs.
+	More          []ArAction
+	Edit, Reliefs string
 }
 
 // ArInvoiceItem is an item of the document, its tax as the API calculated
@@ -146,6 +154,12 @@ type ArInvoicePostForm struct {
 type ArInvoiceReverseForm struct {
 	Action, CSRF, ETag, Key, Reason, Date string
 	ReasonError, DateError                i18n.Key
+}
+
+// ArInvoiceCancelForm cancels a draft a person entered, with a reason.
+type ArInvoiceCancelForm struct {
+	Action, CSRF, ETag, Key, Reason string
+	ReasonError                     i18n.Key
 }
 
 // ArEInvoicePanel is the document's e-invoice: the one rendered (nil:
@@ -232,6 +246,16 @@ type ArInvoiceForm struct {
 	Accounts   []Option
 	CanAdd     bool
 	Refusal    *Refusal
+	// Edit is the draft the form changes (lane scrcoll,
+	// updateCustomerInvoice); nil: the form enters a new document.
+	Edit *ArInvoiceDraft
+}
+
+// ArInvoiceDraft is the draft a form changes: its number, its ETag, and
+// its company, kind and customer, which do not change, shown and sent.
+type ArInvoiceDraft struct {
+	Number, ETag, Company, CompanyName string // Company: its id
+	Kind                               Label
 }
 
 // ArInvoiceLine is a line as typed, each field's error by its name, and

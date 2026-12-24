@@ -90,3 +90,15 @@ func TestShareOut(t *testing.T) {
 		})
 	}
 }
+
+// TestFraction: a × b ÷ c exactly, a negative part included.
+func TestFraction(t *testing.T) {
+	for _, c := range []struct {
+		a, b, c Minor
+		want    string
+	}{{11900, 1000, 13900, "119000/139"}, {-500, 1000, 13900, "-5000/139"}} {
+		if got := Fraction(c.a, c.b, c.c).String(); got != c.want {
+			t.Errorf("Fraction(%d, %d, %d): got %s, want %s", c.a, c.b, c.c, got, c.want)
+		}
+	}
+}

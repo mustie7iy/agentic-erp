@@ -71,6 +71,8 @@ func TestCoReportsAgainstTheAPI(t *testing.T) {
 		{"GET /center-balances/profit-centers", "/center-balances/profit-centers" + q, []string{"PC1"}},
 		{"GET /margin-report", "/margin-report" + q, []string{"Margin"}},
 		{"GET /profitability", "/profitability" + q, []string{"Profitability"}},
+		{"GET /segment-margin", "/segment-margin" + q, []string{"Contribution margin by segment"}},
+		{"GET /margin-levels", "/margin-levels" + q, []string{"Margin levels", "Period result"}},
 	} {
 		r := b.get(tc.path)
 		status(t, tc.path, r, http.StatusOK)

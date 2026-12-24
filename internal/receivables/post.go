@@ -153,13 +153,17 @@ func (e *Endpoints) posting(ctx context.Context, le tenancy.Entity, v Invoice, c
 	lines = append(lines, ledger.PostingLine{AccountID: customer.ReconciliationID, Amount: signed(v, v.Gross), PartnerID: &v.CustomerID, Text: &text})
 	for _, it := range v.Items {
 		lines = append(lines, ledger.PostingLine{AccountID: it.AccountID, Amount: -signed(v, it.Net), TaxCode: it.TaxCode,
-			TaxJurisdiction: it.TaxJurisdiction, Text: it.Description, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID})
+			TaxJurisdiction: it.TaxJurisdiction, Text: it.Description, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID,
+			Profitability: &ledger.Characteristics{CustomerID: &v.CustomerID, ItemKey: it.ItemKey}})
 	}
-	// The invoice date is the tax date (ADR-0063 §4): the ledger derives the
-	// entry's tax items from its lines at that date's rates and holds the
-	// tax lines to them (ADR-0049 §7).
+	// The tax date, the invoice date unless its source document gave a
+	// date of supply (ADR-0063 §4, ADR-0067 As built V294): the ledger
+	// derives the entry's tax items from its lines at that date's rates and
+	// holds the tax lines to them (ADR-0049 §7). It is the document's, not
+	// a person's choice, so a date in a period a return already reports
+	// makes a late item of that period (ADR-0049 P7), as an invoice's does.
 	return ledger.Posting{LegalEntityID: v.LegalEntityID, DocumentType: documentType, DocumentDate: v.InvoiceDate, PostingDate: date,
-		TaxDate: &v.InvoiceDate, Currency: v.Currency, Reference: &v.DocumentNumber, HeaderText: &text, SourceContext: "receivables",
+		TaxDate: &v.TaxDate, Currency: v.Currency, Reference: &v.DocumentNumber, HeaderText: &text, SourceContext: "receivables",
 		SourceDocumentID: v.ID, Lines: append(lines, taxLines...), Terms: terms}, nil
 }
 
@@ -197,7 +201,7 @@ func (e *Endpoints) invoiceTerms(ctx context.Context, v Invoice, customer partne
 // taxLines credit the invoice's output tax, or debit a credit memo's: one
 // line per code, jurisdiction and component with tax, on the component's
 // account with the code and the jurisdiction (taxGroups). The tax is calculated again as
-// it was when the invoice was entered, on the invoice date; when the
+// it was when the invoice was entered, on its tax date; when the
 // codes no longer give the tax entered (a rate recorded or withdrawn for
 // the date since), the invoice is refused, 409 receivables.tax_changed: a
 // draft is not changed in the first version, so it is entered again. A
@@ -207,7 +211,7 @@ func (e *Endpoints) invoiceTerms(ctx context.Context, v Invoice, customer partne
 // A reverse-charge supply posts only to a registered customer
 // (registeredRecipient), checked on the codes read here.
 func (e *Endpoints) taxLines(ctx context.Context, le tenancy.Entity, v Invoice, customer partner.Customer) ([]ledger.PostingLine, error) {
-	c, err := e.calculate(ctx, le, v.Currency, v.InvoiceDate, v.Items)
+	c, err := e.calculate(ctx, le, v.Currency, v.TaxDate, v.Items)
 	if err != nil {
 		return nil, err
 	}

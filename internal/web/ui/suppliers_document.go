@@ -35,6 +35,9 @@ func supplierDocument(sp SupplierPage) ds.DocumentPage {
 			Body: ds.Group(ds.M(i18n.SupplierDataBlocked), ds.Value(" "), ds.Date(sp.DataBlocked.UTC()))})
 	}
 	var body []templ.Component
+	if links := partnerLinks(sp); len(links) > 0 {
+		body = append(body, ds.Toolbar{Start: ds.Group(links...)})
+	}
 	if sp.Action != nil {
 		body = append(body, ds.Decisions{Label: ds.M(i18n.SupplierActionsTitle), Forms: []ds.ActionForm{supplierActionForm(*sp.Action)}})
 	}
@@ -226,7 +229,7 @@ func supplierAccounts(sp SupplierPage) templ.Component {
 		Pagination: ds.Pagination{Next: sp.AccountsMore},
 	}
 	for _, a := range sp.Accounts {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(Masked(a.Last4)), labelMsg(a.Scheme), supplierBank(a), code(a.Country),
+		t.Rows = append(t.Rows, ds.Row{Href: a.Path, Cells: []templ.Component{ds.Code(Masked(a.Last4)), labelMsg(a.Scheme), supplierBank(a), code(a.Country),
 			ds.Data(a.Holder), labelMsg(a.Purpose), ds.Date(a.From), until(a.To)}})
 	}
 	return t
@@ -309,4 +312,20 @@ func changeWarnings(c SupplierChange) ds.Message {
 			Value: ds.Group(ds.Link{Label: ds.Raw(d.Number), Href: d.Path, Code: true}, ds.Value(" "), ds.Data(d.Name), ds.Value(" "), labels(d.Matched))})
 	}
 	return ds.Message{Tone: ds.Warning, Title: ds.M(i18n.SupplierChangeWarnings, c.Number), Body: ds.Facts{Rows: true, Items: facts}}
+}
+
+// partnerLinks are the ways to the partner's other pages the person may
+// open: its personal data, a new bank account's request and the request
+// of a change of its master data.
+func partnerLinks(sp SupplierPage) []templ.Component {
+	var out []templ.Component
+	for _, l := range []struct {
+		path string
+		text i18n.Key
+	}{{sp.Change, i18n.PartnerChangeLink}, {sp.NewAccount, i18n.BankChangeLink}, {sp.Privacy, i18n.PrivacyTitle}} {
+		if l.path != "" {
+			out = append(out, ds.Button{Label: ds.M(l.text), Href: l.path})
+		}
+	}
+	return out
 }

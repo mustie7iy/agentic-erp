@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -50,6 +51,7 @@ type CoReportMarginPage struct {
 // rows as a chart.
 func CoReportMarginReport(s Shell, pg CoReportMarginPage) templ.Component {
 	p := ds.ListPage{Header: coReportHeader(i18n.CoReportMarginTitle, i18n.CoReportMarginLead, nil, "", nil), Filters: coReportFilterBar(pg.Filters)}
+	p.Header.Actions = coLevelsLink("co-node-levels", i18n.CoLevelsNodesTitle, NodeLevelsPath, pg.Filters.Keep)
 	if n := coReportNotice(pg.State); n != nil {
 		p.Notice = n
 		return Screen(s, p)
@@ -161,6 +163,7 @@ type CoReportProfitPage struct {
 // margin by customer and item key over regular periods of a fiscal year.
 func CoReportProfitabilityReport(s Shell, pg CoReportProfitPage) templ.Component {
 	p := ds.ListPage{Header: coReportHeader(i18n.CoReportProfitTitle, i18n.CoReportProfitLead, nil, "", nil), Filters: coReportFilterBar(pg.Filters)}
+	p.Header.Actions = coLevelsLink("co-segment-levels", i18n.CoLevelsSegmentsTitle, SegmentLevelsPath, pg.Filters.Keep)
 	if n := coReportNotice(pg.State); n != nil {
 		p.Notice = n
 		return Screen(s, p)
@@ -172,11 +175,36 @@ func CoReportProfitabilityReport(s Shell, pg CoReportProfitPage) templ.Component
 	p.Header.Facts = coReportFacts(pg.Filters)
 	p.Header.Facts.Items = append(p.Header.Facts.Items, ds.Fact{Label: ds.M(i18n.CoReportDates), Value: ds.M(i18n.CoReportDateRange,
 		r.DateFrom.Format(time.DateOnly), r.DateTo.Format(time.DateOnly))}, ds.Fact{Label: ds.M(i18n.CoReportCurrency), Value: ds.Code(r.Currency)})
+	var notices []templ.Component
 	if r.Foreign > 0 {
-		p.Notice = ds.Message{Title: ds.M(i18n.CoReportForeign, r.Foreign), Body: ds.M(i18n.CoReportForeignBody)}
+		notices = append(notices, ds.Message{Title: ds.M(i18n.CoReportForeign, r.Foreign), Body: ds.M(i18n.CoReportForeignBody)})
 	}
+	p.Notice = ds.Group(append(notices, coReportProfitScatter(*r))...)
 	p.Table = coReportProfitTable(*r, pg.More)
 	return Screen(s, p)
+}
+
+// coReportProfitScatter places each of the page's segments by its net
+// revenue across and its margin up (PO 11 Dec 2026, the design system's
+// complex charts): the segments that sell much at a thin margin, or at a
+// loss, stand apart from the rest, which a column of margins does not
+// show. A segment is its customer's number and name and its item key; it
+// stands at its amounts' whole units, the exact amounts in its tooltip
+// and the table.
+func coReportProfitScatter(r CoReportProfitability) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		c := ds.Scatter{Title: ds.M(i18n.CoReportProfitChart, r.Currency), Sub: ds.M(i18n.CoReportProfitChartSub), Category: ds.M(i18n.CoReportSegment),
+			X: ds.M(i18n.CoReportNet), Y: ds.M(i18n.CoReportMargin)}
+		for _, s := range r.Rows {
+			key := ds.M(i18n.CoReportNoItemKey).String(ctx)
+			if s.ItemKey != "" {
+				key = s.ItemKey
+			}
+			c.Points = append(c.Points, ds.ScatterPoint{Label: strings.TrimSpace(s.Number+" "+s.Name) + " · " + key, X: wholeUnits(s.Net.Amount),
+				Y: wholeUnits(s.Margin.Amount), ExactX: money(s.Net), ExactY: money(s.Margin)})
+		}
+		return c.Render(ctx, w)
+	})
 }
 
 // coReportProfitTable is a page of the segments, the totals of the whole

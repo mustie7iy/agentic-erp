@@ -55,7 +55,8 @@ var (
 	resolutions    = map[string]i18n.Key{"credit_memo": i18n.CollectionCreditMemoResolution, "write_off": i18n.CollectionWriteOff}
 	memoStatuses   = map[string]i18n.Key{"posted": i18n.CollectionMemoPosted, "reversed": i18n.CollectionMemoReversed}
 	collectionDone = map[string]i18n.Key{"started": i18n.CollectionDoneStarted, "confirmed": i18n.CollectionDoneConfirmed,
-		"cancelled": i18n.CollectionDoneCancelled, "resolved": i18n.CollectionDoneResolved, "closed": i18n.CollectionDoneClosed}
+		"cancelled": i18n.CollectionDoneCancelled, "resolved": i18n.CollectionDoneResolved, "closed": i18n.CollectionDoneClosed,
+		"opened": i18n.ShortDisputeDone}
 )
 
 // collectionRoutes routes the lane's pages; routes.go's screenRoutes calls it.
@@ -76,7 +77,8 @@ func (s *Server) collectionRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opDunningList = []Operation{opMe, opCompanies, opToday, {ID: "listDunningRuns", HiddenBy: permReadDunning}}
 	opDunningRun  = []Operation{opMe, {ID: "getDunningRun", HiddenBy: permReadDunning}, {ID: "listDunningNotices", HiddenBy: permReadDunning}}
-	opDispute     = []Operation{opMe, {ID: "getDisputeCase", HiddenBy: permReadDisputes}}
+	// A case's page reads the people its assignee is chosen among (lane scrcoll).
+	opDispute = []Operation{opMe, {ID: "getDisputeCase", HiddenBy: permReadDisputes}, {ID: "listPrincipals", HiddenBy: permReadAccess}, opNames}
 )
 
 // collectionScreens are the operations each of the lane's routes calls, by its
@@ -129,7 +131,7 @@ func (s *Server) collectionWorklist(w http.ResponseWriter, r *http.Request, p *p
 	companies := s.companies(r.Context(), m)
 	company := chosenCompany(q.Get(ui.FieldCompany), companies)
 	v := ui.CollectionWorklist{Companies: companyOptions(companies, company), Company: company, KeyDate: strings.TrimSpace(q.Get(ui.FieldKeyDate)),
-		Collector: q.Get(ui.FieldCollector), Statements: m.may(permReadReceivables)}
+		Collector: q.Get(ui.FieldCollector), Statements: m.may(permReadReceivables), Blocks: m.may(permReadDunning)}
 	if v.KeyDate == "" && company != "" {
 		v.KeyDate = s.today(r.Context(), m, company)
 	}

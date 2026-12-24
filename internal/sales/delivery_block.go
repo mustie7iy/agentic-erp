@@ -14,7 +14,7 @@ import (
 // with the block before and after. While it stands the order takes no
 // delivery: no confirmation (ConfirmDelivery), no outbound delivery
 // (Ship) and no goods issue (Issue), as a credit block holds an order;
-// the database refuses the delivery's record too (000599). The order is
+// the database refuses the delivery's record too (000637). The order is
 // otherwise changed, confirmed, checked for credit and availability,
 // cancelled and billed for what was delivered before, as without one.
 

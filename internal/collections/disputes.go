@@ -3,7 +3,6 @@ package collections
 import (
 	"context"
 	"fmt"
-	"math/big"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,6 +68,10 @@ type Case struct {
 	CreatedBy      uuid.UUID
 	UpdatedAt      time.Time
 	UpdatedBy      uuid.UUID
+	// PaymentID and PaymentNumber are the incoming payment the case was
+	// opened from (V078), or nil.
+	PaymentID     *uuid.UUID
+	PaymentNumber *string
 	// Resolution is how an accepted case was resolved (T86d), nil for
 	// any other case; Items are the case's items by number, from 1.
 	Resolution *Resolution
@@ -78,7 +81,8 @@ type Case struct {
 const caseSelect = `SELECT d.id, d.legal_entity_id, d.customer_id, d.customer_number, d.fiscal_year, d.journal_entry_id, d.line_no, d.document_number,
 		d.reference, d.currency, c.exponent, d.disputed_amount, d.currency_lc, l.exponent, d.disputed_amount_lc, d.reason, d.assignee_id, d.note, d.status,
 		d.close_reason, d.closed_at, d.closed_by, d.version, d.created_at, d.created_by, d.updated_at, d.updated_by,
-		d.resolution, d.accepted_amount, d.accepted_amount_lc, d.posting_date, d.write_off_entry_year, d.write_off_entry_id, d.write_off_entry_number
+		d.resolution, d.accepted_amount, d.accepted_amount_lc, d.posting_date, d.write_off_entry_year, d.write_off_entry_id, d.write_off_entry_number,
+		d.incoming_payment_id, d.incoming_payment_number
 	FROM collections.dispute_case d JOIN ref.currency c ON c.code = d.currency JOIN ref.currency l ON l.code = d.currency_lc`
 
 func scanCase(row pgx.Row) (Case, error) {
@@ -87,7 +91,7 @@ func scanCase(row pgx.Row) (Case, error) {
 	err := row.Scan(&c.ID, &c.LegalEntityID, &c.CustomerID, &c.CustomerNumber, &c.FiscalYear, &c.EntryID, &c.LineNo, &c.DocumentNumber,
 		&c.Reference, &c.Currency, &c.Exponent, &c.Amount, &c.CurrencyLC, &c.ExponentLC, &c.AmountLC, &c.Reason, &c.Assignee, &c.Note, &c.Status,
 		&c.CloseReason, &c.ClosedAt, &c.ClosedBy, &c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy,
-		&r.kind, &r.accepted, &r.acceptedLC, &r.postingDate, &r.entryYear, &r.entryID, &r.entryNumber)
+		&r.kind, &r.accepted, &r.acceptedLC, &r.postingDate, &r.entryYear, &r.entryID, &r.entryNumber, &c.PaymentID, &c.PaymentNumber)
 	c.Resolution = r.resolution()
 	return c, errs.Wrapf(err, "scan dispute case")
 }
@@ -133,6 +137,8 @@ type CaseInput struct {
 	Reason        string
 	Assignee      *uuid.UUID
 	Note          *string
+	// Payment is the short payment the case is opened from (V078), or nil.
+	Payment *CasePayment
 }
 
 // OpenCase opens a dispute case on open customer items of a company the
@@ -214,13 +220,8 @@ func share(it ledger.ReceivableItem, amount money.Minor) money.Minor {
 // shareOf is part of whole's share of lc: lc × part ÷ whole, rounded half
 // away from zero; part is from zero to whole, which is above zero.
 func shareOf(lc, part, whole money.Minor) money.Minor {
-	out, _ := money.Round(ratio(lc, part, whole), 0) // never out of range: at most lc, as part is at most whole
+	out, _ := money.Round(money.Fraction(lc, part, whole), 0) // never out of range: at most lc, as part is at most whole
 	return out
-}
-
-// ratio is a × b ÷ c exactly; c is above zero.
-func ratio(a, b, c money.Minor) *big.Rat {
-	return new(big.Rat).SetFrac(new(big.Int).Mul(big.NewInt(int64(a)), big.NewInt(int64(b))), big.NewInt(int64(c)))
 }
 
 // customerNumber is the business partner number of the item's customer.
@@ -401,7 +402,8 @@ func recordCase(ctx context.Context, action, change string, c Case, le tenancy.E
 	payload := map[string]any{"dispute_case_id": c.ID, "change": change, "legal_entity_id": c.LegalEntityID, "legal_entity_code": le.Code,
 		"customer_id": c.CustomerID, "customer_number": c.CustomerNumber, "fiscal_year": c.FiscalYear, "journal_entry_id": c.EntryID,
 		"line_no": c.LineNo, "document_number": c.DocumentNumber, "disputed_amount": money.EventAmount(c.Amount, c.Currency, c.Exponent),
-		"assignee_id": c.Assignee, "status": c.Status, "status_before": was, "version": c.Version, "items": items, "resolution": resolution}
+		"assignee_id": c.Assignee, "status": c.Status, "status_before": was, "version": c.Version, "items": items, "resolution": resolution,
+		"incoming_payment_id": c.PaymentID, "incoming_payment_number": c.PaymentNumber}
 	detail["status"], detail["status_before"], detail["items"], detail["resolution"] = c.Status, was, items, resolution
 	if err := audit.Record(ctx, action, "collections.dispute_case", c.ID, detail, outbox.Event{Context: "collections", Name: "dispute_case_changed",
 		AggregateType: "collections.dispute_case", AggregateID: c.ID, Payload: payload}); err != nil {

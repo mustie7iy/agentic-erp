@@ -38,16 +38,24 @@ func revRecRunsTable(l RevRecRunList) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.RevRecNavRuns),
 		Columns: columns([]i18n.Key{i18n.RevRecPeriodCol, i18n.InvoiceCompany, i18n.RevRecPosted, i18n.RevRecContracts, i18n.RevRecEntries,
-			i18n.RevRecRevenue, i18n.RevRecAssets, i18n.RevRecLiabilities, i18n.RevRecRunBy}, i18n.RevRecContracts, i18n.RevRecEntries, i18n.RevRecRevenue,
-			i18n.RevRecAssets, i18n.RevRecLiabilities),
+			i18n.RevRecRevenue, i18n.RevRecAssets, i18n.RevRecLiabilities, i18n.RevRecRunBy, i18n.RevRecRunStatus}, i18n.RevRecContracts, i18n.RevRecEntries,
+			i18n.RevRecRevenue, i18n.RevRecAssets, i18n.RevRecLiabilities),
 		Empty:      ds.Empty{Icon: "money-calculator", Title: ds.M(i18n.RevRecRunsEmpty)},
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{settlePeriod(r.Year, r.Period), ds.Code(r.Company), ds.Date(r.Posted),
-			ds.Count(r.Contracts), ds.Count(r.Entries), money(r.Revenue), money(r.Assets), money(r.Liabilities), principal(r.By)}})
+			ds.Count(r.Contracts), ds.Count(r.Entries), money(r.Revenue), money(r.Assets), money(r.Liabilities), principal(r.By), revRecRunState(r.Reversed)}})
 	}
 	return t
+}
+
+// revRecRunState says whether a run is in force or was reversed (V047).
+func revRecRunState(reversed bool) ds.Tag {
+	if reversed {
+		return ds.Tag{Label: ds.M(i18n.RevRecRunReversed)}
+	}
+	return ds.Tag{Label: ds.M(i18n.RevRecRunInForce), Tone: ds.Success}
 }
 
 // RevRecRun is a recognition run on the document template: its totals
@@ -63,7 +71,12 @@ func revRecRunDocument(d RevRecRunDoc) ds.DocumentPage {
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.RevRecNavRuns), Href: RevenueRunsPath}, {Label: title}},
 		Title:      title, Sub: settlePeriod(d.Year, d.Period),
 		Facts: ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceCompany), Value: ds.Code(d.Company)}, {Label: ds.M(i18n.RevRecPosted), Value: ds.Date(d.Posted)},
-			{Label: ds.M(i18n.RevRecRunAt), Value: ds.DateTime(d.At)}, {Label: ds.M(i18n.RevRecRunBy), Value: principal(d.By)}}},
+			{Label: ds.M(i18n.RevRecRunAt), Value: ds.DateTime(d.At)}, {Label: ds.M(i18n.RevRecRunBy), Value: principal(d.By)},
+			{Label: ds.M(i18n.RevRecRunStatus), Value: revRecRunState(d.Reversal != nil)}}},
+	}
+	if r := d.Reversal; r != nil {
+		header.Facts.Items = append(header.Facts.Items, ds.Fact{Label: ds.M(i18n.RevRecRunReversedAt), Value: ds.DateTime(r.At)},
+			ds.Fact{Label: ds.M(i18n.RevRecRunReversedBy), Value: principal(r.By)}, ds.Fact{Label: ds.M(i18n.RevRecRunReversalReason), Value: ds.Excerpt(r.Reason)})
 	}
 	var notice templ.Component
 	if d.Done != "" {
@@ -74,8 +87,29 @@ func revRecRunDocument(d RevRecRunDoc) ds.DocumentPage {
 		{Label: ds.M(i18n.RevRecRecognized), Value: money(d.Recognized)}, {Label: ds.M(i18n.RevRecBilled), Value: money(d.Billed)},
 		{Label: ds.M(i18n.RevRecAssets), Value: money(d.Assets)}, {Label: ds.M(i18n.RevRecLiabilities), Value: money(d.Liabilities)},
 		{Label: ds.M(i18n.RevRecRevenue), Value: money(d.Revenue)}}}}
-	return ds.DocumentPage{Header: header, Notice: notice, Body: ds.Group(totals, ds.Card{Title: ds.M(i18n.RevRecPostingsTitle), Body: revRecPostingsTable(d)})}
+	if d.Refusal != nil {
+		notice = RefusalMessage(*d.Refusal)
+	}
+	var body []templ.Component
+	if f := d.Reverse; f != nil {
+		reason := msgError(ds.Field{Kind: ds.TextAreaField, ID: "revrec-run-reverse-reason", Name: FieldRevRecReason, Label: ds.M(i18n.RevRecRunReverseReason),
+			Value: f.Reason, Required: true}, f.ReasonErr)
+		form := dangerFieldForm("revrec-run-reverse", f.Action, f.CSRF, sentHidden(f.ETag, f.Key), i18n.RevRecRunReverseHelp, i18n.RevRecRunReverse, reason)
+		form.Title = ds.M(i18n.RevRecRunReverseTitle)
+		body = append(body, ds.Decisions{Label: ds.M(i18n.RevRecRunActions), Forms: []ds.ActionForm{form}})
+	}
+	body = append(body, totals, ds.Card{Title: ds.M(i18n.RevRecPostingsTitle), Body: revRecPostingsTable(d)})
+	return ds.DocumentPage{Header: header, Notice: notice, Body: ds.Group(body...)}
 }
+
+// FieldRevRecReason is the reason a run is reversed for.
+const FieldRevRecReason = "reason"
+
+// RevenueRunReversePath is the address that reverses a run.
+func RevenueRunReversePath(id string) string { return RevenueRunPath(id) + "/" + RevRecRunReverseVerb }
+
+// RevRecRunReverseVerb ends the address that reverses a run.
+const RevRecRunReverseVerb = "reverse"
 
 // revRecPostingsTable is a page of the contracts the run posted for, by
 // sales order number.
@@ -88,9 +122,16 @@ func revRecPostingsTable(d RevRecRunDoc) ds.Table {
 		Empty:      ds.Empty{Icon: "money-calculator", Title: ds.M(i18n.RevRecPostingsEmpty)},
 		Pagination: ds.Pagination{Next: d.More},
 	}
+	if d.Reversal != nil {
+		t.Columns = append(t.Columns, ds.Column{Label: ds.M(i18n.RevRecReversalEntry)})
+	}
 	for _, p := range d.Postings {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(p.Order, p.Contract), partyCell(p.Customer), money(p.Recognized), money(p.Billed),
-			money(p.Assets), money(p.Liabilities), money(p.Revenue), codeLink(p.Entry, p.EntryPath)}})
+		cells := []templ.Component{codeLink(p.Order, p.Contract), partyCell(p.Customer), money(p.Recognized), money(p.Billed),
+			money(p.Assets), money(p.Liabilities), money(p.Revenue), codeLink(p.Entry, p.EntryPath)}
+		if d.Reversal != nil {
+			cells = append(cells, codeLink(p.Reversal, p.ReversalPath))
+		}
+		t.Rows = append(t.Rows, ds.Row{Cells: cells})
 	}
 	return t
 }

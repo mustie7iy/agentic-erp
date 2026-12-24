@@ -310,6 +310,7 @@ func (v *validator) company(p string, co *Company) {
 	v.operations(p, co)
 	v.closes(p, co, exp, known)
 	v.approvalSteps(p+".sop_approval", co.SopApproval.Steps)
+	v.expenseApproval(p, co, exp, known)
 }
 
 // companyAmounts checks the company's tolerances and limits, read with
@@ -896,14 +897,16 @@ func (v *validator) inventoryAccounts(p string, co *Company) {
 
 // leaseRunAccounts checks the accounts a lease run posts to (ADR-0073 §9):
 // the interest and the depreciation are expenses, the accumulated
-// depreciation an asset, none a reconciliation account.
+// depreciation an asset, none a reconciliation account; and a
+// remeasurement's (§12): the gain a revenue, the loss an expense.
 func (v *validator) leaseRunAccounts(p string, co *Company) {
 	ad := co.AccountDetermination
 	for _, a := range []struct {
 		field, number string
 		want          AccountType
 	}{{"lease_interest", ad.LeaseInterest, Expense}, {"right_of_use_depreciation", ad.RightOfUseDepreciation, Expense},
-		{"right_of_use_accumulated_depreciation", ad.RightOfUseAccumulatedDepreciation, Asset}} {
+		{"right_of_use_accumulated_depreciation", ad.RightOfUseAccumulatedDepreciation, Asset},
+		{"lease_modification_gain", ad.LeaseModificationGain, Revenue}, {"lease_modification_loss", ad.LeaseModificationLoss, Expense}} {
 		if a.number != "" {
 			v.account(p+".account_determination."+a.field, co, a.number, a.want, false)
 		}

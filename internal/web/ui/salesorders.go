@@ -52,6 +52,10 @@ const (
 	SalesOrderRelease = "release-credit"
 	SalesOrderReject  = "reject-credit"
 	SalesOrderDeliver = "deliveries"
+	// SalesOrderWithdraw withdraws the rejection of an item's rest (lane
+	// scrsales), the item named in FieldWithdrawItem.
+	SalesOrderWithdraw = "withdraw-rejection"
+	FieldWithdrawItem  = "item_no"
 )
 
 // The lane's fields besides those of the other screens: the customer a
@@ -60,6 +64,7 @@ const (
 const (
 	FieldSalesCustomer    = CustomerFilter
 	FieldCreditBlock      = "credit_block"
+	FieldDeliveryBlocked  = "delivery_blocked"
 	FieldDeliveryItem     = "item_no"
 	FieldDeliveryUnit     = "unit"
 	FieldDeliveryQuantity = "quantity"
@@ -79,6 +84,7 @@ type SalesOrderFilters struct {
 	Status, Number, Customer, CustomerName string
 	Companies                              []Option
 	Credit                                 []LabelOption
+	Blocked                                []LabelOption // by delivery block (V259): "true", "false"
 }
 
 // SalesOrderRow is an order of the list.
@@ -101,6 +107,7 @@ type SalesOrderList struct {
 	Rows    []SalesOrderRow
 	More    string
 	New     bool
+	Capture bool // the capture of an order from a document, for a person who may capture orders (lane scrsales)
 	Invalid bool
 	Refusal *Refusal
 }
@@ -115,7 +122,12 @@ type SalesOrderHeader struct {
 	Status, Credit                                                   Label
 	Changes                                                          int32
 	Complete                                                         bool
-	Tab                                                              string // "" the order, SalesOrderChanges its changes
+	// DeliveryBlock is the order's delivery block, its code and
+	// description ("" none, V259); Partial its partial delivery rule
+	// (V260).
+	DeliveryBlock string
+	Partial       Label
+	Tab           string // "" the order, SalesOrderChanges its changes
 }
 
 // SalesOrderItem is an item of an order as the API gives it: its
@@ -130,6 +142,9 @@ type SalesOrderItem struct {
 	Net                                    Money
 	TaxCode                                string
 	Removed, Rejected                      bool
+	// Withdrawn: its rejection was withdrawn (T78g); ByOrder: it is billed
+	// by the order, not by delivery (V287).
+	Withdrawn, ByOrder bool
 }
 
 // SalesOrderDelivery is a delivery confirmed on the order: its items by
@@ -178,6 +193,7 @@ type SalesOrderAction struct {
 	Verb, Action, CSRF, ETag, Key string
 	Reason                        string
 	ReasonError                   i18n.Key
+	Item                          int32 // the item whose rejection is withdrawn (SalesOrderWithdraw)
 }
 
 // SalesOrderDeliveryForm confirms a delivery of the order's items: the

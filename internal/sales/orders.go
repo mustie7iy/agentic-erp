@@ -119,6 +119,15 @@ func standing(items []OrderItem) []OrderItem {
 	return out
 }
 
+// itemsOf are the order items as document items, in their order.
+func itemsOf(ois []OrderItem) []Item {
+	out := make([]Item, len(ois))
+	for i, it := range ois {
+		out[i] = it.Item
+	}
+	return out
+}
+
 // Order is a row of sales.sales_order with its items. Amounts are minor
 // units of Currency, whose minor-unit digits are Exponent; Net is the sum
 // of the items' net values. QuotationID and QuotationNumber name the
@@ -164,6 +173,12 @@ type Order struct {
 	// or PartialItem), its customer's when it was created.
 	Partial string
 	Items   []OrderItem
+	// Headers are the header conditions entered on the order or on its
+	// quotation (V266).
+	Headers []HeaderCondition
+	// PricingDate is the day a repricing (V275) priced the order's items
+	// on and later changes price them on, nil for the order's date.
+	PricingDate *time.Time
 	// Capture is what order capture read, nil for an order created by
 	// hand (T90a).
 	Capture   *Captured
@@ -190,6 +205,8 @@ type OrderInput struct {
 	// with either; nil for none.
 	DeliveryBlockCode *string
 	Items             []ItemInput
+	// Headers are the header conditions entered with the items (V266).
+	Headers []HeaderInput
 }
 
 // orderQuery reads orders with their items; extra is further key and
@@ -215,7 +232,7 @@ func orderQuery(extra string) string {
 				'rejection_withdrawal', CASE WHEN t.rejection_withdrawn_in_change IS NOT NULL THEN json_build_object('in_change', t.rejection_withdrawn_in_change,
 					'at', t.rejection_withdrawn_at, 'by', t.rejection_withdrawn_by, 'by_name', t.rejection_withdrawn_by_name,
 					'reason', t.rejection_withdrawal_reason) END`+extra) + `,
-		o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
+		o.header_conditions, o.pricing_date, o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }
 
@@ -229,7 +246,7 @@ func scanOrder(row pgx.Row) (Order, error) {
 	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
 		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt, &o.DeliveryBlockCode, &o.DeliveryBlock, &o.Partial}
-	err := row.Scan(append(header, &o.Items, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
+	err := row.Scan(append(header, &o.Items, &o.Headers, &o.PricingDate, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
 	return o, errs.Wrapf(err, "scan sales order")
 }
 
@@ -332,6 +349,7 @@ type ordered struct {
 	customerField string
 	quotation     *uuid.UUID
 	items         []Item
+	headers       []HeaderCondition
 	net           money.Minor
 }
 
@@ -392,11 +410,11 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_id, order_date,
 			currency, payment_term_code, net_amount, status, capture_upload_id, capture, created_by, updated_by, requested_delivery_date, plant_id,
-			delivery_block_code, delivery_block, partial_delivery)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18,
+			header_conditions, delivery_block_code, delivery_block, partial_delivery)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19,
 			coalesce((SELECT d.partial_delivery FROM sales.customer_sales_data d WHERE d.legal_entity_id = $4 AND d.customer_id = $5), 'allowed'))`,
 		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, term, src.net, Draft, upload, captured,
-		p.ID, in.DeliveryDate, unitID(src.doc.plant), block.code, block.description); err != nil {
+		p.ID, in.DeliveryDate, unitID(src.doc.plant), src.headers, block.code, block.description); err != nil {
 		return Order{}, fmt.Errorf("sales: insert sales order %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, id, src.items, dates); err != nil {
@@ -422,7 +440,9 @@ func created(in OrderInput, src ordered) map[string]any {
 
 // source resolves what the order is made of: its quotation's, or the
 // request's own company, customer, currency and items, never a mix (422
-// sales.quotation_or_items naming the field given or missing).
+// sales.quotation_or_items naming the field given or missing); header
+// conditions (V266) are the quotation's, or those the request enters with
+// its items.
 func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (ordered, error) {
 	given := []struct {
 		field string
@@ -439,6 +459,10 @@ func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (order
 		}
 	}
 	if in.QuotationID != nil {
+		if len(in.Headers) > 0 {
+			return ordered{}, problem.Invalid("sales.quotation_or_items", "header_conditions",
+				"An order from a quotation takes its header conditions from the quotation; the request names none.")
+		}
 		src, err := e.fromQuotation(ctx, tx, *in.QuotationID)
 		if err != nil {
 			return ordered{}, err
@@ -459,11 +483,11 @@ func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (order
 	if doc.plant, err = e.orderPlant(ctx, in.PlantID, le); err != nil {
 		return ordered{}, err
 	}
-	items, net, err := e.items(ctx, tx, doc, in.Items)
+	items, headers, net, err := e.headedItems(ctx, tx, doc, in.Items, in.Headers)
 	if err != nil {
 		return ordered{}, err
 	}
-	return ordered{doc: doc, customer: *in.CustomerID, customerField: "customer_id", items: items, net: net}, nil
+	return ordered{doc: doc, customer: *in.CustomerID, customerField: "customer_id", items: items, headers: headers, net: net}, nil
 }
 
 // fromQuotation is the order an accepted quotation gives: its company,
@@ -503,7 +527,7 @@ func (e *Endpoints) fromQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID) 
 		return ordered{}, err
 	}
 	return ordered{doc: document{le: le, customer: q.CustomerID, currency: q.Currency, exp: q.Exponent, date: day.Date, zone: day.Zone}, customer: q.CustomerID, customerField: "quotation_id",
-		quotation: &q.ID, items: renumbered(q.Items), net: q.Net}, nil
+		quotation: &q.ID, items: renumbered(q.Items), headers: q.Headers, net: q.Net}, nil
 }
 
 // orderableOn refuses an order from the quotation dated date one of
@@ -635,10 +659,11 @@ func (e *Endpoints) ConfirmOrder(ctx context.Context, id uuid.UUID, ifMatch func
 // is its status before, nil when it had none. The event names the
 // customer by id and number, never by name (product owner, 2026-11-05),
 // and carries the net value, not the items. check is the credit check of
-// a confirmation or of a change, nil otherwise: the audit record says what
-// was checked, and an order it blocked is published as
-// SalesOrderCreditBlocked too. extra is more the audit record says (a
-// change's number, a cancellation's reason), nil for nothing more.
+// a confirmation, of a change or at a delivery, nil otherwise: the audit
+// record says what was checked, and an order it blocked that was not
+// blocked is published as SalesOrderCreditBlocked too. extra is more the
+// audit record says (a change's number, a cancellation's reason), nil
+// for nothing more.
 func recordOrder(ctx context.Context, action string, o Order, le tenancy.Entity, customerNumber string, before *string, check *checked,
 	extra map[string]any) error {
 	net := money.EventAmount(o.Net, o.Currency, o.Exponent)
@@ -664,7 +689,7 @@ func recordOrder(ctx context.Context, action string, o Order, le tenancy.Entity,
 	events := []outbox.Event{{Context: "sales", Name: "sales_order_changed", AggregateType: "sales.sales_order", AggregateID: o.ID, Payload: payload}}
 	if check != nil {
 		detail["credit_check"] = check.detail(le)
-		if check.block == Blocked {
+		if check.blocks() {
 			events = append(events, check.blockedEvent(o, le, customerNumber))
 		}
 	}

@@ -41,11 +41,16 @@ type Postings struct {
 	// context, the one context whose postings name orders (T60e). nil: a
 	// line naming an order is an error, never posted unchecked.
 	CostObjects CostObjects
+	// Organizations and MaterialGroups give a profitability segment's
+	// sales organization and product group (ADR-0075 As built V159): nil
+	// fails a posting that derives a segment, never leaves them out.
+	Organizations  Organizations
+	MaterialGroups MaterialGroups
 }
 
 func (p Postings) endpoints() *Endpoints {
 	return &Endpoints{LegalEntities: p.LegalEntities, Partners: p.Partners, Numbers: p.Numbers, TaxReturns: p.TaxReturns, Settings: p.Settings,
-		CostObjects: p.CostObjects}
+		CostObjects: p.CostObjects, Organizations: p.Organizations, MaterialGroups: p.MaterialGroups}
 }
 
 // PostingLine is a line to post, in minor units of the entry's currency,
@@ -111,6 +116,13 @@ type PostingLine struct {
 	// (ADR-0059 §4): a legal entity of the tenant other than the entry's
 	// (422 ledger.trading_partner_invalid). nil: Posting.TradingPartner.
 	TradingPartner *uuid.UUID
+	// Profitability is what the document gives the line's profitability
+	// segment (ADR-0075 As built V158): a customer invoice item's customer
+	// and, for one sales billed, its item key. It is kept on an account
+	// whose lines carry a segment, a characteristic it lacks derived as
+	// deriveSegments says, and left out on any other.
+	// nil: derived alone.
+	Profitability *Characteristics
 }
 
 // PostingTaxItem is a tax item a context calculated (ADR-0049 §5, T61d):
@@ -522,7 +534,7 @@ func (p Postings) Post(ctx context.Context, in Posting) (Entry, error) {
 		entry.Lines[i] = NewLine{AccountID: l.AccountID, Amount: l.Amount.Plain(exps[in.Currency]), Currency: in.Currency,
 			PartnerID: l.PartnerID, TaxCode: l.TaxCode, Quantity: l.Quantity, Unit: l.Unit, Text: l.Text, SpecialGL: l.SpecialGL, lc: l.LC, gc: l.GC,
 			CostCenterID: l.CostCenterID, ProfitCenterID: l.ProfitCenterID, SegmentID: l.SegmentID, TradingPartnerID: in.tradingPartnerOf(l),
-			InternalOrderID: l.InternalOrderID, TaxJurisdiction: l.TaxJurisdiction}
+			InternalOrderID: l.InternalOrderID, TaxJurisdiction: l.TaxJurisdiction, profitability: l.Profitability}
 	}
 	posted, err := p.endpoints().postJournalEntry(ctx, tx, principal, entry)
 	if err != nil {

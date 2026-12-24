@@ -23,7 +23,7 @@ func TestReceivablesPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply"; got != want {
+	if got, want := strings.Join(codes, " "), "receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply receivables.refund.request"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }
@@ -88,12 +88,15 @@ func TestCustomerInvoiceRules(t *testing.T) {
 		{"an unknown currency", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(strings.Replace(header, "'EUR'", "'XXA'", 1), s.tenant, s.doc, "CI1", s.company, "invoice", 1, 0, 1, "draft", s.actor))
 		}, "customer_invoice_currency_fkey"},
-		{"an amount changed", func(tx pgx.Tx, s scene) error {
+		{"a draft's amounts changed (V002)", func(tx pgx.Tx, s scene) error {
 			return all(tx, entered(s), step(`UPDATE receivables.customer_invoice SET gross_amount = 1, net_amount = 1, tax_amount = 0, version = version + 1`))
-		}, "permission denied"},
-		{"a draft changed without being posted", func(tx pgx.Tx, s scene) error {
+		}, ""},
+		{"a draft's posting date changed (V002)", func(tx pgx.Tx, s scene) error {
 			return all(tx, entered(s), step(`UPDATE receivables.customer_invoice SET posting_date = '2026-03-11', version = version + 1`))
-		}, "only a draft is posted and a posted document reversed"},
+		}, ""},
+		{"a draft's number changed", func(tx pgx.Tx, s scene) error {
+			return all(tx, entered(s), step(`UPDATE receivables.customer_invoice SET document_number = 'CI9', version = version + 1`))
+		}, "permission denied"},
 		{"an invoice deleted", func(tx pgx.Tx, s scene) error {
 			return all(tx, entered(s), step(`DELETE FROM receivables.customer_invoice`))
 		}, "permission denied"},
@@ -115,8 +118,14 @@ func TestCustomerInvoiceRules(t *testing.T) {
 		{"an item of no invoice", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(item, s.tenant, s.doc, 1, 100, none, 0))
 		}, "customer_invoice_item_tenant_id_customer_invoice_id_fkey"},
-		{"an item changed", func(tx pgx.Tx, s scene) error {
+		{"a draft's item changed (V002)", func(tx pgx.Tx, s scene) error {
 			return all(tx, entered(s), step(item, s.tenant, s.doc, 1, 100, none, 0), step(`UPDATE receivables.customer_invoice_item SET net_amount = 200`))
+		}, ""},
+		{"a draft's item marked removed (the next release's)", func(tx pgx.Tx, s scene) error {
+			return all(tx, entered(s), step(item, s.tenant, s.doc, 1, 100, none, 0), step(`UPDATE receivables.customer_invoice_item SET is_removed = true`))
+		}, "permission denied"},
+		{"an item's document changed", func(tx pgx.Tx, s scene) error {
+			return all(tx, entered(s), step(item, s.tenant, s.doc, 1, 100, none, 0), step(`UPDATE receivables.customer_invoice_item SET item_no = 2`))
 		}, "permission denied"},
 		{"an item deleted", func(tx pgx.Tx, s scene) error {
 			return all(tx, entered(s), step(item, s.tenant, s.doc, 1, 100, none, 0), step(`DELETE FROM receivables.customer_invoice_item`))
@@ -287,14 +296,14 @@ func TestCustomerInvoicePosting(t *testing.T) {
 		{"a draft given an entry", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(draft, s.tenant, s.doc, "CI1", s.company, none),
 				step(`UPDATE receivables.customer_invoice SET journal_entry_year = 2026, journal_entry_id = $1, net_due_date = '2026-04-09', version = version + 1`, s.entry))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "customer_invoice_posted"},
 		{"posted twice", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(draft, s.tenant, s.doc, "CI1", s.company, none), posted(s), posted(s))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"a posted invoice moved back to draft", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(draft, s.tenant, s.doc, "CI1", s.company, none), posted(s),
 				step(`UPDATE receivables.customer_invoice SET status = 'draft', journal_entry_year = NULL, journal_entry_id = NULL, net_due_date = NULL, version = version + 1`))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"posted without moving its version", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(draft, s.tenant, s.doc, "CI1", s.company, none), step(strings.Replace(post, "version = version + 1, ", "", 1),
 				s.doc, "2026-03-12", &term, "2026-04-09", &year, &s.entry))
@@ -356,10 +365,10 @@ func TestCustomerCreditMemoRules(t *testing.T) {
 		{"a credit memo naming itself", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(doc, s.tenant, s.memo, "CI2", s.company, "credit_memo", &s.memo))
 		}, "customer_invoice_reference_not_itself"},
-		{"a reference given after entry", func(tx pgx.Tx, s scene) error {
+		{"a draft's reference changed (V002)", func(tx pgx.Tx, s scene) error {
 			return all(tx, invoice(s), step(doc, s.tenant, s.memo, "CI2", s.company, "credit_memo", none),
-				step(`UPDATE receivables.customer_invoice SET reference_invoice_id = $2 WHERE id = $1`, s.memo, s.invoice))
-		}, "permission denied"},
+				step(`UPDATE receivables.customer_invoice SET reference_invoice_id = $2, version = version + 1 WHERE id = $1`, s.memo, s.invoice))
+		}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -433,33 +442,49 @@ func TestCustomerInvoiceSource(t *testing.T) {
 	}
 }
 
-// TestCustomerInvoiceItemImmutable: the trigger itself refuses a change
-// or a deletion of an item, as the owner, whom the grants do not bind,
-// would make them.
-func TestCustomerInvoiceItemImmutable(t *testing.T) {
+// TestCustomerInvoiceItemOfDraft (V002, migration 000617): the trigger
+// itself, as the owner, whom the grants do not bind, would meet it,
+// refuses an item changed, and an item written or deleted unless its
+// document is a draft.
+func TestCustomerInvoiceItemOfDraft(t *testing.T) {
 	need(t)
-	for name, change := range map[string]string{
-		"an item changed": `UPDATE receivables.customer_invoice_item SET net_amount = 200`,
-		"an item deleted": `DELETE FROM receivables.customer_invoice_item`,
+	const item = `INSERT INTO receivables.customer_invoice_item (tenant_id, customer_invoice_id, item_no, account_id, net_amount, tax_amount)
+		VALUES ($1, $2, $3, gen_random_uuid(), 100, 0)`
+	const post = `UPDATE receivables.customer_invoice SET status = 'posted', posting_date = '2026-03-12', payment_term_code = 'NT30',
+		net_due_date = '2026-04-09', journal_entry_year = 2026, journal_entry_id = gen_random_uuid(), version = version + 1`
+	for _, c := range []struct {
+		name, posted, change, want string
+	}{
+		{"a posted document's item changed", post, `UPDATE receivables.customer_invoice_item SET net_amount = 200`, "only a draft's items are written, changed or removed"},
+		{"a posted document's item removed", post, `UPDATE receivables.customer_invoice_item SET is_removed = true`, "only a draft's items are written, changed or removed"},
+		{"an item added to a posted document", post, "item 2", "only a draft's items are written, changed or removed"},
+		{"a draft's item deleted by the owner", "", `DELETE FROM receivables.customer_invoice_item`, "no item is deleted"},
+		{"a draft's item changed", "", `UPDATE receivables.customer_invoice_item SET net_amount = 200`, ""},
+		{"a draft's item marked removed by the owner", "", `UPDATE receivables.customer_invoice_item SET is_removed = true`, ""},
+		{"an item added to a draft", "", "item 2", ""},
 	} {
-		t.Run(name, func(t *testing.T) {
-			ctx := context.Background()
-			tx, err := testDB.Begin(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer tx.Rollback(ctx)
+		t.Run(c.name, func(t *testing.T) {
 			tenant, doc := id(), id()
-			if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant.String()); err != nil {
-				t.Fatal(err)
-			}
-			err = all(tx, step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+			steps := []stmt{step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
 					currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by)
 					VALUES ($1, $2, 'CI1', gen_random_uuid(), gen_random_uuid(), 'invoice', '2026-03-10', 'EUR', 100, 0, 100, 'draft', $1, $1)`, tenant, doc),
-				step(`INSERT INTO receivables.customer_invoice_item (tenant_id, customer_invoice_id, item_no, account_id, net_amount, tax_amount)
-					VALUES ($1, $2, 1, gen_random_uuid(), 100, 0)`, tenant, doc),
-				step(change))
-			failsWith(t, err, "customer_invoice_item is insert-only")
+				step(item, tenant, doc, 1)}
+			if c.posted != "" {
+				steps = append(steps, step(c.posted))
+			}
+			if c.change == "item 2" {
+				steps = append(steps, step(item, tenant, doc, 2))
+			} else {
+				steps = append(steps, step(c.change))
+			}
+			err := asApp(t, tenant, asOwner(func(tx pgx.Tx) error { return all(tx, steps...) }))
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
 		})
 	}
 }
@@ -900,12 +925,13 @@ func TestDebitMemoRevert(t *testing.T) {
 	failsWith(t, exec(tx, down), "customer_invoice_kind_check")
 }
 
-// TestCustomerMemoReversal (T75k, migration 000381; ADR-0063 As built): a
-// posted credit or debit memo a person entered moves to reversed once,
-// naming its reversal entry, the date on or after it posted and a reason,
-// all together, and keeping what it posted with; an invoice, a memo
-// another context entered and a draft are not reversed; nothing changes a
-// reversed document; a reversal entry is one document's.
+// TestCustomerMemoReversal (T75k, migration 000381; V001, migration
+// 000615; ADR-0063 As built): a posted credit memo, debit memo or invoice
+// a person entered moves to reversed once, naming its reversal entry, the
+// date on or after it posted and a reason, all together, and keeping what
+// it posted with; an invoice or memo another context entered and a draft
+// are not reversed; nothing changes a reversed document; a reversal entry
+// is one document's.
 func TestCustomerMemoReversal(t *testing.T) {
 	need(t)
 	const doc = `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
@@ -937,7 +963,11 @@ func TestCustomerMemoReversal(t *testing.T) {
 			day := "2026-03-12"
 			return all(tx, posted(s, "debit_memo"), step(reverse, s.doc, &day, &year, &s.entry, &reason))
 		}, ""},
-		{"an invoice reversed", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, "customer_invoice_reversed"},
+		{"an invoice reversed (V001, migration 000615)", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, ""},
+		{"an invoice entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
+			source, number := id(), "BD1"
+			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "invoice", "posted", &source, &number), reversed(s))
+		}, "customer_invoice_reversed"},
 		{"a memo entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
 			source, number := id(), "BC1"
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "credit_memo", "posted", &source, &number), reversed(s))
@@ -972,23 +1002,23 @@ func TestCustomerMemoReversal(t *testing.T) {
 		}, "customer_invoice_reversed"},
 		{"a posted memo given a reversal without being reversed", func(tx pgx.Tx, s scene) error {
 			return all(tx, posted(s, "debit_memo"), step(`UPDATE receivables.customer_invoice SET reversal_reason = 'x', version = version + 1`))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"a draft reversed", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "debit_memo", "draft", noSource, noNumber), step(`UPDATE receivables.customer_invoice
 				SET status = 'reversed', reversal_date = $2, reversal_entry_year = 2026, reversal_entry_id = $3, reversal_reason = 'x',
 				net_due_date = '2026-04-09', journal_entry_year = 2026, journal_entry_id = $3, version = version + 1 WHERE id = $1`, s.doc, later, s.entry))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"reversed changing what it posted with", func(tx pgx.Tx, s scene) error {
 			return all(tx, posted(s, "debit_memo"), step(strings.Replace(reverse, "reversal_date = $2", "reversal_date = $2, net_due_date = '2026-05-01'", 1),
 				s.doc, &later, &year, &s.entry, &reason))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"a reversed memo changed again", func(tx pgx.Tx, s scene) error {
 			return all(tx, posted(s, "debit_memo"), reversed(s), step(`UPDATE receivables.customer_invoice SET reversal_reason = 'other', version = version + 1`))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"a reversed memo posted again", func(tx pgx.Tx, s scene) error {
 			return all(tx, posted(s, "debit_memo"), reversed(s), step(`UPDATE receivables.customer_invoice SET status = 'posted', reversal_date = NULL,
 				reversal_entry_year = NULL, reversal_entry_id = NULL, reversal_reason = NULL, version = version + 1`))
-		}, "only a draft is posted and a posted document reversed"},
+		}, "and a posted document reversed"},
 		{"reversed without its posted entry and due date", func(tx pgx.Tx, s scene) error {
 			return all(tx, step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
 				currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, posting_date, payment_term_code,
@@ -1044,6 +1074,130 @@ func TestCustomerMemoReversalRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 	failsWith(t, exec(tx, down), "000381 cannot be reverted")
+}
+
+// TestCustomerInvoiceReversalRevert (V001): 000615's down is refused
+// while an invoice was reversed, which the check it puts back refuses.
+func TestCustomerInvoiceReversalRevert(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000615_customer_invoice_reversal").Down
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant := id()
+	if err := all(tx, step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+			currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, posting_date, payment_term_code, net_due_date,
+			journal_entry_year, journal_entry_id, reversal_date, reversal_entry_year, reversal_entry_id, reversal_reason)
+			VALUES ($1, $1, 'CI1', $1, $1, 'invoice', '2026-03-10', 'EUR', 100, 0, 100, 'reversed', $1, $1, '2026-03-12', 'NT30', '2026-04-09',
+			2026, gen_random_uuid(), '2026-03-12', 2026, gen_random_uuid(), 'Wrong customer')`, tenant)); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, down), "000615 cannot be reverted")
+}
+
+// TestCustomerInvoiceDraftChange (V002, migrations 000617, 000618): a
+// draft a person entered changes what it was entered with, keeping its
+// number, company, customer and kind, or is cancelled with a reason of 1
+// to 200 characters that is not white space alone, exactly when
+// cancelled; a draft another context entered only posts; nothing changes
+// or posts a cancelled document.
+func TestCustomerInvoiceDraftChange(t *testing.T) {
+	need(t)
+	const draft = `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+		currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, source_document_id, source_document_number)
+		VALUES ($1, $2, 'CI1', gen_random_uuid(), gen_random_uuid(), 'invoice', '2026-03-10', 'EUR', 100, 0, 100, 'draft', $1, $1, $3, $4)`
+	const cancel = `UPDATE receivables.customer_invoice SET status = 'cancelled', cancellation_reason = $1, version = version + 1`
+	const change = `UPDATE receivables.customer_invoice SET invoice_date = '2026-03-11', currency = 'USD', net_amount = 200, tax_amount = 0,
+		gross_amount = 200, posting_date = '2026-03-12', version = version + 1`
+	const post = `UPDATE receivables.customer_invoice SET status = 'posted', posting_date = '2026-03-12', payment_term_code = 'NT30',
+		net_due_date = '2026-04-09', journal_entry_year = 2026, journal_entry_id = gen_random_uuid(), version = version + 1`
+	type scene struct{ tenant, doc uuid.UUID }
+	var noSource *uuid.UUID
+	var noNumber *string
+	source, number := id(), "BD1"
+	entered := func(s scene) stmt { return step(draft, s.tenant, s.doc, noSource, noNumber) }
+	sourced := func(s scene) stmt { return step(draft, s.tenant, s.doc, &source, &number) }
+	reason, blank, long := "Entered twice.", "   ", strings.Repeat("r", 201)
+	var none *string
+	for _, c := range []struct {
+		name  string
+		owner bool // as the owner, whom the grants do not bind
+		run   func(s scene) []stmt
+		want  string // empty: allowed
+	}{
+		{"a draft changed", false, func(s scene) []stmt { return []stmt{entered(s), step(change)} }, ""},
+		{"a draft cancelled", false, func(s scene) []stmt { return []stmt{entered(s), step(cancel, &reason)} }, ""},
+		{"a changed draft posted", false, func(s scene) []stmt { return []stmt{entered(s), step(change), step(post)} }, ""},
+		{"cancelled without a reason", false, func(s scene) []stmt { return []stmt{entered(s), step(cancel, none)} }, "customer_invoice_cancelled"},
+		{"a reason of white space", false, func(s scene) []stmt { return []stmt{entered(s), step(cancel, &blank)} }, "customer_invoice_cancelled"},
+		{"a reason of 201 characters", false, func(s scene) []stmt { return []stmt{entered(s), step(cancel, &long)} }, "customer_invoice_cancelled"},
+		{"a draft given a reason", false, func(s scene) []stmt {
+			return []stmt{entered(s), step(`UPDATE receivables.customer_invoice SET cancellation_reason = 'x', version = version + 1`)}
+		}, "customer_invoice_cancelled"},
+		{"a cancelled document changed", false, func(s scene) []stmt { return []stmt{entered(s), step(cancel, &reason), step(change)} },
+			"only a draft is changed, posted or cancelled"},
+		{"a cancelled document posted", false, func(s scene) []stmt { return []stmt{entered(s), step(cancel, &reason), step(post)} },
+			"only a draft is changed, posted or cancelled"},
+		{"a cancelled document back to draft", false, func(s scene) []stmt {
+			return []stmt{entered(s), step(cancel, &reason),
+				step(`UPDATE receivables.customer_invoice SET status = 'draft', cancellation_reason = NULL, version = version + 1`)}
+		}, "only a draft is changed, posted or cancelled"},
+		{"a posted document cancelled", false, func(s scene) []stmt { return []stmt{entered(s), step(post), step(cancel, &reason)} },
+			"only a draft is changed, posted or cancelled"},
+		{"a draft another context entered, posted", false, func(s scene) []stmt { return []stmt{sourced(s), step(post)} }, ""},
+		{"a draft another context entered, changed", true, func(s scene) []stmt { return []stmt{sourced(s), step(change)} },
+			"only a draft is changed, posted or cancelled"},
+		{"a draft another context entered, cancelled", true, func(s scene) []stmt { return []stmt{sourced(s), step(cancel, &reason)} },
+			"only a draft is changed, posted or cancelled"},
+		{"a draft's customer changed", true, func(s scene) []stmt {
+			return []stmt{entered(s), step(`UPDATE receivables.customer_invoice SET customer_id = gen_random_uuid(), version = version + 1`)}
+		}, "only a draft is changed, posted or cancelled"},
+		{"a draft's kind changed", true, func(s scene) []stmt {
+			return []stmt{entered(s), step(`UPDATE receivables.customer_invoice SET kind = 'debit_memo', version = version + 1`)}
+		}, "only a draft is changed, posted or cancelled"},
+		{"a draft's number changed", true, func(s scene) []stmt {
+			return []stmt{entered(s), step(`UPDATE receivables.customer_invoice SET document_number = 'CI9', version = version + 1`)}
+		}, "only a draft is changed, posted or cancelled"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := scene{tenant: id(), doc: id()}
+			run := func(tx pgx.Tx) error { return all(tx, c.run(s)...) }
+			if c.owner {
+				run = asOwner(run)
+			}
+			err := asApp(t, s.tenant, run)
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+}
+
+// TestCustomerInvoiceDraftChangeRevert (V002): 000617's down is refused
+// while a document was cancelled.
+func TestCustomerInvoiceDraftChangeRevert(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000617_customer_invoice_draft_change").Down
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant := id()
+	if err := all(tx, step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+			currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, cancellation_reason)
+			VALUES ($1, $1, 'CI1', $1, $1, 'invoice', '2026-03-10', 'EUR', 100, 0, 100, 'cancelled', $1, $1, 'Entered twice.')`, tenant)); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, down), "000617 cannot be reverted")
 }
 
 // TestIncomingPaymentTranslationRules (T75n, migration 000398; ADR-0063 §6

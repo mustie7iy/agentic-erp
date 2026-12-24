@@ -85,9 +85,9 @@ func TestWalkthrough(t *testing.T) {
 		"ordered, the promise kept, lines ", "(701): line 1 reason FOUND Found in another bin",
 		"refused: 409 tenancy.legal_hold: The tenant has 1 active legal hold; it is not offboarded while any legal hold stands.",
 		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed.",
-		"Step 180 — Delivery blocks on sales orders", "change 1: Prepayment received, delivery block PREPAY > none",
-		"Step 181 — Partial delivery rules per customer", "partial delivery complete_item, complete true",
-		"Step 182 — A requested delivery date per order item", "item 2 5 on the order's day"} {
+		"Step 194 — Delivery blocks on sales orders", "change 1: Prepayment received, delivery block PREPAY > none",
+		"Step 195 — Partial delivery rules per customer", "partial delivery complete_item, complete true",
+		"Step 207 — A requested delivery date per order item", "item 2 5 on the order's day"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}
@@ -265,7 +265,7 @@ func firstBusinessDay(t *testing.T, doc *config.Config, day string, lags []int) 
 var walkthroughBinaries = []string{"./cmd/erp", "./cmd/erp-server", "./internal/einvoicing/einvoicetest/providerstub",
 	"./internal/integration/wmstest/wmsstub", "./internal/llm/llmtest/modelstub", "./internal/platform/authn/authntest/signinstub", "./internal/platform/natsbus/natstest/natsstub",
 	"./internal/platform/secrets/vaulttest/vaultstub", "./internal/platform/sftpclient/sftptest/sftpstub",
-	"./internal/platform/webhook/webhooktest/webhookstub"}
+	"./internal/platform/smtpclient/smtptest/smtpstub", "./internal/platform/webhook/webhooktest/webhookstub"}
 
 // TestWalkthroughBinaries: TestWalkthrough builds every binary the
 // script would build, so a new stand-in cannot fall back to the script's
@@ -339,7 +339,7 @@ func slowest(t *testing.T, path string, n int) string {
 // WALKTHROUGH_*_ADDR variables the script names.
 var walkthroughListeners = []string{"WALKTHROUGH_API_ADDR", "WALKTHROUGH_ADMIN_ADDR", "WALKTHROUGH_MODEL_ADDR",
 	"WALKTHROUGH_SFTP_ADDR", "WALKTHROUGH_NATS_ADDR", "WALKTHROUGH_HOOK_ADDR", "WALKTHROUGH_PROVIDER_ADDR", "WALKTHROUGH_WMS_ADDR", "WALKTHROUGH_VAULT_ADDR",
-	"WALKTHROUGH_SIGNIN_ADDR"}
+	"WALKTHROUGH_SIGNIN_ADDR", "WALKTHROUGH_SMTP_ADDR"}
 
 // TestWalkthroughListeners: TestWalkthrough gives a free port to every
 // listener the walkthrough configures through a WALKTHROUGH_*_ADDR

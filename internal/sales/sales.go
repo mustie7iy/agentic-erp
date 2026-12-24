@@ -173,6 +173,7 @@ type Endpoints struct {
 	Accounts      Accounts
 	References    References
 	Invoices      Invoices
+	Refunds       Refunds
 	Entries       Entries
 	Numbers       Numbers
 	Calendar      Calendar
@@ -188,6 +189,9 @@ type Endpoints struct {
 	// LeadTimes are the materials' replenishment lead times at plants it
 	// reads too (S2j2).
 	LeadTimes LeadTimes
+	// Receipts are the plants' purchase orders due, which the check
+	// counts where the company says so (V445).
+	Receipts PlannedReceipts
 	// Intercompany reads the intercompany stock transport orders the
 	// supplying company bills (S2i2).
 	Intercompany IntercompanyOrders

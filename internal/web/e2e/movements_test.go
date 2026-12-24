@@ -49,7 +49,7 @@ func checkMovementPages(t *testing.T, s movements, langs []lang) {
 	browserCtx := browse(t)
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
-	paths := []string{"/stock-movements?material=" + s.number, "/stock-movements/" + s.opening, "/stock-movements/new", "/stock-movements/new?type=201",
+	paths := []string{"/stock-movements?material=" + s.number, "/stock-movements/" + s.opening, "/stock-movements/new", "/stock-movements/new?type=201", "/stock-movements/new?type=553",
 		"/stock-movements/new?type=301"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {

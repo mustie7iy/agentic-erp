@@ -26,6 +26,10 @@ type PeriodRuns struct {
 	Lock string
 	// Name names the runs in errors: "leases: lease runs".
 	Name string
+	// Reversed is the column a reversed run sets, null while the run is in
+	// force (revenue recognition runs, V047): only the runs in force
+	// follow one another. Empty: a run is not reversed, so every run is.
+	Reversed string
 }
 
 // RunOrder is where a new run falls against the company's last run.
@@ -46,16 +50,31 @@ type LastRun struct {
 	PostingDate        time.Time
 }
 
+// Hold holds the company's runs until the transaction ends: no run of the
+// company starts or posts meanwhile. A writer that changes what the runs
+// read (a lease modification, ADR-0073 §12) holds them so that a run never
+// posts from a state it changes.
+func (r PeriodRuns) Hold(ctx context.Context, tx pgx.Tx, tenant, company uuid.UUID, code string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::uuid::text || ':' || $3::uuid::text, 0))`,
+		r.Lock, tenant, company); err != nil {
+		return fmt.Errorf("%s: hold those of company %s: %w", r.Name, code, err)
+	}
+	return nil
+}
+
 // InOrder holds the company's runs until the transaction ends and tells
 // where a run for period falls against the last of them, which it returns
 // (zero when there is none) for the caller's refusal.
 func (r PeriodRuns) InOrder(ctx context.Context, tx pgx.Tx, tenant, company uuid.UUID, code string, period FiscalPeriod) (LastRun, RunOrder, error) {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::uuid::text || ':' || $3::uuid::text, 0))`,
-		r.Lock, tenant, company); err != nil {
-		return LastRun{}, RunFollows, fmt.Errorf("%s: hold those of company %s: %w", r.Name, code, err)
+	if err := r.Hold(ctx, tx, tenant, company, code); err != nil {
+		return LastRun{}, RunFollows, err
 	}
 	var last LastRun
-	err := tx.QueryRow(ctx, `SELECT fiscal_year, fiscal_period, posting_date FROM `+r.Table.Sanitize()+` WHERE legal_entity_id = $1
+	inForce := ""
+	if r.Reversed != "" {
+		inForce = " AND " + pgx.Identifier{r.Reversed}.Sanitize() + " IS NULL"
+	}
+	err := tx.QueryRow(ctx, `SELECT fiscal_year, fiscal_period, posting_date FROM `+r.Table.Sanitize()+` WHERE legal_entity_id = $1`+inForce+`
 		ORDER BY posting_date DESC LIMIT 1`, company).Scan(&last.FiscalYear, &last.Period, &last.PostingDate)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

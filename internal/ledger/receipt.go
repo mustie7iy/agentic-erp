@@ -67,6 +67,11 @@ type ReceiptApplication struct {
 	// residuals, exceed or fall short of the receipt by. Zero limits allow
 	// none, so the items must total the receipt exactly.
 	Under, Over config.ToleranceLimit
+	// Credited is what each credit memo among Items credits of another
+	// item's payment difference, its reason's (V012): applied as items,
+	// the memos count, as a write-off does, against the underpayment
+	// tolerance and in the items applied its percent is of; none for none.
+	Credited []money.Minor
 	// OnAccount is the customer reconciliation account what the receipt
 	// leaves after the items is posted to as the customer's credit on
 	// account (T75g); uuid.Nil: none, so nothing may be left beyond the

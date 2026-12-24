@@ -104,13 +104,13 @@ func TestCreditCheckAtConfirmation(t *testing.T) {
 	}{
 		// 100.00 with 19% tax is 119.00.
 		{"within the limit", "none", "0.00 EUR + 1 order(s) 119.00 EUR = 119.00 EUR, within true",
-			`{"limit": {"amount": "500.00", "currency": "EUR"}, "amount": {"amount": "119.00", "currency": "EUR"}, "exposure": {"amount": "0.00", "currency": "EUR"}, "has_limit": true}`,
+			`{"limit": {"amount": "500.00", "currency": "EUR"}, "amount": {"amount": "119.00", "currency": "EUR"}, "exposure": {"amount": "0.00", "currency": "EUR"}, "occasion": "confirmation", "has_limit": true}`,
 			line{quantity: "10", code: "A1"}},
 		{"reaching the limit", "none", "0.00 EUR + 2 order(s) 500.00 EUR = 500.00 EUR, within true",
-			`{"limit": {"amount": "500.00", "currency": "EUR"}, "amount": {"amount": "381.00", "currency": "EUR"}, "exposure": {"amount": "119.00", "currency": "EUR"}, "has_limit": true}`,
+			`{"limit": {"amount": "500.00", "currency": "EUR"}, "amount": {"amount": "381.00", "currency": "EUR"}, "exposure": {"amount": "119.00", "currency": "EUR"}, "occasion": "confirmation", "has_limit": true}`,
 			line{price: "381.00"}},
 		{"a cent over the limit", "blocked", "0.00 EUR + 2 order(s) 500.00 EUR = 500.00 EUR, within true",
-			`{"limit": {"amount": "500.00", "currency": "EUR"}, "amount": {"amount": "0.01", "currency": "EUR"}, "exposure": {"amount": "500.00", "currency": "EUR"}, "has_limit": true}`,
+			`{"limit": {"amount": "500.00", "currency": "EUR"}, "amount": {"amount": "0.01", "currency": "EUR"}, "exposure": {"amount": "500.00", "currency": "EUR"}, "occasion": "confirmation", "has_limit": true}`,
 			line{price: "0.01"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -142,7 +142,7 @@ func TestCreditCheckAtConfirmation(t *testing.T) {
 		eur := func(a string) map[string]any { return map[string]any{"amount": a, "currency": "EUR"} }
 		want := map[string]any{"sales_order_id": blocked, "document_number": got["document_number"], "legal_entity_id": e.DE.String(),
 			"legal_entity_code": "2000", "customer_id": customer.String(), "customer_number": "BP70000010", "gross_amount": eur("0.01"),
-			"checked_amount": eur("0.01"), "limit": eur("500.00"), "exposure": eur("500.00"), "version": float64(2)}
+			"checked_amount": eur("0.01"), "limit": eur("500.00"), "exposure": eur("500.00"), "version": float64(2), "occasion": "confirmation"}
 		if a, b := mustJSON(t, e.events(t, "sales_order_credit_blocked", "sales_order_id", blocked)), mustJSON(t, []map[string]any{want}); a != b {
 			t.Errorf("SalesOrderCreditBlocked: got %s, want %s", a, b)
 		}
@@ -201,7 +201,7 @@ func TestCreditCheckAmount(t *testing.T) {
 		if x := e.exposed(t, customer); x != "0.00 EUR + 1 order(s) 119.00 EUR = 119.00 EUR, within true" {
 			t.Errorf("exposure: got %s, want the order's 119.00 EUR", x)
 		}
-		if d, want := e.creditCheck(t, id), `{"amount": {"amount": "119.00", "currency": "EUR"}, "has_limit": false}`; d != want {
+		if d, want := e.creditCheck(t, id), `{"amount": {"amount": "119.00", "currency": "EUR"}, "occasion": "confirmation", "has_limit": false}`; d != want {
 			t.Errorf("credit check in the audit record: got %s, want %s", d, want)
 		}
 	})
@@ -477,6 +477,18 @@ type rates string
 
 func (r rates) Conversion(_ context.Context, from, to string, _ time.Time) (ledger.Conversion, error) {
 	return ledger.Conversion{From: from, To: to, Rate: string(r), FromExp: 2, ToExp: 2}, nil
+}
+
+func (r rates) OfType(ctx context.Context, _, from, to string, date time.Time) (ledger.Conversion, bool, error) {
+	c, err := r.Conversion(ctx, from, to, date)
+	return c, true, err
+}
+
+// rateless fails to read a rate.
+type rateless struct{ rates }
+
+func (rateless) OfType(context.Context, string, string, string, time.Time) (ledger.Conversion, bool, error) {
+	return ledger.Conversion{}, false, errors.New("no rates today")
 }
 
 // refusing refuses every credit check.

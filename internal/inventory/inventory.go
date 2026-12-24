@@ -144,7 +144,8 @@ type movementType struct {
 // issue, which procurement posts (IssueForIntercompany, S2i1; the
 // receiving company receives it as a purchase order's 101), and a
 // customer's return received into stock, which sales' return receipt
-// posts (ReceiveForReturn, S2b4).
+// posts (ReceiveForReturn, S2b4) and its reversal reverses
+// (ReverseForReturn, V432).
 var movementTypes = map[string]movementType{
 	"101": {name: "Goods receipt for a purchase order", sign: 1, reversal: "102", order: true, tracked: true},
 	"102": {name: "Reversal of a goods receipt for a purchase order", sign: -1, reverses: "101", order: true, tracked: true},
@@ -172,7 +173,8 @@ var movementTypes = map[string]movementType{
 	"601": {name: "Goods issue for a delivery", sign: -1, reversal: "602", delivery: true, tracked: true, expiry: true},
 	"602": {name: "Reversal of a goods issue for a delivery", sign: 1, reverses: "601", delivery: true, tracked: true},
 	"643": {name: "Goods issue for an intercompany stock transport order", sign: -1, intercompany: true, tracked: true, expiry: true},
-	"653": {name: "Customer return into stock", sign: 1, customerReturn: true, tracked: true},
+	"653": {name: "Customer return into stock", sign: 1, reversal: "654", customerReturn: true, tracked: true},
+	"654": {name: "Reversal of a customer return into stock", sign: -1, reverses: "653", customerReturn: true, tracked: true},
 	"701": {name: "Physical inventory surplus", sign: 1, count: true},
 	"702": {name: "Physical inventory shortage", sign: -1, count: true},
 	// Transfer postings between stock types (S1c3), each reversed by the
@@ -333,6 +335,12 @@ type Line struct {
 	// ReasonCode is the reason its item named (S1c2), a reversal's line
 	// its original's; nil when none.
 	ReasonCode *string `json:"reason_code"`
+	// CustomerID and ItemKey are the profitability characteristics its
+	// counter line (the cost of goods sold of a delivery's goods issue or
+	// a customer's return) was posted with (V158), a reversal's line its
+	// original's; nil on any other line.
+	CustomerID *uuid.UUID `json:"customer_id"`
+	ItemKey    *string    `json:"item_key"`
 	// StockType is the stock type the line moves (S1c3): Unrestricted,
 	// QualityInspection or Blocked; empty on a line not yet written, which
 	// moves unrestricted stock (stockType).
@@ -345,6 +353,10 @@ type Line struct {
 	// target is what the line is to be valued at, when that is given: a
 	// reversal's line, its original's value negated.
 	target *money.Minor
+	// worth is what a return to the supplier's line leaves the stock at,
+	// when it names the goods receipt it returns: that receipt's value of
+	// its quantity (V376, takeAt); nil on any other line.
+	worth *money.Minor
 }
 
 // Document is a material document with its movements in line order, and

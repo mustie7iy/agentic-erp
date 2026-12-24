@@ -180,6 +180,10 @@ var objectReads = map[string]objectRead{
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetPhysicalInventoryDocument(ctx, gen.GetPhysicalInventoryDocumentParams{ID: id})
 		})},
+	"expense_report": {op: Operation{ID: "getExpenseReport", HiddenBy: permReadExpenses, PerObject: true},
+		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
+			return c.GetExpenseReport(ctx, gen.GetExpenseReportParams{ID: id})
+		})},
 	"sop_plan": {op: Operation{ID: "getSopPlan", HiddenBy: permReadSop, PerObject: true},
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetSopPlan(ctx, gen.GetSopPlanParams{ID: id})
@@ -268,6 +272,8 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 		return countSummary(v.Response), true
 	case *gen.GetSopPlanOKHeaders:
 		return sopSummary(v.Response), true
+	case *gen.GetExpenseReportOKHeaders:
+		return expenseSummary(v.Response), true
 	case *gen.GetPartnerChangeOKHeaders:
 		return partnerChangeSummary(v.Response), true
 	case *gen.GetChangeRequestOKHeaders:
@@ -312,6 +318,17 @@ func periodSummary(fp gen.FiscalPeriod) *ui.ObjectSummary {
 		{Key: i18n.SummaryFrom, Value: ds.Date(fp.StartDate)}, {Key: i18n.SummaryTo, Value: ds.Date(fp.EndDate)},
 		{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(periodStatuses, fp.Status))}},
 		Link: ui.PeriodsBase + "/" + fp.ID.String(), LinkText: i18n.ObjectOpenPeriod}
+}
+
+// expenseSummary is an expense report's summary as its approver judges
+// it (ADR-0074 As built V111b): its number, employee, date, gross amount,
+// lines and status. No screen shows an expense report, so it links
+// nowhere.
+func expenseSummary(r gen.ExpenseReport) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(r.DocumentNumber)},
+		{Key: i18n.SummaryTitle, Value: ds.Data(r.EmployeeNumber + " " + r.EmployeeName)}, {Key: i18n.SummaryDate, Value: ds.Date(r.ReportDate)},
+		{Key: i18n.SummaryTotal, Value: amountOf(r.GrossAmount)}, {Key: i18n.SummaryItems, Value: ds.Count(len(r.Lines))},
+		{Key: i18n.SummaryStatus, Value: ds.Code(r.Status)}}}
 }
 
 // purchaseOrderSummary is a purchase order's summary.

@@ -163,6 +163,10 @@ var tierRules = []struct {
 	// changes what a report says (ADR-0075 §2), as a metric's definition
 	// does.
 	{rx(`^controlling\.margin_report(\[|$)`), TierOperational},
+	// Which accounts' lines carry a profitability segment decides what is
+	// written on every posted line, which is never rewritten (ADR-0075 As
+	// built V158): posting-related, as the section's other rules are.
+	{rx(`^controlling\.profitability_segments(\[|$)`), TierPostingRelated},
 	{rx(`^controlling(\.|$)`), TierPostingRelated},
 	// Cash settings post nothing (ADR-0051 §4): names and the hierarchy
 	// are cosmetic; items, rules and a company's settings change how cash
@@ -314,8 +318,13 @@ var listKeys = map[string]string{
 	"value_days": "house_bank,method", "credit_lines": "house_bank",
 	"cost_center_categories": "code", "default_assignments": "account",
 	// The margin report's charts by chart (ADR-0075 §2); a chart's cost of
-	// sales accounts are listed by position.
+	// sales accounts are listed by position, and so are its account groups
+	// (As built V163), since their order is the setting: a level adds up
+	// the groups before it.
 	"margin_report": "chart",
+	// The profitability segments' charts by chart (ADR-0075 As built
+	// V158); a chart's accounts are listed by position.
+	"profitability_segments": "chart",
 	// Asset classes by code, their terms by ledger, a company's asset
 	// accounts by class (ADR-0057 §3).
 	"asset_classes": "code", "terms": "ledger", "asset_accounts": "class",
@@ -330,6 +339,8 @@ var listKeys = map[string]string{
 	// A company's dunning levels by their number (ADR-0065 §2), and the
 	// reasons of its former system's dunning block keys by key (A008).
 	"levels": "level", "block_reasons": "code",
+	// A company's dunning letters by level and language (V071).
+	"letters": "level,language",
 	// A company's retention rules by their document kind (ADR-0079 §2).
 	"retention": "kind",
 	// A company's expense types by code (ADR-0074 §2).

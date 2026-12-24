@@ -1159,7 +1159,7 @@ each listed for the product owner).
 - **Not built** (plan §S1e3, Later): an unlimited over-delivery
   (SAP's UEBTK, from memory: it needs the database's receipt check
   rewritten beside procurement's, more than one line); the delivery
-  completed indicator set or taken off by hand; tolerances per material
+  completed indicator set or taken off by hand (built as V381, below); tolerances per material
   or supplier (SAP's purchasing info record, from memory); the liquidity
   forecast's read of a completed item; invoice tolerances.
 
@@ -5698,3 +5698,258 @@ to be moved to unrestricted in SAP before the cutover.
   `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
   `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
   go-live run (`migrated_stock_types`).
+
+### V376 A return to the supplier at its goods receipt's value (2026-12-20)
+
+An item of "later: inventory posting variants" the product owner approved
+on 2026-12-02 and released for building on 2026-12-20 (V376, lane retval;
+S1e2's Later: "a return naming the receipt (material document) it returns
+rather than the order item, at that receipt's value"). Before it a return
+(122) left the stock at what the stock held the goods at (S1e2's issue),
+so a moving-priced material whose price had moved since its receipt was
+returned at today's price, the rest of GR/IR's order price going to the
+price difference account, which S1e2 listed for the specialist.
+
+- **A return's stock item may name the goods receipt item it gives goods
+  back of** (`returned_receipt`: the goods receipt's id and item number;
+  SAP's 122 with reference to the material document in MIGO, from
+  memory): an item of a goods receipt (101) of the same order item that
+  moved its stock (422 `procurement.invalid_returned_receipt`: none, of
+  another order item, a return, or one a migration run recorded), not
+  reversed (409 `procurement.returned_receipt_reversed`), giving back with
+  the returns that named it before, net of their reversals, and the items
+  before it in the same return, no more than it received (409
+  `procurement.return_exceeds_goods_receipt`). A receipt (101) and an item
+  that is no stock item name none (422
+  `procurement.returned_receipt_not_allowed`). Not naming one keeps S1e2's
+  rule: the field is optional, so nothing a consumer posts today changes.
+- **Values: the receipt's value, the common practice (for the
+  specialist).** The item's goods leave the stock at their share by
+  quantity of what the receipt's material document line was valued at (its
+  stock amount and price difference together: what GR/IR took), the
+  returns naming the receipt taking theirs in turn, each share rounded half
+  away from zero once, so that returns of the whole receipt take back
+  exactly the line's value (`inventory.receiptWorth`, `share`, as S2b4's
+  `issuedCosts` shares a goods issue's cost). A return reversed after a
+  later one was posted gives back what it took, which may differ by a
+  minor unit from the share its quantity takes next, so the returns after
+  it may take a minor unit more or less in all, which the price
+  difference account takes (decided by default; `TestShare`). At a **moving price** the stock gives up that
+  value and the price follows (ADR-0082 §8's moving price, the value per
+  price unit of the stock left); GR/IR is debited at the order item's
+  valuation price as before, so a return at its receipt's price leaves no
+  price difference. Where the stock cannot absorb it the goods leave as
+  without it (S1e2), the rest to the class's price difference account: a
+  return of the whole stock left gives up its whole value, and one whose
+  receipt value is not less than the stock's value (the stock revalued
+  down since) would leave stock worth nothing, so it is valued as any
+  issue. At a **standard price** the stock leaves at the price, as every
+  movement of a standard-priced material does (S1d), and GR/IR's order
+  price beyond it goes to the price difference account: naming the receipt
+  changes nothing there. SAP values a 122 with reference at the receipt's
+  value and posts what the stock does not cover as a price difference
+  (from memory; specialist list).
+- **The reversal (123)** names the receipt as its return did and puts the
+  goods back at what the return took out (S1e2's `reversedLines`); the
+  items naming a receipt item add up to what is still returned of it.
+- **A goods receipt is not reversed (102) while returns naming it still
+  take goods back of it** (409 `procurement.goods_receipt_returned`): the
+  goods left at its value, which the reversal would take again; the
+  returns' reversals come first. Decided by default.
+- **Database** (migrations 000621, 000622; 03 §3.9):
+  `goods_movement_item.receipt_movement_id` and `receipt_item_no`, both or
+  neither (`goods_movement_item_receipt_pair`), a foreign key to the
+  named item (`goods_movement_item_receipt_fkey`), and the trigger
+  `goods_movement_item_returned_receipt`: only a 122 or 123 names a
+  receipt item, of a 101 of its own order item, and the items naming it
+  move between nothing and what it received, serialized by the order
+  item's lock `check_receipt` takes first. 000621's down refuses while a
+  return names a receipt.
+- **Contract:** `GoodsReceiptItemInput.returned_receipt`
+  (`ReturnedGoodsReceiptInput`), `GoodsReceiptItem.returned_receipt`
+  (`ReturnedGoodsReceipt`, with the receipt's `document_number` beside its
+  id), and GoodsReturned's and GoodsReceiptReversed's items'
+  `returned_receipt`, added within v1. No operation added.
+- **Locks:** as S1e2's: the order items, then the valuations, stock, ranges
+  and the ledger's locks. The receipt's material document is insert-only
+  and read without a lock; the returns naming a receipt item are read
+  under its order item's lock, which every return, reversal and receipt of
+  it takes first.
+- Tests: `TestSupplierReturnAtReceiptValue`,
+  `TestSupplierReturnAtReceiptValueEdges`,
+  `TestSupplierReturnAtReceiptValueRefused`,
+  `TestSupplierReturnAtReceiptValueDatabaseFailures`, `TestShare`,
+  `TestReturnsNameTheirReceipt` and `TestReturnsNameTheirReceiptDownRefused`
+  (db). Walkthrough step 130 (`stock_receipt_named_return`).
+
+### V381 The delivery completed indicator set by hand (2026-12-21)
+
+The approved variant V381 (product owner 2026-12-02, 2026-12-20; S1e3's
+Later): a buyer sets a released order item delivery completed by hand
+when the supplier will not deliver the rest, and may take the setting
+off again. No valuation or price rule is involved: nothing is posted.
+
+- **Operation** `setPurchaseOrderItemDeliveryCompleted`
+  (`POST /v1/purchase-orders/{id}/items/{item_no}:setDeliveryCompleted`,
+  `{"delivery_completed": true|false}`, If-Match on the order's version;
+  one operation added). Permission `procurement.order.release`, the
+  buyer's who releases and closes the order (decided by default: the
+  setting closes part of what the release committed); `x-agent: false`,
+  as every write of a purchase order.
+- **What it changes**: set, the item is `delivery_completed` whatever was
+  received (SAP's EKPO-ELIKZ set in ME22N, from memory), its
+  `open_quantity` 0, and the planning run's open receipts
+  (`OpenReceipts`) leave its rest out, as an item received within its
+  under-delivery tolerance (S1e3); the order is `delivery_completed` when
+  every item is. Taken off, the item is complete again only as its
+  receipts make it. The item shows the setting
+  (`delivery_completed_by_hand`) beside the derived flag.
+- **What it does not change** (as S1e3, decided by default): receipts
+  are still taken in up to the over-delivery tolerance (SAP warns but
+  takes them, from memory), so a late delivery the buyer accepts is not
+  refused; invoice verification still compares with what was received;
+  the order stays `released` until the buyer closes it; a reversal or a
+  return does not take the setting off (a person's setting stands until a
+  person changes it, unlike the derived completion).
+- **Refusals**: an order not released (409 `procurement.invalid_status`;
+  a draft's item is changed by the draft's update, a closed or cancelled
+  order expects nothing); an item the order does not have (404); a
+  setting that changes nothing (409
+  `procurement.delivery_completed_unchanged`, decided by default so a
+  repeated call is not audited twice; an idempotency key replays); an
+  intercompany order's item (409
+  `procurement.intercompany_delivery_completed`, decided by default,
+  review round 1): the supplying plant's planning counts the whole order
+  as its demand (`IntercompanyDue`) and its goods issue ships it whole, so
+  a setting would plan the rest on both sides before the issue, and leave
+  goods in transit unplanned after it. A released intercompany order is
+  not changed either (`procurement.intercompany_order_change`): before
+  its goods issue the buyer closes it, which leaves it out of both
+  plants' planning; after it, what was issued is received. The indicator
+  on an intercompany order is Later.
+- **An order change** (decided by default, review round 1): one that
+  removes an item takes its setting off (a setting row of its own,
+  written with the change's audit record), so an item added back under
+  its number is a new item, not completed by the old one's setting; one
+  that raises an item's quantity keeps the setting, its open quantity
+  still 0 (the buyer takes it off).
+- **The warehouse system is not told** of a setting: expected receipts
+  are sent at the release only (`queueOrder`), as for an order change
+  (Later).
+- **Database** (migration 000626; 03 §3.9):
+  `procurement.purchase_order_item_completion`, insert-only, each setting
+  numbered after the one before and changing it
+  (`purchase_order_item_completion_changes`); the order's read takes the
+  latest. Its down refuses while a setting exists.
+- **Locks**: the order's row lock (`loadOrder`, FOR UPDATE, ADR-0008),
+  which every change and close of it takes, so settings of one order are
+  serialized and numbered without a gap. A receipt locks the order's
+  items (`lockItems`); the setting's insert takes a key share lock on its
+  item through `purchase_order_item_completion_item_fkey`, so the two are
+  serialized too.
+- **Audit and event**: `procurement.purchase_order.item_delivery_completed`
+  and PurchaseOrderItemDeliveryCompleted (asyncapi, not a webhook event),
+  in the request's transaction (ADR-0007, ADR-0011).
+- Tests: `TestDeliveryCompletedByHand`,
+  `TestDeliveryCompletedByHandFailures`,
+  `TestPlanningRunUnderDeliveryTolerance` (mrp, extended),
+  `TestItemCompletionSettings`, `TestItemCompletionDownRefused` (db).
+  Walkthrough step 130 (`stock_receipt_completed_by_hand`).
+- **Later**: the liquidity forecast leaving out a completed item's rest
+  (as S1e3's Later); a web screen's button.
+
+### V445 Planned receipts in the availability check (2026-12-21)
+
+An item of "later: ATP variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V445, lane mrp;
+plan-supply-chain.md §S2j, Later: "planned receipts"). Before it the
+check counted the plant's stock alone (S2j), so an order could be
+promised nothing although a purchase order would bring the goods before
+its requested date. Decided by default, for the product owner's review
+(SAP's checking rule, which names the receipt elements an availability
+check includes, purchase orders among them, and its cumulative ATP,
+**from memory**, for the SAP specialist):
+
+- **Off by default, per company**: the configuration's
+  `companies[].availability.planned_receipts` (tier 2, operational, as
+  `later_confirmation` is: it posts nothing and decides what new
+  confirmations promise). Off, every answer is as before; a company
+  turns it on when its buyers' dates can be relied on.
+- **What counts**: what the plant's purchase orders not closed or
+  cancelled still have to receive of the material, draft, pending and
+  released alike, as the planning run counts them (ADR-0084 §2; the
+  query is the planning run's, `procurement.Orders.OpenReceipts`, shared
+  as `openItemsSQL`), due on or before the date the check is for: each
+  item by its delivery date, else its order's date, overdue ones
+  included. The date is the order's requested delivery date, or the
+  company's date today for an order asked for no date (S2j2 reads no
+  date as today). A receipt due later is not counted: what is confirmed
+  is available on the requested date. An intercompany order the plant
+  receives is a purchase order (S2h) and counts, as in the planning
+  run. Requisitions and stock transport orders within the company
+  (`TransportReceipts`) are not counted (the item names purchase orders;
+  Later). A receipt in a unit the material no longer has is not
+  counted.
+- **How it counts** (cumulative, never more than is there): the
+  receipts are added to the stock, and what every other confirmed order
+  promised and has not delivered is taken off, whatever its date, as
+  S2j counts promises. An order asked for sooner therefore gets nothing
+  that an order asked for later was promised out of the stock, even
+  where the later order could have waited for the receipt (SAP's
+  backward consumption of later receipts, from memory, which would give
+  it more): the check can promise less than the cumulative ATP, never
+  more, so at the check every promise is covered by stock and receipts
+  due by its date. Everything after the count is S2j-S2j5's: the lead time, a later
+  schedule line and a kept promise work on what the stock and receipts
+  reach.
+- **A delivery still takes stock, whenever it is made**: a goods issue
+  needs the stock, so an item confirmed on a receipt is delivered from
+  stock (normally once the goods receipt is posted). A delivery is not
+  checked against other orders' promises (S2j): an order confirmed on a
+  later receipt can be delivered early from stock that an order asked
+  for sooner was promised, leaving that promise short until the receipt
+  arrives, as an order confirmed on S2j2's lead time already can (found
+  in review). Holding a receipt-backed confirmation back from delivery
+  until its date, or checking deliveries against promises, is Later
+  (review:V445). A buyer who moves or cancels the purchase order
+  afterwards leaves the promise as it is: a recheck when a receipt moves
+  is back-order processing (Later).
+- **Locks** (ADR-0008): `procurement.Orders.ReceiptsDueBy` takes a share
+  lock on each purchase order item it counts (`FOR SHARE OF i SKIP
+  LOCKED`, in the order a goods receipt's `lockItems` takes its locks,
+  order and item number) and counts only the items it locked; the check
+  reads it after the promises and before the stock, under the materials'
+  advisory locks. A goods receipt, its reversal or a return to the
+  supplier of a counted item waits for the check's transaction, so its
+  stock cannot be counted both as a receipt and as stock; one already
+  in flight holds its item, which `SKIP LOCKED` leaves out uncounted, so
+  the check never waits for a writer of purchase orders and no cycle can
+  form (the writer never waits for a sales lock); a receipt whose item
+  was not counted and that is posted before the stock is read counts as
+  stock once. Leaving a held item out promises less for that moment,
+  never more. Two checks share the locks (`FOR SHARE`) and are
+  serialized by the materials' advisory locks as before.
+- Audited in the confirmation's and the change's `availability` detail:
+  each item checked where the company counts receipts names
+  `planned_receipts` (the quantity counted for its material, in the base
+  unit, and the day the receipts are due by). No migration, no new
+  operation, event, permission or problem code; `confirmSalesOrder`'s
+  description says what is counted.
+- Tests: `TestConfirmationOnPlannedReceipts`, `TestPlannedReceiptsOff`,
+  `TestPlannedReceiptsHeld` (a goods receipt's lock waits for the check;
+  an item held by one is not counted), `TestRaiseCountsPlannedReceipts`
+  (a raised quantity's check, a purchase order in boxes counted in the
+  base unit), `TestPlannedReceiptsDatabaseFailures` (shipping);
+  `TestPlannedReceiptsCompletedByHand` (shipping, batch 144's cross
+  check: an item set delivery completed by hand, V381, is no planned
+  receipt, as for the planning run); `TestPublishedReadsOutsideARequest`
+  (mrp); the setting's default and tier in `TestInventoryAccounts`
+  (config). Walkthrough
+  `step_atp_receipts` (step 200): Maple counts planned receipts; an order
+  of 60 brackets asked for in two weeks is confirmed 50 on a purchase
+  order due in ten days, one asked for in five days none.
+- Left in the tracker's "later: ATP variants": a later schedule line on
+  a receipt's day (a confirmation on the date a receipt arrives rather
+  than the lead time's end), requisitions and stock transport orders as
+  receipts, back-order processing when a receipt moves, beside the items
+  left before.

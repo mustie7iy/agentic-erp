@@ -78,6 +78,9 @@ type Endpoints struct {
 	// renewing it (ERP_AGENT_RUN_LEASE, ADR-0086 S3); once it has passed
 	// the agent that claimed the run may fail it as lost.
 	RunLease time.Duration
+	// Acting does what accepting a recommendation makes (V466); nil: an
+	// acceptance records the decision alone.
+	Acting Acting
 }
 
 // Requesters says whether the person who asked for deferred work may
@@ -337,19 +340,26 @@ type Recommendation struct {
 	Content    string
 	Outcome    *string
 	DecidedBy  *uuid.UUID
-	Version    int32
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// Acted is what its acceptance made (V466), nil for nothing.
+	Acted     *Acted
+	Version   int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 const recommendationSelect = `SELECT r.id, r.session_id, s.agent_id, r.object_type, r.object_id, r.kind, r.content, r.outcome, r.decided_by, r.version,
-		r.created_at, r.updated_at
+		r.created_at, r.updated_at, r.acted_object_type, r.acted_object_id
 	FROM agents.recommendation r JOIN agents.session s ON s.tenant_id = r.tenant_id AND s.id = r.session_id`
 
 func scanRecommendation(row pgx.Row) (Recommendation, error) {
 	var r Recommendation
+	var actedType *string
+	var actedID *uuid.UUID
 	err := row.Scan(&r.ID, &r.SessionID, &r.AgentID, &r.ObjectType, &r.ObjectID, &r.Kind, &r.Content, &r.Outcome, &r.DecidedBy, &r.Version,
-		&r.CreatedAt, &r.UpdatedAt)
+		&r.CreatedAt, &r.UpdatedAt, &actedType, &actedID)
+	if actedType != nil && actedID != nil { // both or neither (recommendation_acted)
+		r.Acted = &Acted{ObjectType: *actedType, ObjectID: *actedID}
+	}
 	return r, errs.Wrapf(err, "scan recommendation")
 }
 
@@ -403,8 +413,9 @@ func Recommend(ctx context.Context, in NewRecommendation) (Recommendation, error
 // Outcomes people record for recommendations.
 var outcomes = []string{"accepted", "overridden", "ignored"}
 
-// Decide records what a person did with an open recommendation.
-func Decide(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, outcome, comment string) (Recommendation, error) {
+// Decide records what a person did with an open recommendation, and
+// what its acceptance made through act (V466; nil: nothing).
+func Decide(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, outcome, comment string, act Acting) (Recommendation, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Recommendation{}, err
@@ -423,8 +434,17 @@ func Decide(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, outcom
 	if r.Outcome != nil {
 		return Recommendation{}, problem.Conflict("agents.already_decided", "The recommendation was already "+*r.Outcome+".")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE agents.recommendation SET outcome = $2, decided_by = $3, version = version + 1 WHERE id = $1`,
-		id, outcome, p.ID); err != nil {
+	made, err := acted(ctx, act, r, outcome)
+	if err != nil {
+		return Recommendation{}, err
+	}
+	var madeType *string
+	var madeID *uuid.UUID
+	if made != nil {
+		madeType, madeID = &made.ObjectType, &made.ObjectID
+	}
+	if _, err := tx.Exec(ctx, `UPDATE agents.recommendation SET outcome = $2, decided_by = $3, acted_object_type = $4, acted_object_id = $5,
+		version = version + 1 WHERE id = $1`, id, outcome, p.ID, madeType, madeID); err != nil {
 		return Recommendation{}, fmt.Errorf("agents: decide recommendation %s: %w", id, err)
 	}
 	decided, err := getRecommendation(ctx, tx, id, false)
@@ -432,6 +452,9 @@ func Decide(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, outcom
 		return Recommendation{}, err
 	}
 	detail := map[string]any{"outcome": outcome, "comment": comment}
+	if made != nil {
+		detail["acted"] = actedDetail(made)
+	}
 	asked, err := askedBy(ctx, tx, r.SessionID)
 	if err != nil {
 		return Recommendation{}, err
@@ -484,6 +507,9 @@ func recommendationToAPI(r Recommendation) gen.Recommendation {
 	if r.Outcome != nil {
 		out.Outcome.SetTo(*r.Outcome)
 		out.DecidedBy.SetTo(*r.DecidedBy)
+	}
+	if r.Acted != nil {
+		out.Acted.SetTo(gen.RecommendationActed{ObjectType: r.Acted.ObjectType, ObjectID: r.Acted.ObjectID})
 	}
 	return out
 }
@@ -656,7 +682,7 @@ func (e *Endpoints) ListRecommendations(ctx context.Context, params gen.ListReco
 
 // DecideRecommendation implements POST /v1/recommendations/{id}:decide.
 func (e *Endpoints) DecideRecommendation(ctx context.Context, req *gen.RecommendationDecide, params gen.DecideRecommendationParams) (gen.DecideRecommendationRes, error) {
-	r, err := Decide(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Outcome, req.Comment.Value)
+	r, err := Decide(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Outcome, req.Comment.Value, e.Acting)
 	if err != nil {
 		return nil, err
 	}

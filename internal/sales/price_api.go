@@ -22,35 +22,36 @@ import (
 const priceVersion = 1
 
 // priceShown is what price records name beyond their ids: their
-// companies and customers, and, when one is for a price group, the active
-// configuration's groups, whose names they show.
+// companies and customers and, when one is for a price group or a fixed
+// amount, the active configuration's pricing, whose group names they show
+// and whose condition types say a fixed amount's kind.
 type priceShown struct {
-	refs   references
-	groups config.Pricing
+	refs    references
+	pricing config.Pricing
 }
 
 // priceRefs reads what the price records name: their companies, for a
-// customer's record the customer, and for a group's the group's name
-// (ADR-0067 §13).
+// customer's record the customer, for a group's the group's name
+// (ADR-0067 §13) and for a fixed amount its type's kind (V265).
 func (e *Endpoints) priceRefs(ctx context.Context, prices []Price) (priceShown, error) {
 	docs := make([]named, len(prices))
-	grouped := false
+	configured := false
 	for i, p := range prices {
 		docs[i] = named{legalEntity: p.LegalEntityID}
 		if p.CustomerID != nil {
 			docs[i].customer = *p.CustomerID
 		}
-		grouped = grouped || p.PriceGroup != nil
+		configured = configured || p.PriceGroup != nil || p.Amount != nil
 	}
 	refs, err := e.references(ctx, docs)
-	if err != nil || !grouped {
+	if err != nil || !configured {
 		return priceShown{refs: refs}, err
 	}
 	cfg, _, err := e.Settings.Document(ctx)
 	if err != nil {
-		return priceShown{}, fmt.Errorf("sales: price groups of price records: %w", err)
+		return priceShown{}, fmt.Errorf("sales: pricing configuration of price records: %w", err)
 	}
-	return priceShown{refs: refs, groups: cfg.Pricing}, nil
+	return priceShown{refs: refs, pricing: cfg.Pricing}, nil
 }
 
 // priceAPI is a price record as the API gives it, with what it names by
@@ -60,19 +61,17 @@ func priceAPI(p Price, s priceShown) gen.SalesPrice {
 	le := refs.companies[p.LegalEntityID]
 	out := gen.SalesPrice{ID: p.ID, Version: priceVersion, CreatedAt: p.CreatedAt, CreatedBy: p.CreatedBy, UpdatedAt: p.CreatedAt,
 		UpdatedBy: gen.NewOptUUID(p.CreatedBy), LegalEntityID: p.LegalEntityID, CompanyCode: le.Code, CompanyName: le.Name, ItemKey: p.ItemKey,
-		CustomerID: apitypes.OptUUID(p.CustomerID), PriceGroup: apitypes.OptString(p.PriceGroup), Kind: p.Kind(), ConditionType: apitypes.OptString(p.ConditionType),
+		CustomerID: apitypes.OptUUID(p.CustomerID), PriceGroup: apitypes.OptString(p.PriceGroup), Kind: p.Kind(s.pricing), ConditionType: apitypes.OptString(p.ConditionType),
 		Unit: apitypes.OptString(p.Unit), PriceUnit: apitypes.OptInt32(p.PriceUnit), Percent: apitypes.OptString(p.Percent),
-		ValidFrom: p.ValidFrom, ValidTo: apitypes.OptDate(p.ValidTo)}
-	if p.UnitPrice != nil { // a price: its currency came with it
-		out.UnitPrice = gen.NewOptMoney(apitypes.Money(*p.UnitPrice, *p.Currency, *p.Exponent))
-	}
+		ValidFrom: p.ValidFrom, ValidTo: apitypes.OptDate(p.ValidTo), BatchID: apitypes.OptUUID(p.BatchID)}
+	out.UnitPrice, out.Amount = rates(p)
 	out.ScaleBasis, out.Scale = apitypes.OptString(p.ScaleBasis), scaleAPI(p)
 	if p.CustomerID != nil {
 		customer := refs.partners[*p.CustomerID]
 		out.CustomerNumber, out.CustomerName = gen.NewOptString(customer.Number), gen.NewOptString(customer.Name)
 	}
 	if p.PriceGroup != nil {
-		g, _ := s.groups.PriceGroup(*p.PriceGroup) // a group is never removed once activated: a recorded one is configured
+		g, _ := s.pricing.PriceGroup(*p.PriceGroup) // a group is never removed once activated: a recorded one is configured
 		out.PriceGroupName = gen.NewOptString(g.Name)
 	}
 	return out
@@ -95,6 +94,9 @@ func (e *Endpoints) CreateSalesPrice(ctx context.Context, req *gen.SalesPriceCre
 		Percent: apitypes.Ptr[string](req.Percent), ValidFrom: req.ValidFrom, ValidTo: apitypes.Ptr[time.Time](req.ValidTo)}
 	if price, ok := req.UnitPrice.Get(); ok {
 		in.UnitPrice = &Amount{Value: price.Amount, Currency: price.Currency}
+	}
+	if fixed, ok := req.Amount.Get(); ok {
+		in.Amount = &Amount{Value: fixed.Amount, Currency: fixed.Currency}
 	}
 	in.ScaleBasis, in.Scale = apitypes.Ptr[string](req.ScaleBasis), scaleInputs(req.Scale)
 	p, err := e.RecordPrice(ctx, in)
@@ -138,7 +140,8 @@ func (e *Endpoints) ListSalesPrices(ctx context.Context, params gen.ListSalesPri
 	if validOn != nil {
 		on = validOn.Format(time.DateOnly)
 	}
-	scope := fmt.Sprintf("listSalesPrices|%s|%q|%s|%s|%s|%s", le, params.ItemKey.Value, customer, on, params.ConditionType.Value, params.PriceGroup.Value)
+	batch := apitypes.Ptr[uuid.UUID](params.BatchID)
+	scope := fmt.Sprintf("listSalesPrices|%s|%q|%s|%s|%s|%s|%s", le, params.ItemKey.Value, customer, on, params.ConditionType.Value, params.PriceGroup.Value, batch)
 	ks, err := e.Pages.Keyset(priceSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of prices: %w", err)
@@ -150,8 +153,8 @@ func (e *Endpoints) ListSalesPrices(ctx context.Context, params gen.ListSalesPri
 	query, args := ks.SQL(priceSelect+` WHERE ($1 OR p.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR p.legal_entity_id = $3)
 		AND ($4 = '' OR p.item_key = $4) AND ($5::uuid IS NULL OR p.customer_id = $5)
 		AND ($6::date IS NULL OR (p.valid_from <= $6 AND (p.valid_to IS NULL OR p.valid_to >= $6)))
-		AND ($7 = '' OR p.condition_type = $7) AND ($8 = '' OR p.price_group = $8)`,
-		[]any{access.All, access.IDs, le, params.ItemKey.Value, customer, validOn, params.ConditionType.Value, params.PriceGroup.Value})
+		AND ($7 = '' OR p.condition_type = $7) AND ($8 = '' OR p.price_group = $8) AND ($9::uuid IS NULL OR p.batch_id = $9)`,
+		[]any{access.All, access.IDs, le, params.ItemKey.Value, customer, validOn, params.ConditionType.Value, params.PriceGroup.Value, batch})
 	rows, _ := tx.Query(ctx, query, args...)
 	prices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Price, error) { return scanPrice(r) })
 	if err != nil {

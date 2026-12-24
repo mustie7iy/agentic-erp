@@ -50,7 +50,8 @@ func checkCoReportPages(t *testing.T, s coReports, langs []lang) {
 	versions := "&plan_category_id=" + s.plan.String() + "&compare_plan_category_id=" + s.forecast.String()
 	paths := []string{"/plan-actual" + s.query() + "&plan_category_id=" + s.plan.String(), "/plan-actual/profit-centers" + s.query(),
 		"/plan-comparison" + s.query() + versions, "/plan-comparison/accounts" + s.query() + versions, "/center-balances" + s.query(),
-		"/center-balances/profit-centers" + s.query(), "/margin-report" + s.query(), "/profitability" + s.query()}
+		"/center-balances/profit-centers" + s.query(), "/margin-report" + s.query(), "/profitability" + s.query(),
+		"/segment-margin" + s.query(), "/margin-levels" + s.query(), "/margin-report/segments" + s.query(), "/margin-report/nodes" + s.query()}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

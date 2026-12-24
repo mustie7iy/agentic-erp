@@ -76,20 +76,25 @@ type Orders interface {
 // goods issue on the order and the issue's reversal, and give back what
 // a delivery closed short or cancelled held (sales' Endpoints.Ship,
 // Issue, ReverseIssue, CloseShort and CancelDelivery, ADR-0083 §4-§5, As
-// built S2b3, S2b6, S2b7).
+// built S2b3, S2b6, S2b7); HoldReturns takes the lock a return receipt
+// naming the delivery takes, before a reversal's inventory locks (V433).
 type Shipments interface {
 	Ship(ctx context.Context, in sales.ShipInput) (sales.Shipped, error)
 	Issue(ctx context.Context, in sales.GoodsIssue) (sales.Delivery, error)
 	ReverseIssue(ctx context.Context, in sales.IssueReversal) (sales.Delivery, error)
+	HoldReturns(ctx context.Context, outbound uuid.UUID) error
 	CloseShort(ctx context.Context, in sales.ShortClosure) error
 	CancelDelivery(ctx context.Context, in sales.DeliveryCancellation) error
 }
 
-// Stock reads what a storage location holds of a material and posts a
-// delivery's goods issue and its reversal (inventory's Endpoints.Held,
+// Stock reads what a storage location holds of a material, of its
+// batches and of its serial numbers and posts a delivery's goods issue
+// and its reversal (inventory's Endpoints.Held, HeldBatches, HeldSerials,
 // IssueForDelivery and ReverseForDelivery).
 type Stock interface {
 	Held(ctx context.Context, material, plant, storageLocation uuid.UUID) (string, error)
+	HeldBatches(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) (map[string]inventory.BatchOnHand, error)
+	HeldSerials(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) ([]string, error)
 	IssueForDelivery(ctx context.Context, reference string, in []inventory.DeliveryItem) (inventory.Document, error)
 	ReverseForDelivery(ctx context.Context, id uuid.UUID, reference string) (inventory.Document, error)
 }
@@ -166,10 +171,14 @@ type Item struct {
 	ItemNo      int32     `json:"item_no"`
 	OrderItemNo int32     `json:"order_item_no"`
 	MaterialID  uuid.UUID `json:"material_id"`
-	Description string    `json:"description"`
-	Quantity    string    `json:"quantity"`
-	Unit        string    `json:"unit"`
-	Picked      string    `json:"picked_quantity"`
+	// ItemKey is the order item's key (V158), which the goods issue's cost
+	// of goods sold line's profitability segment is derived from; nil for
+	// an item delivered before it was kept.
+	ItemKey     *string `json:"item_key"`
+	Description string  `json:"description"`
+	Quantity    string  `json:"quantity"`
+	Unit        string  `json:"unit"`
+	Picked      string  `json:"picked_quantity"`
 	// Partly is what its partial goods issues issued of it, reversed ones
 	// included (S2b5): their quantity went back to the order, not to the
 	// delivery.
@@ -181,6 +190,10 @@ type Item struct {
 	// batch-managed or serial-managed material, by line (S2f2, S2g2); nil
 	// before, and for another material.
 	IssueLines []IssueLine `json:"issue_lines"`
+	// PickedLines are the batches its latest pick named (V400), by line;
+	// nil when that pick named none or a partial goods issue of it came
+	// after.
+	PickedLines []PickedLine `json:"picked_lines"`
 }
 
 // Delivery is a row of shipping.outbound_delivery with its items by item
@@ -232,10 +245,14 @@ type Delivery struct {
 	TradeCompliance *TradeCompliance
 	// Proof is the customer's receipt of it as confirmed (S2a2); nil
 	// until one is recorded.
-	Proof     *ProofOfDelivery
-	Version   int32
-	CreatedAt time.Time
-	CreatedBy uuid.UUID
-	UpdatedAt time.Time
-	UpdatedBy uuid.UUID
+	Proof *ProofOfDelivery
+	// OrderCreditBlocked is true for the delivery as its creation made it
+	// when the credit check of its creation blocked its order (V063); not
+	// stored, so false on every later read.
+	OrderCreditBlocked bool
+	Version            int32
+	CreatedAt          time.Time
+	CreatedBy          uuid.UUID
+	UpdatedAt          time.Time
+	UpdatedBy          uuid.UUID
 }

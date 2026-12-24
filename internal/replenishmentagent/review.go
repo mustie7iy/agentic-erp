@@ -335,9 +335,10 @@ func measured(d delivery) string {
 var open = []string{"draft", "pending_approval", "approved"}
 
 // orderLine is an order's first line: the quantity and unit, the
-// supplier, the day and the source.
+// supplier, the day and the source (5), which is a contract (6) and its
+// item (7), a catalog item (8) or a purchase order (9).
 var orderLine = regexp.MustCompile(`^Order (\d+(?:\.\d+)?) ([A-Z0-9]{1,6}) from supplier ([0-9a-f-]{36}) by (\d{4}-\d{2}-\d{2}): ` +
-	`(contract [0-9a-f-]{36} item \d+|catalog item [0-9a-f-]{36}|purchase order [0-9a-f-]{36})$`)
+	`(contract ([0-9a-f-]{36}) item (\d+)|catalog item ([0-9a-f-]{36})|purchase order ([0-9a-f-]{36}))$`)
 
 // check is the agent's rule on a recommendation the pattern admits
 // (ADR-0072, S2l): on a proposal the run read that is still to be ordered,

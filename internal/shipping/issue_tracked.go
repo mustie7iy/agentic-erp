@@ -56,22 +56,27 @@ type IssueLine struct {
 // issuePlan is a goods issue's items as inventory posts them, in the
 // material document's item order, and where each came from: src[k] is
 // items[k]'s delivery item (an index of the delivery's items) and the
-// request's entry naming it, -1 for an item issued whole, which the
-// request does not name.
+// entry naming it, -1 for an item issued whole, which no entry names.
+// Entries from named on are not the request's: its items' picks named
+// them (V400).
 type issuePlan struct {
 	items []inventory.DeliveryItem
 	src   []issueSource
+	named int
 }
 
 type issueSource struct{ item, entry int }
 
 // issueRequest is a goods issue's request as checked entry by entry
 // (entries): the delivery's materials, each item's entries by item
-// number, in the request's order, and their sum.
+// number, in the request's order, and their sum. The first named entries
+// are the request's; the goods issue adds the entries its items' picks
+// named after them (pickedEntries, V400).
 type issueRequest struct {
 	ms     map[uuid.UUID]materials.Material
 	byItem map[int32][]int
 	sums   map[int32]*big.Rat
+	named  int
 }
 
 // entries reads the delivery's materials and checks the request's
@@ -81,15 +86,11 @@ type issueRequest struct {
 // The goods issue (wholePlan) and a partial goods issue (partialPlan)
 // then check the items' sums, each its own way.
 func (e *Endpoints) entries(ctx context.Context, d Delivery, in []IssueInput) (issueRequest, error) {
-	ids := make([]uuid.UUID, len(d.Items))
-	for i, it := range d.Items {
-		ids[i] = it.MaterialID
-	}
-	ms, err := e.Materials.Materials(ctx, ids)
+	ms, err := e.deliveryMaterials(ctx, d)
 	if err != nil {
-		return issueRequest{}, fmt.Errorf("shipping: materials of outbound delivery %s: %w", d.Number, err)
+		return issueRequest{}, err
 	}
-	r := issueRequest{ms: ms, byItem: map[int32][]int{}, sums: map[int32]*big.Rat{}}
+	r := issueRequest{ms: ms, byItem: map[int32][]int{}, sums: map[int32]*big.Rat{}, named: len(in)}
 	for j, it := range in {
 		if err := entryRefused(d, j, it); err != nil {
 			return issueRequest{}, err
@@ -131,7 +132,7 @@ func entryRefused(d Delivery, j int, it IssueInput) error {
 // and such an item of a batch-managed or serial-managed material that is
 // not named (shipping.tracking_required).
 func (r issueRequest) wholePlan(d Delivery, in []IssueInput) (issuePlan, error) {
-	for j, it := range in {
+	for j, it := range in[:r.named] { // only the request's entries: a pick names lines of a batch-managed material alone
 		if m := r.ms[d.Items[it.ItemNo-1].MaterialID]; !tracked(m) { // entries checked the item
 			return issuePlan{}, problem.Invalid("shipping.item_not_tracked", fmt.Sprintf("items[%d].item_no", j), fmt.Sprintf("Item %d of "+
 				"outbound delivery %s is material %s, managed in no batches and without serial numbers; it issues its picked quantity, unnamed.",
@@ -158,10 +159,10 @@ func (r issueRequest) wholePlan(d Delivery, in []IssueInput) (issuePlan, error) 
 // and, with rest, each item no entry names whole, as what is picked of it
 // and not issued, if anything.
 func (r issueRequest) plan(d Delivery, in []IssueInput, rest bool) issuePlan {
-	var plan issuePlan
+	plan := issuePlan{named: r.named}
 	for i, it := range d.Items {
 		item := inventory.DeliveryItem{MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
-			Quantity: money.PlainQuantity(it.unissued()), Unit: it.Unit}
+			Quantity: money.PlainQuantity(it.unissued()), Unit: it.Unit, CustomerID: &d.CustomerID, ItemKey: it.ItemKey}
 		if len(r.byItem[it.ItemNo]) == 0 {
 			if rest && it.unissued().Sign() > 0 {
 				plan.items, plan.src = append(plan.items, item), append(plan.src, issueSource{i, -1})
@@ -235,13 +236,14 @@ func tracking(m materials.Material) string {
 // asRequest names a refusal of the material document's item k by the
 // request's entry it is: items[j] for an entry j, with its quantity's
 // value and its item number for inventory's quantity and material; a
-// field of an item the request does not name is left out, as the request
-// has none (every field inventory names is of one of its items).
+// field of an item the request does not name, issued whole or from the
+// batches its pick named, is left out, as the request has none (every
+// field inventory names is of one of its items).
 func (p issuePlan) asRequest(err error) error {
 	return problem.Renamed(err, func(field string) (string, bool) {
 		for k, s := range p.src {
 			rest, ok := strings.CutPrefix(field, fmt.Sprintf("items[%d].", k))
-			if !ok || s.entry < 0 {
+			if !ok || s.entry < 0 || s.entry >= p.named {
 				continue
 			}
 			switch rest {

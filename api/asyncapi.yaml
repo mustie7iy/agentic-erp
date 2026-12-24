@@ -264,6 +264,7 @@ channels:
       RequisitionRejected: {$ref: '#/components/messages/RequisitionRejected'}
       RequisitionOrdered: {$ref: '#/components/messages/RequisitionOrdered'}
       PurchaseOrderClosed: {$ref: '#/components/messages/PurchaseOrderClosed'}
+      PurchaseOrderItemDeliveryCompleted: {$ref: '#/components/messages/PurchaseOrderItemDeliveryCompleted'}
       GrIrCleared: {$ref: '#/components/messages/GrIrCleared'}
       ContractExpired: {$ref: '#/components/messages/ContractExpired'}
       ContractExpiring: {$ref: '#/components/messages/ContractExpiring'}
@@ -449,6 +450,7 @@ channels:
       CustomerInvoicePosted: {$ref: '#/components/messages/CustomerInvoicePosted'}
       CustomerInvoiceReversed: {$ref: '#/components/messages/CustomerInvoiceReversed'}
       CustomerDownPaymentChanged: {$ref: '#/components/messages/CustomerDownPaymentChanged'}
+      CustomerRefundChanged: {$ref: '#/components/messages/CustomerRefundChanged'}
       IncomingPaymentApplied: {$ref: '#/components/messages/IncomingPaymentApplied'}
       IncomingPaymentOnAccountApplied: {$ref: '#/components/messages/IncomingPaymentOnAccountApplied'}
       IncomingPaymentReset: {$ref: '#/components/messages/IncomingPaymentReset'}
@@ -482,6 +484,7 @@ channels:
       BillingDocumentCancelled: {$ref: '#/components/messages/BillingDocumentCancelled'}
       ReturnsOrderChanged: {$ref: '#/components/messages/ReturnsOrderChanged'}
       ReturnReceived: {$ref: '#/components/messages/ReturnReceived'}
+      ReturnReceiptReversed: {$ref: '#/components/messages/ReturnReceiptReversed'}
       CreditMemoRequestChanged: {$ref: '#/components/messages/CreditMemoRequestChanged'}
       CreditMemoRequestPosted: {$ref: '#/components/messages/CreditMemoRequestPosted'}
       SalesOrderDeliveryReversed: {$ref: '#/components/messages/SalesOrderDeliveryReversed'}
@@ -494,6 +497,7 @@ channels:
     messages:
       RevenueContractChanged: {$ref: '#/components/messages/RevenueContractChanged'}
       RevenueRecognized: {$ref: '#/components/messages/RevenueRecognized'}
+      RevenueRecognitionReversed: {$ref: '#/components/messages/RevenueRecognitionReversed'}
   credit:
     address: 'erp.{cell}.credit.{tenant}.{event}'
     title: Credit management events
@@ -694,6 +698,7 @@ operations:
       - $ref: '#/channels/procurement/messages/RequisitionRejected'
       - $ref: '#/channels/procurement/messages/RequisitionOrdered'
       - $ref: '#/channels/procurement/messages/PurchaseOrderClosed'
+      - $ref: '#/channels/procurement/messages/PurchaseOrderItemDeliveryCompleted'
       - $ref: '#/channels/procurement/messages/GrIrCleared'
       - $ref: '#/channels/procurement/messages/ContractExpired'
       - $ref: '#/channels/procurement/messages/ContractExpiring'
@@ -855,6 +860,7 @@ operations:
       - $ref: '#/channels/receivables/messages/CustomerInvoicePosted'
       - $ref: '#/channels/receivables/messages/CustomerInvoiceReversed'
       - $ref: '#/channels/receivables/messages/CustomerDownPaymentChanged'
+      - $ref: '#/channels/receivables/messages/CustomerRefundChanged'
       - $ref: '#/channels/receivables/messages/IncomingPaymentApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentOnAccountApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentReset'
@@ -884,6 +890,7 @@ operations:
       - $ref: '#/channels/sales/messages/BillingDocumentCancelled'
       - $ref: '#/channels/sales/messages/ReturnsOrderChanged'
       - $ref: '#/channels/sales/messages/ReturnReceived'
+      - $ref: '#/channels/sales/messages/ReturnReceiptReversed'
       - $ref: '#/channels/sales/messages/CreditMemoRequestChanged'
       - $ref: '#/channels/sales/messages/CreditMemoRequestPosted'
       - $ref: '#/channels/sales/messages/SalesOrderDeliveryReversed'
@@ -894,6 +901,7 @@ operations:
     messages:
       - $ref: '#/channels/revenue/messages/RevenueContractChanged'
       - $ref: '#/channels/revenue/messages/RevenueRecognized'
+      - $ref: '#/channels/revenue/messages/RevenueRecognitionReversed'
   publishCreditEvents:
     action: send
     title: Credit management publishes
@@ -1817,12 +1825,16 @@ components:
     ExpenseReportChanged:
       name: ExpenseReportChanged
       title: Expense report changed
-      summary: An employee's expense report was entered or posted.
+      summary: An employee's expense report was entered, submitted, approved, rejected, withdrawn or posted.
       description: |
         Emitted at each change of an expense report's status (ADR-0074):
-        when it is entered (`entered`, status_before null) and when it is
-        posted (`posted`), which names its journal entry, posting date and
-        the open item's net due date. It carries the report's totals, not
+        when it is created, entered by an accountant (`entered`), submitted
+        by its employee (`submitted`) or approved at once (`approved`),
+        status_before null; when its approval request completes
+        (`approved`, `rejected` or `withdrawn`, status_before `submitted`,
+        As built V111b); and when it is posted (`posted`, status_before
+        `entered` or `approved`), which names its journal entry, posting
+        date and the open item's net due date. It carries the report's totals, not
         its lines, and names the employee by id and business partner
         number, never by name. It is not offered as a webhook event
         (product owner 2026-11-12: none until a consumer asks).
@@ -2580,7 +2592,7 @@ components:
       x-webhook: true
       title: Requisition cancelled
       summary: "A requisition was cancelled before it was ordered."
-      description: "Emitted when a requisition moves to `cancelled` (from `draft`, `pending_approval` or `approved`); a pending approval request is cancelled with it. Subject is the requisition id."
+      description: "Emitted when a requisition moves to `cancelled` (from `draft`, `pending_approval` or `approved`); a pending approval request is cancelled with it. A planning run's proposal is also cancelled when the plant's next run replaces it, and when a person accepts the replenishment agent's order on it where the tenant orders accepted proposals (`purchasing.order_accepted_proposals`, V466), which orders it as a purchase order naming no requisition. Subject is the requisition id."
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -3197,6 +3209,22 @@ components:
         - name: example
           headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000063", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.purchase_order_closed.v1", "subject": "0192a000-0000-7000-8000-000000000602", "time": "2026-10-08T09:00:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
           payload: {"purchase_order_id": "0192a000-0000-7000-8000-000000000602", "document_number": "4500001234", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "supplier_id": "0192a000-0000-7000-8000-000000000301", "previous_status": "released", "status": "closed"}
+    PurchaseOrderItemDeliveryCompleted:
+      name: PurchaseOrderItemDeliveryCompleted
+      title: Purchase order item delivery completed by hand
+      summary: "A buyer set a released order item delivery completed by hand, or took that setting off."
+      description: "Emitted when a buyer sets a released purchase order item's delivery-completed indicator by hand or takes it off (V381, ADR-0082 As built V381): `delivery_completed_by_hand` is the setting, `delivery_completed` and `open_quantity` what the item is after it. Nothing is posted. It is not offered as a webhook event (none until a consumer asks). `version` is the order's after the setting. Subject is the purchase order id."
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.procurement.purchase_order_item_delivery_completed.v1}
+      payload: {$ref: '#/components/schemas/PurchaseOrderItemDeliveryCompletedV1'}
+      examples:
+        - name: set
+          headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000064", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.purchase_order_item_delivery_completed.v1", "subject": "0192a000-0000-7000-8000-000000000602", "time": "2026-12-21T09:00:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
+          payload: {"purchase_order_id": "0192a000-0000-7000-8000-000000000602", "document_number": "4500001234", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "legal_entity_code": "1000", "supplier_id": "0192a000-0000-7000-8000-000000000301", "supplier_number": "BP100007", "item_no": 1, "delivery_completed_by_hand": true, "delivery_completed": true, "open_quantity": {"value": "0", "unit": "EA"}, "version": 4}
     GrIrCleared:
       name: GrIrCleared
       x-webhook: true
@@ -4566,10 +4594,12 @@ components:
       name: CustomerInvoiceChanged
       x-webhook: true
       title: Customer invoice changed
-      summary: A customer invoice was entered.
+      summary: A customer invoice was entered, or its draft changed or cancelled.
       description: |
         Emitted when a customer invoice, credit memo or debit memo is entered
-        (ADR-0063 §9, T75a, T75d, T75j): `draft`, status_before null. Its posting is
+        (ADR-0063 §9, T75a, T75d, T75j): `draft`, status_before null; when its
+        draft is changed (`draft`, status_before `draft`, V002) or cancelled
+        (`cancelled`, status_before `draft`, without the reason). Its posting is
         CustomerInvoicePosted, which is emitted alone. It carries the
         document's totals, not its items, and names the customer by id and
         number, never by name. A credit memo's amounts are negative.
@@ -4586,6 +4616,9 @@ components:
         - name: entered
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f01, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_invoice_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-11T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {customer_invoice_id: 0192a000-0000-7000-8000-000000000f11, document_number: CI100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, kind: invoice, invoice_date: '2026-11-11', net_amount: {amount: '1000.00', currency: CAD}, tax_amount: {amount: '50.00', currency: CAD}, gross_amount: {amount: '1050.00', currency: CAD}, status: draft, status_before: null, version: 1}
+        - name: cancelled
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f02, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_invoice_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-11T11:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {customer_invoice_id: 0192a000-0000-7000-8000-000000000f11, document_number: CI100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, kind: invoice, invoice_date: '2026-11-11', net_amount: {amount: '1000.00', currency: CAD}, tax_amount: {amount: '50.00', currency: CAD}, gross_amount: {amount: '1050.00', currency: CAD}, status: cancelled, status_before: draft, version: 2}
     CustomerInvoicePosted:
       name: CustomerInvoicePosted
       x-webhook: true
@@ -4617,14 +4650,14 @@ components:
     CustomerInvoiceReversed:
       name: CustomerInvoiceReversed
       x-webhook: true
-      title: Customer credit memo or debit memo reversed
-      summary: A posted customer credit memo or debit memo was reversed.
+      title: Customer invoice, credit memo or debit memo reversed
+      summary: A posted customer invoice, credit memo or debit memo was reversed.
       description: |
-        Emitted when a posted credit memo or debit memo is reversed (ADR-0063
-        As built T75k): the ledger posted the reversal of its journal entry
-        and cleared the memo's open item against the reversal's, so neither
-        is open; a reversed credit memo no longer counts against the invoice
-        it names. It carries the document's totals as CustomerInvoicePosted
+        Emitted when a posted invoice, credit memo or debit memo is reversed
+        (ADR-0063 As built T75k; an invoice since V001, `kind` `invoice`):
+        the ledger posted the reversal of its journal entry and cleared the
+        document's open item against the reversal's, so neither is open; a
+        reversed credit memo no longer counts against the invoice it names. It carries the document's totals as CustomerInvoicePosted
         did (a credit memo's negative), names the customer by id and number,
         never by name, and carries no reason, which is free text.
         `GET /v1/customer-invoices/{id}` returns the document at `version`
@@ -4806,6 +4839,30 @@ components:
         - name: received
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f61, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_down_payment_changed.v1, subject: 0192a000-0000-7000-8000-000000000f61, time: '2026-12-08T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {customer_down_payment_id: 0192a000-0000-7000-8000-000000000f61, document_number: AD000001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, change: receive, previous_status: requested, status: received, amount: {amount: '10500.00', currency: AED}, tax_code: S5, tax_jurisdiction: AE-DU, tax_amount: {amount: '500.00', currency: AED}, due_date: '2026-12-10', journal_entry_id: 0192a000-0000-7000-8000-000000000f62, journal_entry_year: 2026, reversal_journal_entry_id: null, left_amount: {amount: '10500.00', currency: AED}, left_tax_amount: {amount: '500.00', currency: AED}, clearing: null}
+    CustomerRefundChanged:
+      name: CustomerRefundChanged
+      x-webhook: true
+      title: Customer refund changed
+      summary: A refund of a customer's credit balance was requested, paid by a payment run, or cancelled.
+      description: |
+        Emitted with every change to a customer refund (V011; ADR-0063 As
+        built V011): requested (`change` request), paid by a payment run's
+        payment, whose posting cleared its credit items (pay), or cancelled
+        with its items freed (cancel). It names the company by id and code
+        and the customer by id and number, never by name.
+        `GET /v1/customer-refunds/{id}` returns the document as it is now.
+        Subject is the refund id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.customer_refund_changed.v1}
+      payload: {$ref: '#/components/schemas/CustomerRefundChangedV1'}
+      examples:
+        - name: paid
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f71, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_refund_changed.v1, subject: 0192a000-0000-7000-8000-000000000f71, time: '2026-12-08T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {customer_refund_id: 0192a000-0000-7000-8000-000000000f71, document_number: RF000001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, change: pay, previous_status: requested, status: paid, amount: {amount: '250.00', currency: CAD}, payment_method: null, item_count: 1, payment_run_id: 0192a000-0000-7000-8000-000000000f72, payment_run_number: PR000042, payment_id: 0192a000-0000-7000-8000-000000000f73, journal_entry_id: 0192a000-0000-7000-8000-000000000f74, journal_entry_year: 2026}
     IncomingPaymentApplied:
       name: IncomingPaymentApplied
       x-webhook: true
@@ -4818,8 +4875,11 @@ components:
         the items, which equal it, net of the residual items it left and the
         payment difference it wrote off (T75f). It carries the amount and the
         number of items, not the items, and names the customer by id and
-        number, never by name. `GET /v1/incoming-payments/{id}` returns the
-        document, which never changes. Subject is the incoming payment id.
+        number, never by name. The sales context reads it (the durable
+        consumer `sales-credit-releases`, V064) and checks the customers'
+        sales orders blocked for credit again.
+        `GET /v1/incoming-payments/{id}` returns the document, which never
+        changes. Subject is the incoming payment id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -4931,7 +4991,9 @@ components:
         `none` or `blocked` for an order just confirmed (T77b); a blocked
         one is also published as SalesOrderCreditBlocked. A blocked order a
         credit manager rejects is published `cancelled` with `credit_block`
-        `rejected` (T77f).
+        `rejected` (T77f). A blocked order whose block a change (V063) or a
+        payment of its customer (V064, by the system's principal) lifts is
+        published with `credit_block` `none`, its status kept.
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -4960,7 +5022,9 @@ components:
         customer_number null) or for one, valid from a day. `kind` says
         which: a `price` carries unit, unit_price and price_unit, and a
         null percent; a `discount_percent` carries percent, and the three
-        null. A record with a scale (T80e) carries its scale_basis and
+        null; a `discount_amount` or `surcharge_amount` (V265) carries
+        amount, a fixed amount an item takes off or adds once, and the
+        others null. A record with a scale (T80e) carries its scale_basis and
         its levels, each with its rate of the record's kind. A record is never changed: a new price is a new record
         with a later valid_from, and this event again. It names the
         customer by id and number, never by name.
@@ -5086,7 +5150,12 @@ components:
         released (SalesOrderCreditReleased). It is emitted too when a
         change raises a confirmed order's value beyond the limit (T78d):
         the order is blocked again, and the amount checked is the
-        increase of its gross value.
+        increase of its gross value; and when the creation of an outbound
+        delivery checks a confirmed order not blocked or released again
+        and finds the customer over the limit (V063): the order is
+        blocked, and the amount checked is what is open of it, not yet
+        billed. `occasion` says which. An order a change checks again
+        while it is blocked stays blocked without a second event.
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -5099,7 +5168,7 @@ components:
       examples:
         - name: blocked
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001104, source: /erp/eu-1/sales, type: com.example.erp.sales.sales_order_credit_blocked.v1, subject: 0192a000-0000-7000-8000-000000001112, time: '2026-11-21T09:12:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {sales_order_id: 0192a000-0000-7000-8000-000000001112, document_number: SO100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, gross_amount: {amount: '5250.00', currency: CAD}, checked_amount: {amount: '5250.00', currency: CAD}, limit: {amount: '5000.00', currency: CAD}, exposure: {amount: '3045.00', currency: CAD}, version: 2}
+          payload: {sales_order_id: 0192a000-0000-7000-8000-000000001112, document_number: SO100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, occasion: confirmation, gross_amount: {amount: '5250.00', currency: CAD}, checked_amount: {amount: '5250.00', currency: CAD}, limit: {amount: '5000.00', currency: CAD}, exposure: {amount: '3045.00', currency: CAD}, version: 2}
     SalesOrderCreditReleased:
       name: SalesOrderCreditReleased
       x-webhook: true
@@ -5324,8 +5393,12 @@ components:
         T88b): when a person creates it (`draft`, status_before null) and
         when it is activated (`active`, status_before `draft`), which posts
         the right-of-use asset against the lease liability and names the
-        amounts and the journal entry. It carries the contract's terms and
-        each payment's amount, not the payments or the schedule, and names
+        amounts and the journal entry; when it is corrected (V092); and
+        when a modification or reassessment remeasures it (`active` to
+        `active`, ADR-0073 §12), with the new term and payment, the
+        schedule version and the modification's kind and effective date.
+        It carries the contract's terms and each payment's amount, not the
+        payments or the schedule, and names
         the lessor by id and number, never by name.
         `GET /v1/lease-contracts/{id}` returns the contract at `version` or
         later. Subject is the contract id.
@@ -5607,6 +5680,33 @@ components:
         - name: run
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001201, source: /erp/eu-1/revenue, type: com.example.erp.revenue.revenue_recognized.v1, subject: 0192a000-0000-7000-8000-000000001211, time: '2026-12-02T09:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {revenue_recognition_run_id: 0192a000-0000-7000-8000-000000001211, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', fiscal_year: 2026, fiscal_period: 11, posting_date: '2026-11-30', contract_count: 3, posting_count: 2, recognized_amount: {amount: '8085.28', currency: CAD}, billed_amount: {amount: '4437.53', currency: CAD}, contract_asset_amount: {amount: '5000.00', currency: CAD}, contract_liability_amount: {amount: '1352.25', currency: CAD}, revenue_amount: {amount: '3647.75', currency: CAD}}
+    RevenueRecognitionReversed:
+      name: RevenueRecognitionReversed
+      title: Revenue recognition reversed
+      summary: A revenue recognition run was reversed.
+      description: |
+        Emitted by `POST /v1/revenue-recognition-runs/{id}:reverse`
+        (ADR-0068 As built V047), once per run reversed: the company's
+        latest run in force, whose entries were reversed on its posting
+        date. It names the run, the company and the period, the number of
+        entries reversed and what the reversed run had moved revenue by,
+        which the reversal moves back. Each reversal entry is published by
+        the ledger as JournalEntryPosted with `source_context` `revenue`;
+        `GET /v1/revenue-recognition-runs/{id}` returns the run with each
+        posting's reversal entry. The reason is not in the event. Not
+        offered to webhooks until a consumer asks, as RevenueRecognized.
+        Subject is the run id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.revenue.revenue_recognition_reversed.v1}
+      payload: {$ref: '#/components/schemas/RevenueRecognitionReversedV1'}
+      examples:
+        - name: reversed
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001202, source: /erp/eu-1/revenue, type: com.example.erp.revenue.revenue_recognition_reversed.v1, subject: 0192a000-0000-7000-8000-000000001211, time: '2026-12-03T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {revenue_recognition_run_id: 0192a000-0000-7000-8000-000000001211, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', fiscal_year: 2026, fiscal_period: 11, posting_date: '2026-11-30', posting_count: 2, revenue_amount: {amount: '3647.75', currency: CAD}, reversed_at: '2026-12-03T10:00:00Z'}
     BillingDocumentPosted:
       name: BillingDocumentPosted
       x-webhook: true
@@ -5727,6 +5827,35 @@ components:
         - name: received
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001107, source: /erp/eu-1/sales, type: com.example.erp.sales.return_received.v1, subject: 0192a000-0000-7000-8000-000000001411, time: '2026-11-30T09:12:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {receipt_id: 0192a000-0000-7000-8000-000000001511, receipt_no: 1, returns_order_id: 0192a000-0000-7000-8000-000000001411, document_number: RO100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001111, sales_order_number: SO100001, receipt_date: '2026-11-30', items: [{item_no: 1, billing_item_no: 1, quantity: {value: '20', unit: EA}, received_quantity: {value: '20', unit: EA}, cost: null}], material_document_id: null, material_document_number: null, version: 3}
+    ReturnReceiptReversed:
+      name: ReturnReceiptReversed
+      title: Return receipt reversed
+      summary: A return receipt was reversed.
+      description: |
+        Emitted when a person reverses a wrong return receipt, once (V432,
+        ADR-0083 As built V432): what it received is no longer received
+        of the returns order's items. It carries the receipt's number and
+        date, the reversal's date and the items reversed, each with the
+        quantity taken off and the returns order item's received quantity
+        after it, and names the customer by id and number, never by name.
+        A receipt that received items into stock is reversed in stock by
+        the material document it names (654, reversing the receipt's 653,
+        the cost of goods sold debited again); MaterialDocumentPosted is
+        published with it. Null for a receipt of no item kept in stock.
+        It is not offered as a webhook event (product owner 2026-11-12:
+        none until a consumer asks). `version` is the returns order's
+        after the reversal. Subject is the returns order id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.sales.return_receipt_reversed.v1}
+      payload: {$ref: '#/components/schemas/ReturnReceiptReversedV1'}
+      examples:
+        - name: reversed
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001108, source: /erp/eu-1/sales, type: com.example.erp.sales.return_receipt_reversed.v1, subject: 0192a000-0000-7000-8000-000000001411, time: '2026-12-01T09:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {receipt_id: 0192a000-0000-7000-8000-000000001511, receipt_no: 1, returns_order_id: 0192a000-0000-7000-8000-000000001411, document_number: RO100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, sales_order_id: 0192a000-0000-7000-8000-000000001111, sales_order_number: SO100001, receipt_date: '2026-11-30', reversal_date: '2026-12-01', items: [{item_no: 1, billing_item_no: 1, quantity: {value: '20', unit: EA}, received_quantity: {value: '0', unit: EA}}], material_document_id: null, material_document_number: null, version: 4}
     CreditMemoRequestChanged:
       name: CreditMemoRequestChanged
       title: Credit memo request changed
@@ -6128,6 +6257,17 @@ components:
               segment_code: {type: string, description: 'Code of the segment, set with segment_id.'}
               internal_order_id: {$ref: '#/components/schemas/Uuid', description: 'The internal order the line''s cost is posted to (ADR-0064 §2), `controlling.internal_order.id`. Absent on lines without one.'}
               trading_partner_id: {$ref: '#/components/schemas/Uuid', description: 'The line''s trading partner (ADR-0059 §4), a legal entity of the tenant other than the entry''s. Absent on lines without one.'}
+              profitability_segment:
+                type: object
+                description: "The line's profitability segment (ADR-0075 As built V158), derived at posting, entered or copied by a reversal, as `GET /v1/journal-entries/{id}` shows it, the customer by id alone. Absent on lines without one."
+                required: [id]
+                properties:
+                  id: {$ref: '#/components/schemas/Uuid'}
+                  customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer (business partner). Absent when the segment has none.'}
+                  item_key: {type: string, description: 'The item key. Absent when the segment has none.'}
+                  region: {type: string, description: 'The region, an ISO 3166 code (ADR-0075 As built V159). Absent when the segment has none.'}
+                  sales_organization_id: {$ref: '#/components/schemas/Uuid', description: 'The sales organization (an org unit). Absent when the segment has none.'}
+                  product_group: {type: string, description: 'The product group, a material group. Absent when the segment has none.'}
     JournalEntryReversedV1:
       type: object
       required: [journal_entry_id, fiscal_year, legal_entity_id, document_number, reversal_entry_id, reversal_fiscal_year, reversal_document_number, reversal_posting_date]
@@ -6515,8 +6655,8 @@ components:
         net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' net amounts; negative for a credit memo."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' tax; negative for a credit memo."}
         gross_amount: {$ref: '#/components/schemas/Money', description: 'What the customer owes: net and tax; negative for a credit memo, which the customer is credited.'}
-        status: {type: string, description: "The document's status after the change. Open enum: draft."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered.'}
+        status: {type: string, description: "The document's status after the change. Open enum: draft, cancelled."}
+        status_before: {type: [string, 'null'], description: 'Its status before: null when it was entered, `draft` when its draft was changed or cancelled.'}
         version: {type: integer, description: "The document's version after the change."}
     CustomerInvoicePostedV1:
       type: object
@@ -6554,8 +6694,8 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
-        kind: {type: string, description: 'Open enum: credit_memo, debit_memo.'}
-        reference_invoice_id: {type: [string, 'null'], format: uuid, description: "The invoice a credit memo credits, whose limit the reversal frees: `receivables.customer_invoice.id`; null on a debit memo and on a credit memo naming none."}
+        kind: {type: string, description: 'Open enum: invoice, credit_memo, debit_memo.'}
+        reference_invoice_id: {type: [string, 'null'], format: uuid, description: "The invoice a credit memo credits, whose limit the reversal frees: `receivables.customer_invoice.id`; null on an invoice, a debit memo and a credit memo naming none."}
         reference_invoice_number: {type: [string, 'null'], description: "That invoice's document number; null with `reference_invoice_id`."}
         net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' net amounts, as CustomerInvoicePosted gave it; negative for a credit memo."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' tax; negative for a credit memo."}
@@ -6668,6 +6808,8 @@ components:
             write_off_journal_entry_id: {type: [string, 'null'], format: uuid, description: "A write-off's journal entry; null for a credit memo resolution, whose items name their memos."}
             write_off_journal_entry_year: {type: [integer, 'null'], description: "Its fiscal year; null with it."}
             write_off_journal_entry_number: {type: [string, 'null'], description: "Its document number; null with it."}
+        incoming_payment_id: {type: [string, 'null'], format: uuid, description: "The customer's short payment the case was opened from (`receivables.incoming_payment.id`, V078); null for a case opened on items named one by one. Added within v1; absent in events published before."}
+        incoming_payment_number: {type: [string, 'null'], description: "That payment's document number; null with it."}
     CreditLimitChangedV1:
       type: object
       required: [credit_limit_id, legal_entity_id, legal_entity_code, customer_id, customer_number, limit, limit_before, version]
@@ -6721,6 +6863,29 @@ components:
             journal_entry_year: {type: integer, description: "That entry's fiscal year."}
             status: {type: string, description: "`active` or `reset`; consumers accept values they do not know."}
             reversal_journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: '`ledger.journal_entry.id` of the reversal of its entry, with `reset`.'}
+    CustomerRefundChangedV1:
+      type: object
+      required: [customer_refund_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, change, previous_status, status, amount, payment_method, item_count, payment_run_id, payment_run_number, payment_id, journal_entry_id, journal_entry_year]
+      properties:
+        customer_refund_id: {$ref: '#/components/schemas/Uuid', description: '`receivables.customer_refund.id`.'}
+        document_number: {type: string, description: "The document number."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that pays the refund.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        change: {type: string, description: "What changed: `request`, `pay` or `cancel`; consumers accept values they do not know."}
+        previous_status: {type: [string, 'null'], description: "The status before the change; null for a request."}
+        status: {type: string, description: "The status after the change: `requested`, `paid` or `cancelled`; consumers accept values they do not know."}
+        amount: {$ref: '#/components/schemas/Money', description: "What is paid back: the credit items' credits."}
+        payment_method: {type: [string, 'null'], description: 'The payment method named; null when the run chooses.'}
+        item_count: {type: integer, minimum: 1, description: 'How many credit items the refund pays out.'}
+        payment_run_id: {$ref: '#/components/schemas/NullableUuid', description: '`payments.payment_run.id` of the run that paid it; null until paid.'}
+        payment_run_number: {type: [string, 'null'], description: 'The document number of `payment_run_id`, as its bank file and the run list show it; null until paid.'}
+        customer_invoice_id: {$ref: '#/components/schemas/NullableUuid', description: 'The credit memo the refund pays out (V015), or null. Added within v1; consumers ignore it if absent.'}
+        customer_invoice_number: {type: [string, 'null'], description: 'The document number of `customer_invoice_id`, or null.'}
+        payment_id: {$ref: '#/components/schemas/NullableUuid', description: "`payments.payment.id` of the run's payment that paid it."}
+        journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: "`ledger.journal_entry.id` of that payment's posting."}
+        journal_entry_year: {type: [integer, 'null'], description: "That entry's fiscal year."}
     IncomingPaymentAppliedV1:
       type: object
       required: [incoming_payment_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, posting_date, amount, receipt_journal_entry_id, journal_entry_id, journal_entry_year, journal_entry_number, item_count]
@@ -6848,11 +7013,12 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). The check after a payment of the customer (`payment`, V064) only lifts a block and is never sent here. Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
-        checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked: `gross_amount` in the company's currency, converted at the average rate valid on the order's date when the order is in another."}
+        checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
         limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
-        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order: its open items and its other confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
-        version: {type: integer, description: "The order's version after the confirmation."}
+        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
+        version: {type: integer, description: "The order's version after what checked it."}
     SalesOrderCreditReleasedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, released_by, released_at, version]
@@ -6877,12 +7043,14 @@ components:
         customer_id: {type: [string, 'null'], format: uuid, description: 'The customer the price is for (`partner.business_partner.id`); null for a general price.'}
         customer_number: {type: [string, 'null'], description: "The customer's business partner number; null for a general price."}
         price_group: {type: [string, 'null'], description: "The customer price group the record is for (`pricing.price_groups`, T80f); null for a general record and a customer's. Always sent from T80f; optional, as a field added to a published event is (ADR-0041)."}
-        kind: {type: string, description: 'What the record is. Open enum: price, discount_percent.'}
+        kind: {type: string, description: 'What the record is. Open enum: price, discount_percent, discount_amount, surcharge_amount.'}
         condition_type: {type: [string, 'null'], description: "The record's condition type of the configuration (`pricing.condition_types`); null for a price recorded without one."}
         unit: {type: [string, 'null'], description: "A price's unit of measure; null for a discount."}
         unit_price: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A price: the net price per `price_unit`; null for a discount."}
         price_unit: {type: [integer, 'null'], description: "The quantity a price's unit price refers to; null for a discount."}
-        percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price."}
+        percent: {type: [string, 'null'], description: "A discount: the percentage of an item's value before it, a decimal string; null for a price and a fixed amount."}
+        amount: {"oneOf": [{"$ref": "#/components/schemas/Money"}, {"type": "null"}], "description": "A fixed amount (V265): the amount an item takes off or adds once, whatever its quantity; null for a price and a discount. Always sent from V265; optional, as a field added to a published event is (ADR-0041)."}
+        batch_id: {type: string, format: uuid, description: "The mass change or upload that recorded the record (V276, `SalesPriceBatch`); absent for a record recorded alone. Optional, as a field added to a published event is (ADR-0041)."}
         valid_from: {$ref: '#/components/schemas/Date', description: 'The first day the price is valid.'}
         valid_to: {type: [string, 'null'], format: date, description: 'The last day the price is valid; null: no last day.'}
         scale_basis: {type: [string, 'null'], description: "What the record's scale is read by (ADR-0067 §12, T80e); null: no scale. Open enum: quantity, value. Always sent from T80e, with scale; optional, as a field added to a published event is (ADR-0041)."}
@@ -7181,6 +7349,21 @@ components:
           type: array
           items: {type: string}
           description: "The request fields a correction changed (`updateLeaseContract`, V092), by name, such as `cost_center_id`; empty for a creation or an activation. The reason is never published. Not required (ADR-0041)."
+        schedule_version: {type: integer, description: "The version of its stored schedule the contract reads after the change: 1 until a modification or reassessment remeasures it (`createLeaseModification`, ADR-0073 §12). Not required (ADR-0041)."}
+        modification_kind:
+          type: [string, 'null']
+          description: "The kind of the modification that made this change (`modification` or `reassessment`; open enum); null for any other change. Not required (ADR-0041)."
+        modification_effective_date:
+          description: "The day the modification that made this change was agreed (or the reassessment made) and its remeasurement is posted; null for any other change. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        modification_changes_from:
+          description: "The first day of the payment interval the modification's changed terms apply from; null for any other change. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        payment_posting: {type: string, description: "How the contract's payments reach the lessor's account (ADR-0073 §13): `invoice`, a person posts the lessor's invoice; `run`, the lease run posts each payment due as the lessor's open item (open enum). Not required (ADR-0041)."}
     MaterialChangedV1:
       type: object
       required: [material_id, number, legal_entity_id, legal_entity_code, description, base_unit, material_type, material_group, status, status_before, plants, alternative_units, change, version]
@@ -7278,7 +7461,7 @@ components:
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company of its plants.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         fiscal_year: {type: integer, description: The fiscal year of its posting date.}
-        movement_type: {type: string, description: 'Open enum: 101, 102, 122, 123, 351, 501, 502, 561, 562, 201, 202, 551, 552, 553, 554, 555, 556, 311, 312, 301, 302, 601, 602, 643, 701, 702, 653, 321, 322, 343, 344, 349, 350.'}
+        movement_type: {type: string, description: 'Open enum: 101, 102, 122, 123, 351, 501, 502, 561, 562, 201, 202, 551, 552, 553, 554, 555, 556, 311, 312, 301, 302, 601, 602, 643, 701, 702, 653, 654, 321, 322, 343, 344, 349, 350.'}
         posting_date: {$ref: '#/components/schemas/Date', description: "The company's date it was posted on."}
         reversal_of_id:
           description: "The document it reverses, `inventory.material_document.id`; null when it reverses none."
@@ -7293,7 +7476,7 @@ components:
             - type: 'null'
         journal_entry_year: {type: [integer, 'null'], description: "That entry's fiscal year; null with it."}
         journal_entry_number: {type: [string, 'null'], description: "That entry's document number; null with it."}
-        reference: {type: [string, 'null'], description: "A purchase order's goods receipt (101) or its reversal (102): the goods movement's document number, `procurement.goods_movement.document_number`, whose WE entry is `journal_entry_id` (S1e); a return to the supplier (122) or its reversal (123): that goods movement's document number likewise (S1e2); an outbound delivery's goods issue (601): the delivery's number, `shipping.outbound_delivery.number` (ADR-0083); a stock transport order's goods issue (351) or receipt (101): the order's number, `procurement.stock_transport_order.number` (S2h); an intercompany stock transport order's goods issue (643): the receiving company's purchase order's number, `procurement.purchase_order.document_number` (S2i1); a customer's return received into stock (653): the returns order's number, `sales.returns_order.document_number` (S2b4); null on any other document. Not among the required fields (ADR-0041)."}
+        reference: {type: [string, 'null'], description: "A purchase order's goods receipt (101) or its reversal (102): the goods movement's document number, `procurement.goods_movement.document_number`, whose WE entry is `journal_entry_id` (S1e); a return to the supplier (122) or its reversal (123): that goods movement's document number likewise (S1e2); an outbound delivery's goods issue (601): the delivery's number, `shipping.outbound_delivery.number` (ADR-0083); a stock transport order's goods issue (351) or receipt (101): the order's number, `procurement.stock_transport_order.number` (S2h); an intercompany stock transport order's goods issue (643): the receiving company's purchase order's number, `procurement.purchase_order.document_number` (S2i1); a customer's return received into stock (653) or its reversal (654, V432): the returns order's number, `sales.returns_order.document_number` (S2b4); null on any other document. Not among the required fields (ADR-0041)."}
         reason_code: {type: [string, 'null'], description: "A reversal's own reason (S1c5), named when it was reversed: the code of one of the configuration's `inventory.movement_types[].reasons` of the document's movement type; null on a reversal that named none and on every other document (its lines' `reason_code` are their original's). Not among the required fields (ADR-0041)."}
         lines:
           type: array
@@ -7385,6 +7568,27 @@ components:
                     quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity it issued, in the item's unit."}
                     batch_id:
                       description: '`inventory.batch.id`; null for a material without batches.'
+                      oneOf:
+                        - $ref: '#/components/schemas/Uuid'
+                        - type: 'null'
+                    batch_number: {type: [string, 'null'], description: "That batch's number; null with it."}
+                    serial_numbers:
+                      description: 'The serial numbers of its units, sorted; null for a material without them.'
+                      oneOf:
+                        - type: array
+                          items: {type: string}
+                        - type: 'null'
+              picked_lines:
+                type: array
+                description: "For an item whose latest pick named its batches or serial numbers (V400, V415; ADR-0083 As built V400, V415): what is picked and not issued, by line: `line_no` (from 1 in the pick), `quantity` in the item's unit, the batch (`batch_id`, `batch_number`; null for a material without batches) and the units' `serial_numbers` (sorted; null for a material without them, not required, ADR-0041). Absent on another item and after a partial goods issue of the item. Not required (ADR-0041)."
+                items:
+                  type: object
+                  required: [line_no, quantity, batch_id, batch_number]
+                  properties:
+                    line_no: {type: integer, description: "The line's number in the pick, from 1."}
+                    quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity picked from it, in the item's unit."}
+                    batch_id:
+                      description: '`inventory.batch.id`; null for a line naming no batch.'
                       oneOf:
                         - $ref: '#/components/schemas/Uuid'
                         - type: 'null'
@@ -7596,6 +7800,8 @@ components:
         posting_count: {type: integer, description: 'The contracts with lines to post: the journal entries the run posted, one each.'}
         interest_amount: {$ref: '#/components/schemas/Money', description: "The interest the run posted, in the company's local currency: debited to interest expense, credited to the lease liability."}
         depreciation_amount: {$ref: '#/components/schemas/Money', description: 'The right-of-use depreciation the run posted: debited to depreciation expense, credited to accumulated depreciation.'}
+        payment_count: {type: integer, description: "The contracts whose payments the run posted as the lessor's open item (ADR-0073 §13). Not required (ADR-0041)."}
+        payment_amount: {$ref: '#/components/schemas/Money', description: "The lease payments the run posted: debited to the lease liability, credited to the lessors' accounts. Not required (ADR-0041)."}
     RevenueRecognizedV1:
       type: object
       required: [revenue_recognition_run_id, legal_entity_id, legal_entity_code, fiscal_year, fiscal_period, posting_date, contract_count, posting_count, recognized_amount, billed_amount, contract_asset_amount, contract_liability_amount, revenue_amount]
@@ -7613,6 +7819,19 @@ components:
         contract_asset_amount: {$ref: '#/components/schemas/Money', description: 'The contract assets after the run: the positions of the contracts whose revenue recognized exceeds their revenue billed.'}
         contract_liability_amount: {$ref: '#/components/schemas/Money', description: 'The contract liabilities after the run: the positions of the contracts whose revenue billed exceeds their revenue recognized.'}
         revenue_amount: {$ref: '#/components/schemas/Money', description: "What the run's entries moved revenue by: positive when the run credited revenue on balance, negative when it debited it, zero when it posted nothing."}
+    RevenueRecognitionReversedV1:
+      type: object
+      required: [revenue_recognition_run_id, legal_entity_id, legal_entity_code, fiscal_year, fiscal_period, posting_date, posting_count, revenue_amount, reversed_at]
+      properties:
+        revenue_recognition_run_id: {$ref: '#/components/schemas/Uuid', description: '`revenue.recognition_run.id`: the run reversed.'}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company of the run.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        fiscal_year: {type: integer, description: The fiscal year of the run.}
+        fiscal_period: {type: integer, description: The fiscal period of the run.}
+        posting_date: {$ref: '#/components/schemas/Date', description: "The run's posting date, on which its entries were reversed."}
+        posting_count: {type: integer, description: "The run's postings: the journal entries reversed, one each."}
+        revenue_amount: {$ref: '#/components/schemas/Money', description: "What the reversed run's entries had moved revenue by, positive when they credited it on balance; the reversal moves revenue back by as much."}
+        reversed_at: {type: string, format: date-time, description: When the run was reversed.}
     BillingDocumentPostedV1:
       type: object
       required: [billing_document_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, sales_order_id, sales_order_number, billing_date, posting_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, status, status_before, version]
@@ -7715,9 +7934,40 @@ components:
               quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity of this receipt, in the item's unit."}
               received_quantity: {$ref: '#/components/schemas/Quantity', description: 'What is received of the returns order item after this receipt.'}
               cost: {oneOf: [{$ref: '#/components/schemas/Money'}, {type: 'null'}], description: "Of an item received into stock (S2b4): what it took back from the cost of goods sold, in the company's currency; null for another item."}
+              delivery_id: {type: [string, 'null'], format: uuid, description: "The delivery the item returns, whose goods issue's cost it went back at (V433): `sales.delivery.id`; null when it names none. Not among the required fields (ADR-0041)."}
         material_document_id: {type: [string, 'null'], format: uuid, description: "The material document (653) that received the receipt's items of materials kept in stock into stock: `inventory.material_document.id`; null when it has none (S2b4). Not among the required fields (ADR-0041)."}
         material_document_number: {type: [string, 'null'], description: "That material document's number; null with it."}
         version: {type: integer, description: "The returns order's version after the receipt."}
+    ReturnReceiptReversedV1:
+      type: object
+      required: [receipt_id, receipt_no, returns_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, sales_order_id, sales_order_number, receipt_date, reversal_date, items, material_document_id, material_document_number, version]
+      properties:
+        receipt_id: {$ref: '#/components/schemas/Uuid', description: '`sales.return_receipt.id`.'}
+        receipt_no: {type: integer, description: "The receipt's number within its returns order, from 1."}
+        returns_order_id: {$ref: '#/components/schemas/Uuid', description: '`sales.returns_order.id`.'}
+        document_number: {type: string, description: "The returns order's document number."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that took the return.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order returned from: `sales.sales_order.id`.'}
+        sales_order_number: {type: string, description: "The sales order's document number."}
+        receipt_date: {$ref: '#/components/schemas/Date', description: 'The day the receipt said the quantities arrived.'}
+        reversal_date: {$ref: '#/components/schemas/Date', description: "The company's date the receipt was reversed on."}
+        items:
+          type: array
+          description: "The receipt's items, by item number."
+          items:
+            type: object
+            required: [item_no, billing_item_no, quantity, received_quantity]
+            properties:
+              item_no: {type: integer, description: "The returns order item's number."}
+              billing_item_no: {type: integer, description: "The number of the billing document's item it returns from."}
+              quantity: {$ref: '#/components/schemas/Quantity', description: "The quantity no longer received, in the item's unit."}
+              received_quantity: {$ref: '#/components/schemas/Quantity', description: 'What is received of the returns order item after the reversal.'}
+        material_document_id: {type: [string, 'null'], format: uuid, description: "The material document (654) that reversed the receipt's 653: `inventory.material_document.id`; null for a receipt of no item kept in stock."}
+        material_document_number: {type: [string, 'null'], description: "That material document's number; null with it."}
+        version: {type: integer, description: "The returns order's version after the reversal."}
     CreditMemoRequestChangedV1:
       type: object
       required: [credit_memo_request_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, request_date, net_amount, status, status_before, version]
@@ -8532,6 +8782,14 @@ components:
         batch_number: {type: [string, 'null'], description: 'That batch''s number; null with it. Added within v1.'}
         serial_numbers: {type: [array, 'null'], items: {type: string}, description: 'The serial numbers of the units the item received or took out of stock, of a serial-managed material (S2g1), sorted by number; null on another item. Added within v1.'}
         stock_type: {type: [string, 'null'], description: 'The stock type a stock item''s receipt moved, or its reversal took back (ADR-0082 As built S1c4), or a return took its goods out of or its reversal put back into (V377): unrestricted, quality_inspection or blocked, an open enumeration; null on an item that is no stock item. Added within v1; consumers ignore it if absent.'}
+        returned_receipt:
+          type: [object, 'null']
+          description: 'The goods receipt item a return (122) or its reversal (123) names, whose value the return left the stock at (ADR-0082 As built V376); null on an item that names none. Added within v1; consumers ignore it if absent.'
+          required: [goods_receipt_id, item_no, document_number]
+          properties:
+            goods_receipt_id: {$ref: '#/components/schemas/Uuid'}
+            item_no: {type: integer, minimum: 1}
+            document_number: {type: string}
     GoodsReceivedV1:
       type: object
       required: [goods_receipt_id, document_number, legal_entity_id, movement_type, document_date, posting_date, items]
@@ -8697,8 +8955,8 @@ components:
         journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: 'The journal entry posted; null until posted.'}
         journal_entry_year: {type: [integer, 'null'], description: 'The fiscal year of `journal_entry_id`; null until posted.'}
         net_due_date: {$ref: '#/components/schemas/NullableDate', description: "When the employee's open item is due; null until posted."}
-        status: {type: string, description: "The report's status after the change. Open enum: entered, posted."}
-        status_before: {type: [string, 'null'], description: 'Its status before; null when it was entered.'}
+        status: {type: string, description: "The report's status after the change. Open enum: entered, submitted, approved, rejected, withdrawn, posted."}
+        status_before: {type: [string, 'null'], description: 'Its status before; null when the report was created (entered, submitted or approved at once).'}
         version: {type: integer, description: "The report's version after the change."}
     DownPaymentRequestedV1:
       type: object
@@ -8821,11 +9079,13 @@ components:
         payment_id: {$ref: '#/components/schemas/Uuid'}
         supplier_id: {$ref: '#/components/schemas/Uuid'}
         supplier_number: {type: string, description: "The business partner number of `supplier_id`, as BusinessPartnerCreated gives it. The supplier's name is not given: the event is offered to webhooks (ADR-0038, as built). Added within v1 (review:batch28); consumers ignore it if absent."}
-        reason_code: {type: string, description: 'Open enum; item_reversed or item_not_open, and, when a resumed release drops a payment not yet posted whose supplier can no longer be paid, the exclusion reasons of a proposal (supplier_blocked, payment_blocked, no_bank_account, bank_change_pending, bank_change_hold) or bank_account_changed, and tax_code_invalid when it drops a down payment whose tax can no longer be paid on the run date, in v1.'}
+        reason_code: {type: string, description: 'Open enum; item_reversed or item_not_open, and, when a resumed release drops a payment not yet posted whose supplier can no longer be paid, the exclusion reasons of a proposal (supplier_blocked, payment_blocked, no_bank_account, bank_change_pending, bank_change_hold) or bank_account_changed, and tax_code_invalid when it drops a down payment whose tax can no longer be paid on the run date, in v1; a refund''s payment (V011) is dropped with customer_blocked where a supplier''s would be with supplier_blocked.'}
         amount: {$ref: '#/components/schemas/Money'}
         released_item_count: {type: integer, minimum: 0, description: Payment items deactivated (open items free for another run).}
         down_payment_request_id: {type: string, format: uuid, description: "The down payment request whose payment was dropped, free for another run; present only for a down payment's payment (a resumed release, ADR-0038 as built 2026-11-16). Added within v1; consumers ignore it if absent."}
         down_payment_request_number: {type: string, description: "The request's document number; present exactly when `down_payment_request_id` is. Added within v1."}
+        customer_refund_id: {type: string, format: uuid, description: "The customer refund whose payment was dropped (V011), left requested for a later run; `supplier_id` and `supplier_number` then name its customer. Added within v1; consumers ignore it if absent."}
+        customer_refund_number: {type: string, description: "The refund's document number; present exactly when `customer_refund_id` is. Added within v1."}
         status: {type: string, description: 'Open enum; releasing in v1.'}
     BankFileTransmittedV1:
       type: object
@@ -8967,6 +9227,7 @@ components:
         initial_entries: {type: integer, minimum: 1, description: 'Initial entries of stock (561) posting SAP''s unrestricted stock at its value (MARD, MBEW; S2p).'}
         batch_stocks: {type: integer, minimum: 1, description: 'Items of those initial entries taking over a batch''s unrestricted stock at a storage location (MCHB), the batch created with SAP''s dates when new (S2f5).'}
         serial_numbers: {type: integer, minimum: 1, description: 'Units of those initial entries taken over by serial number (EQUI, EQBS), each in stock at its storage location with its history starting there (S2g4).'}
+        prices: {type: integer, minimum: 1, description: "Price records taken over from SAP's sales condition records (A004, A005, A305 with KONP), recorded in price batches of origin sap (V277). Added within v1."}
 
     # --------------------------------------------------------------- agents
     RecommendationMadeV1:
@@ -9582,6 +9843,21 @@ components:
         supplier_number: {"type": "string", "description": "The business partner number of `supplier_id`, as BusinessPartnerCreated gives it; never its name (product owner 2026-11-05). Added within v1 (review:batch28); consumers ignore it if absent."}
         previous_status: {"type": "string", "description": "Open enum; released in v1."}
         status: {"type": "string", "description": "Open enum; closed in v1."}
+    PurchaseOrderItemDeliveryCompletedV1:
+      type: object
+      required: ["purchase_order_id", "document_number", "legal_entity_id", "legal_entity_code", "supplier_id", "supplier_number", "item_no", "delivery_completed_by_hand", "delivery_completed", "open_quantity", "version"]
+      properties:
+        purchase_order_id: {"$ref": "#/components/schemas/Uuid"}
+        document_number: {"type": "string"}
+        legal_entity_id: {"$ref": "#/components/schemas/Uuid"}
+        legal_entity_code: {"type": "string", "description": "The company code of `legal_entity_id`, as LegalEntityCreated gives it."}
+        supplier_id: {"$ref": "#/components/schemas/Uuid"}
+        supplier_number: {"type": "string", "description": "The business partner number of `supplier_id`; never its name (product owner 2026-11-05)."}
+        item_no: {"type": "integer", "description": "The order item's number."}
+        delivery_completed_by_hand: {"type": "boolean", "description": "The setting: true, set; false, taken off."}
+        delivery_completed: {"type": "boolean", "description": "Whether the item is delivery completed after the setting, by hand or by what was received (S1e3)."}
+        open_quantity: {"$ref": "#/components/schemas/Quantity", "description": "What of the item is still expected after the setting, in its unit."}
+        version: {"type": "integer", "description": "The order's version after the setting."}
     GrIrClearedV1:
       type: object
       required: ["gr_ir_clearing_id", "purchase_order_id", "document_number", "legal_entity_id", "posting_date", "journal_entry_id", "journal_entry_year", "journal_entry_number", "items"]

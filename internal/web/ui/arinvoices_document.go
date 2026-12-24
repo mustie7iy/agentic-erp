@@ -49,13 +49,19 @@ func arInvoiceCards(ip ArInvoicePage) []templ.Component {
 			{Label: ds.M(i18n.ArInvoiceReverseReason), Value: ds.Data(ip.ReversalReason)},
 		}}})
 	}
+	if ip.CancellationReason != "" {
+		cards = append(cards, ds.Card{Title: ds.M(i18n.ArInvoiceCancelledTitle), Body: ds.Facts{Rows: true, Items: []ds.Fact{
+			{Label: ds.M(i18n.ArInvoiceReverseReason), Value: ds.Data(ip.CancellationReason)},
+		}}})
+	}
 	if ip.EInvoice != nil {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ArInvoiceEInvoiceTitle), Body: ds.Region{ID: "arinvoice-einvoice", Body: ds.Group(arEInvoicePanel(*ip.EInvoice)...)}})
 	}
 	return append(cards, journalLinks(journalLink{ip.EntryPath, i18n.ArInvoiceEntryLink}, journalLink{ip.ReversalPath, i18n.ArInvoiceReversalLink},
 		journalLink{ip.ReferencePath, i18n.ArInvoiceReferenceLink}, journalLink{ip.Memos, i18n.ArInvoiceMemosLink},
 		journalLink{ip.NewMemo, i18n.ArInvoiceNewMemoLink}, journalLink{ip.CustomerPath, i18n.ArInvoiceCustomerLink},
-		journalLink{ip.Statement, i18n.ArInvoiceStatementLink}, journalLink{ip.Audit, i18n.AuditLink})...)
+		journalLink{ip.Statement, i18n.ArInvoiceStatementLink}, journalLink{ip.Edit, i18n.ArDocEditLink},
+		journalLink{ip.Reliefs, i18n.ArDocReliefsLink}, journalLink{ip.Audit, i18n.AuditLink})...)
 }
 
 // arInvoiceFacts are the rest of the document's facts: its customer, its
@@ -107,14 +113,27 @@ func arInvoiceCenters(it ArInvoiceItem) templ.Component {
 }
 
 // arInvoiceDecisions are the person's decisions on the document in its
-// status: post the draft, reverse the posted memo.
+// status: post or cancel the draft, reverse the posted memo.
 func arInvoiceDecisions(ip ArInvoicePage) ds.Decisions {
 	d := ds.Decisions{Label: ds.M(i18n.ActionsTitle)}
 	if ip.Post != nil {
 		d.Forms = append(d.Forms, arInvoicePostForm(*ip.Post))
 	}
+	if ip.Refund != nil {
+		d.Forms = append(d.Forms, refundOfferForm("arinvoice-refund", *ip.Refund, i18n.RefundMemoHelp))
+	}
 	if ip.Reverse != nil {
 		d.Forms = append(d.Forms, arInvoiceReverseForm(*ip.Reverse))
+	}
+	for _, a := range ip.More {
+		d.Forms = append(d.Forms, arActionForm(a))
+	}
+	if f := ip.Cancel; f != nil {
+		reason := msgError(ds.Field{Kind: ds.TextAreaField, ID: "arinvoice-cancel-reason", Name: FieldComment, Label: ds.M(i18n.ArInvoiceReverseReason),
+			Help: ds.M(i18n.ArInvoiceCancelReasonHint), Value: f.Reason, Required: true}, f.ReasonError)
+		form := dangerFieldForm("arinvoice-cancel", f.Action, f.CSRF, sentHidden(f.ETag, f.Key), i18n.ArInvoiceCancelHint, i18n.ArInvoiceCancelButton, reason)
+		form.Title = ds.M(i18n.ArInvoiceCancelTitle)
+		d.Forms = append(d.Forms, form)
 	}
 	return d
 }

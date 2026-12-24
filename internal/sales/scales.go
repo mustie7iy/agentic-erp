@@ -74,13 +74,16 @@ func invalidScale(field, detail string) *problem.Problem {
 }
 
 // scale checks a record's scale (ADR-0067 §12): a basis and levels come
-// together; the basis is quantity or, for a discount, value; each level
-// starts above the one before and gives the rate of the record's kind
-// (scaleCheck). A record without either has no scale.
+// together, and a fixed amount has none (V265); the basis is quantity or,
+// for a discount, value; each level starts above the one before and gives
+// the rate of the record's kind (scaleCheck). A record without either has
+// no scale.
 func scale(ctx context.Context, tx pgx.Tx, in PriceInput, r rate) (scaled, error) {
 	switch {
 	case in.ScaleBasis == nil && len(in.Scale) == 0:
 		return scaled{}, nil
+	case r.fixed != nil:
+		return scaled{}, invalidScale("scale_basis", "A fixed amount has no scale: every item it applies to takes its amount once.")
 	case in.ScaleBasis == nil:
 		return scaled{}, invalidScale("scale_basis", "A scale states its basis, quantity or value.")
 	case len(in.Scale) == 0:

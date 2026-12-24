@@ -23,6 +23,14 @@ const (
 	Posted  = "posted"
 )
 
+func init() {
+	// CancelOrder refuses it first under the order's row lock (taken); the
+	// database's answer should one pass it (migration 000642).
+	problem.RegisterConstraint("sales_order_cancelled_unbilled", func() *problem.Problem {
+		return problem.Conflict("sales.order_delivered", "A sales order with something billed is not cancelled.")
+	})
+}
+
 // BillingRange is the document type billing documents draw their numbers
 // from (configuration number_ranges).
 const BillingRange = "billing_document"
@@ -54,6 +62,15 @@ type BillingDocument struct {
 	OrderNumber     string
 	PaymentTermCode string
 	BillingDate     time.Time
+	// TaxDate is the date of supply the company's tax date rule gave when
+	// the document was created, which its customer invoice takes (V294);
+	// SupplyDate the first goods issue or delivery of what it bills, nil
+	// when it bills nothing delivered; TaxDateWarnings what the rule
+	// warned of. A document created before V294 has its billing date, no
+	// supply date and no warning.
+	TaxDate         time.Time
+	SupplyDate      *time.Time
+	TaxDateWarnings []TaxDateWarning
 	Currency        string
 	Exponent        int
 	Net             money.Minor
@@ -92,12 +109,12 @@ type BillingInput struct {
 const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.customer_id, b.sales_order_id,
 		(SELECT o.document_number FROM sales.sales_order o WHERE o.tenant_id = b.tenant_id AND o.id = b.sales_order_id),
 		(SELECT o.payment_term_code FROM sales.sales_order o WHERE o.tenant_id = b.tenant_id AND o.id = b.sales_order_id),
-		b.billing_date, b.currency, c.exponent, b.net_amount, b.status, b.posting_date, b.customer_invoice_id, b.customer_invoice_number,
+		b.billing_date, coalesce(b.tax_date, b.billing_date), b.supply_date, b.tax_date_warnings, b.currency, c.exponent, b.net_amount, b.status, b.posting_date, b.customer_invoice_id, b.customer_invoice_number,
 		b.journal_entry_year, b.journal_entry_id,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'item_key', t.item_key, 'material_id', t.material_id, 'description', t.description,
 			'quantity', trim_scale(i.quantity)::text, 'unit', t.uom_code, 'unit_price', i.unit_price, 'price_unit', i.price_unit,
 			'price_source', i.price_source, 'conditions', i.conditions, 'net_amount', i.net_amount, 'account_id', t.account_id, 'tax_code', t.tax_code,
-			'tax_jurisdiction', t.tax_jurisdiction, 'order_item_no', i.order_item_no,
+			'tax_jurisdiction', t.tax_jurisdiction, 'billing_basis', t.billing_basis, 'order_item_no', i.order_item_no,
 			'credited_amount', (SELECT coalesce(sum(c.net_amount), 0) FROM sales.credit_memo_request_item c JOIN sales.credit_memo_request r
 				ON r.tenant_id = c.tenant_id AND r.id = c.request_id
 				WHERE c.tenant_id = i.tenant_id AND c.billing_document_id = i.billing_document_id AND c.billing_item_no = i.item_no AND r.status = 'posted')) ORDER BY i.item_no)
@@ -115,7 +132,7 @@ const billingSelect = `SELECT b.id, b.document_number, b.legal_entity_id, b.cust
 func scanBilling(row pgx.Row) (BillingDocument, error) {
 	var b BillingDocument
 	err := row.Scan(&b.ID, &b.DocumentNumber, &b.LegalEntityID, &b.CustomerID, &b.OrderID, &b.OrderNumber, &b.PaymentTermCode, &b.BillingDate,
-		&b.Currency, &b.Exponent, &b.Net, &b.Status, &b.PostingDate, &b.InvoiceID, &b.InvoiceNumber, &b.EntryYear, &b.EntryID, &b.Items, &b.Cancellation, &b.Version, &b.CreatedAt, &b.CreatedBy, &b.UpdatedAt, &b.UpdatedBy)
+		&b.TaxDate, &b.SupplyDate, &b.TaxDateWarnings, &b.Currency, &b.Exponent, &b.Net, &b.Status, &b.PostingDate, &b.InvoiceID, &b.InvoiceNumber, &b.EntryYear, &b.EntryID, &b.Items, &b.Cancellation, &b.Version, &b.CreatedAt, &b.CreatedBy, &b.UpdatedAt, &b.UpdatedBy)
 	return b, errs.Wrapf(err, "scan billing document")
 }
 
@@ -137,8 +154,9 @@ func billing(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Bill
 }
 
 // CreateBilling creates a billing document for a sales order (ADR-0067
-// §9): each of its items bills what is delivered of an order item and
-// not yet billed, at the order's price (billable). The order's row is
+// §9): each of its items bills what is delivered of an order item, or
+// what is ordered of one billed as ordered (V287), and not yet billed, at
+// the order's price (billable). The order's row is
 // read FOR UPDATE (ADR-0008), so two requests for one order, or one and
 // a delivery, wait for one another and no quantity is billed twice. An
 // order the caller cannot read is a wrong reference (422 naming
@@ -172,7 +190,11 @@ func (e *Endpoints) CreateBilling(ctx context.Context, in BillingInput) (Billing
 	if err != nil {
 		return BillingDocument{}, err
 	}
-	if err := e.billableOn(ctx, o, items, date); err != nil {
+	dating, err := e.dateTax(ctx, tx, le.Code, o, items, date)
+	if err != nil {
+		return BillingDocument{}, err
+	}
+	if err := e.billableBy(ctx, o, items, date, dating.date); err != nil {
 		return BillingDocument{}, err
 	}
 	number, err := e.number(ctx, le.ID, BillingRange, date)
@@ -183,7 +205,7 @@ func (e *Endpoints) CreateBilling(ctx context.Context, in BillingInput) (Billing
 	if err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
-	b, err := insertBilling(ctx, tx, p, o, number, date, items)
+	b, err := insertBilling(ctx, tx, p, o, number, date, dating, items)
 	if err != nil {
 		return BillingDocument{}, err
 	}
@@ -204,39 +226,66 @@ func (e *Endpoints) billingDate(ctx context.Context, company string, given *time
 }
 
 // billable are the items a billing document of the order takes now, by
-// the order's item number, numbered from 1: for each order item, the
-// quantity delivered less the quantity earlier documents billed, when
-// there is one. An item's amount is the order item's net value × the
-// quantity billed so far, this document included, ÷ the quantity
-// ordered, rounded half away from zero, less what earlier documents
-// billed of it: the documents of a fully billed item add up to its net
-// value to the minor unit, the last taking the remainder. A quantity
-// whose amount rounds to zero is left for a later document, so every
-// item of a document has an amount. An order with nothing to bill is
-// refused (422 sales.nothing_to_bill naming sales_order_id). The order
-// is read under its row lock.
+// the order's item number, numbered from 1: for each order item, what it
+// can be billed up to (billableUpTo) less the quantity earlier documents
+// billed, when there is some: what is delivered of it, or what is ordered
+// for an item billed as ordered (V287). An item's amount is the order
+// item's net value × the quantity billed so far, this document included,
+// ÷ the quantity ordered, rounded half away from zero, less what earlier
+// documents billed of it: the documents of a fully billed item add up to
+// its net value to the minor unit, the last taking the remainder. A
+// quantity whose amount rounds to zero is left for a later document, so
+// every item of a document has an amount. An order with nothing to bill
+// is refused (422 sales.nothing_to_bill naming sales_order_id), or, when
+// its credit block holds back an item billed as ordered, 409
+// sales.order_credit_blocked, as its delivery would be. The order is read
+// under its row lock.
 func billable(ctx context.Context, tx pgx.Tx, o Order) ([]BillingItem, error) {
 	earlier, err := billedAmounts(ctx, tx, o.ID)
 	if err != nil {
 		return nil, err
 	}
 	var items []BillingItem
-	for _, it := range o.Items {
-		delivered := money.ParseRat(it.Delivered)
-		open := new(big.Rat).Sub(delivered, money.ParseRat(it.Billed))
-		amount := it.valueOf(delivered) - earlier[it.ItemNo]
+	blocked := false
+	for _, it := range o.Standing() {
+		upTo, held := it.billableUpTo(o)
+		billed := money.ParseRat(it.Billed)
+		blocked = blocked || held && money.ParseRat(it.Quantity).Cmp(billed) > 0
+		open := new(big.Rat).Sub(upTo, billed)
+		amount := it.valueOf(upTo) - earlier[it.ItemNo]
 		if open.Sign() <= 0 || amount <= 0 {
 			continue
 		}
-		billed := it.Item
-		billed.ItemNo, billed.Quantity, billed.Net = int32(len(items)+1), money.PlainQuantity(open), amount
-		items = append(items, BillingItem{Item: billed, OrderItemNo: it.ItemNo})
+		item := it.Item
+		item.ItemNo, item.Quantity, item.Net = int32(len(items)+1), money.PlainQuantity(open), amount
+		items = append(items, BillingItem{Item: item, OrderItemNo: it.ItemNo})
 	}
-	if len(items) == 0 {
-		return nil, problem.Invalid("sales.nothing_to_bill", "sales_order_id", "Sales order "+o.DocumentNumber+
-			" has nothing to bill: a billing document bills what is delivered of its items and not yet billed.")
+	switch {
+	case len(items) > 0:
+		return items, nil
+	case blocked:
+		return nil, problem.Conflict("sales.order_credit_blocked", "Sales order "+o.DocumentNumber+
+			" is blocked for credit; its items billed as ordered are billed once its credit block is released.")
 	}
-	return items, nil
+	return nil, problem.Invalid("sales.nothing_to_bill", "sales_order_id", "Sales order "+o.DocumentNumber+
+		" has nothing to bill: a billing document bills what is delivered of its items, or ordered of those billed as ordered, and not yet billed.")
+}
+
+// billableUpTo is the quantity of the item billed once a billing document
+// bills what it can of it now: what is delivered of it, or, for an item
+// billed as ordered (V287) of a confirmed order, what is ordered, with no
+// delivery. An order blocked for credit bills such an item only as far
+// as it is delivered, as nothing more of it is delivered until the block
+// is released (ADR-0066, As built T77b): held reports that.
+func (it OrderItem) billableUpTo(o Order) (upTo *big.Rat, held bool) {
+	delivered := money.ParseRat(it.Delivered)
+	switch {
+	case it.BillingBasis != ByOrder || o.Status != Confirmed:
+		return delivered, false
+	case o.CreditBlock == Blocked:
+		return delivered, true
+	}
+	return money.ParseRat(it.Quantity), false
 }
 
 // valueOf is what q of the item is worth: its net value × q ÷ its
@@ -267,11 +316,20 @@ func billedAmounts(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) (map[int32
 	return out, nil
 }
 
-// billableOn refuses a billing document of the order dated date one of
-// whose items can no longer be billed on that date (422
+// billableBy refuses a billing document of the order dated date whose
+// items cannot be billed on that date or, when it is earlier, on its tax
+// date (billableOn): their codes' rates are the tax date's (V294).
+func (e *Endpoints) billableBy(ctx context.Context, o Order, items []BillingItem, date, taxDate time.Time) error {
+	if err := e.billableOn(ctx, o, items, date); err != nil || taxDate.Equal(date) {
+		return err
+	}
+	return e.billableOn(ctx, o, items, taxDate)
+}
+
+// billableOn refuses a billing document of the order one of whose items
+// can no longer be billed on date, its billing or its tax date (422
 // sales.order_item_not_billable naming sales_order_id, with the order
-// item in the message): recheck's rules, the billing date being the tax
-// date (ADR-0063 §4). An order's items were checked when they were
+// item in the message): recheck's rules. An order's items were checked when they were
 // entered, on the order's or the quotation's date, and are not changed in
 // the first version, so such an order cannot be billed on that date; the
 // document is refused here rather than created and never posted.
@@ -293,7 +351,8 @@ func (e *Endpoints) billableOn(ctx context.Context, o Order, items []BillingItem
 // insertBilling writes the billing document with its items and returns
 // it as it reads. Its net value is the sum of its items' amounts, at most
 // the order's.
-func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, number string, date time.Time, items []BillingItem) (BillingDocument, error) {
+func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, number string, date time.Time, dating taxDating,
+	items []BillingItem) (BillingDocument, error) {
 	id := uuid.Must(uuid.NewV7())
 	n := len(items)
 	nos, orderNos, quantities, amounts := make([]int32, n), make([]int32, n), make([]string, n), make([]money.Minor, n)
@@ -302,9 +361,9 @@ func insertBilling(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, 
 	}
 	net, _ := money.Sum(amounts...) // at most the order's net value, which is in range
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.billing_document (tenant_id, id, document_number, legal_entity_id, customer_id, sales_order_id,
-			billing_date, currency, net_amount, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
-		p.TenantID, id, number, o.LegalEntityID, o.CustomerID, o.ID, date, o.Currency, net, Created, p.ID); err != nil {
+			billing_date, currency, net_amount, status, created_by, updated_by, tax_date, supply_date, tax_date_warnings)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13, $14)`,
+		p.TenantID, id, number, o.LegalEntityID, o.CustomerID, o.ID, date, o.Currency, net, Created, p.ID, dating.date, dating.supply, dating.warnings); err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: insert billing document %s: %w", id, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount)
@@ -331,6 +390,7 @@ func recordBilling(ctx context.Context, b BillingDocument, le tenancy.Entity, cu
 		"legal_entity_code": le.Code, "customer_id": b.CustomerID, "customer_number": customerNumber, "sales_order_id": b.OrderID,
 		"sales_order_number": b.OrderNumber, "billing_date": date, "net_amount": net, "status": b.Status, "status_before": nil, "version": b.Version}
 	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "sales_order_id": b.OrderID,
-		"sales_order_number": b.OrderNumber, "billing_date": date, "status": b.Status, "net_amount": net, "items": len(b.Items)}
+		"sales_order_number": b.OrderNumber, "billing_date": date, "tax_date": b.TaxDate.Format(time.DateOnly), "tax_date_warnings": len(b.TaxDateWarnings),
+		"status": b.Status, "net_amount": net, "items": len(b.Items)}
 	return record(ctx, "sales.billing_document.create", "billing_document", "billing_document_changed", b.ID, detail, payload)
 }

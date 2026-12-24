@@ -86,9 +86,43 @@ func itemInputs(items []gen.SalesItemCreate) []ItemInput {
 	for i, it := range items {
 		out[i] = ItemInput{ItemKey: apitypes.Ptr[string](it.ItemKey), MaterialID: apitypes.Ptr[uuid.UUID](it.MaterialID), Description: it.Description.Value, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit,
 			PriceUnit: it.PriceUnit.Or(0), AccountID: it.AccountID, TaxCode: apitypes.Ptr[string](it.TaxCode), TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction),
-			Requested: apitypes.Ptr[time.Time](it.RequestedDeliveryDate)}
+			BillingBasis: it.BillingBasis.Or(""), Requested: apitypes.Ptr[time.Time](it.RequestedDeliveryDate)}
 		if p, ok := it.UnitPrice.Get(); ok {
 			out[i].UnitPrice = &Amount{Value: p.Amount, Currency: p.Currency}
+		}
+	}
+	return out
+}
+
+// headerInputs are the header conditions a client entered (V266), nil
+// for none.
+func headerInputs(in []gen.SalesHeaderConditionCreate) []HeaderInput {
+	if in == nil {
+		return nil
+	}
+	out := make([]HeaderInput, len(in))
+	for i, h := range in {
+		out[i] = HeaderInput{ConditionType: h.ConditionType, Percent: apitypes.Ptr[string](h.Percent)}
+		if a, ok := h.Amount.Get(); ok {
+			out[i].Amount = &Amount{Value: a.Amount, Currency: a.Currency}
+		}
+	}
+	return out
+}
+
+// headersAPI are a document's header conditions as the API gives them
+// (V266), each with what it takes off the standing items in all.
+func headersAPI(headers []HeaderCondition, items []Item, currency string, exp int) []gen.SalesHeaderCondition {
+	// A document is kept only with its totals in range (headedItems sums the
+	// values the parts are taken from; a change, headersInRange), so the
+	// range, headerTotals' only error, cannot arise on a read.
+	totals, _ := headerTotals(headers, items)
+	out := make([]gen.SalesHeaderCondition, len(headers))
+	for i, h := range headers {
+		out[i] = gen.SalesHeaderCondition{ConditionType: h.Type, Name: h.Name, Kind: h.Kind, Percent: apitypes.OptString(h.Percent),
+			Total: apitypes.Money(totals[i], currency, exp)}
+		if h.Amount != nil {
+			out[i].Amount = gen.NewOptMoney(apitypes.Money(*h.Amount, currency, exp))
 		}
 	}
 	return out
@@ -100,9 +134,15 @@ func conditionAPI(c Condition, currency string, exp int) gen.SalesCondition {
 	out := gen.SalesCondition{ConditionType: c.Type, Name: c.Name, Kind: c.Kind, PriceUnit: apitypes.OptInt32(c.PriceUnit),
 		Percent: apitypes.OptString(c.Percent), Amount: apitypes.Money(c.Amount, currency, exp), Access: apitypes.OptText(c.Access),
 		PriceGroup: apitypes.OptString(c.PriceGroup), PriceGroupName: apitypes.OptString(c.PriceGroupName)}
+	if c.Header {
+		out.Header = gen.NewOptBool(true)
+	}
 
 	if c.UnitPrice != nil {
 		out.UnitPrice = gen.NewOptMoney(apitypes.Money(*c.UnitPrice, currency, exp))
+	}
+	if c.FixedAmount != nil {
+		out.FixedAmount = gen.NewOptMoney(apitypes.Money(*c.FixedAmount, currency, exp))
 	}
 	if c.Scale != nil {
 		scale := gen.SalesConditionScale{Basis: c.Scale.Basis, Level: c.Scale.Level}
@@ -125,10 +165,22 @@ func itemAPI(it Item, currency string, exp int, refs references) gen.SalesItem {
 	for i, c := range it.Conditions {
 		conditions[i] = conditionAPI(c, currency, exp)
 	}
-	return gen.SalesItem{ItemNo: it.ItemNo, ItemKey: apitypes.OptString(it.ItemKey), MaterialID: apitypes.OptUUID(it.MaterialID), Description: it.Description,
+	out := gen.SalesItem{ItemNo: it.ItemNo, ItemKey: apitypes.OptString(it.ItemKey), MaterialID: apitypes.OptUUID(it.MaterialID), Description: it.Description,
 		Quantity: gen.Quantity{Value: it.Quantity, Unit: it.Unit}, UnitPrice: apitypes.Money(it.UnitPrice, currency, exp), PriceUnit: it.PriceUnit,
 		PriceSource: it.PriceSource, Conditions: conditions, NetAmount: apitypes.Money(it.Net, currency, exp), AccountID: it.AccountID, AccountNumber: account.Number, AccountName: account.Name,
-		TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction)}
+		TaxCode: apitypes.OptString(it.TaxCode), TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction), BillingBasis: it.BillingBasis}
+	if c := it.Conversion; c != nil {
+		out.PriceConversion = gen.NewOptSalesPriceConversion(conversionAPI(*c, currency))
+	}
+	return out
+}
+
+// conversionAPI is how an item's price was converted (V274) as the API
+// gives it: the record's price in its currency and the rate into the
+// document's, currency.
+func conversionAPI(c PriceConversion, currency string) gen.SalesPriceConversion {
+	return gen.SalesPriceConversion{RecordUnitPrice: apitypes.Money(c.UnitPrice, c.Currency, c.Exponent),
+		ExchangeRate: gen.SalesExchangeRate{FromCurrency: c.Currency, ToCurrency: currency, RateType: c.RateType, Rate: gen.Decimal(c.Rate), ValidFrom: c.ValidFrom}}
 }
 
 // quotationAPI is a quotation as the API gives it, with what it names by
@@ -138,8 +190,9 @@ func quotationAPI(q Quotation, refs references) gen.Quotation {
 	out := gen.Quotation{ID: q.ID, Version: q.Version, CreatedAt: q.CreatedAt, CreatedBy: q.CreatedBy, UpdatedAt: q.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(q.UpdatedBy), DocumentNumber: q.DocumentNumber, LegalEntityID: q.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: q.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
-		QuotationDate: q.QuotationDate, ValidUntil: q.ValidUntil, Currency: q.Currency, NetAmount: apitypes.Money(q.Net, q.Currency, q.Exponent),
-		Status: q.Status, Revision: q.Revision, Items: make([]gen.SalesItem, len(q.Items))}
+		QuotationDate: q.QuotationDate, PricingDate: gen.NewOptDate(pricedOn(q.PricingDate, q.QuotationDate)), ValidUntil: q.ValidUntil, Currency: q.Currency, NetAmount: apitypes.Money(q.Net, q.Currency, q.Exponent),
+		Status: q.Status, Revision: q.Revision, Items: make([]gen.SalesItem, len(q.Items)),
+		HeaderConditions: headersAPI(q.Headers, q.Items, q.Currency, q.Exponent)}
 	for i, it := range q.Items {
 		out.Items[i] = itemAPI(it, q.Currency, q.Exponent, refs)
 	}
@@ -162,7 +215,7 @@ func (e *Endpoints) answered(ctx context.Context, q Quotation) (gen.Quotation, e
 // CreateQuotation implements POST /v1/quotations.
 func (e *Endpoints) CreateQuotation(ctx context.Context, req *gen.QuotationCreate, _ gen.CreateQuotationParams) (gen.CreateQuotationRes, error) {
 	q, err := e.MakeQuotation(ctx, QuotationInput{LegalEntityID: req.LegalEntityID, CustomerID: req.CustomerID, ValidUntil: req.ValidUntil,
-		Currency: req.Currency, Items: itemInputs(req.Items)})
+		Currency: req.Currency, Items: itemInputs(req.Items), Headers: headerInputs(req.HeaderConditions)})
 	if err != nil {
 		return nil, err
 	}

@@ -22,8 +22,15 @@ func invoicesPage(l InvoiceList) ds.ListPage {
 		Header:  ds.PageHeader{Title: ds.M(i18n.InvoicesTitle), Sub: ds.M(i18n.InvoicesLead), Tabs: statusTabs(i18n.InvoicesStatusNav, l.Tabs)},
 		Filters: invoiceFilters(l.Filters, l.Companies),
 	}
+	var actions []templ.Component
 	if l.Capture {
-		p.Header.Actions = ds.Button{Label: ds.M(i18n.CaptureLink), Href: CapturePath, Kind: ds.Primary, Icon: "add"}
+		actions = append(actions, ds.Button{Label: ds.M(i18n.CaptureLink), Href: CapturePath, Kind: ds.Primary, Icon: "add"})
+	}
+	for _, w := range l.Ways {
+		actions = append(actions, ds.Button{Label: ds.M(w.Label), Href: w.Path})
+	}
+	if len(actions) > 0 {
+		p.Header.Actions = ds.Group(actions...)
 	}
 	switch {
 	case l.Invalid:

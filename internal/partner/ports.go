@@ -78,6 +78,37 @@ func (Postings) GroupCompany(ctx context.Context, partnerID uuid.UUID) (*uuid.UU
 	return group, nil
 }
 
+// Regions are the ISO 3166 regions of the partners with the ids that are
+// organizations, on the day: a profitability segment's region (ADR-0075
+// As built V159). A region is the partner's country and, when its legal
+// address valid on the day is in that country and names a subdivision
+// code of one to three letters or digits, that subdivision (CA, CA-ON).
+// A person has none: the ledger keeps a segment for good, and a person's
+// address is personal data its blocking and erasure must reach (ADR-0079
+// §11). An id that is no partner's, or a person's, is absent.
+func (Postings) Regions(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The subdivision is the legal address's only when that address is in
+	// the partner's country: a subdivision of another country would make
+	// a code ISO 3166 does not have.
+	rows, _ := tx.Query(ctx, `SELECT p.id, p.country_code || coalesce('-' || r.code, '') FROM partner.business_partner p
+		LEFT JOIN LATERAL (SELECT upper(btrim(a.region)) AS code FROM partner.address a
+			WHERE a.tenant_id = p.tenant_id AND a.partner_id = p.id AND a.purpose = 'legal' AND a.valid_from <= $2
+				AND (a.valid_to IS NULL OR a.valid_to > $2) AND a.country_code = p.country_code
+				AND upper(btrim(a.region)) ~ '^[A-Z0-9]{1,3}$') r ON true
+		WHERE p.id = ANY($1) AND p.kind = 'organization'`, ids, day)
+	out := map[uuid.UUID]string{}
+	var id uuid.UUID
+	var region string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &region}, func() error { out[id] = region; return nil }); err != nil {
+		return nil, fmt.Errorf("partner: regions of %d business partners: %w", len(ids), err)
+	}
+	return out, nil
+}
+
 // PaymentTerms is the configuration document's payment_terms section,
 // kept in partner.payment_term.
 type PaymentTerms struct{}
@@ -342,16 +373,22 @@ func (s Suppliers) CollectionAccounts(ctx context.Context, partners []uuid.UUID)
 // id: what a migration reads to plan no sales data for a customer
 // joining a supplier that is not active (V235).
 func (Suppliers) Statuses(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]string, error) {
+	return texts(ctx, `SELECT id, status FROM partner.business_partner WHERE id = ANY($1)`, partners, "statuses")
+}
+
+// texts reads a text of each partner query finds among ids, keyed by
+// id: query selects the id and the text, of the partners its $1 names.
+func texts(ctx context.Context, query string, ids []uuid.UUID, what string) (map[uuid.UUID]string, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT id, status FROM partner.business_partner WHERE id = ANY($1)`, partners)
+	rows, _ := tx.Query(ctx, query, ids)
 	out := map[uuid.UUID]string{}
 	var id uuid.UUID
-	var status string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &status}, func() error { out[id] = status; return nil }); err != nil {
-		return out, fmt.Errorf("partner: read the statuses of %d partners: %w", len(partners), err)
+	var text string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &text}, func() error { out[id] = text; return nil }); err != nil {
+		return nil, fmt.Errorf("partner: read the %s of %d partners: %w", what, len(ids), err)
 	}
 	return out, nil
 }

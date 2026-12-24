@@ -120,7 +120,7 @@ func TestReverseCreditMemoFreesItsCredit(t *testing.T) {
 }
 
 // TestReverseRefusals: what is not reversed is refused with its problem
-// and nothing posts: a draft, an invoice, a memo sales entered, a reason
+// and nothing posts: a draft, an invoice a posted memo names, a memo sales entered, a reason
 // of white space, a date before the memo posted, a memo whose item is
 // cleared, a closed period, a stale or missing If-Match.
 func TestReverseRefusals(t *testing.T) {
@@ -141,7 +141,7 @@ func TestReverseRefusals(t *testing.T) {
 		status                           int
 	}{
 		{"a draft", e.entered(t, e.debitMemo(e.customer, "2026-03-10", e.item("10.00", ""))), reverseBecause, `"1"`, "receivables.invalid_status", "", 409},
-		{"an invoice", invoice, reverseBecause, `"2"`, "receivables.invoice_not_reversible", "", 409},
+		{"an invoice a posted credit memo names (V001)", invoice, reverseBecause, `"2"`, "receivables.invoice_has_corrections", "", 409},
 		{"a memo sales entered", fromSales, reverseBecause, `"2"`, "receivables.entered_from_source", "", 409},
 		{"a debit memo a dunning run entered (T76h)", fromDunning, reverseBecause, `"2"`, "receivables.entered_from_source", "", 409},
 		{"a reason of white space", memo, `{"reason": "  "}`, `"2"`, "request.validation_failed", "reason", 422},

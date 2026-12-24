@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesOrderDeliveryBlockRules (V259, migration 000599; ADR-0067, As
+// TestSalesOrderDeliveryBlockRules (V259, migration 000637; ADR-0067, As
 // built V259): an order's delivery block is a well-formed code with a
 // description of 1 to 80 characters, both or neither; it is set when the
 // order is written and changed only with the order's next change kept,
@@ -113,7 +113,7 @@ func TestSalesOrderDeliveryBlockRules(t *testing.T) {
 	}
 }
 
-// TestSalesOrderDeliveryBlockRevert (V259, migration 000599's down): the
+// TestSalesOrderDeliveryBlockRevert (V259, migration 000637's down): the
 // revert is refused, before it changes anything, while an order is
 // blocked for delivery or a change set or removed a block.
 func TestSalesOrderDeliveryBlockRevert(t *testing.T) {

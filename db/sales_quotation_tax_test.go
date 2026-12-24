@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesQuotationTaxRules (V244, migration 000602; ADR-0067, As built
+// TestSalesQuotationTaxRules (V244, migration 000657; ADR-0067, As built
 // V244): a quotation's output tax is none or not negative, with the
 // revision it was calculated at, not after the quotation's; the customer's
 // answer leaves both as they were, also for the tables' owner; a revision
@@ -90,7 +90,7 @@ func TestSalesQuotationTaxRules(t *testing.T) {
 	}
 }
 
-// TestSalesQuotationTaxRevert (V244, migration 000602's down): the revert
+// TestSalesQuotationTaxRevert (V244, migration 000657's down): the revert
 // is refused, before it changes anything, while a quotation shows its tax.
 func TestSalesQuotationTaxRevert(t *testing.T) {
 	need(t)

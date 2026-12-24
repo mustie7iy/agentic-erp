@@ -2356,3 +2356,364 @@ blocked customer is left out of the dunning proposal. docs/migration.md
   invoice due by NT30, the blocked item) and step 68
   (`migrated_customer_order`: the order blocked against the migrated
   limit).
+
+### As built V001: a wrong customer invoice reversed from the invoice (po:2026-12-02 · po:2026-12-20; migrations 000615, 000616)
+
+Acceptance criteria, stated before the code: an AR accountant reverses a
+posted customer invoice she entered by mistake (the wrong customer, entered
+twice) from the invoice itself, with `reverseCustomerInvoice` as a credit
+or debit memo is reversed (T75k): the reversal entry turns the invoice's
+entry (document type `DR`) on its own posting date or the date asked, its
+tax items taken back on the original's tax date (ADR-0049 §4, P7: a late
+item of a return already filed goes to the next return or the period's
+amendment, as for any reversal), its item and the reversal's are cleared
+and the customer owes nothing; the invoice is `reversed` with its reason,
+audited and announced by CustomerInvoiceReversed (`kind` `invoice`). An
+invoice something still stands on is refused, naming what to undo first.
+§5's plan default 3 and T75k's default (6) ("an invoice is corrected by a
+credit memo") no longer hold for an invoice nothing stands on.
+
+- **Followed: payables' reversal of a supplier invoice** (`payables.ReverseInvoice`,
+  `requireNoCorrections`, `requireNoClearedDownPayments`): refused while
+  posted credit memos name the invoice (409
+  `receivables.invoice_has_corrections`, naming each by number and id: reverse them
+  first; payables' `payables.invoice_has_corrections`), while a customer
+  down payment is cleared against it in force (409
+  `receivables.down_payments_cleared`, naming each down payment once by number and id:
+  `reverseCustomerDownPaymentClearing` first; payables'
+  `payables.down_payments_cleared`), and when its item is cleared (paid in
+  full or in part, written off, cleared against another item: 409
+  `receivables.document_cleared`, T75k's check, whose detail now names
+  those clearings). Where receivables already differs from payables it
+  keeps its own rule: the reversal is dated the document's own posting
+  date unless another is given (T75k default 1; payables dates it today),
+  and the reason is kept on the document, not in the event or the audit
+  record (T75k default 3).
+- **An invoice another context entered** (a billing document's, an
+  intercompany billing's: `source_document_id`) is refused 409
+  `receivables.entered_from_source`, as such a memo is: its billing
+  document is cancelled there (`cancelBillingDocument`), which credits it.
+- **An e-invoice issued** (`einvoicing.outgoing_einvoice` valid, ADR-0061
+  §9): refused 409 `receivables.invoice_not_reversible`, naming the credit
+  memo that corrects it, whose tax credit note (381) the customer
+  receives. **Decided by default, for the specialist:** a tax invoice
+  issued is corrected by a tax credit note (UAE Federal Decree-Law No. 8
+  of 2017 Art. 60, from memory, not checked against the text in the
+  lane; ADR-0061 As built E3 lists "whether a reversed invoice still needs
+  its e-invoice" as open), so the safer rule refuses the reversal rather
+  than leave a valid e-invoice, perhaps transmitted to Evatra and the FTA,
+  for an invoice the books no longer hold. An invalid e-invoice was never
+  issued: such an invoice is reversed, and rendering it again is refused
+  (`einvoicing.document_not_posted`). Not changed: a credit memo whose tax
+  credit note was issued is still reversed (T75k), a gap listed for the
+  product owner and the specialist. Receivables reads it through a port of
+  its own (`receivables.EInvoices`), which `einvoicing.Final` answers
+  through `app.einvoiceFinality`, which `app.Receivables` wires: einvoicing
+  is a leaf and imports neither. (Batch 141's integration: A005's port of
+  the same question, final, and V001's, issued, became one, `Final`.) A
+  received down payment's tax invoice (ADR-0061 As built A005) is not held
+  by the render: its row is no customer invoice.
+- **Locks (ADR-0008), no write skew:** the reversal holds the invoice's
+  row `FOR UPDATE`, then the ledger's entry lock. A credit memo's posting
+  locks its own row, then the invoice it names (`creditedInvoice`), and
+  now refuses that invoice once reversed (422
+  `receivables.invalid_reference_invoice` naming `reference_invoice_id`:
+  the memo was entered while it was posted); a down payment's clearing
+  locks the down payment, then the invoice, and refuses one not posted
+  (`receivables.not_the_customers_invoice`, and the clearing table's
+  trigger); so neither commits against an invoice the reversal read as free
+  of them. Rendering an e-invoice reads the document unlocked, keeps the
+  XML in the object store and only then holds the document `FOR SHARE`
+  (`receivables.HoldInvoice`, the new port method `einvoicing.Sales.Hold`)
+  before it writes the e-invoice: no row lock spans the store's call, a
+  reversal that committed first makes the rendering refuse
+  (`einvoicing.document_not_posted`, nothing written), and a reversal
+  that comes second waits for the rendering and then finds the e-invoice
+  issued. No cycle: the reversal locks no e-invoice row and the rendering
+  locks the document last.
+- **Migration 000615** widens `customer_invoice_reversed` to an invoice
+  without a source document (added `NOT VALID`, validated by 000616); its
+  down is refused while an invoice was reversed. The columns, the grant
+  and the trigger are 000381's. Schema tests: `TestCustomerMemoReversal`
+  (an invoice reversed; an invoice another context entered refused),
+  `TestCustomerInvoiceReversalRevert`.
+- **Readers unchanged:** the account statement and the aging read the
+  ledger's items and reversals (T75p); the FTA VAT Audit File lists a
+  reversed document and its reversal whatever its kind
+  (`receivables.PostedInvoices`, `ReversedInvoices`); the e-invoice
+  deadlines list posted documents alone (`IssuedInvoices`). The ledger's
+  `reverseJournalEntry` names this path for every receivables document.
+  An open dispute case on the invoice's item is not a refusal: the
+  collections worklist reads the ledger's open items, so the reversed
+  item leaves it as a paid one does, and the case stays open until it is
+  resolved or withdrawn, as with a payment that clears a disputed item.
+- **Contract:** `reverseCustomerInvoice`'s summary, description, example
+  and codes (`receivables.invoice_has_corrections`,
+  `receivables.down_payments_cleared`); `postCustomerInvoice` adds
+  `receivables.invalid_reference_invoice`; `createOutgoingEInvoice`'s
+  description; CustomerInvoiceReversed's `kind` admits `invoice`. No new
+  operation, permission (`receivables.invoice.post`, as T75k) or agent
+  path (human-only, `x-agent: false`).
+- Tests: `TestReverseInvoice`, `TestReverseInvoiceStoodOn`,
+  `TestReverseInvoiceWithAdvanceCleared`, `TestReverseInvoiceEInvoiced`,
+  `TestIssuedInvoiceNotReversed`, `TestHoldInvoice`,
+  `TestRenderOfADocumentReversedMeanwhile`, `TestDatabaseFailures` (reverse
+  and hold an invoice), `TestOutgoingDatabaseFailures` (issued).
+  Walkthrough `step_invoice_reversal`.
+
+### As built V002: a draft customer invoice changed or cancelled (po:2026-12-02 · po:2026-12-20; migrations 000617, 000618)
+
+An AR accountant changes a draft customer invoice, credit memo or debit
+memo, or cancels it, as payables changes and cancels a parked supplier
+invoice (`updateSupplierInvoice`, `cancelSupplierInvoice`). Decided by
+default, for the product owner to overrule in the batch digest:
+
+- **What changes:** `PATCH /v1/customer-invoices/{id}`
+  (`updateCustomerInvoice`, JSON Merge Patch) changes the invoice date,
+  the posting date, the currency, the payment term, the invoice a credit
+  memo names and the items, which replace the draft's as a whole: changed
+  in place or added to, never fewer than the draft has (below, two
+  releases). The
+  draft is validated again as `createCustomerInvoice` validates an entry,
+  with the same refusals, and its tax calculated again at its date's
+  rates, the items kept as entered too (a rate changed since, or a date
+  moved across a rate change, gives the new tax). A currency changed
+  without the items is refused as an entry whose items are in another
+  currency is (`receivables.currency_mismatch`): the items are entered
+  again in the new currency.
+- **What stays:** the number, the company, the customer and the kind. A
+  document for another customer or company, or of another kind, is
+  entered anew and the draft cancelled: the number range, the event's
+  subject and the audit trail keep one document per number, as payables
+  keeps a supplier invoice's company and supplier.
+- **The fiscal year stays** (coordinator 2026-12-20, accepted default): a
+  draft's number is drawn from its invoice date's fiscal year's
+  `customer_invoice` range, and a number is never drawn again, so a date
+  in another fiscal year is refused (422
+  `receivables.invoice_date_other_year` naming `invoice_date`); such a
+  draft is cancelled and entered again.
+- **Cancelling:** `POST /v1/customer-invoices/{id}:cancel`
+  (`cancelCustomerInvoice`) cancels a draft once, with a reason of 1 to
+  200 characters (`cancellation_reason`, the body's limit and the
+  database's alike); it becomes `cancelled`, keeps
+  its number, which stays used, so the number range shows why the number
+  posted nothing, and nothing changes or posts it after. Nothing is
+  posted, so nothing is reversed.
+- **Only a draft a person entered:** a posted, reversed or cancelled
+  document is refused (409 `receivables.invalid_status`: a posted one is
+  reversed, V001); a draft another context entered (409
+  `receivables.entered_from_source`) is that context's, which posts it
+  in the transaction it enters it in. The database holds the same rule:
+  such a draft only posts (`customer_invoice_posted_once`).
+- **Locks:** the draft's row is read `FOR UPDATE` at the version the
+  client read (`If-Match`, 412 `request.version_mismatch`; ADR-0008), as
+  posting reads it, so a change, a cancellation and a posting of one
+  draft follow one another and the second meets another version or
+  status. A credit memo's reference is checked again when it posts, under
+  the invoice's lock (`creditedInvoice`).
+- **Events and audit:** each change and cancellation writes its audit
+  record (`receivables.customer_invoice.update`, `.cancel`) and
+  CustomerInvoiceChanged in the same transaction (ADR-0007, ADR-0011):
+  `status` `draft` or `cancelled`, `status_before` `draft`, without the
+  reason, as the entry's event names the customer by id and number only.
+  A change is not compared with the draft: a patch that changes nothing
+  still raises the version and publishes the event, as payables' does.
+- **Permission:** `receivables.invoice.write`, as entering; human-only
+  (`x-agent: false`), as every write of a customer document.
+- **Migration 000617** (expand): `cancellation_reason`, the status
+  `cancelled` and `customer_invoice_cancelled` (a reason exactly when
+  cancelled), added `NOT VALID` and validated by 000618;
+  `check_customer_invoice_change` lets a draft change to a draft keeping
+  its number, company, customer, kind and source (one a person entered
+  only), post, or be cancelled; the column grant a change and a
+  cancellation need. Items are no longer immutable but written or
+  changed only while their document is a draft, and never deleted
+  (`customer_invoice_item_of_draft`): a draft's items are written again
+  by number, as payables' are, so the application deletes nothing
+  (TestDesignRules). Its down is refused while a document was cancelled
+  or an item marked removed. Schema test `TestCustomerInvoiceDraftChange`.
+- **Removing a draft's items takes two releases** (coordinator
+  2026-12-20, review:V002 round 3; 06 §6.4 settles it). An item taken off
+  a draft would be marked `is_removed`, as payables marks its own; but
+  the previous version, which may run beside this one in a rolling
+  release, does not filter on the flag and would read a removed item as
+  one of the draft's (posting it would fail unbalanced, rendering it
+  could put the line on an e-invoice). So this release adds the column,
+  `false` for every item, and the filter in the one select every reader
+  of a document's items goes through (`invoiceSelect`: the document as
+  answered and listed, its posting, the reversal, the e-invoice rendered
+  from it; no other context, read model, export or SAP path reads the
+  table); erp_app is not granted the flag. A change giving fewer items
+  than the draft has is refused (422
+  `receivables.draft_items_not_removable` naming `items`, its detail
+  saying the draft is cancelled and entered again). The next release
+  grants the flag and marks the items past a change's count removed
+  (tracker leaf "remove items from a draft customer invoice").
+- **Readers unchanged:** the e-invoice, the VAT Audit File, the aging and
+  the account statement read posted documents or the ledger; a draft and
+  a cancelled document post nothing.
+- Tests: `TestChangeDraft`, `TestChangeMemoDraft`, `TestRemovedItemNotRead`,
+  `TestChangeDraftRefused`, `TestCancelDraft`,
+  `TestDatabaseFailures` (change and cancel a draft). Walkthrough
+  `step_invoice_draft_change`.
+
+### As built V011: a customer's credit balance refunded by a payment run (po:2026-12-02 · po:2026-12-20)
+
+A customer's credit (a payment on account, a credit memo) is paid back to
+it as a **customer refund** (SAP F110 paying a customer's credit balance,
+from memory), a receivables document of its own (migration 000627,
+`receivables.customer_refund` and its items):
+
+- **Request** (`createCustomerRefund`, permission
+  `receivables.refund.request`, human-only): the company, the customer (one
+  that may be posted there), one or more of its open items, each named once,
+  an ordinary item (not a special G/L item: a down payment is cleared, not
+  refunded), a credit, all in one currency; the refund's amount is their
+  credits, whole (a part of a credit is not refunded: decided by default).
+  An optional payment method of the company, which then pays it as an item
+  fixing it would, and a reference. Numbered from the company's
+  `customer_refund` range (RF) of the fiscal year of the company's day, the
+  day it is requested on. Refusals: 422 `receivables.refund_items_required`,
+  `refund_item_twice`, `refund_item_not_open`, `refund_item_special`,
+  `refund_item_not_credit`, `refund_currency_mismatch`, `amount_too_large`,
+  `unknown_payment_method`, `invalid_reference`, `customer_not_usable`.
+- **Held for the refund**: the items are reserved in the ledger with the
+  refund as owner (`ledger.Postings.Reserve`, owner context `receivables`),
+  so no incoming payment, clearing, reversal or run takes them while it
+  waits (`ledger.item_reservation.owner_context` takes `receivables`
+  beside `payments`, migrations 000627–000628) (409 `ledger.item_reserved` names the refund); a second refund of
+  one is refused the same way. The credit still counts in the customer's
+  credit exposure and aging until paid.
+- **Paid** by a payment run (ADR-0038 As built V011): the run's payment
+  posts the clearing of the items against the house bank and records the
+  refund `paid` with the run and its number (`payment_run_number`, so a
+  consumer reconciles it with the bank file without reading the run), the
+  payment, the entry and the run date, in
+  the same transaction (`Refunds.Paid`, idempotent on the same entry).
+- **Cancelled** (`:cancel`, with a reason): frees the items; refused while a
+  live run pays the refund (409 `receivables.refund_in_payment_run`, naming
+  the run: reject it first).
+- Each change is audited and publishes `CustomerRefundChanged`
+  (`change`: request, pay, cancel), naming the customer by number.
+- The payments context reads and records refunds through the port
+  `payments.Refunds`, adapted in `internal/app/refunds.go`; neither context
+  imports the other.
+- Tests: receivables' `TestRequestRefund`, `TestRefundRefusals`,
+  `TestRefundsForPayments`, `TestRefundDatabaseFailures`,
+  `TestRefundItemsRefused`, `TestRefundPorts`; payments'
+  `TestRefundPaidByRun`, `TestRejectedRunFreesRefund`,
+  `TestRefundNamingMethod`; db's `TestCustomerRefunds`,
+  `TestRefundPayments`, `TestCustomerRefundsRevert`. Walkthrough step 189
+  (`step_customer_refund`).
+- **Gaps recorded** (not built): the liquidity forecast does not show a
+  requested refund as an outflow; a customer's own payment methods (SAP
+  KNB1-ZWELS) are not held, so a refund naming none is paid by the run's
+  bank or the first method of the run order; no tax document is issued for
+  a refund. **For the specialist**: whether refunding a taxed advance or a
+  credit that carried output tax needs a tax document (a credit note or
+  refund voucher) in the UAE or Canada.
+
+### As built V015: a posted credit memo paid out (po:2026-12-02 · po:2026-12-20)
+
+- `POST /v1/customer-invoices/{id}:refund` (`refundCustomerCreditMemo`,
+  permission `receivables.refund.request`, human-only) requests the V011
+  refund of the open credit items of a posted credit memo: its credit
+  items in the customer's account, read through the ledger's
+  `OpenItems.Receivable` and matched by the memo's entry. Everything after
+  is V011's: the items held, the next run paying them, the cancellation.
+  SAP pays a credit memo out the same way, as the customer's open credit a
+  payment run picks up (F110, from memory); there is no separate document.
+- The refund names the memo (`customer_refund.customer_invoice_id`,
+  migration 000630, fixed once requested) and shows its number; without a
+  reference of its own it takes the memo's number, which the payment's
+  remittance then carries.
+- Refusals: not a credit memo (422 `receivables.not_a_credit_memo`), not
+  posted (409 `receivables.invalid_status`), nothing of it open (cleared,
+  netted with a payment, refunded; 422 `receivables.nothing_to_refund`),
+  its credit held by a refund or a run (409 `ledger.item_reserved`).
+- Decided by default: the memo's own items are what is paid out. The
+  ledger clears an item whole, so a memo a payment applied in part has
+  nothing of its own entry open: what is left is a residual item of the
+  payment's entry, which `:refund` refuses (422
+  `receivables.nothing_to_refund`) and `createCustomerRefund` refunds by
+  its line; a down-payment (special G/L) line of a memo is not paid out by this
+  route; refunding a memo needs only the refund permission, as V011.
+- Tests: receivables' `TestRefundCreditMemo`; db's
+  `TestCustomerRefunds` and `TestCustomerRefundsRevert`. Walkthrough step 190
+  (`step_credit_memo_refund`).
+
+### As built V012: the tax of a payment difference written off (po:2026-12-02 · po:2026-12-20 · PO 2026-12-21)
+
+- The product owner decided on 2026-12-21 how a customer's short payment
+  written off is taxed, by its reason: (a) a cash discount taken within
+  terms reduces no GST/HST in Canada and reduces the UAE's output tax by
+  a tax credit note; (b) a later price reduction reduces the tax by a
+  credit memo in both countries; (c) a tolerance or a bad debt reduces
+  nothing, and bad-debt relief is not built here (it is its own step,
+  `createBadDebtRelief`). The legal readings behind (a) to (c), but
+  Canada's cash discount (ETA s. 161, confirmed by the tax specialist on
+  2026-11-21), are to be confirmed by the tax adviser
+  (`packs/<cc>/TAX-PENDING-V012.md`).
+- A reason (`companies[].receivables.payment_difference_reasons[]`) may
+  name its `kind`: `cash_discount`, `price_reduction`, `tolerance` or
+  `bad_debt`; none is a reason the tax ignores, as before. The country
+  pack says per kind what the tax does
+  (`companies[].tax_settings.payment_differences[]`: `credit_memo` or
+  `none`, its source, `pending_sign_off`), in UAE 2026.16 and Canada
+  2026.15, both unsigned (ADR-0048 As built V012).
+- A write-off reason whose kind the company's rules credit posts, with
+  the payment and in its transaction, a customer credit memo crediting
+  the item's invoice: the difference shared out over the invoice's items
+  by their gross amounts (`receivables.CreditedItems`, which collections'
+  accepted dispute also uses) and each share split into net and the
+  item's tax by the same proportion, the nets on the reason's account,
+  dated the payment's date, its source the payment's item (a name-based
+  id of the payment and the item's number, since an invoice names its
+  source once; `source_document_number` the payment's id and the item's
+  number). The payment applies the memo
+  as an item of its own, so the clearing entry offsets the receipt, the
+  invoice and the memo; the item shows the memo (`credit_memo` on
+  `IncomingPaymentItem`: id, number, amount, reason and text; migration
+  000652) instead of a `write_off`. An application of a credit on account
+  (`applyIncomingPaymentOnAccount`) does the same.
+- What a memo credits counts against the underpayment tolerance as a
+  write-off does (`ledger.ReceiptApplication.Credited`): the tolerance
+  limits what the company gives up, whatever the tax does with it.
+- Refusals: an item that is no posted customer invoice in the payment's
+  currency (a residual item, a memo, a down-payment request; 422
+  `receivables.no_credited_invoice` on the item's `residual.reason`), a
+  difference not less than the invoice (422
+  `receivables.invalid_residual`), a credited item taking its cash
+  discount (422 `ledger.invalid_discount`, as for any item paid in part),
+  and whatever entering or posting the memo refuses (more than earlier
+  memos left of the invoice, `receivables.credit_exceeds_invoice`; its
+  account blocked; the customer blocked for posting; the period closed),
+  led by the item and named on its `residual.reason`.
+- Lock order, the same in both operations: the customer, the memo's
+  number range, the credited invoices `FOR UPDATE` in id order, every
+  entry lock (`LockAllEntries`), the memo's journal number, then the
+  clearing.
+- Decided by default: the memo is posted, not left a draft, since the
+  payment's clearing needs its item; undoing the payment or the
+  application leaves the memo posted and its credit open, as undoing
+  clears nothing else it posted (a reversal of the memo is the AR
+  accountant's); a residual reason's kind changes nothing (the residual
+  stays owed, nothing is given up yet); the memo's text is the invoice
+  items' text, not the reason's; a customer blocked for posting may still
+  pay, but not with a credited difference, as no memo is posted to it
+  (`receivables.customer_not_usable`): a plain write-off or a residual
+  takes the difference meanwhile.
+- Left open: the UAE's `items[].cash_discount` by payment terms (PO
+  2026-11-22) still posts the discount with its tax share in the
+  clearing entry and issues no tax credit note, which (a) may require
+  (`packs/ae/TAX-PENDING-V012.md`); the tax adviser's confirmation of
+  every pending reading; bad-debt relief on a short payment; a
+  difference credited on an item in another currency than the payment.
+- Tests: receivables' `TestDifferenceCreditMemo`,
+  `TestDifferenceWithoutTax`, `TestDifferenceCreditRefusals`,
+  `TestDifferenceCreditTwice`, `TestUAEDifferenceCreditMemo`,
+  `TestDifferenceMemoRefused`, `TestDifferenceCreditOnAccount`,
+  `TestDifferenceCreditFailures`; ledger's `TestApplyReceiptCredited`;
+  countrypack's `TestDifferenceTaxPacks`;
+  db's `TestIncomingPaymentCreditMemoRules`. Walkthrough
+  `step_difference_tax`.

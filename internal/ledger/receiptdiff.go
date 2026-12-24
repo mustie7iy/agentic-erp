@@ -227,28 +227,33 @@ func (a *application) residuals(in ReceiptApplication, receipt item, items []ite
 // withinTolerance refuses payment differences beyond the tolerance of
 // their direction, each direction held on its own so that one never nets
 // the other away: the underpayment is what the items' reasons wrote off
-// (T75o) and d when the items, net of their residual items and write-offs,
-// exceed the receipt; the overpayment is -d when the receipt exceeds them
-// and the rest is not left on account (onAccount). A direction is within
+// (T75o) or credited by credit memos (in.Credited, V012) and d when the
+// items, net of their residual items and write-offs, exceed the receipt;
+// the overpayment is -d when the receipt exceeds them and the rest is not
+// left on account (onAccount). A direction is within
 // its limit when its local amount is at most the limit's amount and it is
 // at most the limit's percent of the items applied, net of their residual
 // items (the lower binds, SAP OBA3); none is always within it. Anything
 // more is refused, 422 ledger.clearing_not_balanced, as an application
 // that does not balance always was.
 func (a *application) withinTolerance(ctx context.Context, tx pgx.Tx, in ReceiptApplication, receipt item, d money.Minor, onAccount bool) error {
-	under, over := a.writtenOff, money.Minor(0)
-	var err error
+	written, err := money.Sum(append([]money.Minor{a.writtenOff}, in.Credited...)...)
+	if err != nil {
+		return errTotalTooLarge("items")
+	}
+	under, over := written, money.Minor(0)
 	switch {
 	case d > 0:
-		if under, err = money.Sum(d, a.writtenOff); err != nil {
+		if under, err = money.Sum(d, written); err != nil {
 			return errTotalTooLarge("items")
 		}
 	case d < 0 && !onAccount:
 		over = d
 	}
 	// The items applied, net of their residual items: the receipt, the
-	// difference, what was written off and the cash discounts taken.
-	base, err := money.Sum(-receipt.tc, d, a.writtenOff, a.discount)
+	// difference, what was written off or credited (V012) and the cash
+	// discounts taken.
+	base, err := money.Sum(-receipt.tc, d, written, a.discount)
 	if err != nil {
 		return errTotalTooLarge("items")
 	}

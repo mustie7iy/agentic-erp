@@ -48,6 +48,9 @@ func TestDatabaseFailures(t *testing.T) {
 	blocked := uuid.MustParse(e.placed(t, e.buyer(t, "BP70000090", "0.00"), e.item(line{code: "A1"}))["id"].(string))
 	e.usd(t)
 	dollars := uuid.MustParse(e.drafted(t, e.customer, "USD", e.item(line{currency: "USD", code: "A1"})))
+	// The blocked customer's order in US dollars, blocked too, which a change checks again (V063).
+	blockedDollars := e.drafted(t, e.buyer(t, "BP70000091", "0.00"), "USD", e.item(line{currency: "USD", code: "A1"}))
+	e.Must(200, "POST", "/v1/sales-orders/"+blockedDollars+":confirm", "", `"1"`)
 	// A posted billing document with a returns order of one of its two items, a draft, and room for another.
 	_, returnedFrom, _ := e.postedOrder(t, []string{e.item(line{quantity: "3"}), e.item(line{quantity: "2", unit: "KG"})}, "1 3 EA", "2 2 KG")
 	billedDoc := uuid.MustParse(returnedFrom)
@@ -67,6 +70,11 @@ func TestDatabaseFailures(t *testing.T) {
 	// A posted billing document nothing names, to cancel.
 	_, cancellable, _ := e.postedOrder(t, []string{e.item(line{quantity: "2", code: "A1"})}, "1 2 EA")
 	toCancel := uuid.MustParse(cancellable)
+	// An order priced from the records, whose price rises the day it is made, to reprice (V275).
+	e.priced(t, rec{amount: "10.00"})
+	listed, _ := e.Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", e.unpriced(line{})), "")
+	e.priced(t, rec{amount: "11.00", from: listed["order_date"].(string)})
+	repriceable := uuid.MustParse(listed["id"].(string))
 	calls := map[string]func(ctx context.Context) error{
 		"cancel a posted billing document": func(ctx context.Context) error {
 			_, err := h.CancelBillingDocument(ctx, &gen.BillingDocumentCancel{Reason: "Wrong"}, gen.CancelBillingDocumentParams{ID: toCancel, IfMatch: `"2"`})
@@ -138,11 +146,20 @@ func TestDatabaseFailures(t *testing.T) {
 				{ItemNo: 2, Quantity: gen.NewOptQuantity(gen.Quantity{Value: "3", Unit: "KG"})}}}, gen.ChangeSalesOrderParams{ID: deliveredOrder, IfMatch: `"3"`})
 			return err
 		},
+		"change a blocked order, checked again": func(ctx context.Context) error {
+			_, err := h.ChangeSalesOrder(ctx, &gen.SalesOrderChangeRequest{Reason: gen.NewOptString("More of it"), Items: []gen.SalesOrderItemChange{
+				{ItemNo: 1, Quantity: gen.NewOptQuantity(gen.Quantity{Value: "2", Unit: "EA"})}}}, gen.ChangeSalesOrderParams{ID: uuid.MustParse(blockedDollars), IfMatch: `"2"`})
+			return err
+		},
 		"add and remove an order's items and change its payment term": func(ctx context.Context) error {
 			_, err := h.ChangeSalesOrder(ctx, &gen.SalesOrderChangeRequest{PaymentTermCode: gen.NewOptString("NT14"), RemovedItems: []int32{2},
 				NewItems: []gen.SalesItemCreate{{Description: gen.NewOptString("Freight"), Quantity: gen.Quantity{Value: "1", Unit: "EA"},
 					UnitPrice: gen.NewOptMoney(gen.Money{Amount: "5.00", Currency: "EUR"}), AccountID: e.revenue}}},
 				gen.ChangeSalesOrderParams{ID: reshaped, IfMatch: `"2"`})
+			return err
+		},
+		"reprice an order": func(ctx context.Context) error {
+			_, err := h.ChangeSalesOrder(ctx, &gen.SalesOrderChangeRequest{Reprice: gen.NewOptBool(true)}, gen.ChangeSalesOrderParams{ID: repriceable, IfMatch: `"1"`})
 			return err
 		},
 		"cancel an order": func(ctx context.Context) error {
@@ -206,6 +223,12 @@ func TestDatabaseFailures(t *testing.T) {
 		"order directly": func(ctx context.Context) error {
 			_, err := h.CreateSalesOrder(ctx, &gen.SalesOrderCreate{LegalEntityID: gen.NewOptUUID(e.DE), CustomerID: gen.NewOptUUID(e.customer),
 				Currency: gen.NewOptString("EUR"), PaymentTermCode: gen.NewOptString("NT14"), Items: create.Items}, gen.CreateSalesOrderParams{})
+			return err
+		},
+		"order in dollars, its euro price converted": func(ctx context.Context) error {
+			_, err := h.CreateSalesOrder(ctx, &gen.SalesOrderCreate{LegalEntityID: gen.NewOptUUID(e.DE), CustomerID: gen.NewOptUUID(e.customer),
+				Currency: gen.NewOptString("USD"), Items: []gen.SalesItemCreate{{ItemKey: gen.NewOptString("BRACKET-M8"), Description: gen.NewOptString("Bracket"),
+					Quantity: gen.Quantity{Value: "1", Unit: "EA"}, AccountID: e.revenue}}}, gen.CreateSalesOrderParams{})
 			return err
 		},
 		"get an order": func(ctx context.Context) error {

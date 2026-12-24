@@ -819,7 +819,9 @@ replacement is received again.
   what was received, or below what was invoiced, is refused and moves
   nothing; the reversal of a return restores stock, value and GR/IR.
 - **Later:** a return naming the receipt it returns, at that receipt's
-  value; returns from quality inspection or blocked stock (161); a return
+  value (built as V376, 2026-12-20: ADR-0082 As built V376, migrations
+  000621 and 000622, walkthrough `stock_receipt_named_return` in step
+  130); returns from quality inspection or blocked stock (161); a return
   delivery with shipping papers; an intercompany order's returns.
 - **Integrated** (batch 98S, with S2b4): ADR-0082 As built S1e2's last
   bullet; a return of a material blocked since its receipt is a tracker
@@ -855,8 +857,9 @@ received.
   under-delivery tolerance reads delivered completely with nothing open,
   and a reversal that takes it below opens it again; an order change
   keeps an item's tolerances unless it gives others.
-- **Later:** an unlimited over-delivery; the delivery completed
-  indicator set by hand; tolerances per material or supplier; the
+- **Later:** an unlimited over-delivery; (the delivery completed
+  indicator set by hand is built as V381, ADR-0082 As built V381);
+  tolerances per material or supplier; the
   liquidity forecast leaving out a completed item's rest (the planning
   run's open receipts leave it out since the batch 103S integration);
   a filter of the order list for orders still to receive; invoice
@@ -1184,10 +1187,12 @@ memo for the return stays the credit memo request's.
   check sees the stock.
 - **Later:** a returns delivery document of its own (SAP LR, from
   memory) and its goods receipt; returns into blocked or quality
-  inspection stock (651, 655, 657, with stock types); the 653's reversal;
-  a receipt naming the delivery it returns, at that delivery's cost; a
-  check that a returned serial number was delivered to the customer; a
-  warehouse system reporting a return receipt.
+  inspection stock (651, 655, 657, with stock types); a check that a
+  returned serial number was delivered to the customer; a warehouse
+  system reporting a return receipt. (A receipt naming the delivery it
+  returns, at that delivery's cost, built as V433: ADR-0083 As built
+  V433; the 653's reversal, a return receipt reversed by a 654, built as
+  V432: ADR-0083 As built V432.)
 - **As built** (2026-11-27): ADR-0083 As built S2b4, migrations 000504
   and 000505, walkthrough step 166 (`return_into_stock`). Batch 98S's
   integration with S1e2: both lanes' movement types in one schema and one
@@ -2231,7 +2236,8 @@ says which part rests on it.
   an order asked for beyond the lead time is confirmed in full with the
   part beyond the stock named; one asked for sooner gets only the stock;
   a material without a lead time behaves as before.
-- **Later:** planned receipts (open purchase orders) in the check, a
+- **Later:** planned receipts (open purchase orders) in the check (built
+  as V445, ADR-0082 As built V445), a
   confirmation on a later date than asked for (schedule lines at the
   lead time's end), a recheck when only the requested date changes, the
   lead time from the planned delivery and goods receipt processing times
@@ -2264,7 +2270,7 @@ planning run counts each line due on its day.
 - **Walkthrough:** extends `step_available_to_promise`
   (`lead_time_check`). **Acceptance:** an order confirmed in two lines,
   its delivery taking the first; with the setting off, S2j2's answers.
-- **Later:** planned receipts in the check, a recheck when only the
+- **Later:** planned receipts in the check (built as V445), a recheck when only the
   requested date changes or stock arrives sooner, an order without a
   requested date confirmed later, a delivery due list by schedule line,
   the lines on the order's output and events.
@@ -2295,7 +2301,7 @@ reaches it.
   later line and its first line in delivery is confirmed in one line on
   the new date.
 - **Later:** a recheck when stock arrives sooner (back-order
-  processing), planned receipts in the check, a promise taken back when
+  processing), planned receipts in the check (built as V445), a promise taken back when
   the date moves sooner where the company does not confirm later,
   expired batches left out of the stock the check counts.
 - **As built** (2026-11-29): ADR-0082 As built S2j4, walkthrough step
@@ -2331,7 +2337,7 @@ first (product owner 2026-11-30).
   line of its own; cut: the later line takes the cut.
 - **Later:** a third schedule line (more than one part on the lead time
   per item), a later line brought forward as stock arrives (back-order
-  processing), planned receipts in the check.
+  processing), planned receipts in the check (built as V445).
 - **As built** (2026-11-30): ADR-0082 As built S2j5, walkthrough step
   150.
 
@@ -2597,7 +2603,8 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
     of hinges from Tyrell (on time) and from a second supplier (late),
     received; the read shows both, and the agent suggests Tyrell naming
     its measures.
-  - **Later** (the leaf's remainder): orders created on acceptance; a
+  - **Later** (the leaf's remainder): orders created on acceptance (built
+    as V466, ADR-0072 As built V466); a
     planned delivery time kept as master data (SAP's info record or
     material master, from memory) and the order dated back from the need
     by it (S2l2 below); a weighted supplier score with price, quantity

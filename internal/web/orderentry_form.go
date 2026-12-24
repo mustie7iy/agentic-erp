@@ -258,7 +258,7 @@ func (s *Server) orderEntryEditForm(w http.ResponseWriter, r *http.Request, p *p
 	}
 	ctx := r.Context()
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
-	t := orderEntryTyped{ifMatch: tag, v: map[string]string{ui.FieldOrderEntryTerm: so.PaymentTermCode}}
+	t := orderEntryTyped{ifMatch: tag, v: map[string]string{ui.FieldOrderEntryTerm: so.PaymentTermCode, ui.FieldOrderEntryBlock: so.DeliveryBlockCode.Or("")}}
 	if d, ok := so.RequestedDeliveryDate.Get(); ok {
 		t.v[ui.FieldOrderEntryRequested] = d.Format(time.DateOnly)
 	}

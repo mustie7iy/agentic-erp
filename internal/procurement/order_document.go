@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
+	"github.com/mustie7iy/agentic-erp/internal/platform/plaintext"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
@@ -286,23 +286,9 @@ func (d orderDocument) money(m money.Minor) string {
 func line(b *strings.Builder, format string, args ...any) {
 	for i, a := range args {
 		if s, ok := a.(string); ok {
-			args[i] = strings.Map(plain, s)
+			args[i] = plaintext.Line(s)
 		}
 	}
 	fmt.Fprintf(b, format, args...)
 	b.WriteByte('\n')
-}
-
-// bidiControls are the Unicode bidirectional formatting characters: the
-// Arabic letter mark (U+061C), the left-to-right and right-to-left marks
-// (U+200E, U+200F), the embeddings and overrides (U+202A-U+202E) and the
-// isolates (U+2066-U+2069). Joiners (ZWJ, ZWNJ) stay: names need them.
-var bidiControls = &unicode.RangeTable{R16: []unicode.Range16{{Lo: 0x061c, Hi: 0x061c, Stride: 1}, {Lo: 0x200e, Hi: 0x200f, Stride: 1},
-	{Lo: 0x202a, Hi: 0x202e, Stride: 1}, {Lo: 0x2066, Hi: 0x2069, Stride: 1}}}
-
-func plain(r rune) rune {
-	if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, bidiControls) {
-		return ' '
-	}
-	return r
 }

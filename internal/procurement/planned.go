@@ -26,6 +26,32 @@ type OnOrder struct {
 	Quantity   string
 }
 
+// openItemsFrom is the stock items (i) at the plant ($1) of the
+// materials ($2) of the purchase orders (o) not closed or cancelled,
+// intercompany ones included (S2h: the plant receives them as purchase
+// orders).
+const openItemsFrom = `
+	FROM procurement.purchase_order_item i JOIN procurement.purchase_order o ON o.tenant_id = i.tenant_id AND o.id = i.purchase_order_id
+	WHERE i.plant_id = $1 AND i.material_id = ANY($2) AND NOT i.is_removed AND o.status NOT IN ('closed', 'cancelled')`
+
+// dueSQL is the day an item of openItemsFrom is due: its delivery date,
+// else its order's date.
+const dueSQL = `coalesce(i.delivery_date, o.order_date)`
+
+// openItemsSQL is openItemsFrom's items, each with the day it is due,
+// whether it was set delivery completed by hand (V381) and what its goods
+// movements received (receipts less reversals and returns).
+const openItemsSQL = `SELECT i.purchase_order_id, i.item_no, i.material_id, i.uom_code, ` + dueSQL + ` AS due, i.quantity,
+		i.under_delivery_pct, ` + completedByHand + ` AS by_hand, coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id
+			AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS received` + openItemsFrom
+
+// openSQL keeps, of openItemsSQL's items, those with a quantity still to
+// be received: not received in full, nor delivered completely within the
+// under-delivery tolerance (S1e3, as Item.deliveryCompleted: something
+// received, and at least the ordered quantity less the tolerance), nor set
+// delivery completed by hand (V381).
+const openSQL = `quantity > received AND NOT (received > 0 AND received >= quantity * (1 - under_delivery_pct / 100)) AND NOT by_hand`
+
 // OpenReceipts is what the purchase orders not closed or cancelled have
 // open of the materials ($2) for receipt at the plant ($1), by the day
 // each item is due (its delivery date, else the order's date, as
@@ -34,7 +60,8 @@ type OnOrder struct {
 // received (receipts less reversals), an item received in full, or
 // delivered completely within its under-delivery tolerance (S1e3, as
 // Item.deliveryCompleted: something received, and at least the ordered
-// quantity less the tolerance), counting nothing. A planning run counts
+// quantity less the tolerance), or set delivery completed by hand
+// (V381), counting nothing. A planning run counts
 // a receipt from its day (ADR-0084 As built, dated receipts). Draft and
 // pending orders count, as released ones do (SAP's MRP counts a purchase
 // order item whatever its release, from memory). It reads the orders as
@@ -45,16 +72,57 @@ func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uui
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(quantity - received))::text FROM (
-			SELECT i.material_id, i.uom_code, coalesce(i.delivery_date, o.order_date) AS due, i.quantity, i.under_delivery_pct,
-				coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS received
-			FROM procurement.purchase_order_item i JOIN procurement.purchase_order o ON o.tenant_id = i.tenant_id AND o.id = i.purchase_order_id
-			WHERE i.plant_id = $1 AND i.material_id = ANY($2) AND NOT i.is_removed AND o.status NOT IN ('closed', 'cancelled')) items
-		WHERE quantity > received AND NOT (received > 0 AND received >= quantity * (1 - under_delivery_pct / 100))
-		GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
+	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(quantity - received))::text FROM (`+openItemsSQL+`) items
+		WHERE `+openSQL+` GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[DueOnOrder])
 	if err != nil {
 		return nil, fmt.Errorf("procurement: open receipts of %d materials at plant %s: %w", len(materials), plant, err)
+	}
+	return out, nil
+}
+
+// ReceiptsDueBy is what OpenReceipts gives of the items due on or before
+// the day (by), overdue ones included, by material and unit in that
+// order, for an availability check that counts them beside the plant's
+// stock (V445; ADR-0082 As built V445), and holds them so: it first takes
+// a share lock on each such item (FOR SHARE, in the order a goods
+// receipt's lockItems takes its locks) and counts only the items it
+// locked. A goods receipt, its reversal or a return then waits for the
+// caller's transaction, so stock the caller reads afterwards cannot also
+// be counted here as still to be received. An item a writer holds now
+// (SKIP LOCKED: a receipt in flight, a change of its order) is not
+// counted, so the caller never waits for one and two lockers never wait
+// on each other; it counts no more than is on order, which is the safe
+// side for a promise. Company access is not applied: the caller reads a
+// plant of a company it may act in.
+func (Orders) ReceiptsDueBy(ctx context.Context, plant uuid.UUID, materials []uuid.UUID, by time.Time) ([]OnOrder, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type key struct {
+		Order uuid.UUID
+		Item  int32
+	}
+	rows, _ := tx.Query(ctx, `SELECT i.purchase_order_id, i.item_no`+openItemsFrom+` AND `+dueSQL+` <= $3
+		ORDER BY i.purchase_order_id, i.item_no FOR SHARE OF i SKIP LOCKED`, plant, materials, by)
+	keys, err := pgx.CollectRows(rows, pgx.RowToStructByPos[key])
+	if err != nil {
+		return nil, fmt.Errorf("procurement: lock the items due by %s of %d materials at plant %s: %w", by.Format(time.DateOnly), len(materials), plant, err)
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	orders, nos := make([]uuid.UUID, len(keys)), make([]int32, len(keys))
+	for i, k := range keys {
+		orders[i], nos[i] = k.Order, k.Item
+	}
+	rows, _ = tx.Query(ctx, `SELECT material_id, uom_code, trim_scale(sum(quantity - received))::text FROM (`+openItemsSQL+`) items
+			JOIN unnest($3::uuid[], $4::int[]) AS held(o, n) ON items.purchase_order_id = held.o AND items.item_no = held.n
+		WHERE `+openSQL+` AND due <= $5 GROUP BY material_id, uom_code ORDER BY material_id, uom_code`, plant, materials, orders, nos, by)
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[OnOrder])
+	if err != nil {
+		return nil, fmt.Errorf("procurement: receipts due by %s of %d materials at plant %s: %w", by.Format(time.DateOnly), len(materials), plant, err)
 	}
 	return out, nil
 }
@@ -226,6 +294,15 @@ func (e *Endpoints) WithdrawProposal(ctx context.Context, id uuid.UUID, version 
 	if r.Status != Draft || r.Version != version {
 		return false, nil
 	}
-	_, err = e.setStatus(ctx, tx, p, r, Cancelled, nil, "requisition_cancelled", map[string]any{"requester_id": r.RequesterID, "workflow_request_id": nil})
-	return err == nil, err
+	if err := e.cancelProposal(ctx, tx, p, r); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// cancelProposal cancels a planning run's draft proposal, as the run's
+// replacement and an accepted order of it do (RequisitionCancelled).
+func (e *Endpoints) cancelProposal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Requisition) error {
+	_, err := e.setStatus(ctx, tx, p, r, Cancelled, nil, "requisition_cancelled", map[string]any{"requester_id": r.RequesterID, "workflow_request_id": nil})
+	return err
 }

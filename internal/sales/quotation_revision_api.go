@@ -20,7 +20,8 @@ import (
 // quotationChangeInput is a revision request as the domain takes it.
 func quotationChangeInput(req *gen.QuotationChangeRequest) QuotationChangeInput {
 	in := QuotationChangeInput{Reason: apitypes.Ptr[string](req.Reason), ValidUntil: apitypes.Ptr[time.Time](req.ValidUntil),
-		Items: make([]ItemChangeInput, len(req.Items)), NewItems: itemInputs(req.NewItems), Removed: req.RemovedItems}
+		Items: make([]ItemChangeInput, len(req.Items)), NewItems: itemInputs(req.NewItems), Removed: req.RemovedItems,
+		Reprice: req.Reprice.Or(false)}
 	for i, it := range req.Items {
 		in.Items[i] = ItemChangeInput{ItemNo: it.ItemNo, Quantity: &it.Quantity.Value, Unit: &it.Quantity.Unit}
 	}

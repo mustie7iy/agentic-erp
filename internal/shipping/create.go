@@ -99,6 +99,7 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Delivery, error) {
 	if err != nil {
 		return Delivery{}, err
 	}
+	d.OrderCreditBlocked = shipped.CreditBlocked
 	return d, e.record(ctx, "shipping.outbound_delivery.create", d, nil)
 }
 
@@ -246,8 +247,8 @@ func insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, src origin, ship
 	for i, q := range shipped.Items {
 		it := o.Items[q.ItemNo-1] // items are numbered from 1 in order (sales' insertItems)
 		if _, err := tx.Exec(ctx, `INSERT INTO shipping.outbound_delivery_item (tenant_id, outbound_delivery_id, item_no, order_item_no, material_id,
-				description, quantity, uom_code) VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8)`,
-			p.TenantID, ship.DeliveryID, i+1, q.ItemNo, *it.MaterialID, it.Description, q.Quantity, it.Unit); err != nil {
+				description, quantity, uom_code, item_key) VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8, $9)`,
+			p.TenantID, ship.DeliveryID, i+1, q.ItemNo, *it.MaterialID, it.Description, q.Quantity, it.Unit, it.ItemKey); err != nil {
 			return Delivery{}, fmt.Errorf("shipping: insert item %d of outbound delivery %s: %w", i+1, ship.DeliveryNumber, err)
 		}
 	}

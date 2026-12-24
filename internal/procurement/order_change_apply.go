@@ -162,6 +162,9 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o PurchaseO
 	if err := writeOrderItems(ctx, tx, p.TenantID, o.ID, ch.Proposed.Items, true); err != nil {
 		return err
 	}
+	if err := takeOffRemoved(ctx, tx, p, o.ID); err != nil {
+		return err
+	}
 	previous := ChangeProposal{OrderDate: o.OrderDate, PaymentTermCode: o.PaymentTermCode, Extensions: o.Extensions, Items: o.Items}
 	if _, err := tx.Exec(ctx, `UPDATE procurement.purchase_order_change SET status = 'applied', revision = $2, previous = $3, version = version + 1,
 		updated_by = $4 WHERE id = $1`, ch.ID, o.Revision+1, previous, p.ID); err != nil {

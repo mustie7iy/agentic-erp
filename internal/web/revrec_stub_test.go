@@ -395,7 +395,7 @@ func TestRevRecRunsStubbed(t *testing.T) {
 
 	runs := b.get(ui.RevenueRunsPath + "?legal_entity_id=" + company)
 	status(t, "the runs", runs, http.StatusOK)
-	holds(t, "the runs", runs.page(t).mainText(), "2000", "Period 11 of 2026", "Avery")
+	holds(t, "the runs", runs.page(t).mainText(), "2000", "Period 11 of 2026", "Avery", "In force")
 	if !strings.Contains(runs.body, "page=r2") || !strings.Contains(runs.body, ui.NewRevenueRunPath+"?legal_entity_id="+company) {
 		t.Error("the runs: got no next page or no new run for the company")
 	}
@@ -403,7 +403,7 @@ func TestRevRecRunsStubbed(t *testing.T) {
 
 	run := b.get(ui.RevenueRunPath(x.run.String()) + "?done=posted")
 	status(t, "a run", run, http.StatusOK)
-	holds(t, "a run", run.page(t).mainText(), "The run is posted.", "SO25", "Northwind", "Acme GmbH")
+	holds(t, "a run", run.page(t).mainText(), "The run is posted.", "SO25", "Northwind", "Acme GmbH", "In force")
 	if strings.Contains(run.body, ">SO26<") || !strings.Contains(run.body, "from=25") || !strings.Contains(run.body, "/journal/entries/") {
 		t.Error("a run: got more than a page, no next page or no entry's link")
 	}
@@ -413,6 +413,25 @@ func TestRevRecRunsStubbed(t *testing.T) {
 		t.Error("a run's last page: got a next page")
 	}
 	holds(t, "a start not one", b.get(ui.RevenueRunFrom(x.run.String(), 99)).page(t).mainText(), "SO1")
+
+	// A run reversed through the API (V047) is shown reversed, never in
+	// force: when, by whom and why on its page.
+	reversed := revRecStubRun(x, 1)
+	reversed.ReversedAt, reversed.ReversedBy, reversed.ReversalReason = gen.NewOptDateTime(revRecAt), gen.NewOptUUID(x.by), gen.NewOptString("Wrong figures")
+	reversal := uuid.New()
+	reversed.Postings[0].ReversalEntryID, reversed.Postings[0].ReversalEntryYear = gen.NewOptUUID(reversal), gen.NewOptInt32(2026)
+	reversed.Postings[0].ReversalEntryNumber = gen.NewOptString("19000077")
+	inForce := st.routes["GET /v1/revenue-recognition-runs/"]
+	st.routes["GET /v1/revenue-recognition-runs"] = answerOf(t, &gen.RevenueRecognitionRunPage{Items: []gen.RevenueRecognitionRun{reversed}})
+	st.routes["GET /v1/revenue-recognition-runs/"] = answerOf(t, &reversed)
+	listed := b.get(ui.RevenueRunsPath).page(t).mainText()
+	holds(t, "a reversed run listed", listed, "Reversed")
+	page := b.get(ui.RevenueRunPath(x.run.String())).page(t).mainText()
+	holds(t, "a reversed run", page, "Reversed at", "Reversed by", "Avery", "Wrong figures", "Reversal entry", "19000077")
+	if strings.Contains(listed, "In force") || strings.Contains(page, "In force") {
+		t.Error("a reversed run: got it shown in force")
+	}
+	st.routes["GET /v1/revenue-recognition-runs/"] = inForce
 
 	form := b.get(ui.NewRevenueRunPath + "?legal_entity_id=" + company)
 	status(t, "the form", form, http.StatusOK)

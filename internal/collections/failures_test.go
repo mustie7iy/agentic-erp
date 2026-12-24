@@ -18,6 +18,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
@@ -50,6 +51,8 @@ func TestDatabaseFailures(t *testing.T) {
 	contactID := uuid.MustParse(apitest.String(t, contacted, "id"))
 	started, _ := e.Must(201, "POST", "/v1/dunning-runs", run(e.DE, keyDate), "")
 	id := uuid.MustParse(apitest.String(t, started, "id"))
+	var notice uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM collections.dunning_notice WHERE dunning_run_id = $1 ORDER BY customer_number LIMIT 1`, []any{id}, &notice)
 	// A case open on CI-B, assigned, so that reading it names a person.
 	opened, _ := e.Must(201, "POST", "/v1/dispute-cases", dispute(e.DE, entries[1], "1.00", "EUR", fmt.Sprintf(`, "assignee_id": %q`, e.Tenant.Human.ID)), "")
 	caseID := uuid.MustParse(apitest.String(t, opened, "id"))
@@ -110,6 +113,10 @@ func TestDatabaseFailures(t *testing.T) {
 		},
 		"worklist": func(ctx context.Context) error {
 			_, err := h.GetCollectionWorklist(ctx, gen.GetCollectionWorklistParams{LegalEntityID: e.DE, KeyDate: date(t, keyDate)})
+			return err
+		},
+		"letter": func(ctx context.Context) error {
+			_, err := h.GetDunningLetter(ctx, gen.GetDunningLetterParams{ID: id, NoticeID: notice})
 			return err
 		},
 		"open dispute": func(ctx context.Context) error {
@@ -282,6 +289,10 @@ type strangers struct{}
 
 func (strangers) Names(context.Context, []uuid.UUID) (map[uuid.UUID]partner.Named, error) {
 	return map[uuid.UUID]partner.Named{}, nil
+}
+
+func (strangers) Languages(context.Context, []uuid.UUID) (map[uuid.UUID]string, error) {
+	return map[uuid.UUID]string{}, nil
 }
 
 // TestRunsThroughThePort: what only a port could answer: a company the

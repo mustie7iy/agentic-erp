@@ -338,6 +338,17 @@ principal had on any past date can therefore be reconstructed for audit.
 Partner bank accounts and addresses follow the same pattern, ended no
 earlier than the database's yesterday (partner's day, ADR-0051; migration 000347).
 
+A person's **workspace preferences** (lane shellnav, migration 000655,
+ADR-0085 As built shellnav) are their own: `workspace_preference` holds
+the screens pinned to the web workspace's side bar (at most twelve
+distinct screen paths, in the person's order), the side bar's colour
+(`indigo`, `stone` or `graphite`) and a version, one row a person from
+their first change (none: the defaults at version 0); `recent_screen`
+holds the five screens opened last, newest first, one row a person, its
+paths and time alone changed. Both are keyed by `(tenant_id,
+principal_id)` with row-level security, never deleted by the application,
+and read and written only for the caller.
+
 ## 3.5 Configuration (`config`)
 
 ```mermaid
@@ -571,7 +582,13 @@ places, needed when a level charges interest, T76d; operational, tier 2;
 a company without levels has no dunning, §3.27; and `dunning.block_reasons`,
 optional, A008: each a former system's dunning block key `code` (one
 letter or digit, once) and the `reason`, up to 200 characters, a customer
-a migration run blocks from dunning for that key is blocked with; the revenue accounts a
+a migration run blocks from dunning for that key is blocked with; `dunning.letters`, optional, V071:
+the text a notice of a `level` the company duns by is written in, in a `language` of two lower-case letters
+(ISO 639-1), once per level and language, a `subject` of up to 200 and a plain-text `body` of up to 8,000
+characters, neither white space alone nor holding a control character, a line or paragraph separator or a
+bidirectional control but the body's line feeds and tabs,
+their `{placeholders}` those `config.LetterPlaceholders` names, `{items}` in the body alone; operational,
+tier 2; a level without a letter is written in the product's shipped English text; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
@@ -970,7 +987,14 @@ erDiagram
     uuid profit_center_id
     uuid segment_id
     uuid trading_partner_id "T68b"
-    uuid internal_order_id "T60b; controlling context" }
+    uuid internal_order_id "T60b; controlling context"
+    uuid profitability_segment_id "V158" }
+  profitability_segment { uuid id PK "V158; insert-only"
+    uuid customer_id
+    text item_key
+    text region "V159"
+    uuid sales_organization_id "V159; tenancy context"
+    text product_group "V159" }
   clearing { uuid id PK
     uuid legal_entity_id
     date clearing_date
@@ -1001,6 +1025,15 @@ erDiagram
     uuid legal_entity_id PK
     uuid account_id PK
     uuid trading_partner_id PK
+    smallint fiscal_year PK
+    smallint fiscal_period PK
+    char currency_tc PK
+    bigint debit_lc
+    bigint credit_lc }
+  profitability_segment_balance { uuid ledger_id PK "V157"
+    uuid legal_entity_id PK
+    uuid account_id PK
+    uuid profitability_segment_id PK
     smallint fiscal_year PK
     smallint fiscal_period PK
     char currency_tc PK
@@ -1151,7 +1184,8 @@ Rules enforced in the database:
   through the ledger; entries of any other context (receivables, assets) are
   refused with the same code until a reversal path is decided for them.
 - An open item another context is about to settle is reserved in
-  `item_reservation` (owner context, owner document and its reference;
+  `item_reservation` (owner context, `payments` or, since V011's 000627, a
+  customer refund's `receivables`; owner document and its reference;
   migration 000034): at most one active reservation per line (partial unique
   index `item_reserved_once`), and a reservation is only ever released, once
   (trigger, `UPDATE` granted on `released_at`/`released_by` only). The ledger's
@@ -1623,7 +1657,32 @@ one of the line's legal entity (`journal_line_cost_center_fkey` to
 assigned to it (`journal_line_profit_center_fkey` to
 `profit_center_company`), the segment a segment
 (`journal_line_segment_fkey`); added `NOT VALID` per partition and
-validated per partition before the parent took them over. Partial indexes
+validated per partition before the parent took them over. A line on an
+account flagged `gl_account.profitability_segment` (configuration
+`controlling.profitability_segments`, V158, migrations 000599-000603)
+names its profitability segment, `profitability_segment_id`, a row of
+`profitability_segment`: one per combination of customer, item key,
+region, sales organization and product group in the tenant
+(`profitability_segment_combination`, V159, migrations 000605-000608,
+replacing 000599's `profitability_segment_values`; NULL a value too), at
+least one given (`profitability_segment_characteristics`), the item key as
+a sales item's (`profitability_segment_item_key_check`), the region an ISO
+3166 code (`profitability_segment_region_check`), the product group a
+material group (`profitability_segment_product_group_check`), never
+changed; the key
+added and validated per partition as above. NULL on lines posted before
+(ADR-0075 As built V158). `receivables.customer_invoice_item.item_key` is
+the billed order item's key the segment is derived from;
+`shipping.outbound_delivery_item.item_key` the delivered order item's and
+`inventory.movement.customer_id`, `item_key` what a goods issue's or
+return's cost of goods sold line was posted with, which its reversal posts
+again (000602; its item key checks, and 000601's, validated by 000603). `profitability_segment_balance`
+(000604, V157) holds the local currency totals of the lines that carry a
+segment, per ledger, company, account, segment, year, period and
+transaction currency, kept by a trigger on `balance_projection` as
+`trading_partner_balance` is; its segment a `profitability_segment`
+(`profitability_segment_balance_segment_fkey`); only the projector writes
+it. The segment margin report reads it (ADR-0075 As built V157). Partial indexes
 `journal_line_cost_center` and `journal_line_profit_center` (company,
 center, year, period). The ledger derives and validates every line's
 centers before writing it; the database check of ADR-0050 §5's table at
@@ -1878,6 +1937,11 @@ erDiagram
     uuid cost_center_id "T56e"
     date delivery_date "T53g"
     uuid catalog_item_id "V219" }
+  purchase_order_item ||--o{ purchase_order_item_completion : "is set delivery completed by hand (V381)"
+  purchase_order_item_completion { uuid purchase_order_id PK
+    int item_no PK
+    int setting_no PK
+    boolean completed }
   goods_movement { uuid id PK
     text movement_type "101 | 102 | 122 | 123"
     date posting_date
@@ -1892,7 +1956,9 @@ erDiagram
     uuid batch_id "S2f1: inventory.batch, by id"
     text batch_number "S2f1"
     text_array serial_numbers "S2g1"
-    text stock_type "S1c4: unrestricted, quality_inspection, blocked" }
+    text stock_type "S1c4: unrestricted, quality_inspection, blocked"
+    uuid receipt_movement_id "V376: the 101 a return names"
+    int receipt_item_no "V376" }
   rfq { uuid id PK
     text document_number
     uuid legal_entity_id
@@ -2007,6 +2073,15 @@ and 000531; ADR-0082 As built S1c4), one of inventory's three
 (`goods_movement_item_stock_type`), a reversal's its original's; an item
 that is no stock item, and one received before 000530 (read as
 unrestricted), names none.
+A return's (122) item may name the goods receipt item it gives goods
+back of (V376, migrations 000621 and 000622; ADR-0082 As built V376):
+`receipt_movement_id` and `receipt_item_no` together or neither
+(`goods_movement_item_receipt_pair`), an item of a goods movement
+(`goods_movement_item_receipt_fkey`); the trigger
+`goods_movement_item_returned_receipt` lets only a 122 or 123 name one,
+of a 101 of its own order item, and keeps what the items naming it move
+together between nothing and what it received (its reversal's item
+names it too).
 `check_receipt` keeps the received quantity, the net of every movement,
 between zero and the tolerance, so a return never exceeds what was
 received (409 `procurement.return_exceeds_receipts`) and a 123 never
@@ -2897,6 +2972,39 @@ need `payables.expense.write` and `payables.expense.post`, reading
 `payables.expense.read`; each is audited and publishes
 `ExpenseReportChanged`.
 
+Since V111a (ADR-0074 As built; migrations 000648 and 000649) a report
+is also submitted by its employee: created `submitted`, its
+`submitted_by_employee` true for good (an entered report's false,
+`expense_report_submitted_check`), and posted once as an entered one is
+(`expense_report_posted_once` widened). `expense_employee` names, per
+company, the person (`principal_id`, the identity context's) who submits
+as an employee (`employee_id`, with its `employee_number` as it was): one
+employee per person and one person per employee in force
+(`expense_employee_one_per_person`, `expense_employee_one_per_employee`,
+partial unique indexes on `removed_at IS NULL`); an assignment is
+removed once, kept with `removed_at` and `removed_by`
+(`expense_employee_removed_check`, trigger
+`expense_employee_removed_once`), and never deleted. Submitting and
+reading one's own reports need `payables.expense.submit`, naming and
+removing employees `payables.expense.employee.assign`; the submission
+reads the caller's assignment `FOR SHARE`, so a removal waits for it.
+
+Since V111b (ADR-0074 As built; migrations 000650 and 000651) a report
+its employee submits goes to its approval: it is created `submitted`,
+naming its approval request (`workflow_request_id`, object type
+`expense_report`; `expense_report_request_check` refuses a submitted
+report without one), or `approved` when its company's
+`expense_approval_tiers` ask no step for its amount. A submitted report
+becomes `approved`, `rejected` or `withdrawn` once, as its request
+completes, at its row lock; only an `entered` or an `approved` report is
+posted (`expense_report_posted_once` widened again: it also refuses a
+change of the request named and of `submitted_by_employee`), and every
+status but `entered` and `posted` is the employee's
+(`expense_report_submitted_check`). Deciding needs the approval
+permission `payables.expense.approve`, which agents never hold; the down
+of 000650 refuses rather than changes a report approved, rejected,
+withdrawn or waiting.
+
 The purchase-to-pay event log (T103a, ADR-0080) pages a company's supplier documents on no order by date and id through `supplier_invoice_without_order` (`tenant_id, legal_entity_id, invoice_date, id` where `purchase_order_id` is null; migration 000341).
 
 ## 3.10 Payments (`payments`)
@@ -3497,6 +3605,18 @@ the database or by a row lock:
   stayed releasing for good: `:reject` needs `proposed`, and every resumed
   release failed again. `:release` of a proposed run re-checks the items as
   well as the suppliers (409 `payments.proposal_outdated`).
+- **Customer refunds paid by a run** (V011, migrations 000627–000629;
+  ADR-0038 As built V011): `payments.payment.kind` takes `refund`, with
+  `customer_refund_id` naming the receivables refund it pays exactly for
+  that kind (`payment_customer_refund`) and once per run
+  (`payment_refund_once`, unique on tenant, refund and run where the kind
+  is `refund`); its `supplier_id` is the customer paid.
+  `payments.refund_exclusion` (key tenant, run and refund; the customer,
+  the reason, one of a supplier's own with `customer_blocked` for
+  `supplier_blocked`, `refund_exclusion_reason_code_check`, and the amount,
+  more than zero) records a refund a run left out or a resumed release
+  dropped (`dropped` reads it). The down migration of 000627 is refused
+  while a refund, a refund's payment or an exclusion exists.
 
 ## 3.11 Workflow (`workflow`)
 
@@ -5107,7 +5227,7 @@ erDiagram
     bigint net_amount
     bigint tax_amount
     bigint gross_amount "net + tax"
-    text status "draft, posted, reversed"
+    text status "draft, posted, reversed, cancelled"
     text payment_term_code "optional; the term posted with"
     date net_due_date "when posted"
     smallint journal_entry_year "when posted"
@@ -5118,6 +5238,7 @@ erDiagram
     smallint reversal_entry_year "when reversed"
     uuid reversal_entry_id "ledger, when reversed"
     text reversal_reason "when reversed"
+    text cancellation_reason "when cancelled"
     int version }
   customer_invoice_item { int item_no PK
     text description
@@ -5129,7 +5250,8 @@ erDiagram
     text gtin "IBT-157, a reverse-charge supply's"
     bigint tax_amount "0 without a code"
     uuid cost_center_id
-    uuid profit_center_id }
+    uuid profit_center_id
+    boolean is_removed "V002: read from this release, written from the next" }
   incoming_payment ||--|{ incoming_payment_item : "applied to"
   incoming_payment { uuid id PK
     text document_number "incoming_payment range, unique per company"
@@ -5165,7 +5287,11 @@ erDiagram
     uuid write_off_account_id "ledger: the reason's account"
     text write_off_reason
     text write_off_reason_text
-    bigint cash_discount "the cash discount it took" }
+    bigint cash_discount "the cash discount it took"
+    uuid credit_memo_id FK "V012: the credit memo crediting its difference"
+    bigint credit_memo_amount
+    text credit_memo_reason
+    text credit_memo_reason_text }
   incoming_payment ||--o{ incoming_payment_application : "credit applied"
   incoming_payment_application { int application_no PK
     date posting_date
@@ -5180,7 +5306,11 @@ erDiagram
 
 - `receivables.customer_invoice`: amounts are minor units of `currency`,
   never negative (`customer_invoice_amounts_not_negative`); the kind gives
-  their direction. `gross_amount = net_amount + tax_amount`
+  their direction. Its `tax_date` (V294, migrations 000653 and 000654) is
+  the date of supply a source document gave, never after its invoice
+  date and only on an invoice entered from a source document
+  (`customer_invoice_tax_date`); null: the invoice date is its tax
+  date. The application does not update it. `gross_amount = net_amount + tax_amount`
   (`customer_invoice_totals`). The number is unique per company
   (`customer_invoice_number_once`). The kind is `invoice` alone
   (`customer_invoice_kind_check`), which T75d widens (`credit_memo`) and
@@ -5201,16 +5331,22 @@ erDiagram
   number is its id, on a debit memo), and a document is invoiced once
   (`customer_invoice_source_once`); the source is written with the
   invoice and not among the columns the application may update. A
-  reversed credit or debit memo (T75k, migration 000381) names the
+  reversed document (T75k, migration 000381) names the
   reversal of its entry by year and id, the date it posted on and a
   reason of 1 to 200 characters, all together exactly when reversed; only
-  a credit or debit memo without a source document, or a debit memo with
-  one (a dunning notice's, reversed for collections, T76i, migration
-  000401), is reversed, on or after its posting date
+  a document without a source document (an invoice too since V001,
+  migration 000615), or a debit memo with one (a dunning notice's,
+  reversed for collections, T76i, migration 000401), is reversed, on or
+  after its posting date
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what
-  the document posted with, and no change after it.
+  the document posted with, and no change after it. A draft (V002,
+  migration 000617) changes what it was entered with, keeping its
+  number, company, customer, kind and source (one without a source
+  only), posts, or is cancelled, with a reason of 1 to 200 characters
+  exactly when cancelled (`customer_invoice_cancelled`); nothing changes
+  a cancelled document.
 - `receivables.customer_invoice_item`: a net amount above zero
   (`customer_invoice_item_net_positive`) on an account, with the tax its
   output tax code gave at the invoice date, never negative and 0 without a
@@ -5222,8 +5358,12 @@ erDiagram
   type of goods and GTIN (000577, A004), both or neither, only under a
   tax code charging no tax (`customer_invoice_item_reverse_charge`), of
   AE-GoodsType's form (`customer_invoice_item_goods_type`) and of 8, 12,
-  13 or 14 digits (`customer_invoice_item_gtin`); insert-only
-  (`platform.forbid_mutation`). The items' net and tax add up to the
+  13 or 14 digits (`customer_invoice_item_gtin`); written while their
+  document is a draft, a draft's items written again by number (V002),
+  and never deleted (`customer_invoice_item_of_draft`); an item marked
+  `is_removed` is read by nobody (V002: the flag is read from this
+  release and written from the next, ADR-0063 As built V002).
+  The items' net and tax add up to the
   header's, which the context writes in one transaction.
 - `receivables.incoming_payment` (T75c): an incoming payment applied.
   The number is unique per company (`incoming_payment_number_once`); the
@@ -5289,6 +5429,17 @@ erDiagram
   their residuals, write-offs and cash discounts, are the payment's
   amount and `difference`. The down migration is refused while an item
   took one.
+  V012 (migration 000652, ADR-0063 As built V012): a difference whose
+  reason's kind the company's country credits by a credit memo names the
+  memo posted with the payment (`credit_memo_id`, a customer invoice of
+  the tenant: `incoming_payment_item_credit_memo_fk`), what it credited
+  (`credit_memo_amount`, in the payment's currency) and the reason's code,
+  all together, more than zero and less than the item, which is a debit,
+  never beside a residual, a write-off or a cash discount
+  (`incoming_payment_item_credit_memo`); a reason of 1 to 40 characters
+  and a free text of 1 to 200, only with a memo. The memo's own item is a
+  later item of the same payment. The down migration is refused while an
+  item names a memo.
 - `receivables.incoming_payment_application` (T75g): an application of a
   payment's credit on account, numbered from 1 per payment, with the
   credit line it consumed (once, `incoming_payment_application_credit_once`,
@@ -5347,6 +5498,28 @@ erDiagram
   `bad_debt_recharge_entry_number_check`). Insert-only
   (`bad_debt_recharge_immutable`). The down migration is refused while
   one is recorded.
+- `receivables.customer_refund` (V011, migration 000627; ADR-0063 As
+  built V011): a refund of a customer's credit balance. Key tenant and id;
+  its number once per company (`customer_refund_number`), the company,
+  customer, currency (ref.currency), amount (more than zero, its items'
+  credits), an optional payment method (one character), reference (1 to 40
+  characters, not blank), the day requested, status `requested`, `paid` or
+  `cancelled`, the cancellation's reason exactly when cancelled
+  (`customer_refund_cancel_reason`), and the run (with its number),
+  payment, entry and day that paid it, all or none and exactly when paid (`customer_refund_paid`).
+  It is requested first and moves only to paid or cancelled
+  (`customer_refund_lifecycle`); what was requested, and how it was paid
+  or why cancelled, never change (`customer_refund_fixed`).
+  `receivables.customer_refund_item` (key tenant, refund, item number from
+  1): the open credit item (fiscal year, entry, line; once per refund,
+  `customer_refund_item_once`), the credit paid out (more than zero) and
+  its posting date; insert-only. Permission `receivables.refund.request`.
+  A refund of a credit memo (V015, migration 000630) names it
+  (`customer_invoice_id`, a customer invoice of the tenant,
+  `customer_refund_invoice_fkey`), fixed once requested.
+  The refund reserves its items in `ledger.item_reservation`, whose
+  `owner_context` takes `receivables` beside `payments` (000627, validated
+  by 000628).
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,
@@ -5392,6 +5565,18 @@ T76h (migration 000400) posts a confirmed run's charges and interest: a
 customer debit memo per notice charged anything, which `dunning_charge`
 names. T76i (migrations 000401, 000402) cancels a confirmed run: its
 recorded levels no longer count and its memos are reversed.
+V071 (migration 000644) e-mails a confirmed run's notices over the
+tenant's own mail server (an integration connector of the kind `email`):
+`dunning_recipient` is a customer's dunning address per company, one,
+an address alone, its address the only column the application changes;
+`dunning_email` is a notice sent as an e-mail, one per notice, the
+outbox of its send (ADR-0007), keeping the letter as queued, `pending`
+until the server takes it (`sent`) or refuses it or its sixth attempt
+fails (`failed`, with the code of why), `withdrawn` when its run was
+cancelled before it went; what it is for never changes, a sent or
+withdrawn one stays as it is, and a failed one only goes back to
+`pending` from no attempt, which alone may change its address and
+letter (trigger `dunning_email_kept`). Neither is deleted.
 
 ```mermaid
 erDiagram
@@ -5399,6 +5584,7 @@ erDiagram
   dunning_notice ||--o| dunning_charge : "charged by a debit memo when confirmed"
   dunning_notice ||--|{ dunning_notice_item : "has"
   dunning_notice_item ||--o| dunned_item : "recorded when confirmed"
+  dunning_notice ||--o| dunning_email : "e-mailed when sent"
   dunning_run { uuid id PK
     uuid legal_entity_id "tenancy"
     date key_date
@@ -5450,6 +5636,28 @@ erDiagram
     uuid dunning_run_id PK "the confirmed run"
     smallint level "1-9"
     date dunning_date "the run's key date" }
+  dunning_recipient { uuid id PK
+    uuid legal_entity_id "tenancy, one per customer"
+    uuid customer_id "partner"
+    text customer_number "when added"
+    text email "an address alone, 3-254"
+    int version }
+  dunning_email { uuid id PK
+    uuid dunning_run_id FK
+    uuid dunning_notice_id FK "one per notice"
+    uuid legal_entity_id "tenancy"
+    uuid customer_id "partner"
+    text customer_number
+    text recipient "as queued"
+    text language "the letter's"
+    text subject "one line"
+    text body "plain text, as queued"
+    text status "pending, sent, failed, withdrawn"
+    int attempts "0-6"
+    timestamptz next_attempt_at "while pending"
+    text last_error "a problem code"
+    timestamptz sent_at "once sent"
+    int version }
   dunning_charge { uuid dunning_notice_id PK
     uuid dunning_run_id "its notice's"
     uuid customer_invoice_id "receivables: the debit memo"
@@ -5703,7 +5911,11 @@ erDiagram
   `dispute_case_close_reason_check`); `open`, `accepted` or `rejected`
   (`dispute_case_status_check`), a closed case with its close reason,
   time and person and an open one with none of them
-  (`dispute_case_closed_check`); version from 1
+  (`dispute_case_closed_check`); the incoming payment a case was opened
+  from (V078, migration 000631), its id (receivables context, no foreign
+  key across contexts) and its number, both or neither
+  (`dispute_case_payment_check`, `dispute_case_payment_number_check`),
+  fixed once opened; version from 1
   (`dispute_case_version_check`). An item has one open case at a time
   (the partial unique index `dispute_case_one_open`); a dunning run and
   the worklist read a company's open cases (`dispute_case_open_by_company`); the list reads
@@ -5905,6 +6117,8 @@ erDiagram
     int tax_revision "the revision it was calculated at; shown while it is revision's"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
+    jsonb header_conditions "list, as entered (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   quotation ||--o{ quotation_revision : "is revised by"
@@ -5931,10 +6145,12 @@ erDiagram
     int price_unit
     text price_source "manual or price_list"
     jsonb conditions "the price and discounts applied, in order"
+    jsonb price_conversion "optional: the record's price and rate it was converted at (V274)"
     bigint net_amount "the value less the discounts"
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
     text tax_jurisdiction "ISO 3166-2, with a code levying it (000420)"
+    text billing_basis "delivery or order (V287, 000642); fixed once written"
     int removed_in_revision "the revision that removed it (T78a2)"
   }
   quotation ||--o| sales_order : "gives one"
@@ -5955,6 +6171,8 @@ erDiagram
     text partial_delivery "allowed, complete_item: the customer's rule when created (V260)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
+    jsonb header_conditions "list, as entered or the quotation's (V266)"
+    date pricing_date "optional: the day a repricing priced its items on (V275)"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -5970,7 +6188,7 @@ erDiagram
     int item_no PK
     numeric quantity "ordered; with the quotation item's other columns"
     numeric delivered_quantity "at most quantity"
-    numeric billed_quantity "at most delivered_quantity"
+    numeric billed_quantity "at most delivered_quantity, or quantity when billed as ordered (V287)"
     numeric returned_quantity "at most billed_quantity (T85a)"
     numeric confirmed_quantity "optional, the availability check's (S2j)"
     numeric lead_time_quantity "optional, of it on the lead time (S2j2)"
@@ -6009,6 +6227,9 @@ erDiagram
     uuid customer_id "the order's"
     uuid sales_order_id "a confirmed order"
     date billing_date
+    date tax_date "the date of supply, not after billing_date (V294, 000653)"
+    date supply_date "first delivery billed, optional (V294)"
+    jsonb tax_date_warnings "the rule's warnings, a list (V294)"
     char currency "the order's"
     bigint net_amount "sum of the items'"
     text status "created, posted, cancelled"
@@ -6082,6 +6303,19 @@ erDiagram
     int item_no PK "an item of the receipt"
     bigint cost_amount "at least zero"
   }
+  return_receipt_item_cost ||--o| return_receipt_item_delivery : "names its delivery (V433)"
+  delivery ||--o{ return_receipt_item_delivery : "is returned by"
+  return_receipt_item_delivery { uuid receipt_id PK
+    int item_no PK "an item received into stock"
+    uuid delivery_id "a goods issue's, not reversed"
+  }
+  return_receipt ||--o| return_receipt_reversal : "is reversed by (V432)"
+  return_receipt_reversal { uuid receipt_id PK
+    uuid returns_order_id "the receipt's"
+    date reversal_date "on or after the receipt's"
+    uuid material_document_id "the 654, exactly for a receipt into stock"
+    text material_document_number
+  }
   billing_document ||--o{ credit_memo_request : "is credited by"
   returns_order |o--o{ credit_memo_request : "is credited by"
   credit_memo_request ||--|{ credit_memo_request_item : "has"
@@ -6115,8 +6349,16 @@ erDiagram
     bigint unit_price "a price's: per price_unit, above zero"
     int price_unit "a price's"
     numeric percent "a discount's: (9,6), above 0 and below 100"
+    bigint amount "a fixed amount's: above zero, minor units of currency"
     date valid_from
     date valid_to "optional, not before valid_from"
+    uuid batch_id "optional: the price_batch that recorded it (V276)"
+  }
+  price_batch { uuid id PK
+    uuid legal_entity_id "tenancy"
+    text origin "change, upload"
+    text reason "1 to 200 characters"
+    int records "1 to 5,000"
   }
 ```
 
@@ -6131,7 +6373,7 @@ erDiagram
   moves `revision` (1 as made, `quotation_revision_positive`) by one to a
   revision kept in `sales.quotation_revision`. The application may update
   `status`, `valid_until`, `net_amount`, `revision`, `version` and
-  `updated_by` alone and delete nothing. V244 (migration 000602; ADR-0067
+  `updated_by` alone and delete nothing. V244 (migration 000657; ADR-0067
   As built V244) adds `tax_amount`, the output tax of its items as
   calculated when it was made or last revised (`quotation_tax_not_negative`;
   none for a quotation made before V244 and not revised since), with
@@ -6242,7 +6484,21 @@ erDiagram
   company's confirmed blocked orders by `sales_order_credit_blocked`
   (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
   'confirmed' AND credit_block = 'blocked'`). The application may also
-  update the record's three columns. V259 (migration 000599; ADR-0067 As
+  update the record's three columns. V063 (migration 000636; ADR-0066
+  As built V063) adds two moves of the block: the change rule admits a
+  confirmed order not blocked set to `blocked` without a change (the
+  credit check at an outbound delivery's creation), and a kept change
+  lifting a confirmed order's block from `blocked` to `none` (a blocked
+  order checked again within the limit); the record's trigger clears the
+  record when a block is lifted, as a release does, and lets a kept change
+  that keeps an order blocked give its record a new value, never a new
+  time. V064 (migration 000647; ADR-0066 As built V064) adds one more:
+  a confirmed order's block lifted from `blocked` to `none` without a
+  change (the check after an incoming payment of its customer, by the
+  consumer `sales-credit-releases`, which records the events it read in
+  `sales.inbox`); the record's trigger clears the record, as for any
+  lift. A released, rejected or cancelled order is not moved by it.
+  V259 (migration 000637; ADR-0067 As
   built V259) adds the delivery block: `delivery_block_code`, a code of
   the configuration's `sales.delivery_blocks`, and `delivery_block`, its
   description as it was when set, both or neither, the code of 1 to 10
@@ -6257,7 +6513,7 @@ erDiagram
   company's blocked orders by `sales_order_delivery_blocked`
   (`tenant_id, legal_entity_id, order_date, id` where
   `delivery_block_code IS NOT NULL`). The application may also update the
-  two columns. V260 (migration 000600; ADR-0067 As built V260) adds
+  two columns. V260 (migration 000638; ADR-0067 As built V260) adds
   `partial_delivery`, the order's partial delivery rule (`allowed` or
   `complete_item`, `sales_order_partial_delivery_check`,
   `allowed` by default): the customer's sales data's rule in the company
@@ -6265,7 +6521,17 @@ erDiagram
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
-  (`sales_order_item_quantities`). The application may not change or
+  (`sales_order_item_quantities`). From V287 (migrations 000642 and
+  000643) an item names its `billing_basis`, `delivery` by default or
+  `order` (`quotation_item_billing_basis`,
+  `sales_order_item_billing_basis`), which the application may not
+  update: an item billed as ordered may have `billed_quantity` above
+  `delivered_quantity`, never above `quantity`, so the rule reads
+  `0 <= billed_quantity`, `delivered_quantity <= quantity` and
+  `billed_quantity <= delivered_quantity` or, billed as ordered,
+  `billed_quantity <= quantity`; an order with anything billed is not
+  cancelled (`sales_order_cancelled_unbilled`, a trigger of its own).
+  The application may not change or
   delete an item: `delivered_quantity` is moved by the delivery's
   trigger alone (T78c) and `billed_quantity` by the billing document's
   (T79a). T85a (migration 000306) adds `returned_quantity`, 0 by
@@ -6350,7 +6616,18 @@ erDiagram
   something billed does not stop it. The item then changes as any other,
   while its rejection and withdrawal stay as they were made
   (`sales_order_item_rejection_kept`), for the tables' owner too.
-  V253 (migration 000601; ADR-0067 As built V253) adds
+  Migration 000612 (ADR-0067 As built, the rejected rest's conditions)
+  goes by the rejecting change's entry for the item: with
+  `conditions_before`, which must be the item's conditions, a rejection
+  sets its `conditions` to the same conditions in the same order with
+  only each amount changed, a whole number of minor units less than one
+  from its share (amount × delivered ÷ ordered), their amounts adding up
+  to the new `net_amount` (`sales_order_item_rejected_rest`, through
+  `sales.conditions_shared`), and a withdrawal sets them back to
+  `conditions_before` (`sales_order_item_rejection_withdrawn_figures`);
+  without it, as the previous version keeps an entry, both leave the
+  conditions as they are.
+  V253 (migration 000656; ADR-0067 As built V253) adds
   `requested_delivery_date`, the day the item itself is asked to be
   delivered on, null for an item that takes its order's: its order's
   `order_date` or later when written and when changed
@@ -6382,13 +6659,13 @@ erDiagram
   description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
   after, both or neither (`sales_order_change_payment_term`). V259
-  (migration 000599) adds `delivery_block_changed`, false by default,
+  (migration 000637) adds `delivery_block_changed`, false by default,
   and the delivery block before and after (`delivery_block_code_before`,
   `delivery_block_before`, `delivery_block_code_after`,
   `delivery_block_after`): each side a code with its description or
   neither, named only by a change that changed the block, and then to
   another block or none (`sales_order_change_delivery_block`). V253
-  (migration 000601) adds to an entry of `items` the item's own requested
+  (migration 000656) adds to an entry of `items` the item's own requested
   delivery date before and after (`requested_delivery_date_changed`,
   `_before`, `_after`), and the kind `redated`, a change of that date
   alone, whose values before and after are the same.
@@ -6451,7 +6728,14 @@ erDiagram
   document's (`billing_document_invoice_once`). Posting is the only
   change: the application may update the columns posting sets, and the
   trigger `billing_document_posted_once` refuses a change of anything
-  but a created document being posted. Nothing deletes one. The list reads a company's
+  but a created document being posted. Nothing deletes one. V294
+  (migrations 000653 and 000654) adds its `tax_date`, the date of supply
+  the company's tax date rule gave, never after its billing date
+  (`billing_document_tax_date`; null on a row written before, read as
+  the billing date), its `supply_date`, the first goods issue or delivery
+  of what it bills, and its `tax_date_warnings`, a JSON list
+  (`billing_document_tax_date_warnings`); none is updated by the
+  application. The list reads a company's
   documents by date, a customer's and an order's
   (`billing_document_by_date`, `billing_document_by_customer`,
   `billing_document_by_order`).
@@ -6639,6 +6923,14 @@ erDiagram
   read in, both of the reference data, the one its basis needs and not
   the other, and a value scale a discount's only (`price_scale_stated`);
   a price's quantity scale is in its own unit (`price_scale_unit`).
+  From V265 (migration 000609; ADR-0067 As built V265) a record of a
+  condition type of kind `discount_amount` or `surcharge_amount` is a
+  fixed amount: a condition type, a currency and an `amount` above zero
+  (`price_amount_positive`) and none of a price's or a discount's other
+  columns; `price_or_percent` now holds a record to one of the three
+  shapes, a price and a discount taking no amount. A fixed amount has
+  no scale (`price_amount_unscaled`). The fixed amounts of a key are
+  read by their type (`price_by_amount`).
 - `sales.price_scale` (T80e, migration 000383; ADR-0067 §12): the scale
   levels of a record (foreign key to `sales.price`), numbered 1 to 20
   (`price_scale_level_check`), each starting at a quantity
@@ -6658,6 +6950,19 @@ erDiagram
   (`price_price_group_check`, a short code, no foreign key), never with a
   customer (`price_customer_or_group`). An item takes the customer's
   record, then its group's, then the general one.
+- `sales.price_batch` (V276, migration 000614; ADR-0067 As built V276):
+  a mass change or an upload of a company's price records, or SAP's
+  condition records a migration run took over (origin `sap`, V277,
+  migration 000635, whose down is refused while one is recorded:
+  `sap_price_batches_kept`), recorded once
+  with its origin (`price_batch_origin_check`: `change`, `upload`,
+  `sap`), its reason
+  (`price_batch_reason_check`, not white space, at most 200 characters)
+  and how many records it recorded, 1 to 5,000
+  (`price_batch_records_check`). Insert-only
+  (`platform.forbid_mutation`). Each record it recorded names it
+  (`batch_id` on `sales.price`, foreign key `price_batch_fk`), which the
+  list reads by (`price_by_batch`); a record recorded alone names none.
 - `sales.customer_sales_data` (T80f, migration 000384; ADR-0067 §13): a
   customer's sales data in a company, one per customer and company
   (`customer_sales_data_once`), with the customer's number when it was set
@@ -6666,7 +6971,7 @@ erDiagram
   (`customer_sales_data_version_check`). The application may change the
   group, the version and `updated_by` alone and deletes nothing. The list
   reads it by customer number (`customer_sales_data_by_customer_number`).
-  V260 (migration 000600) adds `partial_delivery`, the customer's partial
+  V260 (migration 000638) adds `partial_delivery`, the customer's partial
   delivery rule in the company (`allowed` or `complete_item`,
   `customer_sales_data_partial_delivery_check`,
   `allowed` by default), which the application may change too.
@@ -6676,7 +6981,9 @@ erDiagram
   conditions the pricing procedure applied when the item was created, in
   its order. Each has `condition_type`, `name`, `kind` and `amount`
   (minor units of the document's currency, a discount's negative); a
-  price its `unit_price` and `price_unit`, a discount its `percent`. The
+  price its `unit_price` and `price_unit`, a discount its `percent`, a
+  fixed amount (V265) its `fixed_amount`, positive, the amount a
+  `discount_amount` takes off and a `surcharge_amount` adds. The
   amounts add up to the item's `net_amount`. An item whose price was
   entered (`price_source` `manual`) has its price alone: an entered
   price is the final net price (T80c, product owner 2026-11-12).
@@ -6684,7 +6991,33 @@ erDiagram
   `basis`, the `level` reached (0 below the first) and where it starts,
   `from_quantity` with its `unit` or `from_amount`. From T80f it says
   which step of the access found its record (`access`, with
-  `price_group` for a group's).
+  `price_group` for a group's). From V266 an item's part of a header
+  condition is one of its conditions marked `header`: a percentage's
+  `percent` and amount, or the item's share of an amount.
+- `header_conditions` on `sales.quotation` and `sales.sales_order`
+  (V266, migration 000610; ADR-0067 As built V266): a JSON array
+  (`quotation_header_conditions_list`, `sales_order_header_conditions_list`),
+  empty by default, of the header conditions entered on the document (an
+  order from a quotation takes the quotation's), in the procedure's
+  order, as entered: `condition_type`, `name`, `kind` and the rate, a
+  `percent` or an `amount` in minor units of the document's currency.
+  What each took off the items is kept on the items (`conditions`).
+- `pricing_date` on `sales.quotation` and `sales.sales_order` (V275,
+  migration 000611; ADR-0067 As built V275): the day a repricing priced
+  the document's items on and every later change prices them on, null
+  for the document's own date; never before it
+  (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
+  changed only with a kept revision or change (`pricing_date_kept`).
+- `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
+  (V274, migration 000613; ADR-0067 As built V274): for an item priced
+  from a record in the company's currency converted into the document's,
+  an object with the record's `currency`, its `exponent`, its
+  `unit_price` in minor units, the `rate_type`, the `rate` and the day it
+  is `valid_from`; null otherwise, and only with `price_source`
+  `price_list` (`quotation_item_price_conversion`,
+  `sales_order_item_price_conversion`). A rejection of an order item's
+  rest and its withdrawal leave it as it is (the item rule of 000612,
+  replaced with this column added).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,
   `BillingDocumentChanged`, `BillingDocumentPosted`, `SalesPriceChanged`,
@@ -6763,6 +7096,7 @@ erDiagram
     bigint allocated_amount "set at activation, again by a follow; the shares are the transaction price"
     timestamptz ended_at "its order cancelled; nothing allocated" }
   recognition_run ||--o{ recognition_posting : "posted"
+  recognition_posting ||--o| recognition_posting_reversal : "reversed by"
   contract ||--o{ recognition_posting : "per run"
   recognition_posting ||--|{ recognition_posting_obligation : "has"
   recognition_run { uuid id PK
@@ -6777,7 +7111,16 @@ erDiagram
     bigint billed_amount
     bigint contract_asset_amount
     bigint contract_liability_amount
-    bigint revenue_amount "what the run's entries moved revenue by" }
+    bigint revenue_amount "what the run's entries moved revenue by"
+    timestamptz reversed_at "V047: null while in force"
+    uuid reversed_by
+    text reversal_reason
+    int version "V047: 1 in force, 2 reversed; the ETag" }
+  recognition_posting_reversal { uuid run_id PK
+    uuid contract_id PK
+    uuid journal_entry_id "ledger: the reversal entry"
+    smallint journal_entry_year
+    text document_number }
   recognition_posting { uuid run_id PK
     uuid contract_id PK
     uuid id "the entry's source document"
@@ -6864,7 +7207,19 @@ erDiagram
   `contract_count` (`recognition_run_posting_count_check`);
   `revenue_amount` is what the run's entries moved revenue by, signed,
   the one amount that is the run's own, and zero for a run that posted
-  nothing (`recognition_run_revenue_check`). Written once: the application neither changes nor deletes a run.
+  nothing (`recognition_run_revenue_check`). Written once: the application neither changes nor deletes a run,
+  except to reverse it (V047): `reversed_at`, `reversed_by` and
+  `reversal_reason` set once, all three or none, with `version` 1 before
+  and 2 after, the reason 1 to 200 characters (`recognition_run_reversed`), nothing else of the run
+  changed and only while no later run of the company is in force
+  (`recognition_run_reversed_once`). A reversed run is not in force:
+  one run in force per company and period (`recognition_run_once` is a
+  unique index over the runs in force), and only the runs in force
+  follow one another.
+- `revenue.recognition_posting_reversal` (V047): the entry reversing a
+  posting's when its run was reversed, once per posting
+  (its primary key) and per entry (`recognition_posting_reversal_entry_once`).
+  Written once.
 - `revenue.recognition_posting`: what a run posted for one contract, at
   most once per run (its primary key): the contract's cumulative
   revenue recognized and billed to the run's posting date, what the
@@ -7206,7 +7561,9 @@ the lease liability and stores its schedule. T88c (migrations 000332,
 000333) keeps the lease runs, which post the stored lines' interest and
 depreciation per company and period. V092 (migration 000580) corrects a
 contract entered wrong: a draft's terms, its payments written again as
-a new revision, and an active contract's lessor and cost center.
+a new revision, and an active contract's lessor and cost center. V102
+(migration 000634) lets the lease run post a contract's payments as the
+lessor's open item.
 
 ```mermaid
 erDiagram
@@ -7215,6 +7572,9 @@ erDiagram
   run ||--o{ run_posting : "posts"
   contract ||--o{ run_posting : "posted by"
   schedule_line ||--o{ run_posting : "first and last line"
+  contract ||--o{ modification : "remeasured by"
+  run ||--o{ payment_posting : "posts payments"
+  contract ||--o{ payment_posting : "payments posted by"
   contract { uuid id PK
     text document_number "lease_contract range, once per company"
     uuid legal_entity_id "tenancy"
@@ -7232,6 +7592,8 @@ erDiagram
     bigint right_of_use_amount "once active, not below the liability"
     uuid journal_entry_id "ledger: the activation's entry"
     int payments_revision "the payments it reads, from 1"
+    int schedule_version "the schedule it reads, from 1"
+    text payment_posting "invoice, run; fixed once active"
     int version }
   payment { int payment_no PK
     uuid contract_id FK
@@ -7240,6 +7602,7 @@ erDiagram
     bigint amount "above 0" }
   schedule_line { int line_no PK
     uuid contract_id FK
+    int schedule_version PK "the contract's when written"
     date period_start
     date period_end
     bigint opening_liability
@@ -7257,15 +7620,41 @@ erDiagram
     int contract_count
     int posting_count
     bigint interest_amount
-    bigint depreciation_amount }
+    bigint depreciation_amount
+    int payment_count "payment postings, at most contract_count"
+    bigint payment_amount "zero exactly when payment_count is" }
+  payment_posting { uuid run_id PK
+    uuid contract_id PK
+    uuid id "once; the entry's source document"
+    int schedule_version FK "the contract's when posted"
+    int first_payment_no FK "a payment is numbered as its line"
+    int last_payment_no FK
+    bigint payment_amount "above 0"
+    date posting_date "the entry's; the open item's due date"
+    uuid lessor_id "partner: whose item was posted"
+    uuid journal_entry_id "ledger" }
   run_posting { uuid run_id PK
     uuid contract_id PK
     uuid id "the entry's source document"
+    int schedule_version FK "the contract's when posted"
     int first_line_no FK
     int last_line_no FK
     bigint interest_amount
     bigint depreciation_amount "not negative"
     uuid journal_entry_id "ledger" }
+  modification { int schedule_version PK "2 or more, the contract's when written"
+    uuid contract_id FK
+    uuid id "once; the entry's source document"
+    text kind "modification, reassessment"
+    date effective_date "agreed; the entry's date"
+    date changes_from "not before effective_date"
+    int first_line_no "2 to 600"
+    bigint liability_before
+    bigint liability_after
+    bigint right_of_use_before
+    bigint right_of_use_after "not negative"
+    bigint profit_or_loss "balances the entry"
+    uuid journal_entry_id "ledger, when something moved" }
 ```
 
 - `leases.contract`: a lease contract of a company as lessee. Its number
@@ -7290,7 +7679,14 @@ erDiagram
   alone (`lease_contract_fixed_once_active`, a trigger, V092). It reads
   the payments of `payments_revision`, 1 or more
   (`contract_payments_revision_check`), which a correction of a draft's
-  terms moves on (V092). The list reads the
+  terms moves on (V092), and the stored schedule of `schedule_version`,
+  1 or more (`contract_schedule_version_check`; a draft's stays 1): an
+  active contract's term, payment, rate and payments' revision change
+  only as its schedule version and payments' revision move on together,
+  one each, as a modification remeasures it (V093, V105). Its payments
+  reach the lessor's account by the lessor's invoice or by the lease run
+  (`payment_posting`, `invoice` or `run`, `contract_payment_posting_check`,
+  V102), fixed once active as its other terms are. The list reads the
   tenant's contracts by number (`contract_by_number`) and a lessor's
   (`contract_by_lessor`), and a run a company's active contracts
   (`contract_by_company`, T88c). The application creates contracts, may set
@@ -7298,16 +7694,20 @@ erDiagram
   terms a correction writes (V092), and deletes none; a contract's
   number and company are never changed.
 - `leases.payment`: the contract's payments (`payment_contract_fkey`),
-  by revision: written for a draft and its current revision alone
-  (`lease_payment_of_current_draft`, a trigger, V092), so a superseded
+  by revision: written for a draft and its current revision alone, or an
+  active contract's current revision after a modification moved it to a
+  schedule version whose lines are not written yet
+  (`lease_payment_of_current_draft`, a trigger, V092, V093), so a superseded
   revision is kept and an active contract's payments are those it was
   measured from; within a revision numbered 1 to 600
   (`payment_no_check`, `payment_pkey`) in date order, one a day
   (`payment_date_once`), each above zero (`payment_amount_positive`);
   insert-only (no version, so no update grant, and no delete).
 - `leases.schedule_line` (T88b): an active contract's schedule as its
-  activation stored it (`schedule_line_contract_fkey`), one line per
-  payment, numbered 1 to 600 (`schedule_line_no_check`), its period
+  activation stored it (`schedule_line_contract_fkey`), by version (1 or
+  more, `schedule_line_version_check`, written for the version the
+  contract reads, `lease_schedule_of_current_version`, a trigger, V105),
+  one line per payment, numbered 1 to 600 (`schedule_line_no_check`), its period
   running forward (`schedule_line_period_check`); the opening and closing
   liability, the payment, the depreciation and the carrying amount are
   not negative (`schedule_line_opening_check`, `_closing_check`,
@@ -7325,11 +7725,16 @@ erDiagram
   `depreciation_amount`, minor units of `currency`, are what the run's
   entries posted, the depreciation not negative
   (`run_depreciation_check`), both zero when nothing was posted
-  (`run_nothing_posted_check`). The list reads runs latest first
+  (`run_nothing_posted_check`); the payment postings it made are at most
+  its contracts (`run_payment_count_check`) and their payments added up
+  (`payment_amount`, not negative, `run_payment_amount_check`) are zero
+  exactly when it made none (`run_payments_posted_check`, V102). The list reads runs latest first
   (`run_by_date`) and a company's last (`run_by_company`). Insert-only.
 - `leases.run_posting` (T88c): what a run (`run_posting_run_fkey`) posted
   for one contract (`run_posting_contract_fkey`), once per run and
   contract: its stored schedule lines `first_line_no` to `last_line_no`
+  of the version the contract reads (`lease_schedule_of_current_version`,
+  V105)
   (`run_posting_first_line_fkey`, `run_posting_last_line_fkey`, in order,
   `run_posting_lines_check`), each posted once: a posting starts after the
   last line the contract's earlier postings posted
@@ -7341,17 +7746,50 @@ erDiagram
   (`run_posting_id_once`), is the entry's source document. A contract's
   postings are read by their last line (`run_posting_by_contract`).
   Insert-only.
+- `leases.payment_posting` (V102): what a run (`payment_posting_run_fkey`)
+  posted of one contract's payments (`payment_posting_contract_fkey`), once
+  per run and contract (`payment_posting_pkey`), of a contract whose
+  payments the run posts (`lease_payment_posted_by_run`, a trigger): its
+  payments `first_payment_no` to `last_payment_no`, numbered as the lines
+  of the schedule version the contract reads
+  (`payment_posting_first_fkey`, `payment_posting_last_fkey`,
+  `lease_schedule_of_current_version`), in order
+  (`payment_posting_payments_check`), each posted once
+  (`lease_payment_posted_once`, a trigger under the company's runs' lock);
+  their amount added up, above zero (`payment_posting_amount_check`); the
+  entry's date, which is its lessor item's due date; the lessor whose
+  item it posted, kept as the contract's may be corrected later; the entry by id,
+  year and number (`payment_posting_journal_entry_number_check`); `id`,
+  once (`payment_posting_id_once`), is the entry's source document. A
+  contract's postings are read by their last payment
+  (`payment_posting_by_contract`). Insert-only.
 - `ledger.account_determination` takes the keys `right_of_use_asset` and
   `lease_liability`, and `ledger.journal_entry` the source context
   `leases` (T88b, both checks validated by 000328); and the lease run's
   keys `lease_interest`, `right_of_use_depreciation` and
   `right_of_use_accumulated_depreciation` (T88c, validated by 000333);
   and the payment difference keys `payment_difference_expense` and
-  `payment_difference_revenue` (T75f, validated by 000351).
+  `payment_difference_revenue` (T75f, validated by 000351); and a
+  modification's `lease_modification_gain` and `lease_modification_loss`
+  (V105, validated by 000633).
+- `leases.modification` (V093, V105): a modification or reassessment of
+  a contract (`modification_contract_fkey`), one per schedule version it
+  made (2 or more, `modification_version_check`, the contract's,
+  `lease_schedule_of_current_version`), `id` once
+  (`modification_id_once`): its kind (`modification_kind_check`), the
+  day agreed and the first day of the interval its changes apply from,
+  not earlier (`modification_dates_check`), that interval's line (2 to
+  600, `modification_first_line_check`), the term, the payment and the
+  rate before and after (`modification_changes_check`: the term or the
+  payment changes), the liability and the right-of-use asset's carrying
+  amount at the start of that line before and after (not negative), the
+  gain (a loss negative) balancing them (`modification_balance_check`),
+  the reason (`modification_reason_check`) and the entry exactly when
+  something moved (`modification_entry_check`). Insert-only.
 - `leases.outbox`, `leases.inbox`: the context's events
   (`LeaseContractChanged`, `LeaseRunPosted`).
-- Permissions `leases.contract.read`, `.write` and `.activate`, and
-  `leases.run.post`.
+- Permissions `leases.contract.read`, `.write`, `.activate` and
+  `.modify` (V093), and `leases.run.post`.
 
 ## 3.34 Material master (`materials`)
 
@@ -8123,7 +8561,17 @@ erDiagram
     numeric quantity "above 0, the order item's unit"
     text uom_code "ref"
     numeric picked_quantity "0 to quantity"
-    bigint cost_amount "the goods issue's, not below 0" }
+    bigint cost_amount "the goods issue's, not below 0"
+    integer pick_no "its current pick (V400), 0 before" }
+  outbound_delivery_item ||--o{ outbound_delivery_pick_line : "batches and serial numbers named at picking (V400, V415)"
+  outbound_delivery_pick_line { uuid outbound_delivery_id PK
+    integer item_no PK "the delivery's item"
+    integer pick_no PK "from 1"
+    smallint line_no PK "1 to 100"
+    numeric quantity "above 0, the item's unit"
+    uuid batch_id "inventory: the batch, once per pick; null without batches (V415)"
+    text batch_number "with batch_id"
+    text_array serial_numbers "1 to 1000, sorted; null without them (V415)" }
   outbound_delivery_item ||--o{ outbound_delivery_issue_line : "goods issue lines (S2f2)"
   outbound_delivery_issue_line { uuid outbound_delivery_id PK
     smallint line_no PK "the 601's line, 1 to 200"
@@ -8182,8 +8630,9 @@ erDiagram
   characters (`outbound_delivery_item_description_check`), picked from
   zero to its quantity (`outbound_delivery_item_picked_check`) and, once
   issued, its cost, not below zero (`outbound_delivery_item_cost_check`).
-  The application updates its picked quantity and cost alone, while its
-  delivery is created (`outbound_delivery_item_issued_fixed`, a trigger),
+  The application updates its picked quantity, cost and pick number
+  (`pick_no`, V400) alone, while its delivery is created
+  (`outbound_delivery_item_issued_fixed`, a trigger),
   and deletes none (`outbound_delivery_item_no_delete`).
 - `shipping.outbound_delivery_issue_line` (S2f2, S2g2, migration 000491;
   ADR-0083 As built S2f2): what a line of a delivery's goods issue (its
@@ -8199,6 +8648,25 @@ erDiagram
   (`outbound_delivery_issue_line_insert_only`); an item issued from
   several batches has a line for each. Its reversal (602) gives the same
   back and writes nothing here.
+- `shipping.outbound_delivery_pick_line` (V400, migration 000639;
+  ADR-0083 As built V400): a batch a pick of a delivery's item
+  (`outbound_delivery_pick_line_item_fkey`) named, by id and number
+  (`batch_id`, `batch_number`; both null on a line of a material without
+  batches since V415), once per pick of the item
+  (`outbound_delivery_pick_line_batch_once`), with a quantity above zero
+  in the item's unit (`outbound_delivery_pick_line_quantity_check`); the
+  pick is numbered from 1 (`outbound_delivery_pick_line_pick_no_check`),
+  its lines from 1 to 100 (`outbound_delivery_pick_line_no_check`).
+  Insert-only (`outbound_delivery_pick_line_insert_only`): an item's lines
+  are those of its current pick, `outbound_delivery_item.pick_no` (0
+  before its first, which the application moves with each pick of the
+  item and each partial goods issue of it), so earlier picks' lines are
+  kept as they were. V415 (migrations 000640, 000641; ADR-0083 As built
+  V415): a line names the serial numbers of its units (`serial_numbers`,
+  1 to 1000, `outbound_delivery_pick_line_serial_numbers`), its batch by
+  id and number together or neither
+  (`outbound_delivery_pick_line_batch_pair`), and at least one of the two
+  (`outbound_delivery_pick_line_tracked`).
 - `sales.sales_order_item` gains `in_delivery_quantity`, 0 by default:
   what outbound deliveries not yet issued hold of the item, never below
   zero and, while above zero, with what is delivered at most what was
@@ -8279,6 +8747,31 @@ erDiagram
   (`return_receipt_item_cost_check`), once per item (the primary key).
   Both insert-only (`platform.forbid_mutation`), even for the tables'
   owner.
+- V433 (migration 000623; ADR-0083 As built V433): a return receipt
+  naming the delivery it returns. `sales.return_receipt_item_delivery`:
+  the delivery (`return_receipt_item_delivery_delivery_fkey`) an item
+  received into stock (`return_receipt_item_delivery_cost_fkey`, its
+  cost's row) returns, once per item (the primary key); the trigger
+  `return_receipt_item_delivery_returned` takes only a delivery by a goods
+  issue not reversed of the sales order and order item the item's returns
+  order item bills, and keeps what the receipt items naming it take back
+  of that order item within what it delivered. Insert-only
+  (`platform.forbid_mutation`), even for the table's owner.
+- V432 (migrations 000624, 000625; ADR-0083 As built V432): a return
+  receipt reversed. `sales.return_receipt_reversal`: the receipt of its
+  returns order (`return_receipt_reversal_receipt_fkey`) reversed, once
+  (the primary key), dated on or after it
+  (`return_receipt_reversal_after_receipt`), naming the 654 that reversed
+  its stock posting exactly when it has one
+  (`return_receipt_reversal_posted`, `return_receipt_reversal_document`),
+  each 654 once (`return_receipt_reversal_document_once`), its number of
+  1 to 40 characters; its trigger takes the receipt's quantities off the
+  returns order's items and moves the returns order's version. 000623's
+  trigger counts only receipts not reversed. `inventory.material_document`
+  takes movement type 654, the reversal of a 653 referencing its returns
+  order (the movement type, reversal and reference checks, widened NOT
+  VALID by 000624 and validated by 000625). Insert-only
+  (`platform.forbid_mutation`), even for the table's owner.
 - S2b5 (migration 000508; ADR-0083 As built S2b5): partial goods issues.
   `shipping.outbound_delivery_partial_issue`: a goods issue of part of a
   delivery's picked quantities (`outbound_delivery_partial_issue_delivery_fkey`),
@@ -8386,6 +8879,16 @@ erDiagram
   item is delivered completely, which the order's read derives from what
   is received and nothing stores. Its down refuses while an item has a
   tolerance other than 0.
+- V381 (migration 000626; ADR-0082 As built V381): the delivery-completed
+  indicator set by hand. `procurement.purchase_order_item_completion`:
+  each setting or taking off of an order item's indicator
+  (`purchase_order_item_completion_item_fkey`), numbered from 1
+  (`purchase_order_item_completion_setting_no_check`, the primary key),
+  the latest the item's; its trigger
+  (`purchase_order_item_completion_changes`) holds each to the next
+  number and to changing what the one before left (none: not set).
+  Insert-only (`platform.forbid_mutation`; the application role may only
+  insert and read). Its down refuses while a setting exists.
 
 ## 3.37 Material requirements planning (`mrp`)
 

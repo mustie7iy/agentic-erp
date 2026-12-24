@@ -75,7 +75,8 @@ func contractAPI(c Contract, refs references) gen.LeaseContract {
 		PaymentFrequency: c.Frequency, PaymentTiming: c.Timing, AnnualDiscountRatePercent: c.AnnualRate, CostCenterID: c.CostCenterID,
 		CostCenterCode: refs.costCenters[c.CostCenterID].Code, Currency: c.Currency, PaymentCount: c.PaymentCount,
 		TotalPayments: apitypes.Money(c.Total, c.Currency, c.Exponent), Status: c.Status,
-		JournalEntryID: apitypes.OptUUID(c.EntryID), JournalEntryNumber: apitypes.OptString(c.EntryNumber)}
+		JournalEntryID: apitypes.OptUUID(c.EntryID), JournalEntryNumber: apitypes.OptString(c.EntryNumber), ScheduleVersion: c.ScheduleVersion,
+		PaymentPosting: c.PaymentPosting}
 	if c.Liability != nil {
 		out.LeaseLiability = gen.NewOptMoney(apitypes.Money(*c.Liability, c.Currency, c.Exponent))
 		out.RightOfUseAsset = gen.NewOptMoney(apitypes.Money(*c.RightOfUse, c.Currency, c.Exponent))
@@ -85,6 +86,10 @@ func contractAPI(c Contract, refs references) gen.LeaseContract {
 		out.Payments = make([]gen.LeasePayment, len(c.Payments))
 		for i, p := range c.Payments {
 			out.Payments[i] = gen.LeasePayment{PaymentNo: p.No, DueDate: p.Due, Amount: apitypes.Money(p.Amount, c.Currency, c.Exponent)}
+			if q := p.Posting; q != nil {
+				out.Payments[i].Posting = gen.NewOptLeasePaymentPosting(gen.LeasePaymentPosting{LeaseRunID: q.RunID, JournalEntryID: q.EntryID,
+					JournalEntryYear: int32(q.EntryYear), JournalEntryNumber: q.EntryNumber})
+			}
 		}
 	}
 	return out
@@ -103,7 +108,8 @@ func (e *Endpoints) answer(ctx context.Context, c Contract) (gen.LeaseContract, 
 func (e *Endpoints) CreateLeaseContract(ctx context.Context, req *gen.LeaseContractCreate, _ gen.CreateLeaseContractParams) (gen.CreateLeaseContractRes, error) {
 	c, err := e.Create(ctx, Input{LegalEntityID: req.LegalEntityID, LessorID: req.LessorID, CostCenterID: req.CostCenterID,
 		Commencement: req.CommencementDate, TermMonths: req.TermMonths, Payment: Amount{Value: req.PaymentAmount.Amount, Currency: req.PaymentAmount.Currency},
-		Frequency: req.PaymentFrequency, Timing: req.PaymentTiming, Rate: req.AnnualDiscountRatePercent})
+		Frequency: req.PaymentFrequency, Timing: req.PaymentTiming, Rate: req.AnnualDiscountRatePercent,
+		PaymentPosting: req.PaymentPosting.Or(PostedByInvoice)})
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +153,8 @@ func (e *Endpoints) UpdateLeaseContract(ctx context.Context, req *gen.LeaseContr
 	corr := Correction{LessorID: apitypes.Ptr[uuid.UUID](req.LessorID), CostCenterID: apitypes.Ptr[uuid.UUID](req.CostCenterID),
 		Commencement: apitypes.Ptr[time.Time](req.CommencementDate), TermMonths: apitypes.Ptr[int32](req.TermMonths),
 		Frequency: apitypes.Ptr[string](req.PaymentFrequency), Timing: apitypes.Ptr[string](req.PaymentTiming),
-		Rate: apitypes.Ptr[string](req.AnnualDiscountRatePercent), Reason: apitypes.Ptr[string](req.Reason)}
+		Rate: apitypes.Ptr[string](req.AnnualDiscountRatePercent), Reason: apitypes.Ptr[string](req.Reason),
+		PaymentPosting: apitypes.Ptr[string](req.PaymentPosting)}
 	if m, ok := req.PaymentAmount.Get(); ok {
 		corr.Payment = &Amount{Value: m.Amount, Currency: m.Currency}
 	}
@@ -192,7 +199,8 @@ func scheduleAPI(c Contract, le tenancy.Entity, s Schedule) *gen.LeaseSchedule {
 	out := &gen.LeaseSchedule{LeaseContractID: c.ID, DocumentNumber: c.DocumentNumber, LegalEntityID: c.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, Status: c.Status, Currency: c.Currency, CommencementDate: c.CommencementDate, PaymentTiming: c.Timing,
 		PaymentsPerYear: int32(t.perYear()), AnnualDiscountRatePercent: c.AnnualRate, LeaseLiability: m(s.Liability),
-		CommencementPayment: m(s.CommencementPayment), RightOfUseAsset: m(s.RightOfUse), Lines: make([]gen.LeaseScheduleLine, len(s.Lines))}
+		CommencementPayment: m(s.CommencementPayment), RightOfUseAsset: m(s.RightOfUse), Lines: make([]gen.LeaseScheduleLine, len(s.Lines)),
+		ScheduleVersion: c.ScheduleVersion}
 	var interest, depreciation money.Minor
 	for i, l := range s.Lines {
 		out.Lines[i] = gen.LeaseScheduleLine{LineNo: l.No, PeriodStart: l.Start, PeriodEnd: l.End, PaymentDate: l.PaymentDate, OpeningLiability: m(l.Opening),

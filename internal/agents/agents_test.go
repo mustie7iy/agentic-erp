@@ -294,9 +294,12 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := agents.EndSession(ctx, session, no, agents.Usage{}, nil)
 			return err
 		},
-		"decide mismatch": func(ctx context.Context) error { _, err := agents.Decide(ctx, recID, no, "accepted", ""); return err },
+		"decide mismatch": func(ctx context.Context) error {
+			_, err := agents.Decide(ctx, recID, no, "accepted", "", nil)
+			return err
+		},
 		"decide unknown": func(ctx context.Context) error {
-			_, err := agents.Decide(ctx, uuid.New(), no, "accepted", "")
+			_, err := agents.Decide(ctx, uuid.New(), no, "accepted", "", nil)
 			return err
 		},
 		"end unknown": func(ctx context.Context) error {

@@ -24,8 +24,11 @@ import (
 // invoice's row lock before it keeps the e-invoice, so a render and a
 // clearing of one invoice take turns.
 
-// EInvoices says whether a customer document's e-invoice is final
-// (the e-invoicing context, adapted in internal/app).
+// EInvoices says whether a customer document's e-invoice is final:
+// rendered valid, its XML kept for the customer and the tax authority
+// (the e-invoicing context, adapted in internal/app). Such an invoice's
+// advances are not cleared or reset (A005), and it is corrected by a
+// credit memo, not reversed (V001).
 type EInvoices interface {
 	Final(ctx context.Context, customerDocument uuid.UUID) (bool, error)
 }

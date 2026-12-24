@@ -43,6 +43,7 @@ func (s *Server) arInvoiceRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.ArInvoicesPath+"/{id}", s.signedIn(s.arInvoice))
 	route("POST "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoicePost, s.signedIn(s.csrf(s.postArInvoice)))
 	route("POST "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoiceReverse, s.signedIn(s.csrf(s.reverseArInvoice)))
+	route("POST "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoiceCancel, s.signedIn(s.csrf(s.cancelArInvoice)))
 	route("POST "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoiceEInvoice, s.signedIn(s.csrf(s.renderArEInvoice)))
 	route("POST "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoiceEInvoiceSend, s.signedIn(s.csrf(s.sendArEInvoice)))
 	route("GET "+ui.ArInvoicesPath+"/{id}/"+ui.ArInvoiceEInvoiceContent, s.signedIn(s.arEInvoiceContent))
@@ -57,7 +58,9 @@ func (s *Server) arInvoiceRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opArInvoiceList = Operation{ID: "listCustomerInvoices", HiddenBy: permReadReceivables}
 	opArInvoicePage = []Operation{opMe, {ID: "getCustomerInvoice", HiddenBy: permReadReceivables}, opCompanies,
-		{ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices}, {ID: "listConnectors", HiddenBy: permReadConnectors}}
+		{ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices}, {ID: "listConnectors", HiddenBy: permReadConnectors},
+		// The written-off cases a bad debt relief names (lane scrcoll).
+		{ID: "listDisputeCases", HiddenBy: permReadDisputes}}
 	opArInvoiceForm    = []Operation{opMe, opCompanies, opAccounts, opToday}
 	opArInvoiceLookups = []Operation{{ID: "listBusinessPartners", Lookup: true}, {ID: "listAccounts", Lookup: true},
 		{ID: "listCustomerInvoices", Lookup: true}}
@@ -79,6 +82,7 @@ var arInvoiceScreens = func() map[string][]Operation {
 		"GET " + ui.ArInvoicesPath + "/{id}":                         opArInvoicePage,
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoicePost:         write("postCustomerInvoice", permPostArInvoices),
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceReverse:      write("reverseCustomerInvoice", permPostArInvoices),
+		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceCancel:       write("cancelCustomerInvoice", permWriteArInvoices),
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoice:     write("createOutgoingEInvoice", permRenderEInvoices),
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoiceSend: write("sendOutgoingEInvoice", permSendEInvoices),
 		"GET " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoiceContent: {opMe, {ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices},
@@ -93,8 +97,9 @@ var (
 	arInvoiceKinds    = map[string]i18n.Key{"invoice": i18n.ArInvoiceKindInvoice, "credit_memo": i18n.ArInvoiceKindCredit, "debit_memo": i18n.ArInvoiceKindDebit}
 	arInvoiceKindList = []ui.EnumValue{{Value: "invoice", Label: i18n.ArInvoiceKindInvoice}, {Value: "credit_memo", Label: i18n.ArInvoiceKindCredit},
 		{Value: "debit_memo", Label: i18n.ArInvoiceKindDebit}}
-	arInvoiceStatuses = map[string]i18n.Key{"draft": i18n.ArInvoiceStatusDraft, "posted": i18n.ArInvoiceStatusPosted, "reversed": i18n.ArInvoiceStatusReversed}
-	arInvoiceTabs     = []string{"", "draft", "posted", "reversed"}
+	arInvoiceStatuses = map[string]i18n.Key{"draft": i18n.ArInvoiceStatusDraft, "posted": i18n.ArInvoiceStatusPosted, "reversed": i18n.ArInvoiceStatusReversed,
+		"cancelled": i18n.ArInvoiceStatusCancelled}
+	arInvoiceTabs = []string{"", "draft", "posted", "reversed", "cancelled"}
 )
 
 // arInvoicePath is a document's page.

@@ -21,7 +21,8 @@ type Exhibit struct {
 func Gallery() []Exhibit {
 	s := newSamples()
 	return slices.Concat(s.basics(), s.parts(), s.pages(), s.actions(),
-		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit(), signedChartExhibit(), statementExhibit()})
+		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit(), signedChartExhibit(), statementExhibit()},
+		complexCharts())
 }
 
 // samples are the sample data the exhibits share.
@@ -162,6 +163,11 @@ func (s samples) parts() []Exhibit {
 				{Kind: AmountField, ID: "gallery-line-amount", Label: Raw("Net amount"), Value: "9,600.00", Unit: "AED"}},
 			Below: Check{ID: "gallery-line-remove", Name: "item_remove", Value: "1", Label: Raw("Leave this line out")}},
 			Fieldset{Legend: Raw("Line 2")})},
+		{"EditLines", EditLines{ID: "gallery-edit-lines", Title: Raw("Items received"), Help: Raw("Leave an item's quantity empty to leave it out."),
+			Columns: []Column{{Label: Raw("Item")}, {Label: Raw("Quantity"), Numeric: true}, {Label: Raw("Storage location")}},
+			Lines: []EditLine{{Head: Raw("1 Bracket (EA)"), Cells: []EditCell{{ID: "gallery-edit-qty", Name: "quantity", Value: "2", Numeric: true},
+				{ID: "gallery-edit-loc", Name: "storage_location_id", Options: []Option{{Value: "", Label: Raw("None")},
+					{Value: "sl1", Label: Raw("0001 Main store"), Selected: true}}}}}}}},
 	}
 }
 
@@ -275,4 +281,9 @@ func sampleCharts() (bars, line Chart) {
 	line = Chart{Kind: LineChart, Title: Raw("Cash balance at month end"), Sub: Raw("2026, AED"), Category: Raw("Month"), Series: Raw("Cash"),
 		Points: append([]Point{{Label: "Dec 2025", Value: 820_000, Exact: "820,000.00"}}, points...), Span: 6}
 	return bars, line
+}
+
+// complexCharts are the design system's second set of charts (figure.go).
+func complexCharts() []Exhibit {
+	return []Exhibit{sankeyExhibit(), treemapExhibit(), donutExhibit(), funnelExhibit(), bulletExhibit(), scatterExhibit(), ganttExhibit(), boxPlotExhibit()}
 }

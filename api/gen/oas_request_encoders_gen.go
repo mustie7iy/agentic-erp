@@ -367,6 +367,34 @@ func encodeCancelCustomerDownPaymentRequest(
 	return nil
 }
 
+func encodeCancelCustomerInvoiceRequest(
+	req *CustomerInvoiceCancel,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCancelCustomerRefundRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCancelDownPaymentRequestRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -606,6 +634,20 @@ func encodeChangeQuotationRequest(
 
 func encodeChangeSalesOrderRequest(
 	req *SalesOrderChangeRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeChangeSalesPricesRequest(
+	req *SalesPriceChangeCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1224,6 +1266,20 @@ func encodeCreateCustomerInvoiceRequest(
 	return nil
 }
 
+func encodeCreateCustomerRefundRequest(
+	req *CustomerRefundCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateCustomerSalesDataRequest(
 	req *CustomerSalesDataCreate,
 	r *http.Request,
@@ -1322,6 +1378,20 @@ func encodeCreateDunningBlockRequest(
 	return nil
 }
 
+func encodeCreateDunningRecipientRequest(
+	req *DunningRecipientCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateDunningRunRequest(
 	req *DunningRunCreate,
 	r *http.Request,
@@ -1352,6 +1422,20 @@ func encodeCreateEntryTemplateRequest(
 
 func encodeCreateExchangeRateRequest(
 	req *ExchangeRateCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateExpenseEmployeeRequest(
+	req *ExpenseEmployeeCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1492,6 +1576,20 @@ func encodeCreateInternalOrderBudgetTransferRequest(
 
 func encodeCreateLeaseContractRequest(
 	req *LeaseContractCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateLeaseModificationRequest(
+	req *LeaseModificationCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -3091,6 +3189,77 @@ func encodePreviewRevaluationRequest(
 	return nil
 }
 
+func encodePreviewSalesPriceChangeRequest(
+	req *SalesPriceChangeCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodePreviewSalesPriceUploadRequest(
+	req *SalesPriceUploadMultipart,
+	r *http.Request,
+) error {
+	const contentType = "multipart/form-data"
+	request := req
+
+	q := uri.NewFormEncoder(map[string]string{})
+	{
+		// Encode "legal_entity_id" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(request.LegalEntityID))
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "reason" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "reason",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(request.Reason))
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "file" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "file",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(request.File))
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	body, boundary := ht.CreateMultipartBody(func(w *multipart.Writer) error {
+		if err := q.WriteMultipart(w); err != nil {
+			return errors.Wrap(err, "write multipart")
+		}
+		return nil
+	})
+	ht.SetCloserBody(r, body, mime.FormatMediaType(contentType, map[string]string{"boundary": boundary}))
+	return nil
+}
+
 func encodeProposeAccrualRequest(
 	req *AccrualProposalInput,
 	r *http.Request,
@@ -3223,6 +3392,20 @@ func encodeRecordAgentToolCallRequest(
 	return nil
 }
 
+func encodeRecordScreenVisitRequest(
+	req *ScreenVisit,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeRecountPhysicalInventoryItemsRequest(
 	req *PhysicalInventoryRecount,
 	r *http.Request,
@@ -3253,6 +3436,34 @@ func encodeRedateCostCenterRequest(
 
 func encodeRedateProfitCenterRequest(
 	req *CenterRedate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeRefundCreditMemoRequestRequest(
+	req *CustomerCreditMemoRefund,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeRefundCustomerCreditMemoRequest(
+	req *CustomerCreditMemoRefund,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -3757,6 +3968,20 @@ func encodeReverseOutboundDeliveryPartialGoodsIssueRequest(
 	return nil
 }
 
+func encodeReverseRevenueRecognitionRunRequest(
+	req *RevenueRecognitionRunReverse,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeReverseSupplierInvoiceRequest(
 	req *SupplierInvoiceReverse,
 	r *http.Request,
@@ -3843,6 +4068,20 @@ func encodeScheduleReportRequest(
 
 func encodeSendOutgoingEInvoiceRequest(
 	req *OutgoingEInvoiceSend,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSetPurchaseOrderItemDeliveryCompletedRequest(
+	req *DeliveryCompletedSetting,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -3967,6 +4206,20 @@ func encodeStartInternalOrderSettlementRunRequest(
 
 func encodeStartMrpRunRequest(
 	req *MrpRunStart,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeSubmitExpenseReportRequest(
+	req *ExpenseReportSubmit,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -4189,6 +4442,20 @@ func encodeUpdateCreditLimitRequest(
 	return nil
 }
 
+func encodeUpdateCustomerInvoiceRequest(
+	req *CustomerInvoiceUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeUpdateCustomerSalesDataRequest(
 	req *CustomerSalesDataUpdate,
 	r *http.Request,
@@ -4233,6 +4500,20 @@ func encodeUpdateCycleCountMaterialRequest(
 
 func encodeUpdateDisputeCaseRequest(
 	req *DisputeCaseUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateDunningRecipientRequest(
+	req *DunningRecipientUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"
@@ -4359,6 +4640,20 @@ func encodeUpdateMaterialValuationRequest(
 
 func encodeUpdateMemoRecordRequest(
 	req *MemoRecordUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateMyPreferencesRequest(
+	req *WorkspacePreferencesUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"
@@ -4722,6 +5017,63 @@ func encodeUploadPlanLinesRequest(
 		}
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			return e.EncodeValue(conv.StringToString(request.BatchKey))
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "file" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "file",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(request.File))
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	body, boundary := ht.CreateMultipartBody(func(w *multipart.Writer) error {
+		if err := q.WriteMultipart(w); err != nil {
+			return errors.Wrap(err, "write multipart")
+		}
+		return nil
+	})
+	ht.SetCloserBody(r, body, mime.FormatMediaType(contentType, map[string]string{"boundary": boundary}))
+	return nil
+}
+
+func encodeUploadSalesPricesRequest(
+	req *SalesPriceUploadMultipart,
+	r *http.Request,
+) error {
+	const contentType = "multipart/form-data"
+	request := req
+
+	q := uri.NewFormEncoder(map[string]string{})
+	{
+		// Encode "legal_entity_id" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(request.LegalEntityID))
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "reason" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "reason",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(request.Reason))
 		}); err != nil {
 			return errors.Wrap(err, "encode query")
 		}

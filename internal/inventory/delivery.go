@@ -39,6 +39,64 @@ func (e *Endpoints) Held(ctx context.Context, material, plant, storageLocation u
 	return q, nil
 }
 
+// BatchOnHand is a batch of a material and what a storage location holds of
+// it now, unrestricted, in the base unit as a plain decimal, "0" when it
+// holds none.
+type BatchOnHand struct {
+	ID       uuid.UUID
+	Number   string
+	Quantity string
+}
+
+// HeldBatches reads the material's batches numbered numbers and what the
+// storage location of the plant holds of each now, unrestricted (S1c3:
+// quality inspection and blocked stock are not picked), by number; a
+// number the material has no batch of is left out. It locks nothing, as
+// Held: a pick naming batches (V400; ADR-0083 As built V400) reserves
+// nothing, and the goods issue takes each batch under its locks.
+func (e *Endpoints) HeldBatches(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) (map[string]BatchOnHand, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT b.id, b.number, coalesce(trim_scale(s.quantity)::text, '0') FROM inventory.batch b
+		LEFT JOIN inventory.batch_stock s ON s.tenant_id = b.tenant_id AND s.batch_id = b.id AND s.material_id = b.material_id AND s.plant_id = $2
+			AND s.storage_location_id = $3
+		WHERE b.material_id = $1 AND b.number = ANY($4) ORDER BY b.number COLLATE "C"`, material, plant, storageLocation, numbers)
+	held, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (BatchOnHand, error) {
+		var h BatchOnHand
+		return h, r.Scan(&h.ID, &h.Number, &h.Quantity)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inventory: %d batches of material %s at storage location %s: %w", len(numbers), material, storageLocation, err)
+	}
+	out := make(map[string]BatchOnHand, len(held))
+	for _, h := range held {
+		out[h.Number] = h
+	}
+	return out, nil
+}
+
+// HeldSerials reads which of the material's serial numbers named are in
+// stock at the storage location of the plant now, sorted; one issued, in
+// transit (S2g3), elsewhere or never received is left out. It locks
+// nothing, as HeldBatches: a pick naming serial numbers (V415; ADR-0083
+// As built V415) reserves nothing, and the goods issue takes each serial
+// number under its lock.
+func (e *Endpoints) HeldSerials(ctx context.Context, material, plant, storageLocation uuid.UUID, numbers []string) ([]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT number FROM inventory.serial WHERE material_id = $1 AND plant_id = $2 AND storage_location_id = $3
+		AND number = ANY($4) ORDER BY number COLLATE "C"`, material, plant, storageLocation, numbers)
+	held, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("inventory: %d serial numbers of material %s at storage location %s: %w", len(numbers), material, storageLocation, err)
+	}
+	return held, nil
+}
+
 // DeliveryItem is an item of an outbound delivery's goods issue: a
 // positive quantity of a material in the order item's unit, out of a
 // storage location of a plant; of a batch-managed material, the number of
@@ -49,6 +107,11 @@ type DeliveryItem struct {
 	Quantity, Unit                         string
 	Batch                                  string
 	SerialNumbers                          []string
+	// CustomerID and ItemKey are the customer and the order item's key the
+	// item is delivered to or returned from (V158), which its cost of goods
+	// sold line's profitability segment is derived from; nil when unknown.
+	CustomerID *uuid.UUID
+	ItemKey    *string
 }
 
 // IssueForDelivery posts an outbound delivery's goods issue (601) as a
@@ -155,6 +218,10 @@ func (e *Endpoints) prepareIn(ctx context.Context, tx pgx.Tx, mt, reference stri
 	c, err := e.companyOf(ctx, company)
 	if err != nil {
 		return posting{}, refs{}, companyOf{}, err
+	}
+	for i := range lines {
+		it := in[lines[i].ItemNo-1] // items number their lines' ItemNo from 1 (items)
+		lines[i].CustomerID, lines[i].ItemKey = it.CustomerID, it.ItemKey
 	}
 	return posting{company: c.le, movementType: mt, day: c.day.Date, reference: &reference, lines: lines, items: items}, r, c, nil
 }

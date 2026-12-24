@@ -54,8 +54,13 @@ func applied(t *testing.T, it map[string]any) string {
 	for i, r := range raw {
 		c, _ := r.(map[string]any)
 		rate := fmt.Sprintf("%v%%", c["percent"])
-		if c["kind"] == "price" {
+		switch {
+		case c["kind"] == "price":
 			rate = fmt.Sprintf("%s per %v", amount(t, c, "unit_price"), c["price_unit"])
+		case c["fixed_amount"] != nil:
+			rate = amount(t, c, "fixed_amount")
+		case c["header"] == true && c["percent"] == nil:
+			rate = "share" // of an amount entered on the document (V266)
 		}
 		out[i] = fmt.Sprintf("%v %v %s = %s", c["condition_type"], c["name"], rate, amount(t, c, "amount"))
 	}
@@ -107,7 +112,7 @@ func TestDiscountRecordedAndReadBack(t *testing.T) {
 	}
 	want := map[string]any{"price_id": id, "legal_entity_id": e.DE.String(), "legal_entity_code": "2000", "item_key": "BRACKET-M8",
 		"customer_id": e.customer.String(), "customer_number": "BP70000001", "kind": "discount_percent", "condition_type": "K007", "unit": nil,
-		"unit_price": nil, "price_unit": nil, "percent": "5.5", "valid_from": "2020-01-01", "valid_to": "2030-12-31", "scale_basis": nil, "scale": []any{}, "price_group": nil}
+		"unit_price": nil, "price_unit": nil, "percent": "5.5", "amount": nil, "valid_from": "2020-01-01", "valid_to": "2030-12-31", "scale_basis": nil, "scale": []any{}, "price_group": nil}
 	if a, b := mustJSON(t, e.events(t, "sales_price_changed", "price_id", id)), mustJSON(t, []map[string]any{want}); a != b {
 		t.Errorf("SalesPriceChanged of the discount: got %s, want %s", a, b)
 	}

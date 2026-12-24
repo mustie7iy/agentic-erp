@@ -156,7 +156,9 @@ func TestCoReportViews(t *testing.T) {
 		"accounts": {CoReportComparison(signedIn(), coReportComparisonPage(CoReportAccount, false)), []string{"Accounts without a center"}},
 		"margin":   {CoReportMarginReport(signedIn(), coReportMarginPage(false)), []string{"No cost of sales accounts", "Without a profit center"}},
 		"named":    {CoReportMarginReport(signedIn(), coReportMarginPage(true)), []string{"600000", "Margin by profit center in EUR"}},
-		"profit":   {CoReportProfitabilityReport(signedIn(), coReportProfitPage(true)), []string{"2 documents in another currency left out", `href="/customers/1"`, "Without an item key"}},
+		"profit": {CoReportProfitabilityReport(signedIn(), coReportProfitPage(true)), []string{"2 documents in another currency left out", `href="/customers/1"`, "Without an item key",
+			"Net revenue and margin by segment in EUR", `aria-label="BP1 Northwind · Without an item key: Net revenue 85.00 EUR · Margin 45.00 EUR"`,
+			`aria-label="BP1 Northwind · K1: Net revenue 85.00 EUR · Margin 45.00 EUR"`}},
 	} {
 		got := render(tc.c)
 		for _, want := range tc.want {

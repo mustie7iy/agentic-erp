@@ -153,10 +153,12 @@ func TestJournalJobsInTheBrowser(t *testing.T) {
 		// Past the profit center, segment, partner, tax code, tax
 		// jurisdiction, tax base, quantity, unit, text and the box that
 		// leaves the line out: the next line, or after the last one the
-		// file of lines and then the form's buttons.
+		// file of lines, the template's name and then the form's buttons.
 		keys(t, desk, tabs(11)...)
 		if i > 1 {
 			focusedIs(t, desk, "entry-file")
+			keys(t, desk, "\t")
+			focusedIs(t, desk, "entry-template-name")
 			keys(t, desk, "\t")
 		}
 		switch {

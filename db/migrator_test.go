@@ -110,10 +110,31 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // runs), askrun2's of 000588 (agent runs claimed and settled),
 // askrun3's of 000589 (agent runs' leases), qstock's of 000591 and
 // 000590 (scrapping out of quality inspection or blocked stock) and of
-// 000593 and 000592 (counts by stock type), and procure's of 000594 (a
+// 000593 and 000592 (counts by stock type), procure's of 000594 (a
 // schedule line changed or deleted) and of 000596 and 000595 (an order
-// item's catalog item), and uaemust's of 000598 and 000597 (what an
-// e-invoice's customer document is) revert what their ups added,
+// item's catalog item), uaemust's of 000598 and 000597 (what an
+// e-invoice's customer document is), profseg's of 000600 and
+// 000599 (profitability segments on journal lines), 000601 (a customer
+// invoice item's key) and 000602 (cost of sales characteristics), each
+// with 000603 (their checks validated), and of 000604 (balances by
+// profitability segment), and margin's of 000606 and 000605 (a segment's
+// further characteristics; 000607's and 000608's indexes are built and
+// dropped concurrently, outside a transaction, and go with the columns
+// they name), pricing's of 000609 (fixed amounts), 000610 (header
+// conditions) and 000611 (pricing dates), prices2's of 000612 (a rejected
+// rest's conditions) and 000613 (converted prices), and prices3's of
+// 000614 (price batches), prices4's of 000635 (batches taken over from
+// SAP), picking's of 000639 (batches named at picking) and of 000641 and
+// 000640 (serial numbers named at picking), billing's of 000643 and
+// 000642 (an item billed as ordered), and retval's of 000625 and
+// 000624 (a return
+// receipt reversed) and of 000626 (an order item set delivery completed
+// by hand), expenses' of 000649 and 000648 (reports employees submit) and
+// of 000651 and 000650 (their approval), and taxdate's of 000654 and
+// 000653 (a billing document's and a customer invoice's tax date) revert
+// what their ups added (000504's after retval's 000623, a return receipt
+// naming its delivery, whose table refers to its costs, itself after
+// 000624, which replaces its trigger's function),
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -143,6 +164,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000486_mrp_lot_sizing"}, "mrp", "material_plan", "lot_size", ""},
 		{[]string{"000490_count_recounts"}, "inventory", "count_item", "recounts", ""},
 		{[]string{"000491_delivery_issue_tracking"}, "shipping", "outbound_delivery_issue_line", "batch_id", ""},
+		{[]string{"000639_delivery_pick_lines"}, "shipping", "outbound_delivery_item", "pick_no", ""},
+		{[]string{"000641_validate_delivery_pick_serials", "000640_delivery_pick_serials"}, "shipping", "outbound_delivery_pick_line", "serial_numbers",
+			""},
 		{[]string{"000493_sales_lead_time"}, "sales", "sales_order_item", "lead_time_quantity", ""},
 		{[]string{"000492_mrp_lead_time"}, "mrp", "material_plan", "replenishment_lead_time_days", ""},
 		{[]string{"000485_validate_material_descriptions", "000484_material_descriptions"}, "materials", "material", "description_language", ""},
@@ -154,7 +178,9 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000503_validate_supplier_returns", "000502_supplier_returns"}, schema: "inventory", table: "material_document", column: "movement_type",
 			check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''122''%')`},
-		{[]string{"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales", "return_receipt_posting", "receipt_id", ""},
+		{[]string{"000625_validate_return_receipt_reversal", "000624_return_receipt_reversal", "000623_return_receipt_names_delivery",
+			"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales",
+			"return_receipt_posting", "receipt_id", ""},
 		{[]string{"000507_movement_reasons"}, "inventory", "movement", "reason_code", ""},
 		{[]string{"000515_proof_of_delivery"}, "shipping", "outbound_delivery_proof", "received_date", ""},
 		{[]string{"000508_partial_goods_issue"}, "shipping", "outbound_delivery_partial_issue", "issue_no", ""},
@@ -212,6 +238,8 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000591_validate_scrapping_from_stock_types", "000590_scrapping_from_stock_types"}, schema: "inventory", table: "material_document",
 			column: "movement_type", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''553''%')`},
+		{[]string{"000625_validate_return_receipt_reversal", "000624_return_receipt_reversal"}, "sales", "return_receipt_reversal", "reversal_date", ""},
+		{[]string{"000626_order_item_delivery_completed"}, "procurement", "purchase_order_item_completion", "completed", ""},
 		{names: []string{"000593_validate_count_stock_types", "000592_count_stock_types"}, schema: "inventory", table: "count_item",
 			column: "stock_type", check: `SELECT EXISTS (SELECT FROM pg_indexes WHERE schemaname = 'inventory' AND indexname = 'count_item_one_open'
 				AND indexdef LIKE '%stock_type%')`},
@@ -220,6 +248,30 @@ func TestDownsRevert(t *testing.T) {
 			"catalog_item_id", ""},
 		{[]string{"000598_validate_outgoing_einvoice_customer_document", "000597_outgoing_einvoice_customer_document"}, "einvoicing", "outgoing_einvoice",
 			"customer_document", ""},
+		{[]string{"000604_profitability_segment_balance", "000600_validate_profitability_segment", "000599_profitability_segment"}, "ledger", "journal_line", "profitability_segment_id", ""},
+		{[]string{"000603_validate_item_key_checks", "000601_customer_invoice_item_key"}, "receivables", "customer_invoice_item", "item_key", ""},
+		{[]string{"000603_validate_item_key_checks", "000602_cost_of_sales_segments"}, "inventory", "movement", "customer_id", ""},
+		{[]string{"000603_validate_item_key_checks", "000602_cost_of_sales_segments"}, "shipping", "outbound_delivery_item", "item_key", ""},
+		{[]string{"000604_profitability_segment_balance"}, "ledger", "profitability_segment_balance", "debit_lc", ""},
+		{[]string{"000606_validate_profitability_characteristics", "000605_profitability_characteristics"}, "ledger", "profitability_segment", "region", ""},
+		{[]string{"000609_sales_price_fixed_amount"}, "sales", "price", "amount", ""},
+		{[]string{"000610_sales_header_conditions"}, "sales", "quotation", "header_conditions", ""},
+		{[]string{"000610_sales_header_conditions"}, "sales", "sales_order", "header_conditions", ""},
+		{names: []string{"000612_sales_rejected_rest_conditions"}, check: `SELECT EXISTS (SELECT FROM pg_proc WHERE proname = 'conditions_shared')`},
+		{[]string{"000611_sales_pricing_date"}, "sales", "quotation", "pricing_date", ""},
+		{[]string{"000611_sales_pricing_date"}, "sales", "sales_order", "pricing_date", ""},
+		{[]string{"000613_sales_price_conversion"}, "sales", "quotation_item", "price_conversion", ""},
+		{[]string{"000613_sales_price_conversion"}, "sales", "sales_order_item", "price_conversion", ""},
+		{[]string{"000614_sales_price_batch"}, "sales", "price", "batch_id", ""},
+		{names: []string{"000635_sales_price_batch_sap"}, schema: "sales", table: "price_batch", column: "origin",
+			check: `SELECT pg_get_constraintdef(oid) LIKE '%sap%' FROM pg_constraint WHERE conrelid = 'sales.price_batch'::regclass
+				AND conname = 'price_batch_origin_check'`},
+		{[]string{"000643_validate_sales_billing_basis", "000642_sales_billing_basis"}, "sales", "sales_order_item", "billing_basis", ""},
+		{[]string{"000643_validate_sales_billing_basis", "000642_sales_billing_basis"}, "sales", "quotation_item", "billing_basis", ""},
+		{[]string{"000649_validate_expense_submission", "000648_expense_submission"}, "payables", "expense_report", "submitted_by_employee", ""},
+		{[]string{"000651_validate_expense_approval", "000650_expense_approval"}, "payables", "expense_report", "workflow_request_id", ""},
+		{[]string{"000654_validate_billing_tax_date", "000653_billing_tax_date"}, "sales", "billing_document", "tax_date", ""},
+		{[]string{"000654_validate_billing_tax_date", "000653_billing_tax_date"}, "receivables", "customer_invoice", "tax_date", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

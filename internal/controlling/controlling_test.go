@@ -3,6 +3,7 @@ package controlling_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
@@ -55,8 +57,21 @@ func withAssessmentAccount(doc *config.Config) {
 
 func setup(t *testing.T) plan {
 	t.Helper()
-	e := fixture.New(t, perms...)
-	return plan{Env: e, c: e.CostCenters(t, withAssessmentAccount), office: e.Account(t, "2000", "520000"), revenue: e.Account(t, "2000", "400000"),
+	return setupWith(t, nil)
+}
+
+// setupWith is setup with the configuration changed by more (nil: none)
+// and the extra permissions.
+func setupWith(t *testing.T, more func(*config.Config), extra ...string) plan {
+	t.Helper()
+	e := fixture.NewWith(t, nil, more, append(slices.Clone(perms), extra...)...)
+	c := e.CostCenters(t, func(doc *config.Config) {
+		withAssessmentAccount(doc)
+		if more != nil {
+			more(doc)
+		}
+	})
+	return plan{Env: e, c: c, office: e.Account(t, "2000", "520000"), revenue: e.Account(t, "2000", "400000"),
 		bank: e.Account(t, "2000", "100000"), assessed: e.Account(t, "2000", "695000")}
 }
 
@@ -169,7 +184,8 @@ func (p plan) post(t *testing.T, day string, lines ...ledger.PostingLine) {
 		t.Fatal(err)
 	}
 	if err := apitest.Committed(t, p.Tenant, p.Tenant.Human, func(ctx context.Context) error {
-		_, err := ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}}.Post(ctx,
+		_, err := ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{},
+			Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}.Post(ctx,
 			ledger.Posting{LegalEntityID: p.DE, DocumentType: "SA", DocumentDate: d, PostingDate: d, Currency: "EUR", SourceContext: "payables",
 				SourceDocumentID: uuid.New(), Lines: lines})
 		return err
@@ -205,13 +221,14 @@ func endpoints(t *testing.T) *controlling.Endpoints {
 		t.Fatal(err)
 	}
 	return &controlling.Endpoints{Pages: pages, LegalEntities: tenancy.Directory{}, Ledger: ledger.AssignmentBalances{}, Settings: configuration.Settings{},
-		Postings: postings(), Calendar: ledger.Calendar{LegalEntities: tenancy.Directory{}}}
+		Postings: postings(), Calendar: ledger.Calendar{LegalEntities: tenancy.Directory{}}, Partners: partner.Payees{}}
 }
 
 // postings is the ledger's posting port as the controlling context posts
 // through it, its lines naming orders.
 func postings() ledger.Postings {
-	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, CostObjects: controlling.CostObjects{}}
+	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, CostObjects: controlling.CostObjects{},
+		Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}
 }
 
 func want[T comparable](t *testing.T, what string, got, want T) {

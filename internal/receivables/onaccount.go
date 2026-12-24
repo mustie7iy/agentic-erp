@@ -130,19 +130,21 @@ func (e *Endpoints) ApplyOnAccount(ctx context.Context, in CreditInput) (Incomin
 	if err != nil {
 		return IncomingPayment{}, err
 	}
-	applied, err := e.Postings.ApplyReceipt(ctx, app)
+	if app.credited, err = e.creditDifferences(ctx, tx, &app.ledger, in.Residuals, app.rules, creditSource{payment: v.ID, first: int32(len(v.Items))}); err != nil {
+		return IncomingPayment{}, err
+	}
+	applied, err := e.Postings.ApplyReceipt(ctx, app.ledger)
 	if err != nil {
 		return IncomingPayment{}, fmt.Errorf("receivables: apply the credit on account of incoming payment %s: %w", v.DocumentNumber, err)
 	}
 	no := int32(len(v.Applications) + 1)
-	if err := insertApplication(ctx, tx, p, v, no, app, applied); err != nil {
+	if err := insertApplication(ctx, tx, p, v, no, app.ledger, applied); err != nil {
 		return IncomingPayment{}, err
 	}
-	if err := insertPaymentItems(ctx, tx, p.TenantID, v.ID, int32(len(v.Items)), no, applying{items: in.Items, inputs: in.Residuals, residuals: app.Residuals},
-		applied); err != nil {
+	if err := insertPaymentItems(ctx, tx, p.TenantID, v.ID, int32(len(v.Items)), no, app.applying(in.Residuals), applied); err != nil {
 		return IncomingPayment{}, err
 	}
-	if err := e.recharge(ctx, tx, p, relieved, recharging{payment: v.ID, application: no, date: app.PostingDate}); err != nil {
+	if err := e.recharge(ctx, tx, p, relieved, recharging{payment: v.ID, application: no, date: app.ledger.PostingDate}); err != nil {
 		return IncomingPayment{}, err
 	}
 	after, err := scanPayment(tx.QueryRow(ctx, paymentSelect+` WHERE p.id = $1`, v.ID))
@@ -176,34 +178,34 @@ func (e *Endpoints) openCredit(ctx context.Context, v IncomingPayment) (ledger.I
 // receipt, what is left goes back there, and an underpayment within the
 // company's tolerance is written off; an overpayment is not, it stays on
 // account.
-func (e *Endpoints) creditApplication(ctx context.Context, tx pgx.Tx, v IncomingPayment, in CreditInput, credit ledger.ItemRef) (ledger.ReceiptApplication,
+func (e *Endpoints) creditApplication(ctx context.Context, tx pgx.Tx, v IncomingPayment, in CreditInput, credit ledger.ItemRef) (receiptApplication,
 	tenancy.Entity, string, error) {
 	le, _, err := e.LegalEntities.Entity(ctx, v.LegalEntityID) // a stored payment's legal entity exists
 	if err != nil {
-		return ledger.ReceiptApplication{}, tenancy.Entity{}, "", fmt.Errorf("receivables: company of incoming payment %s: %w", v.ID, err)
+		return receiptApplication{}, tenancy.Entity{}, "", fmt.Errorf("receivables: company of incoming payment %s: %w", v.ID, err)
 	}
 	rules, err := e.differenceRules(ctx, tx, le)
 	if err != nil {
-		return ledger.ReceiptApplication{}, tenancy.Entity{}, "", err
+		return receiptApplication{}, tenancy.Entity{}, "", err
 	}
 	residuals, err := residualsOf(in.Residuals, len(in.Items), v.Currency, v.Exponent, rules)
 	if err != nil {
-		return ledger.ReceiptApplication{}, tenancy.Entity{}, "", err
+		return receiptApplication{}, tenancy.Entity{}, "", err
 	}
 	date, _, err := e.paymentDate(ctx, le, in.PostingDate)
 	if err != nil {
-		return ledger.ReceiptApplication{}, tenancy.Entity{}, "", err
+		return receiptApplication{}, tenancy.Entity{}, "", err
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{v.CustomerID})
 	if err != nil {
-		return ledger.ReceiptApplication{}, tenancy.Entity{}, "", fmt.Errorf("receivables: customer of incoming payment %s: %w", v.ID, err)
+		return receiptApplication{}, tenancy.Entity{}, "", fmt.Errorf("receivables: customer of incoming payment %s: %w", v.ID, err)
 	}
 	number := names[v.CustomerID].Number // a stored payment's customer exists: business partners are never deleted
 	text := "Incoming payment " + v.DocumentNumber + " on account of customer " + number + " applied"
 	account := *v.OnAccountAccount // a payment with a credit names its account (incoming_payment_on_account)
-	return ledger.ReceiptApplication{LegalEntityID: le.ID, DocumentType: PaymentDocumentType, PostingDate: date, Currency: v.Currency, ReceiptAccountID: account,
-		Receipt: credit, Credit: true, CustomerID: v.CustomerID, Items: in.Items, Residuals: residuals, Under: rules.under, OnAccount: account, HeaderText: &text,
-		SourceContext: "receivables", SourceDocumentID: v.ID}, le, number, nil
+	return receiptApplication{rules: rules, ledger: ledger.ReceiptApplication{LegalEntityID: le.ID, DocumentType: PaymentDocumentType, PostingDate: date,
+		Currency: v.Currency, ReceiptAccountID: account, Receipt: credit, Credit: true, CustomerID: v.CustomerID, Items: in.Items, Residuals: residuals,
+		Under: rules.under, OnAccount: account, HeaderText: &text, SourceContext: "receivables", SourceDocumentID: v.ID}}, le, number, nil
 }
 
 // insertApplication writes the application: the credit it consumed and
@@ -232,7 +234,7 @@ func insertApplication(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Inc
 func recordCreditApplied(ctx context.Context, v IncomingPayment, le tenancy.Entity, customer string, applied ledger.AppliedReceipt, items int) error {
 	const action = "receivables.incoming_payment.apply_on_account"
 	a := v.Applications[len(v.Applications)-1] // the one just written
-	residuals, writeOffs := v.residualCounts(a.No)
+	residuals, writeOffs, credited := v.residualCounts(a.No)
 	amount := func(m money.Minor) map[string]string { return money.EventAmount(m, v.Currency, v.Exponent) }
 	entry := applied.Entry
 	payload := map[string]any{"incoming_payment_id": v.ID, "document_number": v.DocumentNumber, "legal_entity_id": v.LegalEntityID,
@@ -241,7 +243,7 @@ func recordCreditApplied(ctx context.Context, v IncomingPayment, le tenancy.Enti
 		"journal_entry_year": entry.FiscalYear, "journal_entry_number": entry.DocumentNumber, "item_count": items, "residual_count": residuals}
 	detail := map[string]any{"document_number": v.DocumentNumber, "application_no": a.No, "posting_date": a.PostingDate, "amount": amount(a.Amount),
 		"difference": amount(a.Difference), "on_account": amount(a.OnAccount), "journal_entry_id": entry.ID, "journal_entry_number": entry.DocumentNumber,
-		"items": items, "residuals": residuals, "write_offs": writeOffs}
+		"items": items, "residuals": residuals, "write_offs": writeOffs, "credit_memos": credited}
 	if err := audit.Record(ctx, action, "receivables.incoming_payment", v.ID, detail,
 		outbox.Event{Context: "receivables", Name: "incoming_payment_on_account_applied", AggregateType: "receivables.incoming_payment", AggregateID: v.ID,
 			Payload: payload}); err != nil {

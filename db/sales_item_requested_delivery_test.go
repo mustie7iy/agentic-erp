@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesOrderItemRequestedDeliveryRules (V253, migration 000601;
+// TestSalesOrderItemRequestedDeliveryRules (V253, migration 000656;
 // ADR-0067, As built V253): an item's own requested delivery date is its
 // order's date or later, when it is written and when it changes; it
 // changes only with the order's next change kept, while the order is not
@@ -74,7 +74,7 @@ func TestSalesOrderItemRequestedDeliveryRules(t *testing.T) {
 	}
 }
 
-// TestSalesOrderItemRequestedDeliveryRevert (V253, migration 000601's
+// TestSalesOrderItemRequestedDeliveryRevert (V253, migration 000656's
 // down): the revert is refused, before it changes anything, while an item
 // asks for its own delivery date.
 func TestSalesOrderItemRequestedDeliveryRevert(t *testing.T) {

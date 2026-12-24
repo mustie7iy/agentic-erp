@@ -52,7 +52,8 @@ func customerPage(full bool) CustomerPage {
 		Pending: true, Path: "/customers/1/credit-limit?x"}, {Company: "1000 Acme", Limit: limit, Status: Label{Key: i18n.CustomerLimitPending}},
 		{Company: "3000 Acme", Limit: limit, Status: Label{Raw: "frozen"}}}
 	cp.LimitsMore, cp.SalesMore = "/customers/1?limits_page=l", "/customers/1?sales_page=s"
-	cp.Sales = []CustomerSales{{Company: "2000 Acme GmbH", PriceGroup: "RETAIL", PriceGroupName: "Retail"}, {Company: "1000 Acme"}}
+	cp.Sales = []CustomerSales{{Company: "2000 Acme GmbH", PriceGroup: "RETAIL", PriceGroupName: "Retail", Change: "/s"}, {Company: "1000 Acme"}}
+	cp.NewSales = "/n"
 	return cp
 }
 

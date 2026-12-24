@@ -37,6 +37,7 @@
 #   WALKTHROUGH_WMS_ADDR  the warehouse system's stand-in's listener (127.0.0.1:18445)
 #   WALKTHROUGH_VAULT_ADDR   the vault stand-in's listener (127.0.0.1:18200)
 #   WALKTHROUGH_SIGNIN_ADDR  the identity provider's stand-in's listener (127.0.0.1:18446)
+#   WALKTHROUGH_SMTP_ADDR    the mail server's stand-in's listener (127.0.0.1:18587)
 #   WALKTHROUGH_DIR       work directory (default: a temporary one, removed after)
 #   WALKTHROUGH_BIN       directory with erp and erp-server already built (default: build them)
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
@@ -88,6 +89,7 @@ PROVIDER_ADDR="${WALKTHROUGH_PROVIDER_ADDR:-127.0.0.1:18444}"
 WMS_ADDR="${WALKTHROUGH_WMS_ADDR:-127.0.0.1:18445}"
 VAULT_ADDR="${WALKTHROUGH_VAULT_ADDR:-127.0.0.1:18200}"
 SIGNIN_ADDR="${WALKTHROUGH_SIGNIN_ADDR:-127.0.0.1:18446}"
+SMTP_ADDR="${WALKTHROUGH_SMTP_ADDR:-127.0.0.1:18587}"
 PAUSE="${WALKTHROUGH_PAUSE:-0}"
 PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=walkthrough/dates.sh
@@ -138,6 +140,7 @@ PROVIDER_PID=''
 WMS_PID=''
 VAULT_PID=''
 SIGNIN_PID=''
+SMTP_PID=''
 THEN_PID=''
 RUNNER_PID=''
 
@@ -167,7 +170,7 @@ cleanup() {
     wait "$SERVER_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
   fi
   # The bus and the stand-ins stop after the server, which uses them.
-  for pid in "$HOOK_PID" "$PROVIDER_PID" "$WMS_PID" "$VAULT_PID" "$SIGNIN_PID" "$NATS_PID"; do
+  for pid in "$HOOK_PID" "$PROVIDER_PID" "$WMS_PID" "$VAULT_PID" "$SIGNIN_PID" "$SMTP_PID" "$NATS_PID"; do
     if [ -n "$pid" ]; then
       kill "$pid" 2>/dev/null || true # as the model stand-in
       wait "$pid" 2>/dev/null || true # as the model stand-in
@@ -476,6 +479,32 @@ approve_credit_limit() {
   QUIET=1 api 200 '' getCreditLimit -p "id=$limit"
 }
 
+# release_left_blocks: Ruth releases the customer's ($1) orders still
+# blocked for credit from earlier steps, each at its version as read now.
+# Since V064 an incoming payment's check, read from the event bus a moment
+# after the payment, lifts such an order by itself, the longest blocked
+# first, when the customer has room (ADR-0066 As built V064): a step that
+# measures the customer's exposure right after a payment of it releases
+# them first, so that check finds nothing left to lift and the step's
+# figures stay its own (batch 144: step 192's payment of Northwind lifted
+# an older order in the middle of step 193). The check lifts nothing
+# while the customer is over its limit, as Northwind is when a step
+# starts, so it does not race the release between reading an order and
+# releasing it.
+release_left_blocks() {
+  local o
+  as ruth
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$1" -p page_size=100
+  for o in $(field '.items[].sales_order_id'); do
+    QUIET=1 api 200 '' getSalesOrder -p "id=$o"
+    if [ "$(field .credit_block)" = blocked ]; then
+      QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$o" -if-match "$ETAG"
+    fi
+  done
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$1"
+  expect "the customer's orders on the worklist" "$(field '.items | length')" 0
+}
+
 # change_credit_limit ID AMOUNT has Ruth change the credit limit's amount
 # with its version, and Carla approve the change when it waits for her (a
 # raise, T77d); the last answer is the limit as it then is.
@@ -609,6 +638,7 @@ start() {
   provider_stub
   wms_stub
   vault_stub
+  smtp_stub
   unset ERP_PACKS_DIR # the released packs alone
   ERP_PAGE_TOKEN_KEY=$(head -c 32 /dev/urandom | base64)
   ERP_FIELD_KEY=$(head -c 32 /dev/urandom | base64)
@@ -725,6 +755,26 @@ wms_stub() {
   WMS_PID=$!
   wait_file "$WORK/wms/wms.pem" "$WMS_PID" "the warehouse system's stand-in" "$WORK/wms.log" "is $WMS_ADDR free? set WALKTHROUGH_WMS_ADDR"
   export ERP_WALKTHROUGH_WMS="$WMS_ADDR" ERP_WALKTHROUGH_WMS_CA="$WORK/wms/wms.pem"
+}
+
+# smtp_stub starts the stand-in of Maple's own mail server (step 199,
+# V071) on this machine and names it to erp-server, with the certificate
+# it made (ERP_WALKTHROUGH_SMTP, _CA; development only): an SMTP
+# submission server offering STARTTLS, signing in the account
+# dunning@maple.example with the password in smtp/password, which the
+# connector's secret_ref names; refusing for good (550) every recipient
+# at refused.example; keeping each message it takes in smtp/received as
+# <n>-<recipient>.eml; relaying nothing.
+smtp_stub() {
+  stub smtpstub internal/platform/smtpclient/smtptest/smtpstub
+  rm -rf "$WORK/smtp"
+  mkdir -p "$WORK/smtp/received"
+  head -c 24 /dev/urandom | base64 | tr -d '/+=' >"$WORK/smtp/password"
+  "$STUB" -addr "$SMTP_ADDR" -ca "$WORK/smtp/smtp.pem" -username dunning@maple.example -password "$WORK/smtp/password" \
+    -received "$WORK/smtp/received" -refuse refused.example >"$WORK/smtp.log" 2>&1 &
+  SMTP_PID=$!
+  wait_file "$WORK/smtp/smtp.pem" "$SMTP_PID" "the mail server's stand-in" "$WORK/smtp.log" "is $SMTP_ADDR free? set WALKTHROUGH_SMTP_ADDR"
+  export ERP_WALKTHROUGH_SMTP="$SMTP_ADDR" ERP_WALKTHROUGH_SMTP_CA="$WORK/smtp/smtp.pem"
 }
 
 # vault_stub starts the vault's stand-in (ADR-0017) on this machine and
@@ -871,7 +921,7 @@ job_roles() {
     ledger.cost_center.read inventory.valuation.read receivables.invoice.read sales.billing.read collections.worklist.read \
     collections.worklist.write config.change.read config.version.read audit.event.read agents.session.read agents.recommendation.decide
   job ar_accountant "Accounts receivable accountant" receivables.invoice.read receivables.invoice.write receivables.invoice.post \
-    receivables.payment.apply receivables.down_payment.request collections.worklist.read collections.worklist.write \
+    receivables.payment.apply receivables.down_payment.request receivables.refund.request collections.worklist.read collections.worklist.write \
     collections.dunning.read collections.dunning.run collections.dunning.block collections.dispute.read collections.dispute.write \
     collections.dispute.resolve credit.limit.read credit.limit.write sales.order.read sales.customer_sales_data.read \
     sales.billing.read sales.billing.write \
@@ -920,7 +970,7 @@ job_roles() {
     sales.quotation.read materials.material.read analytics.query.run
   job revenue_accountant "Revenue accountant" revenue.contract.read revenue.contract.write revenue.contract.activate \
     revenue.recognition.run ledger.entry.read sales.order.read sales.billing.read
-  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.run.post \
+  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.contract.modify leases.run.post \
     assets.asset.read ledger.entry.read ledger.cost_center.read audit.event.read
   job financial_analyst "Financial analyst" analytics.query.run analytics.report.read analytics.report.write analytics.alert.read \
     analytics.watcher.read ledger.entry.read ledger.cost_center.read sales.order.read sales.billing.read controlling.plan.read \
@@ -2433,6 +2483,8 @@ golive_migration() {
   say "the orders compare nothing, and its trial balance leaves the take-over out, which the stock checks reconcile:"
   jq -r '"     MARA \(.MARA | length) materials, MBEW \(.MBEW | length) valuations, MCHB \(.MCHB | length) batch stocks, EQBS \(.EQBS | length) units in stock"' \
     "$WORK/data/cutover.json"
+  migration_condition_types
+  cutover_prices
   cp "$WORK/data/cutover.json" "$WORK/data/extract.json"
   show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
   "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive.out" 2>&1 ||
@@ -2443,7 +2495,7 @@ golive_migration() {
   for check in 'Trial balance: accounts with differences' 'Total debits posted' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
     'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences' \
-    'Serial numbers' 'Serial numbers: serial numbers with differences'; do
+    'Serial numbers' 'Serial numbers: serial numbers with differences' 'Prices' 'Prices: records with differences'; do
     grep "$check" "$WORK/golive.out" | grep -q 'PASS$' || fail "the go-live run's check '$check' did not pass"
   done
   expect "the go-live run's journal, none of SAP's but the take-over it leaves out" \
@@ -2452,7 +2504,8 @@ golive_migration() {
   expect "what the go-live run took over" \
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
     "6 valuations, 6 initial entries, 4 batch stocks, 3 serial numbers"
-  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock over again,"
+  migrated_prices
+  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock and no price over again,"
   say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
   say "them (S2g4), and the stock checks still agree with SAP's:"
   show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
@@ -2463,11 +2516,97 @@ golive_migration() {
   if grep -qE '"(material_valuations|initial_entries)"' "$WORK/golive2.out"; then fail "the second run of $YEAR took stock over again"; fi
   if grep -q '"batch_stocks"' "$WORK/golive2.out"; then fail "the second run of $YEAR took batch stock over again"; fi
   if grep -q '"serial_numbers"' "$WORK/golive2.out"; then fail "the second run of $YEAR took serial numbers over again"; fi
+  if grep -q '"prices"' "$WORK/golive2.out"; then fail "the second run of $YEAR took prices over again"; fi
   for check in 'Stock: valuations with differences' 'Stock value total' 'Stock accounts: accounts with differences' \
-    'Batch stock: batches with differences' 'Serial numbers: serial numbers with differences'; do
+    'Batch stock: batches with differences' 'Serial numbers: serial numbers with differences' 'Prices: records with differences'; do
     grep "$check" "$WORK/golive2.out" | grep -q 'PASS$' || fail "the second run of $YEAR's check '$check' did not pass"
   done
   cp "$WORK/data/delta.json" "$WORK/data/extract.json"
+}
+
+# migration_condition_types gives Maple the condition types SAP's prices
+# name before the go-live run takes them over (V277): PR00, a price, and
+# K007, a customer discount as a percentage, the codes Maple's SAP uses.
+# They post nothing (tier 2), and no procedure yet: step 65 orders them.
+migration_condition_types() {
+  local base cr
+  as ada
+  say "SAP's prices come over at go-live too (V277), each of the condition type of its own code in the configuration,"
+  say "which never maps one code to another. Ada first proposes SAP's two types Maple keeps, PR00 a price and K007 a"
+  say "customer discount; the order they apply in comes later (step 65). They post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Condition types from SAP\", rationale: \"The condition types of the prices SAP hands over at go-live (V277)\", base_version: $base,
+    proposed: (.items[0].document | .pricing.condition_types = [{code: \"PR00\", name: \"Price\", kind: \"price\"},
+      {code: \"K007\", name: \"Customer discount\", kind: \"discount_percent\"}])}" "$WORK/last.json" >"$WORK/conditions.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @conditions.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "SAP's condition types for the go-live"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+}
+
+# cutover_prices adds SAP's sales prices to the extract at the cutover
+# (V277): condition records of sales organization 3000 (A004 by material,
+# A005 by customer and material, A305 with a release status) with their
+# items (KONP) and a scale (KONM). Three come over: the shelving unit's
+# price for everyone, Fundy Retail's own price of it per 10 and Fundy's
+# 3 percent discount on hex bolts (SAP keeps it as -30.0, tenths of a
+# percent). Four are held back, each with its reason: a condition type
+# Maple has not configured (KF00), a price not released (KFRST A), a
+# scaled price and the price of the gasket flagged for deletion, never
+# migrated. One SAP no longer applies (valid until the end of $PREV) is
+# left out.
+cutover_prices() {
+  local shelf=000000000000200001 bolt=000000000000300001 gasket=000000000000900001 fundy=0000400001 laurentian=0000400002
+  jq --arg from "${YEAR}0101" --arg past "${PREV}0101" --arg until "${PREV}1231" --arg shelf "$shelf" --arg bolt "$bolt" --arg gasket "$gasket" \
+    --arg fundy "$fundy" --arg laurentian "$laurentian" '
+    def access($n; $k; $m; $c; $to): {KAPPL: "V", KSCHL: $k, VKORG: "3000", VTWEG: "10", MATNR: $m, DATAB: $from, DATBI: $to, KNUMH: $n}
+      + (if $c == "" then {} else {KUNNR: $c} end);
+    def item($n; $k; $krech; $kbetr; $kpein; $kmein):
+      {KNUMH: $n, KOPOS: "01", KAPPL: "V", KSCHL: $k, KRECH: $krech, KBETR: $kbetr, KONWA: "CAD", KPEIN: $kpein, KMEIN: $kmein};
+    .A004 = [access("0000100001"; "PR00"; $shelf; ""; "99991231"), access("0000100004"; "KF00"; $bolt; ""; "99991231"),
+        access("0000100006"; "PR00"; $bolt; ""; "99991231"), access("0000100007"; "PR00"; $gasket; ""; "99991231"),
+        access("0000100008"; "PR00"; $bolt; ""; $until) + {DATAB: $past}]
+    | .A005 = [access("0000100002"; "PR00"; $shelf; $fundy; "99991231"), access("0000100003"; "K007"; $bolt; $fundy; "99991231")]
+    | .A305 = [access("0000100005"; "PR00"; $shelf; $laurentian; "99991231") + {KFRST: "A"}]
+    | .KONP = [item("0000100001"; "PR00"; "C"; "149.00"; "1"; "EA"), item("0000100002"; "PR00"; "C"; "1350.00"; "10"; "EA"),
+        item("0000100003"; "K007"; "A"; "-30.00"; ""; ""), item("0000100004"; "KF00"; "B"; "-5.00"; ""; ""),
+        item("0000100005"; "PR00"; "C"; "140.00"; "1"; "EA"), item("0000100006"; "PR00"; "C"; "0.45"; "1"; "PC"),
+        item("0000100007"; "PR00"; "C"; "3.00"; "1"; "EA"), item("0000100008"; "PR00"; "C"; "0.40"; "1"; "PC")]
+    | .KONM = [{KNUMH: "0000100006", KOPOS: "01", KLFN1: "0001", KSTBM: "1000", KBETR: "0.40"}]' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.prices.json" && mv "$WORK/data/cutover.prices.json" "$WORK/data/cutover.json" ||
+    fail "SAP's prices could not be added to the extract at the cutover"
+  say "SAP's extract at the cutover holds sales organization 3000's prices:"
+  jq -r '(.A004 + .A005 + .A305)[] as $a | (.KONP[] | select(.KNUMH == $a.KNUMH)) as $p
+    | "     \($a.KNUMH) \($a.KSCHL) material \($a.MATNR | ltrimstr("000000000000")) \(if $a.KUNNR then "customer \($a.KUNNR)" else "every customer" end)\(if $a.KFRST then " KFRST \($a.KFRST)" else "" end): KRECH \($p.KRECH) \($p.KBETR) \($p.KONWA)\(if $p.KMEIN != "" then " per \($p.KPEIN) \($p.KMEIN)" else "" end), valid \($a.DATAB) to \($a.DATBI)"' \
+    "$WORK/data/cutover.json"
+}
+
+# migrated_prices shows the prices the go-live run took over (V277): one
+# price batch of origin sap, whose records listSalesPrices lists by batch,
+# and the records held back as warnings.
+migrated_prices() {
+  local run batch
+  run=$(sed -n 's/^Migration run \([0-9a-f-]*\): .*/\1/p' "$WORK/golive.out")
+  say "The prices came over in one price batch of company $CC, its records audited and published one by one (V276):"
+  api 200 '.report.price_batches[] | "price batch \(.batch_id | .[0:8])... of company \(.company_code): \(.records) records"' getMigrationRun -p "id=$run"
+  expect "the run's price batches" "$(field '[.report.price_batches[] | "\(.company_code) \(.records)"] | join(", ")')" "$CC 3"
+  expect "the prices loaded" "$(field '.report.loaded.prices')" 3
+  batch=$(field '.report.price_batches[0].batch_id')
+  say "Held back, each with its reasons, for Maple to record by hand or fix in SAP before the cutover:"
+  jq -r '.report.quality[] | select(.table | test("^A(004|005|305)$")) | "     [\(.severity)] \(.table) \(.key): \(.message)"' "$WORK/last.json"
+  expect "the prices held back" "$(field '[.report.quality[] | select(.table | test("^A(004|005|305)$")) | .key] | sort | join(" ")')" \
+    "0000100004 0000100005 0000100006 0000100007"
+  say "The batch's records, by the number each material was migrated as:"
+  api 200 '.items[] | "  \(.item_key) \(.customer_name // "every customer"): \(.condition_type) \(.kind) \(if .unit_price then "\(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit)" else "\(.percent) percent" end), valid from \(.valid_from)"' \
+    listSalesPrices -p "legal_entity_id=$LE" -p "batch_id=$batch"
+  expect "the records taken over" "$(field '[.items[] | "\(.condition_type) \(.unit_price.amount // .percent) \(.price_unit // "-")"] | sort | join(", ")')" \
+    "K007 3 -, PR00 1350.00 10, PR00 149.00 1"
 }
 
 # migrated_grir shows the GR/IR position SAP held open for an order item it
@@ -5894,9 +6033,11 @@ step_uae() {
   say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
   say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md). 2026.14 adds the tax invoice of an advance (step 178),"
   say "unsigned too (A005, packs/ae/TAX-PENDING-A005.md), and 2026.15 how the audit file lists a purchase line without a"
-  say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md)."
+  say "tax code (step 179), unsigned too (A013, packs/ae/TAX-PENDING-A013.md), 2026.16 the tax of a payment difference"
+  say "written off by its reason's kind, unsigned too (V012, packs/ae/TAX-PENDING-V012.md), and 2026.17 the tax date rule"
+  say "of a billing document (step 205), unsigned too (V294, packs/ae/TAX-PENDING-V294.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false, 2026.14 10 false, 2026.15 10 false, 2026.16 10 false, 2026.17 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -9902,9 +10043,10 @@ step_price_list() {
     getQuotation -p "id=$quotation"
   expect "the item priced before" "$(field '.items[0] | "\(.unit_price.amount) \(.net_amount.amount)"')" "12.50 3125.00"
   say "Maple now gives Northwind a discount. Discounts need a pricing procedure (ADR-0067 §11): the condition types"
-  say "and the order they apply in are the tenant's configuration, and none is shipped. Ada proposes a price, PR00,"
-  say "and a customer discount, K007, a percentage of the value before it. They post nothing, so the change is"
-  say "tier 2, approved by the process owner:"
+  say "and the order they apply in are the tenant's configuration, and none is shipped. Maple's types came over with"
+  say "SAP's prices at go-live (step 3): PR00, a price, and K007, a customer discount, a percentage of the value"
+  say "before it. Ada proposes the order they apply in. It posts nothing, so the change is tier 2, approved by the"
+  say "process owner:"
   as ada
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
@@ -9916,7 +10058,7 @@ step_price_list() {
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 2
-  expect "the pricing settings among the changes" "$(field '[.items[] | select(.path | startswith("pricing."))] | length')" 4
+  expect "the pricing settings among the changes, the procedure's two steps" "$(field '[.items[] | select(.path | startswith("pricing."))] | length')" 2
   request=$(field .workflow_request_id)
   approve priya "$request" "The pricing procedure, as agreed with sales"
   as ada
@@ -13978,9 +14120,12 @@ month_first() {
 # entered with the offer's payment and is corrected before activation;
 # the active contract's cost center is corrected after the run, and a
 # correction of its payment is refused (V092, lease_draft_corrected and
-# lease_active_corrected).
+# lease_active_corrected). The contract's payments are posted by the lease
+# run (V102, ADR-0073 §13): the run posts the payment due on the
+# commencement date as Tyrell's open item, due that day, which the payment
+# run of step 101, for what is due within 30 days, pays.
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation and the first payment as Tyrell's open item; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account; a market rent review from the next interval reassessed, the liability remeasured, the asset adjusted and the schedule's version 2 read"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -13994,16 +14139,17 @@ step_lease() {
   start=$(month_first "$TODAY" 0)
   say "Maple leases a floor of office space from Tyrell for three years from $start, at 5,000.00 CAD a month,"
   say "paid at the start of each month. Lena decides that the contract is a lease, its term and its discount rate,"
-  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). She types the payment"
-  say "from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
+  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). Tyrell sends no invoice"
+  say "for the rent, so the lease run posts each payment due to Tyrell's account (payment_posting run, ADR-0073 §13)."
+  say "She types the payment from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
   body="{\"legal_entity_id\": \"$LE\", \"lessor_id\": \"$supplier\", \"commencement_date\": \"$start\", \"term_months\": 36,
     \"payment_amount\": {\"amount\": \"5500.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
-    \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\"}"
+    \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\", \"payment_posting\": \"run\"}"
   api 201 '"lease contract \(.document_number) of \(.company_code) \(.company_name) with \(.lessor_number) \(.lessor_name): \(.status), from \(.commencement_date) to \(.end_date), \(.term_months) months, \(.payment_amount.amount) \(.payment_amount.currency) \(.payment_frequency) in \(.payment_timing), \(.annual_discount_rate_percent) percent, cost center \(.cost_center_code); \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
     createLeaseContract -body "$body"
   contract=$(field .id)
   number=$(field .document_number)
-  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount)"')" "draft 1 198000.00"
+  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount) \(.payment_posting)"')" "draft 1 198000.00 run"
   lease_draft_corrected "$contract"
   expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 2 $supplier CC-1100"
   expect "the term's last day" "$(field .end_date)" "$(date_add "$(month_first "$TODAY" 36)" -1)"
@@ -14045,7 +14191,7 @@ step_lease() {
     "$(field "[(.totals.depreciation | $cents) == (.right_of_use_asset | $cents), (.totals.interest | $cents) == (.totals.payments | $cents) - (.right_of_use_asset | $cents)] | map(tostring) | join(\" \")")" "true true"
   say "Lena activates the contract at the version she read. One entry dated the commencement date debits the"
   say "right-of-use asset (1660) and credits the lease liability (2650) with $rou CAD: the liability and the payment due"
-  say "that day, which the liability holds until Tyrell's invoice for it is posted (ADR-0073 §7)."
+  say "that day, which the liability holds until the lease run posts it to Tyrell's account (ADR-0073 §7, §13)."
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   api 200 '"lease contract \(.document_number): \(.status), version \(.version), lease liability \(.lease_liability.amount), right-of-use asset \(.right_of_use_asset.amount) \(.right_of_use_asset.currency), journal entry \(.journal_entry_number)"' \
     activateLeaseContract -p "id=$contract" -if-match "$ETAG"
@@ -14071,6 +14217,7 @@ step_lease() {
   lease_run "$contract" "$number" "$year" "$period"
   lease_active_corrected "$contract"
   lease_split "$contract" "$number"
+  lease_modified "$contract" "$number"
   LEASE_CONTRACT=$contract
   passed
 }
@@ -14125,10 +14272,10 @@ lease_active_corrected() {
 # non-current. The contract's liability is its schedule's first closing
 # liability, its non-current part the closing liability twelve months
 # later (line 13), its current part the rest, exactly. It reconciles to
-# the lease liability account 2650: the activation's and the run's
-# credits are the account's balance, and the difference is the payment
-# due on the commencement date, whose invoice from Tyrell is not posted
-# against the account in the story.
+# the lease liability account 2650 without a difference: the activation's
+# and the run's credits less the payment due on the commencement date,
+# which the run debited as Tyrell's open item (V102), are the account's
+# balance.
 lease_split() {
   local contract=$1 number=$2 key cents='(.amount | sub("\\."; "") | tonumber)' credit
   QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
@@ -14136,7 +14283,7 @@ lease_split() {
   local liability non_current
   liability=$(field .lines[0].closing_liability.amount)
   non_current=$(field .lines[12].closing_liability.amount)
-  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents)")
+  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents) - (.lines[0].payment | $cents)")
   say "At the period's end, $key, Lena reads Maple's lease liability split for the balance sheet (ADR-0073 §11): what is"
   say "due within twelve months is current (IAS 1.69(c)), the rest non-current; lease liabilities stand apart from other"
   say "liabilities (IFRS 16.47(b)). Nothing is posted; the split is read from the stored schedule and reconciled to 2650:"
@@ -14148,13 +14295,75 @@ lease_split() {
     "$(field "[(.items[0], .totals) | (.current | $cents) + (.non_current | $cents) == (.liability | $cents)] | map(tostring) | join(\" \")")" "true true"
   expect "the totals: the one contract's" "$(field '"\(.totals.liability.amount) \(.totals.non_current.amount) \(.totals.interest_not_posted.amount)"')" \
     "$liability $non_current 0.00"
-  say "The account holds the activation's and the run's credits; it differs from the split by the 5,000.00 due on the"
-  say "commencement date, which the liability holds until Tyrell's invoice for it is posted against 2650:"
-  expect "the account's balance: the right-of-use amount and the first interest, to the cent" \
+  say "The account holds the activation's and the run's credits less the 5,000.00 due on the commencement date, which the"
+  say "run posted to Tyrell's account; it agrees with the split:"
+  expect "the account's balance: the right-of-use amount and the first interest less the first payment, to the cent" \
     "$(field "[.reconciliation.account_number, (.reconciliation.account_balance | $cents)] | map(tostring) | join(\" \")")" "2650 $credit"
   expect "the reconciliation: balance less the split as posted is the payment due" \
     "$(field "[(.reconciliation.account_balance | $cents) - (.reconciliation.posted_liability | $cents) == (.reconciliation.difference | $cents), .reconciliation.difference.amount] | map(tostring) | join(\" \")")" \
-    "true 5000.00"
+    "true 0.00"
+}
+
+# lease_modified CONTRACT NUMBER is V093's and V105's part of step_lease
+# (ADR-0073 §12; IFRS 16.42(b), 43, 39): the lease has a market rent
+# review; today Tyrell's review raises the rent to 5,250.00 CAD from the
+# next payment interval, the second. Lena enters it as a reassessment of
+# the payments at the unchanged 6 percent. The liability at the start of
+# line 2 is remeasured from the revised payments, the right-of-use asset
+# takes the difference, and one entry dated today (the agreement's day)
+# posts it; the schedule's version 2 keeps line 1, which the run posted, as
+# it was. A change from mid-interval and another rate on a reassessment of
+# the payments are refused naming their fields. The split at the period's
+# end then reads the remeasured liability.
+lease_modified() {
+  local contract=$1 number=$2 from key old_opening liability delta entry body cents='(.amount | sub("\\."; "") | tonumber)'
+  QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
+  from=$(field .lines[1].period_start)
+  key=$(field .lines[0].period_end)
+  old_opening=$(field .lines[1].opening_liability.amount)
+  say "Tyrell's market rent review raises the rent to 5,250.00 CAD a month from $from, the second payment. Lena enters it"
+  say "today as a reassessment of the payments (IFRS 16.42(b)): the discount rate stays 6 percent (IFRS 16.43). A change"
+  say "applies from the first day of an interval no run posted, and a reassessment of the payments keeps the rate:"
+  body="{\"kind\": \"reassessment\", \"effective_date\": \"$TODAY\", \"changes_from\": \"$from\",
+    \"payment_amount\": {\"amount\": \"5250.00\", \"currency\": \"CAD\"}, \"reason\": \"Market rent review under clause 4 of the lease.\"}"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  refused 422 leases.changes_not_from_interval_start createLeaseModification -p "id=$contract" -if-match "$ETAG" \
+    -body "$(jq -c --arg d "$(date_add "$from" 1)" '.changes_from = $d' <<<"$body")"
+  expect "the field refused" "$(field '.errors[0].field')" changes_from
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  refused 422 leases.rate_unchanged_on_reassessment createLeaseModification -p "id=$contract" -if-match "$ETAG" \
+    -body "$(jq -c '.annual_discount_rate_percent = "7"' <<<"$body")"
+  expect "the field refused" "$(field '.errors[0].field')" annual_discount_rate_percent
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  say "Entered as it is, the liability at $from is remeasured from the revised payments and the right-of-use asset"
+  say "takes the difference (IFRS 16.39); one entry dated today posts it, and the schedule gets its version 2:"
+  api 201 '"lease contract \(.document_number) \(.kind) agreed \(.effective_date), from line \(.first_line_no) (\(.changes_from)): payment \(.payment_before.amount) to \(.payment_after.amount), liability \(.liability_before.amount) to \(.liability_after.amount), right-of-use \(.right_of_use_before.amount) to \(.right_of_use_after.amount), profit or loss \(.profit_or_loss.amount) \(.currency); schedule version \(.schedule_version), journal entry \(.journal_entry_number)"' \
+    createLeaseModification -p "id=$contract" -if-match "$ETAG" -body "$body"
+  expect "the modification" "$(field '"\(.kind) \(.first_line_no) \(.schedule_version) \(.contract_version) \(.liability_before.amount) \(.profit_or_loss.amount)"')" \
+    "reassessment 2 2 5 $old_opening 0.00"
+  liability=$(field .liability_after.amount)
+  delta=$(field "(.liability_after | $cents) - (.liability_before | $cents)")
+  expect "the asset moved by the liability's change" "$(field "[(.right_of_use_after | $cents) - (.right_of_use_before | $cents) == $delta, $delta > 0] | map(tostring) | join(\" \")")" "true true"
+  entry=$(field .journal_entry_id)
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  expect "the entry: dated today, 1660 debited and 2650 credited by the change" \
+    "$(field "[.posting_date, .source_context, ([.lines[] | select(.account_id == \"$(account 1660)\") | .amount | $cents] | add), ([.lines[] | select(.account_id == \"$(account 2650)\") | .amount | $cents] | add)] | map(tostring) | join(\" \")")" \
+    "$TODAY leases $delta -$delta"
+  say "The schedule's version 2 keeps the posted first line and starts the second from the remeasured liability:"
+  api 200 '"schedule of \(.document_number), version \(.schedule_version)", (.lines[0, 1, 35] | "  line \(.line_no) from \(.period_start): opening \(.opening_liability.amount), payment \(.payment.amount), interest \(.interest.amount), closing \(.closing_liability.amount)")' \
+    getLeaseSchedule -p "id=$contract"
+  expect "the new version: line 2's opening and payment, the last line closing at zero" \
+    "$(field '"\(.schedule_version) \(.lines[1].opening_liability.amount) \(.lines[1].payment.amount) \(.lines[35].closing_liability.amount) \(.lines[35].right_of_use_closing.amount)"')" \
+    "2 $liability 5250.00 0.00 0.00"
+  QUIET=1 api 200 '' listLeaseModifications -p "id=$contract"
+  expect "the contract's modifications" "$(field '[.items[] | "\(.schedule_version) \(.kind) \(.changes_from)"] | join(", ")')" "2 reassessment $from"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract: version, schedule version, payment from line 2" "$(field '"\(.version) \(.schedule_version) \(.payment_amount.amount) \(.payments[1].amount.amount)"')" \
+    "5 2 5250.00 5250.00"
+  say "At the period's end the split reads the remeasured liability, still reconciled to 2650:"
+  QUIET=1 api 200 '' getLeaseLiabilitySplit -p "legal_entity_id=$LE" -p "key_date=$key"
+  expect "the split's liability: the remeasured one, and no difference in the reconciliation" \
+    "$(field '"\([.items[] | select(.document_number == "'"$number"'") | .liability.amount] | join(" ")) \(.reconciliation.difference.amount)"')" "$liability 0.00"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease
@@ -14164,19 +14373,23 @@ lease_split() {
 # one entry dated that day, its interest debited to 6720 and credited to
 # the lease liability (2650), its depreciation debited to 6730 and
 # credited to accumulated depreciation (1669), the expenses on the
-# contract's cost center. The lease payment is not posted by the run. A
-# second run of the period is refused.
+# contract's cost center. The contract's payments are posted by the run
+# (V102, ADR-0073 §13): the payment due on the commencement date is posted
+# as Tyrell's open item, one entry of type KR dated that day debiting the
+# liability, due that day; the contract's payment 1 names the run and the
+# entry. A second run of the period is refused.
 lease_run() {
   local contract=$1 number=$2 year=$3 period=$4 run interest depreciation entry body
   say "At the end of the period Lena runs lease accounting for Maple and period $period of $year (ADR-0073 §9). For each active"
   say "contract the run posts the stored schedule lines whose interval ends by the period's last day, here the first:"
   say "its interest against the lease liability (2650) and its depreciation against accumulated depreciation (1669), the"
-  say "expenses (6720, 6730) on the contract's cost center. Tyrell's invoice for the payment is posted by a person:"
+  say "expenses (6720, 6730) on the contract's cost center. The contract's payments are posted by the run: the payment due"
+  say "on the commencement date is posted to Tyrell's account as an open item due that day, the liability debited (ADR-0073 §13):"
   QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
   interest=$(field .lines[0].interest.amount)
   depreciation=$(field .lines[0].depreciation.amount)
   body="{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $year, \"fiscal_period\": $period}"
-  api 201 '"lease run of \(.company_code) \(.company_name) for \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.contract_count) contracts read, \(.posting_count) posted; interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount) \(.currency)", (.postings[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name) on \(.cost_center_code): lines \(.first_line_no) to \(.last_line_no), interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), journal entry \(.journal_entry_number)")' \
+  api 201 '"lease run of \(.company_code) \(.company_name) for \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.contract_count) contracts read, \(.posting_count) posted; interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), payments \(.payment_amount.amount) \(.currency)", (.postings[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name) on \(.cost_center_code): lines \(.first_line_no) to \(.last_line_no), interest \(.interest_amount.amount), depreciation \(.depreciation_amount.amount), journal entry \(.journal_entry_number)"), (.payments[] | "  lease contract \(.document_number) \(.lessor_number) \(.lessor_name): payments \(.first_payment_no) to \(.last_payment_no), \(.payment_amount.amount) \(.payment_amount.currency) dated \(.posting_date), journal entry \(.journal_entry_number)")' \
     createLeaseRun -body "$body"
   run=$(field .id)
   expect "the run's period, contracts read and posted" "$(field '"\(.fiscal_year)/\(.fiscal_period) \(.contract_count) \(.posting_count) \(.currency)"')" "$year/$period 1 1 CAD"
@@ -14193,12 +14406,41 @@ lease_run() {
     "$(field "[.lines[] | select(.account_id == \"$(account 6730)\" or .account_id == \"$(account 1669)\") | .amount.amount] | sort | join(\" \")")" \
     "$(printf '%s\n' "$depreciation" "-$depreciation" | sort | paste -sd' ' -)"
   expect "the entry's four lines" "$(field '.lines | length')" 4
+  lease_run_payment "$contract" "$number" "$run"
   say "The run is read back and listed; one run per company and period, so a second is refused:"
   QUIET=1 api 200 '' getLeaseRun -p "id=$run"
-  expect "the run read back" "$(field '"\(.id) \(.posting_count) \(.postings | length)"')" "$run 1 1"
+  expect "the run read back" "$(field '"\(.id) \(.posting_count) \(.postings | length) \(.payment_count) \(.payments | length)"')" "$run 1 1 1 1"
   api 200 '.items[] | "  \(.company_code) \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.posting_count) of \(.contract_count) contracts posted"' \
     listLeaseRuns -p "legal_entity_id=$LE"
   refused 409 leases.run_exists createLeaseRun -body "$body"
+}
+
+# lease_run_payment CONTRACT NUMBER RUN is V102's part of step_lease
+# (ADR-0073 §13), read from the run's answer in last.json: the run posted
+# the contract's first payment, due on the commencement date, as one entry
+# of type KR dated that day, 5,000.00 debited to the lease liability (2650)
+# and credited to Tyrell's account; Tyrell's open item is due that day, and
+# the contract's payment 1 names the run and the entry, payment 2 nothing.
+lease_run_payment() {
+  local contract=$1 number=$2 run=$3 start entry
+  QUIET=1 api 200 '' getLeaseRun -p "id=$run"
+  expect "the run's payments: one contract's, the first payment" \
+    "$(field '"\(.payment_count) \(.payment_amount.amount) \(.payments[0].document_number) \(.payments[0].first_payment_no) \(.payments[0].last_payment_no)"')" "1 5000.00 $number 1 1"
+  start=$(field '.payments[0].posting_date')
+  entry=$(field '.payments[0].journal_entry_id')
+  api 200 '"journal entry \(.document_number), \(.document_type), source \(.source_context), posted \(.posting_date), reference \(.reference)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
+    getJournalEntry -p "id=$entry"
+  expect "the payment entry: type, source, reference and date" "$(field '"\(.document_type) \(.source_context) \(.reference) \(.posting_date)"')" "KR leases $number $start"
+  expect "the lease liability debited by the payment" "$(field "[.lines[] | select(.account_id == \"$(account 2650)\") | .amount.amount] | join(\" \")")" "5000.00"
+  say "Tyrell's open item from the run is due on the payment's date, so a payment run takes it as any supplier's item"
+  say "(step 101's run, for what is due within 30 days, pays it with the cleaning invoice):"
+  api 200 ".items[] | select(.journal_entry_id == \"$entry\") | \"  open item of Tyrell: \\(.amount.amount) \\(.amount.currency), due \\(.payment_terms.net_due_date)\"" \
+    listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$SUPPLIER" -p "due_date_to=$start" -p page_size=500
+  expect "Tyrell's item from the run and its due date" \
+    "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | \"\\(.amount.amount) \\(.payment_terms.net_due_date)\"] | join(\", \")")" "-5000.00 $start"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract's payments 1 and 2: posted by the run, not yet" \
+    "$(field '"\(.payments[0].posting.lease_run_id) \(.payments[0].posting.journal_entry_id) \(.payments[1].posting // "none")"')" "$run $entry none"
 }
 
 # step_expense_report is T87a (ADR-0074): Ada gives Maple two expense
@@ -14217,12 +14459,16 @@ step_expense_report() {
   local base cr request ap employee center day report number tag entry run etag due
   as ada
   say "Maple reimburses its people's travel. Ada proposes two expense types for $CC (ADR-0074): travel on 6000"
-  say "and lodging on 6100. What a type posts to is posting-related (tier 3):"
+  say "and lodging on 6100. What a type posts to is posting-related (tier 3). With them go the approval tiers of the"
+  say "reports employees will submit themselves (step 203): up to CAD 50.00 approved at once, above it by the"
+  say "purchasing manager:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq --arg cc "$CC" --argjson base "$base" '{title: "Expense types", rationale: "Employees'"'"' expense reports (T87a)", base_version: $base,
     proposed: (.items[0].document | .companies |= map(if .code == $cc then .expense_types = [{code: "TRAVEL", name: "Travel", account: "6000"},
-      {code: "LODGING", name: "Lodging", account: "6100"}] else . end))}' "$WORK/last.json" >"$WORK/expense_types.json"
+      {code: "LODGING", name: "Lodging", account: "6100"}]
+      | .expense_approval_tiers = [{up_to: "50.00", steps: []}, {steps: [{role: "Z_PURCH_MGR", approvals: 1}]}] else . end))}' \
+    "$WORK/last.json" >"$WORK/expense_types.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @expense_types.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -17437,8 +17683,10 @@ as_at_query() {
 # is received naming a new batch, which the receipt creates with its
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
+# Last (V376), ten brackets bought above the moving price go back naming
+# their goods receipt, at its value (stock_receipt_named_return).
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377); ten brackets bought above the moving price returned naming their goods receipt, at its value, the valuation as it was after (V376)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17513,8 +17761,60 @@ step_stock_receipt() {
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
   stock_receipt_tolerances
+  stock_receipt_completed_by_hand
   stock_receipt_inspection
+  stock_receipt_named_return
   passed
+}
+
+# stock_receipt_named_return is step_stock_receipt's return naming its
+# goods receipt (V376, ADR-0082 As built V376): Ben orders ten brackets
+# from Tyrell at 3.00, above the bracket's moving price; four go back
+# naming the receipt, out of the main store at the receipt's 12.00 rather
+# than at the stock's moving price, GR/IR debited the same, no price
+# difference; the receipt is not reversed while they are out; the other
+# six go back too, the two returns taking back exactly the receipt's
+# 30.00, so the bracket's valuation is as it was before the order.
+stock_receipt_named_return() {
+  local po gr before
+  as ben
+  before=$(valuation "$MATERIAL")
+  say "Ben orders ten brackets from Tyrell's new shop at 3.00 CAD, above the bracket's moving price, and receives them:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\",
+      \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [{\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\",
+      \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets from the new shop"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number)"' postGoodsReceipt \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  gr=$(field .id)
+  named_return() { # quantity: a return of the order's item naming the receipt's item 1
+    printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "movement_type": "122", "reason": "Out of tolerance", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "%s", "unit": "EA"}, "returned_receipt": {"goods_receipt_id": "%s", "item_no": 1}}]}' \
+      "$LE" "$TODAY" "$TODAY" "$po" "$1" "$gr"
+  }
+  say "Four are out of tolerance. Ben returns them naming the goods receipt they came in on (V376): they leave the main"
+  say "store at what that receipt valued them at, 3.00 each, not at the moving price, so GR/IR's debit at the order"
+  say "price leaves no price difference and the moving price follows:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) of goods receipt \(.returned_receipt.document_number) item \(.returned_receipt.item_no)")' \
+    postGoodsReceipt -body "$(named_return 4)"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.quantity.value) worth \(.amount.amount), price difference \(.price_difference.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-4/-12.00/0.00"
+  say "The receipt is not reversed while goods that went back against it are out:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$gr"
+  refused 409 procurement.goods_receipt_returned reverseGoodsReceipt -p "id=$gr" -if-match "$ETAG" -body '{}'
+  say "The other six fail too and go back the same way: the two returns take back exactly the receipt's 30.00, so the"
+  say "bracket's valuation is what it was before the order:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)"' postGoodsReceipt -body "$(named_return 6)"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the second named return's value" "$(field '[.lines[] | "\(.quantity.value)/\(.amount.amount)/\(.price_difference.amount)"] | join(" ")')" "-6/-18.00/0.00"
+  expect "the bracket's valuation after both" "$(valuation "$MATERIAL")" "$before"
 }
 
 # stock_receipt_quality_return is stock_receipt_inspection's return out of
@@ -17663,6 +17963,41 @@ stock_receipt_tolerances() {
   refused 409 procurement.over_delivery postGoodsReceipt -body "$(tape_receipt 1)"
   QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
   expect "the tape received" "$(field '"\(.items[0].received_quantity.value) \(.items[0].open_quantity.value) \(.items[0].delivery_completed)"')" "22 0 true"
+}
+
+# stock_receipt_completed_by_hand is step_stock_receipt's delivery
+# completed indicator set by hand (V381): Tyrell will deliver only 6 of
+# an item's 10 boxes of labels, beyond its tolerance of 0, so Ben sets it
+# delivery completed: nothing of it is open and the order, still
+# released, is delivered completely; taken off, its 4 are open again.
+stock_receipt_completed_by_hand() {
+  local po
+  as ben
+  say "Ben orders 10 boxes of shipping labels at 3.00 CAD from Tyrell (no tolerance), and Tyrell delivers 6:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+      {\"description\": \"Shipping labels, box of 500\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"3.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Shipping labels"
+    as ben
+  fi
+  api 201 '"goods receipt \(.document_number)"' postGoodsReceipt -body "$(printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "6", "unit": "EA"}}]}' \
+    "$LE" "$TODAY" "$TODAY" "$po")"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  expect "the labels after 6" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value)"')" "false 4"
+  say "Tyrell has discontinued the labels: Ben sets the item delivery completed by hand (V381), so nothing more of it is"
+  say "expected and the order, still released for Tyrell's invoice of the 6, is delivered completely:"
+  api 200 '"order \(.document_number): \(.status), delivered completely \(.delivery_completed)", (.items[] | "  item \(.item_no): \(.received_quantity.value) received, \(.open_quantity.value) open, by hand \(.delivery_completed_by_hand)")' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  expect "the labels set by hand" "$(field '"\(.status) \(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "released true 0 true"
+  refused 409 procurement.delivery_completed_unchanged setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": true}'
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  say "Tyrell finds stock after all: Ben takes the setting off, and the 4 are open again:"
+  api 200 '"  item \(.items[0].item_no): \(.items[0].open_quantity.value) open, delivered completely \(.items[0].delivery_completed)"' \
+    setPurchaseOrderItemDeliveryCompleted -p "id=$po" -p "item_no=1" -if-match "$ETAG" -body '{"delivery_completed": false}'
+  expect "the labels taken off" "$(field '"\(.delivery_completed) \(.items[0].open_quantity.value) \(.items[0].delivery_completed_by_hand)"')" "false 4 false"
 }
 
 # supplier_return is a request returning n brackets of the order's item 1
@@ -17831,7 +18166,8 @@ step_debit_memo() {
 # step_debit_memo's debit memo, entered twice by mistake (SAP's FB08):
 # the DD reversal turns its entry's signs on its own posting date and
 # clears its item against the reversal's, so neither is Northwind's open
-# item; a second reversal and an invoice's are refused. Maple invoices
+# item; a second reversal, and an invoice's that a credit memo names, are
+# refused. Maple invoices
 # Northwind CAD 210.00 and credits it in full by mistake, naming the
 # wrong invoice; a second credit of CAD 50.00 is refused by the invoice's
 # limit. With today's period closed for a moment (Ada), the credit memo's
@@ -17858,10 +18194,11 @@ step_memo_reversal() {
   say "The memo's item is cleared against the reversal's; neither is Northwind's open item:"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
   expect "the memo and its reversal open" "$(field "[.items[] | select(.journal_entry_id == \"$DEBIT_MEMO_ENTRY\" or .journal_entry_id == \"$reversal\")] | length")" 0
-  say "A reversed memo is not reversed again, and an invoice is not reversed: a credit memo corrects it:"
+  say "A reversed memo is not reversed again, and an invoice a posted credit memo names is not reversed (V001): the"
+  say "memo is reversed first:"
   refused 409 receivables.invalid_status reverseCustomerInvoice -p "id=$DEBIT_MEMO" -if-match '"3"' -body '{"reason": "Again."}'
   QUIET=1 api 200 '' getCustomerInvoice -p "id=$CREDITED_INVOICE"
-  refused 409 receivables.invoice_not_reversible reverseCustomerInvoice -p "id=$CREDITED_INVOICE" -if-match "$ETAG" -body '{"reason": "Wrong price."}'
+  refused 409 receivables.invoice_has_corrections reverseCustomerInvoice -p "id=$CREDITED_INVOICE" -if-match "$ETAG" -body '{"reason": "Wrong price."}'
   say "Maple invoices Northwind CAD 200.00 and 5% GST for a training day. Ruth credits it in full, meaning another"
   say "invoice:"
   item="{\"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"@NET@\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
@@ -18060,6 +18397,280 @@ step_price_groups() {
     -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$contoso\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [$bracket]}"
   expect "Contoso's conditions in 02" "$(field '[.items[0].conditions[] | "\(.condition_type) \(.access) \(.amount.amount)"] | join(", ")')" \
     "PR00 general 1325.00"
+  passed
+}
+
+# step_fixed_amounts is V265 (ADR-0067 As built V265): Ada adds a fixed
+# discount, KF00, and a handling fee, ZHND, to Maple's pricing procedure
+# through a governed change; Paula records the flange's general price,
+# Northwind's fixed discount of 25.00 CAD and a general handling fee of
+# 7.50 CAD on it; a fixed amount with a percent, and one of nothing, are
+# refused naming the field. Sally's quotations to Northwind for 10 and
+# for 40 flanges take the discount and the fee once each, whatever the
+# quantity; Contoso's takes the fee alone.
+step_fixed_amounts() {
+  heading "Step 181 — Fixed-amount conditions: a fixed discount and a flat handling fee in the pricing procedure, recorded for an item key and taken off or added once per item whatever its quantity; a fixed amount with a percent or of nothing refused"
+  local customer=$CUSTOMER contoso sales until base cr fixed conditions flange
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ada
+  say "Maple gives Northwind 25.00 CAD off every flange item and charges every customer a handling fee of 7.50 CAD"
+  say "an item. A fixed amount is a condition type of kind discount_amount or surcharge_amount (V265; SAP's"
+  say "calculation type fixed amount, from memory); Ada adds both to the procedure after the customer discount:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Fixed amounts\", rationale: \"A fixed discount and a handling fee (V265)\", base_version: $base,
+    proposed: (.items[0].document | .pricing.condition_types += [{code: \"KF00\", name: \"Fixed discount\", kind: \"discount_amount\"},
+      {code: \"ZHND\", name: \"Handling fee\", kind: \"surcharge_amount\"}] | .pricing.procedure += [{condition_type: \"KF00\"}, {condition_type: \"ZHND\"}])}" \
+    "$WORK/last.json" >"$WORK/fixed_amounts.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @fixed_amounts.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Fixed amounts, as agreed with sales"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as paula
+  say "Paula records the flange's price, 40.00 CAD each, Northwind's fixed discount and the general handling fee:"
+  api 201 '"price of \(.item_key) for every customer: \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"FLANGE-M12\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"40.00\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  fixed="{\"legal_entity_id\": \"$LE\", \"item_key\": \"FLANGE-M12\", \"customer_id\": \"$customer\", \"condition_type\": \"KF00\", \"amount\": {\"amount\": \"25.00\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  api 201 '"\(.kind) \(.condition_type) on \(.item_key) for \(.customer_number) \(.customer_name): \(.amount.amount) \(.amount.currency)"' \
+    createSalesPrice -body "$fixed"
+  expect "the fixed discount" "$(field '"\(.kind) \(.amount.amount) \(.amount.currency) \(.unit // "no unit") \(.percent // "no percent")"')" \
+    "discount_amount 25.00 CAD no unit no percent"
+  api 201 '"\(.kind) \(.condition_type) on \(.item_key) for every customer: \(.amount.amount) \(.amount.currency)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"FLANGE-M12\", \"condition_type\": \"ZHND\", \"amount\": {\"amount\": \"7.50\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  expect "the handling fee" "$(field '"\(.kind) \(.amount.amount)"')" "surcharge_amount 7.50"
+  say "A fixed amount gives an amount and nothing of a discount, and more than nothing; each is refused naming the field:"
+  refused 422 sales.price_or_percent createSalesPrice -body "${fixed/\"valid_from\"/\"percent\": \"5\", \"valid_from\"}"
+  expect "the field refused" "$(field '.errors[0].field')" "percent"
+  refused 422 sales.amount_not_positive createSalesPrice -body "${fixed/25.00/0.00}"
+  expect "the field refused" "$(field '.errors[0].field')" "amount.amount"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Contoso
+  contoso=$(field '.items[0].id')
+  as sally
+  sales=$(account 4000)
+  until=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 30 * 86400 | strftime("%Y-%m-%d")')
+  flange="{\"item_key\": \"FLANGE-M12\", \"description\": \"Flange M12\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
+  conditions='"quotation \(.document_number) to \(.customer_number) \(.customer_name): net \(.net_amount.amount) \(.net_amount.currency)", (.items[0].conditions[] | "  \(.condition_type) \(.name): \(if .kind == "price" then "\(.unit_price.amount) per \(.price_unit)" elif .fixed_amount then "\(.fixed_amount.amount) fixed" else "\(.percent) percent" end) = \(.amount.amount)")'
+  say "Sally quotes Northwind 10 flanges: 400.00, less its 25.00, plus the fee of 7.50, 382.50:"
+  api 201 "$conditions" createQuotation \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [$flange]}"
+  expect "the conditions" "$(field '[.items[0].conditions[] | "\(.condition_type) \(.kind) \(.amount.amount)"] | join(", ")')" \
+    "PR00 price 400.00, KF00 discount_amount -25.00, ZHND surcharge_amount 7.50"
+  expect "the item's net value" "$(field '"\(.items[0].net_amount.amount) \(.net_amount.currency)"')" "382.50 CAD"
+  say "Forty flanges take the same amounts once: 1600.00 less 25.00 plus 7.50, 1582.50:"
+  api 201 "$conditions" createQuotation \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${flange/\"10\"/\"40\"}]}"
+  expect "the amounts whatever the quantity" "$(field '[.items[0].conditions[] | .amount.amount] | join(", ")')" "1600.00, -25.00, 7.50"
+  say "Contoso has no fixed discount of its own: its 10 flanges take the fee alone, 407.50:"
+  api 201 "$conditions" createQuotation \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$contoso\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [$flange]}"
+  expect "Contoso's conditions" "$(field '[.items[0].conditions[] | "\(.condition_type) \(.amount.amount)"] | join(", ")')" "PR00 400.00, ZHND 7.50"
+  expect "Contoso's net value" "$(field '.items[0].net_amount.amount')" "407.50"
+  passed
+}
+
+# step_header_conditions is V266 (ADR-0067 As built V266): Ada adds two
+# header condition types after the item steps, an order discount as a
+# percentage and an order allowance as an amount; Paula prices a gasket.
+# Sally quotes Northwind 10 flanges (382.50 after step 181's conditions)
+# and 5 gaskets (60.00) with 2% off the order and an allowance of 50.00:
+# each item takes 2% of its value (7.65, 1.20) and the allowance is shared
+# by the values left (374.85 : 58.80), 43.22 and 6.78, which add up to
+# 50.00 exactly; the net value is 383.65. A percentage of 100 is refused
+# naming the field. The order from the quotation takes its header
+# conditions.
+step_header_conditions() {
+  heading "Step 182 — Header conditions: an order discount and an order allowance entered on a quotation, applied to its items, the allowance shared out by their values to the cent, and taken by the order made from it"
+  local customer=$CUSTOMER sales until base cr quotation body
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ada
+  say "Maple's sales clerks give a customer a discount on a whole order, a percentage or an amount. Header condition"
+  say "types (V266) have no price records: their rate is entered on the document and applied to its items. Ada adds"
+  say "two after the item steps:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Header conditions\", rationale: \"Order discounts on quotations and orders (V266)\", base_version: $base,
+    proposed: (.items[0].document | .pricing.condition_types += [{code: \"HD01\", name: \"Order discount\", kind: \"discount_percent\", header: true},
+      {code: \"HD02\", name: \"Order allowance\", kind: \"discount_amount\", header: true}] | .pricing.procedure += [{condition_type: \"HD01\"}, {condition_type: \"HD02\"}])}" \
+    "$WORK/last.json" >"$WORK/header_conditions.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @header_conditions.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Order discounts, as agreed with sales"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as paula
+  say "Paula prices a gasket at 12.00 CAD:"
+  api 201 '"price of \(.item_key) for every customer: \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"GASKET-M12\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  as sally
+  sales=$(account 4000)
+  until=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 30 * 86400 | strftime("%Y-%m-%d")')
+  body="{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [
+    {\"item_key\": \"FLANGE-M12\", \"description\": \"Flange M12\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"},
+    {\"item_key\": \"GASKET-M12\", \"description\": \"Gasket M12\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}],
+    \"header_conditions\": [{\"condition_type\": \"HD01\", \"percent\": \"2\"}, {\"condition_type\": \"HD02\", \"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}}]}"
+  say "A percentage of 100 would leave nothing; it is refused naming the field:"
+  refused 422 sales.invalid_percent createQuotation -body "${body/\"percent\": \"2\"/\"percent\": \"100\"}"
+  expect "the field refused" "$(field '.errors[0].field')" "header_conditions[0].percent"
+  say "Sally quotes Northwind 10 flanges and 5 gaskets with 2% off the order and an allowance of 50.00 CAD:"
+  api 201 '"quotation \(.document_number): net \(.net_amount.amount) \(.net_amount.currency)", (.header_conditions[] | "  \(.condition_type) \(.name): \(.percent // .amount.amount) = \(.total.amount)"), (.items[] | "  item \(.item_no) \(.item_key): \([.conditions[] | select(.header) | "\(.condition_type) \(.amount.amount)"] | join(", ")), net \(.net_amount.amount)")' \
+    createQuotation -body "$body"
+  quotation=$(field .id)
+  expect "the items' header conditions" "$(field '[.items[] | [.conditions[] | select(.header) | .amount.amount] | join(" ")] | join(", ")')" \
+    "-7.65 -43.22, -1.20 -6.78"
+  expect "the items' net values" "$(field '[.items[].net_amount.amount] | join(", ")')" "331.63, 52.02"
+  expect "the header conditions' totals" "$(field '[.header_conditions[] | .total.amount] | join(", ")')" "-8.85, -50.00"
+  expect "the net value" "$(field .net_amount.amount)" "383.65"
+  api 200 '"quotation \(.document_number): \(.status)"' acceptQuotation -p "id=$quotation" -if-match "$ETAG"
+  say "Northwind accepts; the order made from the quotation takes its header conditions and its items as offered:"
+  api 201 '"sales order \(.document_number): net \(.net_amount.amount) \(.net_amount.currency), \([.header_conditions[] | "\(.condition_type) \(.total.amount)"] | join(", "))"' \
+    createSalesOrder -body "{\"quotation_id\": \"$quotation\"}"
+  expect "the order's header conditions" "$(field '[.header_conditions[] | "\(.condition_type) \(.total.amount)"] | join(", ")')" "HD01 -8.85, HD02 -50.00"
+  expect "the order's net value" "$(field .net_amount.amount)" "383.65"
+  passed
+}
+
+# step_reprice is V275 (ADR-0067 As built V275): Paula prices a seal at
+# 4.00 CAD and Sally orders ten for Northwind; Paula records a new price
+# from Maple's day today, 4.50, and Sally reprices the order with a change:
+# its item takes the new price and the order's pricing date is today. A
+# second repricing changes nothing and is refused.
+step_reprice() {
+  heading "Step 183 — Repricing a sales order: a new price recorded after the order, the order's items priced again on the company's date today with reprice, that day kept as its pricing date, a repricing that changes nothing refused"
+  local customer=$CUSTOMER sales order day
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  day=$(company_day)
+  as paula
+  say "Paula prices a seal at 4.00 CAD:"
+  api 201 '"price of \(.item_key) for every customer: \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"SEAL-M12\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  as sally
+  sales=$(account 4000)
+  say "Sally orders ten seals for Northwind, priced from the record:"
+  api 201 '"sales order \(.document_number): \(.items[0].quantity.value) \(.items[0].item_key) at \(.items[0].unit_price.amount), net \(.net_amount.amount) \(.net_amount.currency), priced on \(.pricing_date)"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"SEAL-M12\", \"description\": \"Seal M12\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  expect "the order's net value" "$(field .net_amount.amount)" "40.00"
+  as paula
+  say "The seal's price rises to 4.50 CAD from today:"
+  api 201 '"price of \(.item_key) for every customer: \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"SEAL-M12\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"4.50\", \"currency\": \"CAD\"}, \"valid_from\": \"$day\"}"
+  as sally
+  say "Sally reprices the order: its item is priced from the records again on Maple's date today, which the order keeps as its pricing date:"
+  api 200 '"sales order \(.document_number): change \(.changes), \(.items[0].item_key) at \(.items[0].unit_price.amount), net \(.net_amount.amount) \(.net_amount.currency), priced on \(.pricing_date)"' \
+    changeSalesOrder -p "id=$order" -if-match '"1"' -body '{"reason": "The new seal price applies", "reprice": true}'
+  expect "the repriced item's unit price" "$(field '.items[0].unit_price.amount')" "4.50"
+  expect "the order's net value" "$(field .net_amount.amount)" "45.00"
+  expect "the order's pricing date" "$(field .pricing_date)" "$day"
+  say "Repricing it again changes nothing, and is refused:"
+  refused 422 sales.nothing_changed changeSalesOrder -p "id=$order" -if-match '"2"' -body '{"reprice": true}'
+  passed
+}
+
+# step_price_conversion is V274 (ADR-0067 As built V274): Paula prices a
+# valve at 4.99 CAD in Maple's price list only; Tom records the average
+# CHF/CAD rate of 1.60 from January. Sally orders ten valves for
+# Northwind's Swiss site in francs: no franc price is recorded, so the
+# Canadian one is converted at the average rate valid on the order's
+# pricing day, 4.99 ÷ 1.60 = 3.11875, rounded to 3.12 CHF, and the item
+# shows the record's price and the rate it was converted at. An order in
+# kronor, for which no rate is recorded, is refused naming the price.
+step_price_conversion() {
+  heading "Step 184 — A list price converted into the order's currency: a price recorded in the company's currency only, an order in francs priced from it at the average rate valid on its pricing day, rounded to the minor unit, the record's price and the rate kept on the item; an order in a currency without a rate refused"
+  local customer=$CUSTOMER sales order
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as paula
+  say "Paula prices a valve at 4.99 CAD in Maple's price list, in Canadian dollars only:"
+  api 201 '"price of \(.item_key) for every customer: \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"VALVE-M12\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"4.99\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  as tom
+  say "Tom records the Bank of Canada's average CHF/CAD rate, 1.60 from January:"
+  api 201 '"\(.rate_type) \(.from_currency)/\(.to_currency) \(.rate) from \(.valid_from) (\(.source))"' createExchangeRate \
+    -body "{\"rate_type\": \"average\", \"from_currency\": \"CHF\", \"to_currency\": \"CAD\", \"valid_from\": \"$YEAR-01-01\", \"rate\": \"1.60\", \"source\": \"BOC\"}"
+  as sally
+  sales=$(account 4000)
+  say "Sally orders ten valves for Northwind's Swiss site in francs. No franc price is recorded, so the Canadian price is"
+  say "converted at the average rate valid on the order's pricing day: 4.99 ÷ 1.60 = 3.11875, 3.12 CHF to the centime:"
+  api 201 '"sales order \(.document_number): \(.items[0].quantity.value) \(.items[0].item_key) at \(.items[0].unit_price.amount) \(.items[0].unit_price.currency), net \(.net_amount.amount), from \(.items[0].price_conversion.record_unit_price.amount) \(.items[0].price_conversion.record_unit_price.currency) at \(.items[0].price_conversion.exchange_rate.rate) (\(.items[0].price_conversion.exchange_rate.rate_type), from \(.items[0].price_conversion.exchange_rate.valid_from))"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CHF\", \"items\": [{\"item_key\": \"VALVE-M12\", \"description\": \"Valve M12\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  expect "the converted unit price" "$(field '.items[0].unit_price.amount')" "3.12"
+  expect "the order's net value" "$(field .net_amount.amount)" "31.20"
+  expect "the record's price kept" "$(field '"\(.items[0].price_conversion.record_unit_price.amount) \(.items[0].price_conversion.record_unit_price.currency)"')" "4.99 CAD"
+  expect "the rate kept" "$(field '"\(.items[0].price_conversion.exchange_rate.from_currency)/\(.items[0].price_conversion.exchange_rate.to_currency) \(.items[0].price_conversion.exchange_rate.rate_type)"')" "CAD/CHF average"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the conversion read back" "$(field '.items[0].price_conversion.record_unit_price.amount')" "4.99"
+  say "An order in Swedish kronor, for which no rate is recorded, is refused naming the item's price:"
+  refused 422 sales.no_exchange_rate createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"SEK\", \"items\": [{\"item_key\": \"VALVE-M12\", \"description\": \"Valve M12\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  passed
+}
+
+# step_price_batches is V276 (ADR-0067 As built V276): Paula prices two
+# gaskets in Canadian dollars, one with Northwind's own price, then raises
+# the gaskets' prices by 4 percent from Maple's day today in one mass
+# change: the preview shows each new price beside the one it is changed
+# from (2.00 to 2.08, Northwind's 1.80 to 1.872, rounded to 1.87, 3.00 to
+# 3.12), nothing recorded; the change records the three as one batch,
+# whose records are listed by it, and an order for Northwind takes its
+# new price. A change by -100 percent is refused. She then loads two new
+# prices from a CSV file: a first file naming a customer number Maple
+# does not have is refused naming the row, the corrected one previewed
+# and recorded as a batch.
+step_price_batches() {
+  heading "Step 185 — Mass price changes and price uploads: the gaskets' prices raised by 4 percent from today in one previewed batch, an order taking the new price; a file of prices refused naming its wrong row, then previewed and loaded as a batch"
+  local customer=$CUSTOMER sales day batch
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  day=$(company_day)
+  as paula
+  say "Paula prices two gaskets in Canadian dollars from January, and Northwind's own price of the first:"
+  for rec in "GASKET-A 2.00 " "GASKET-B 3.00 " "GASKET-A 1.80 $customer"; do
+    set -- $rec
+    api 201 '"price of \(.item_key) for \(.customer_number // "every customer"): \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+      createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"$1\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"$2\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"${3:+, \"customer_id\": \"$3\"}}"
+  done
+  local change="{\"legal_entity_id\": \"$LE\", \"valid_from\": \"$day\", \"reason\": \"Gasket prices up 4 percent\", \"item_keys\": [\"GASKET-A\", \"GASKET-B\"], \"currency\": \"CAD\", \"percent\": \"4\"}"
+  say "She previews a rise of 4 percent from today: each new price beside the one it changes, nothing recorded yet:"
+  api 200 '"\(.count) records would be recorded:", (.records[] | "  \(.item_key) \(.customer_name // "general"): \(.based_on.unit_price.amount) -> \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)")' \
+    previewSalesPriceChange -body "$change"
+  expect "the preview" "$(field '[.records[] | "\(.item_key) \(.customer_name // "general") \(.unit_price.amount)"] | join(", ")')" \
+    "GASKET-A general 2.08, GASKET-A Northwind Traders 1.87, GASKET-B general 3.12"
+  say "She records the change: the three prices are recorded as one batch, audited with its reason:"
+  api 200 '"batch \(.origin): \(.records) records, \(.reason)"' changeSalesPrices -body "$change"
+  batch=$(field .id)
+  expect "the batch" "$(field '"\(.origin) \(.records)"')" "change 3"
+  api 200 '.items[] | "  \(.item_key) \(.customer_number // "general"): \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+    listSalesPrices -p "batch_id=$batch"
+  expect "the batch's records" "$(field '[.items[] | .unit_price.amount] | sort | join(" ")')" "1.87 2.08 3.12"
+  as sally
+  sales=$(account 4000)
+  say "An order for Northwind today takes its new price:"
+  api 201 '"sales order \(.document_number): \(.items[0].quantity.value) \(.items[0].item_key) at \(.items[0].unit_price.amount) \(.items[0].unit_price.currency)"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"GASKET-A\", \"description\": \"Gasket A\", \"quantity\": {\"value\": \"100\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  expect "Northwind's new price" "$(field '.items[0].unit_price.amount')" "1.87"
+  as paula
+  say "A change by -100 percent would leave no price, and is refused:"
+  refused 422 sales.invalid_percent changeSalesPrices -body "${change/\"percent\": \"4\"/\"percent\": \"-100\"}"
+  printf '%s\n' "item_key,customer_number,unit,unit_price,currency,valid_from" "GASKET-C,,EA,4.10,CAD,$day" "GASKET-D,BP-NOBODY,EA,5.20,CAD,$day" >"$WORK/prices.csv"
+  say "Her supplier's price list arrives as a CSV file. Its second row names a customer Maple does not have, so the file is"
+  say "refused as a whole, naming the row, and nothing is recorded:"
+  refused 422 sales.price_upload_invalid uploadSalesPrices -body "{\"legal_entity_id\": \"$LE\", \"reason\": \"Gasket list $YEAR\"}" -file file=@prices.csv
+  expect "the finding" "$(field '[.errors[].field] | join(" ")')" "rows[3].customer_number"
+  printf '%s\n' "item_key,customer_number,unit,unit_price,currency,valid_from" "GASKET-C,,EA,4.10,CAD,$day" "GASKET-D,,EA,5.20,CAD,$day" >"$WORK/prices.csv"
+  say "The corrected file, previewed with its lines, then recorded as a batch:"
+  api 200 '.records[] | "  line \(.line): \(.item_key) \(.unit_price.amount) \(.unit_price.currency) from \(.valid_from)"' \
+    previewSalesPriceUpload -body "{\"legal_entity_id\": \"$LE\", \"reason\": \"Gasket list $YEAR\"}" -file file=@prices.csv
+  expect "the preview" "$(field '[.records[] | "\(.line) \(.item_key)"] | join(", ")')" "2 GASKET-C, 3 GASKET-D"
+  api 200 '"batch \(.origin): \(.records) records, \(.reason)"' uploadSalesPrices -body "{\"legal_entity_id\": \"$LE\", \"reason\": \"Gasket list $YEAR\"}" -file file=@prices.csv
+  expect "the upload" "$(field '"\(.origin) \(.records)"')" "upload 2"
   passed
 }
 
@@ -19685,6 +20296,89 @@ goods_issue_tracked() {
   expect "the wrenches in stock" "$(field '[.items[] | "\(.number):\(.in_stock)"] | sort | join(" ")')" "TW-5001:true TW-5002:true"
 }
 
+# step_picking_tracked is V400 and V415 (ADR-0083 As built V400, V415):
+# Wade receives two more lots of step 130's cutting oil, CO-2701 (8 cans)
+# and CO-2702 (4 cans), and Sally sells Northwind 10 cans and a torque
+# wrench. Wade picks them naming the lots they leave from, 7 cans from
+# CO-2701 and 3 from CO-2702, and the wrench TW-5002; a pick naming a lot
+# the oil has not, lots that do not add up to what is picked, more than a
+# lot holds and a wrench not in the main store are refused first. The
+# goods issue names nothing: it issues what the pick named; the lots hold
+# a can each after and TW-5002 is out of stock.
+step_picking_tracked() {
+  heading "Step 196 — Batches and serial numbers named at picking: the oil picked naming the lots it leaves from and the wrench naming its serial number; a lot the oil has not, lots not adding up to what is picked, more than a lot holds and a wrench not in stock refused; the goods issue, naming nothing, issues what the pick named"
+  local sales order delivery tag made lot_a lot_b
+  [ -n "${OIL:-}" ] && [ -n "${WRENCH:-}" ] || fail "step 130's oil and wrenches are not there"
+  as wade
+  made=$(date_add "$TODAY" -10)
+  say "Wade creates two more lots of the cutting oil and receives them into the main store without an order (501):"
+  QUIET=1 api 201 '' createBatch -body "{\"material_id\": \"$OIL\", \"number\": \"CO-2701\", \"manufacture_date\": \"$made\"}"
+  lot_a=$(field .id)
+  QUIET=1 api 201 '' createBatch -body "{\"material_id\": \"$OIL\", \"number\": \"CO-2702\", \"manufacture_date\": \"$made\"}"
+  lot_b=$(field .id)
+  api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit)")' \
+    createMaterialDocument -body "{\"movement_type\": \"501\", \"items\": [{\"material_id\": \"$OIL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"batch_id\": \"$lot_a\", \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"96.00\", \"currency\": \"CAD\"}},
+      {\"material_id\": \"$OIL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$lot_b\",
+      \"quantity\": {\"value\": \"4\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"48.00\", \"currency\": \"CAD\"}}]}"
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 10 cans of the oil and a torque wrench:"
+  api 201 '"sales order \(.document_number)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit)")' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\", \"items\": [
+      {\"material_id\": \"$OIL\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"18.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$sales\", \"tax_code\": \"GO5\"},
+      {\"material_id\": \"$WRENCH\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"80.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+    \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}, {\"order_item_no\": 2, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  delivery=$(field .id) tag=$ETAG
+  say "Wade picks the 10 cans naming the lots they leave from; a lot the oil has not, lots that do not add up to the 10"
+  say "cans and more cans than CO-2702 holds are refused, naming the field:"
+  refused 422 shipping.unknown_batch pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1,
+    "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}},
+    {"batch_number": "CO-2799", "quantity": {"value": "3", "unit": "EA"}}]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[1].batch_number"
+  refused 422 shipping.pick_quantity_mismatch pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1,
+    "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}},
+    {"batch_number": "CO-2702", "quantity": {"value": "2", "unit": "EA"}}]}]}'
+  refused 422 shipping.insufficient_batch_stock pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1,
+    "quantity": {"value": "10", "unit": "EA"}, "lines": [{"batch_number": "CO-2701", "quantity": {"value": "5", "unit": "EA"}},
+    {"batch_number": "CO-2702", "quantity": {"value": "5", "unit": "EA"}}]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[1].quantity.value"
+  say "The wrench's line names the serial number of the unit picked; one not in the main store is refused:"
+  refused 422 shipping.serial_not_in_stock pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 2,
+    "quantity": {"value": "1", "unit": "EA"}, "lines": [{"quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["TW-5009"]}]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].lines[0].serial_numbers[0]"
+  say "7 cans from CO-2701 and 3 from CO-2702 are picked, and the wrench TW-5002; the delivery's items name them:"
+  api 200 '"outbound delivery \(.number): \(.picking_status)", (.items[] | "  item \(.item_no) \(.material_number): picked \(.picked_quantity.value) \(.picked_quantity.unit), \([.picked_lines[] | "\(.quantity.value)\(if .batch_number then " from batch \(.batch_number)" else "" end)\(if .serial_numbers then ", serial numbers \(.serial_numbers | join(", "))" else "" end)"] | join(", "))")' \
+    pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1, "quantity": {"value": "10", "unit": "EA"},
+    "lines": [{"batch_number": "CO-2701", "quantity": {"value": "7", "unit": "EA"}}, {"batch_number": "CO-2702", "quantity": {"value": "3", "unit": "EA"}}]},
+    {"item_no": 2, "quantity": {"value": "1", "unit": "EA"}, "lines": [{"quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["TW-5002"]}]}]}'
+  expect "the picked lines" "$(field '[.items[0].picked_lines[] | "\(.batch_number) \(.quantity.value)"] | join(", ")')" "CO-2701 7, CO-2702 3"
+  expect "the wrench's picked serial numbers" "$(field '[.items[1].picked_lines[].serial_numbers[]] | join(",")')" TW-5002
+  say "The goods issue names nothing: it issues the lots and the wrench the pick named, a line of the 601 each:"
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number)", (.items[] | "  item \(.item_no) \(.material_number): \([.issue_lines[] | "line \(.line_no) \(.quantity.value) \(.quantity.unit)\(if .batch_number then " from batch \(.batch_number)" else "" end)\(if .serial_numbers then ", serial numbers \(.serial_numbers | join(", "))" else "" end)"] | join(", ")), cost \(.cost.amount)")' \
+    postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+  expect "the oil's issue lines" "$(field '[.items[0].issue_lines[] | "\(.batch_number) \(.quantity.value)"] | join(", ")')" "CO-2701 7, CO-2702 3"
+  expect "the wrench's issue lines" "$(field '[.items[1].issue_lines[].serial_numbers[]] | join(",")')" TW-5002
+  QUIET=1 api 200 '' listSerialNumbers -p "material_id=$WRENCH"
+  expect "the wrenches in stock" "$(field '[.items[] | "\(.number):\(.in_stock)"] | sort | join(" ")')" "TW-5001:true TW-5002:false"
+  api 200 '.items[] | select(.batch_number == "CO-2701" or .batch_number == "CO-2702") | "  \(.storage_location_code) batch \(.batch_number): \(.quantity.value) \(.quantity.unit)"' \
+    listBatchStock -p "material_id=$OIL" -p "storage_location_id=$MAIN_STORE"
+  expect "the lots' stock" "$(field '[.items[] | select(.batch_number == "CO-2701" or .batch_number == "CO-2702") | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "CO-2701 1, CO-2702 1"
+  passed
+}
+
 # goods_issue_reversal is S2b3's part of step_goods_issue (ADR-0083 As
 # built S2b3; SAP VL09): the billed delivery's goods issue is not
 # reversed until its billing document is cancelled. Sally sells
@@ -19713,6 +20407,7 @@ goods_issue_reversal() {
     tag=$ETAG
     as ruth
     QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
   fi
   before=$(valuation "$MATERIAL")
   as wade
@@ -21566,6 +22261,134 @@ serial_transport() {
   expect "Wade posted every movement of PG-1002 but the count's" "$(field '[.history[] | select(.movement_type != "701") | .posted_by_name] | unique | length')" 1
 }
 
+# step_atp_receipts is V445 (ADR-0082 As built V445): planned receipts in
+# the availability check. Mira creates the B40 bracket, kept in Toronto's
+# main store; Wade enters 20 and Ben orders 50 from Tyrell, due in ten
+# days, still a draft. Sally's order of 30 asked for in two weeks is
+# confirmed on the stock alone, 20. Ada has Maple's check count planned
+# receipts (tier 2, Priya approves): Sally's next order of 60 asked for
+# in two weeks is confirmed 50, the order's 50 with the stock the first
+# took; one of 5 asked for in five days, before the order is due, none.
+step_atp_receipts() {
+  heading "Step 200 — Planned receipts in the availability check: where the company counts them, an order is confirmed on the stock and the purchase orders due by its requested delivery date, less what other orders promised; one asked for before the order is due gets the stock alone"
+  local bracket sales cr base
+  [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
+  accounts
+  sales=$(account 4000)
+  as mira
+  say "Mira creates the B40 bracket, kept in Toronto's main store; Priya approves it:"
+  api 201 '"material \(.number) \(.description)"' createMaterial -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Bracket B40\",
+      \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"FASTENERS\",
+      \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]}]}"
+  bracket=$(field .id)
+  approve priya "$(material_request "$bracket")" "Bracket for the new shelving line."
+  as ines
+  QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$bracket\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
+      \"price_control\": \"moving_average\", \"price\": {\"amount\": \"2.00\", \"currency\": \"CAD\"}}"
+  as wade
+  say "Wade enters 20 brackets on the main store's shelves (561):"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$bracket\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+  as ben
+  say "Ben orders 50 from Tyrell for the main store, due in ten days; the order stays a draft:"
+  api 201 '"purchase order \(.document_number): \(.status), \(.items[0].quantity.value) \(.items[0].quantity.unit) due \(.items[0].delivery_date)"' \
+    createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\",
+      \"items\": [{\"material_id\": \"$bracket\", \"description\": \"Bracket B40\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"delivery_date\": \"$(date_add "$TODAY" 10)\"}]}"
+  as sally
+  bracket_order() { # quantity, requested date: Northwind's order of brackets from Toronto, confirmed (its credit block released)
+    QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+        \"requested_delivery_date\": \"$2\", \"items\": [{\"material_id\": \"$bracket\", \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"},
+        \"unit_price\": {\"amount\": \"5.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+    api 200 '"sales order \(.document_number) asked for \(.requested_delivery_date): \(.items[0].quantity.value) ordered, \(.items[0].confirmed_quantity.value) confirmed"' \
+      confirmSalesOrder -p "id=$(field .id)" -if-match "$ETAG"
+    if [ "$(field .credit_block)" = blocked ]; then
+      local id tag=$ETAG
+      id=$(field .id)
+      as ruth
+      QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$id" -if-match "$tag"
+      as sally
+      QUIET=1 api 200 '' getSalesOrder -p "id=$id"
+    fi
+  }
+  say "Sally's order of 30 asked for in two weeks: Maple's check counts the stock alone, so 20 are confirmed:"
+  bracket_order 30 "$(date_add "$TODAY" 14)"
+  expect "the order on the stock alone" "$(field '.items[0].confirmed_quantity.value')" 20
+  as ada
+  say "Ada has Maple's availability check count planned receipts, the purchase orders due by the date asked for"
+  say "(SAP's checking rule with purchase orders, from memory); it posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" "{title: \"Count planned receipts\", rationale: \"Promise against open purchase orders (V445)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \$cc then .availability.planned_receipts = true else . end))}" \
+    "$WORK/last.json" >"$WORK/planned_receipts.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @planned_receipts.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Sales may promise what purchasing has on order"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as sally
+  say "Sally's next order of 60, asked for in two weeks, counts Ben's 50 due in ten days: 70 less the first order's 20,"
+  say "so 50 are confirmed:"
+  bracket_order 60 "$(date_add "$TODAY" 14)"
+  expect "the order on the receipt" "$(field '.items[0].confirmed_quantity.value')" 50
+  say "One of 5 asked for in five days, before Ben's order is due, has the stock alone, all of it promised: none:"
+  bracket_order 5 "$(date_add "$TODAY" 5)"
+  expect "the order before the receipt" "$(field '.items[0].confirmed_quantity.value')" 0
+  passed
+}
+
+# step_replenish_accepted is V466 (ADR-0072 As built V466): purchase
+# orders created when a replenishment proposal is accepted. Ada has Maple
+# order accepted proposals (tier 2, Priya approves). Ben accepts the
+# agent's order of the washer's three lots, which step 153 left open: the
+# decision creates a draft purchase order from Tyrell's catalog item, an
+# item of 40 for each lot at Montreal, naming no requisition, and the
+# recommendation names it; the proposal is cancelled.
+step_replenish_accepted() {
+  heading "Step 201 — Purchase orders created when a replenishment proposal is accepted: where Maple orders accepted proposals, Ben's acceptance of the agent's order of the washer's three lots creates a draft purchase order from Tyrell's catalog item, an item of 40 for each lot by its day at Montreal, naming no requisition, which the recommendation names; the proposal is cancelled"
+  local base cr po
+  [ -n "${WASHER_REC:-}" ] && [ -n "${WASHER_PROPOSAL:-}" ] || fail "step 153's order of the washer's lots is not there"
+  as ada
+  say "Ada has Maple order a planning run's proposal as soon as a person accepts the replenishment agent's order on it"
+  say "(purchasing.order_accepted_proposals, ADR-0072 As built V466): the buyer no longer types the accepted order in. It"
+  say "decides no amount and posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Accepted proposals ordered at once\", rationale: \"The buyer no longer retypes an accepted order (V466)\", base_version: $base,
+    proposed: (.items[0].document | .purchasing.order_accepted_proposals = true)}" "$WORK/last.json" >"$WORK/accepted-order.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @accepted-order.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Accepted orders need no retyping"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ben
+  say "Ben accepts the agent's order of the washer's three lots (step 153), which he left open. The decision orders it"
+  say "under his own permission to create orders, as a draft that goes through the release strategy as any order he"
+  say "creates, and the recommendation names the order:"
+  QUIET=1 api 200 '' getRecommendation -p "id=$WASHER_REC"
+  api 200 '"  recommendation \(.outcome) by a person: it made \(.acted.object_type // "nothing")"' decideRecommendation -p "id=$WASHER_REC" \
+    -if-match "$ETAG" -body '{"outcome": "accepted"}'
+  po=$(field '.acted.object_id // empty')
+  [ -n "$po" ] || fail "the acceptance made no purchase order"
+  api 200 '"purchase order \(.document_number), \(.status), requisition \(.requisition_id // "none"): \([.items[] | "\(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) \(.unit_price.currency) by \(.delivery_date)"] | join(", "))"' \
+    getPurchaseOrder -p "id=$po"
+  expect "the order" "$(field '"\(.status) \(.supplier_id) \(.requisition_id // "none") \([.items[] | "\(.quantity.value)@\(.plant_id == "'"$MONTREAL"'")"] | join(" "))"')" \
+    "draft $SUPPLIER none 40@true 40@true 40@true"
+  expect "each lot by its day" "$(field '[.items[].delivery_date] | unique | join(" ")')" "$WASHER_DAY"
+  api 200 '"requisition \(.document_number): \(.status)"' getRequisition -p "id=$WASHER_PROPOSAL"
+  expect "the proposal" "$(field .status)" cancelled
+  passed
+}
+
 # step_mrp is S2k (ADR-0084, plan-supply-chain.md §S2k): Mira creates the
 # H30 hinge, kept in Toronto's main store, Ines values it and Wade enters
 # 40. Sally's order of 50 for Northwind from the Toronto plant is
@@ -22113,6 +22936,7 @@ replenish_lots() {
   expect "the order and its lots" "$(field '.content | split("\n")[0:4] | join("\n")')" "$want"
   QUIET=1 api 200 '' getRequisition -p "id=$proposal"
   expect "the washer's proposal, as the run left it" "$(field '"\(.status) \(.version)"')" "draft $version"
+  WASHER_REC=$rec WASHER_PROPOSAL=$proposal WASHER_DAY=$day
 }
 
 # step_intercompany_transport is S2i1 (ADR-0082 As built S2i,
@@ -23742,9 +24566,12 @@ cost_object_order() {
 # cost their goods issue took, its WA entry crediting the cost of goods
 # sold 5016 and debiting the stock 1416; the store holds 2 more, the
 # valuation their value, and the washers' cost of sales by segment falls by
-# it. The 653 is not reversed by hand.
+# it. The 653 is not reversed by hand. A third washer comes back by a
+# receipt naming the delivery it returns (V433,
+# return_into_stock_of_delivery), and a fourth's receipt, wrong, is
+# reversed (V432, return_receipt_reversed).
 step_return_into_stock() {
-  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand"
+  heading "Step 166 — Customer returns into stock: 2 of 5 washers delivered, billed and returned are received into Montreal's store by a 653 at the cost their goods issue took, the cost of goods sold credited; a receipt without its storage location refused; the stock, the valuation and the cost of sales by segment show it; the 653 not reversed by hand; a third washer's receipt names the delivery it returns, at that delivery's cost, and its goods issue is not reversed since; a wrong receipt is reversed by a 654 at its 653's value"
   local order delivery doc returns number receipt cost issued md before after stock costs tag
   [ -n "${M10_WASHER:-}" ] && [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's washers and Montreal store are not there"
   accounts
@@ -23821,13 +24648,92 @@ step_return_into_stock() {
     getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
   expect "the cost of sales in cents" "$(cents "$(field .totals.cost_of_sales.amount)")" "$(( $(cents "$costs") - $(cents "$cost") ))"
   as ines
-  say "The 653 is not reversed by hand (a reversal of a return is Later):"
+  say "The 653 is not reversed by hand: reversing its return receipt reverses it (V432):"
   refused 409 inventory.reverse_customer_return reverseMaterialDocument -p "id=$md" -if-match "$tag"
   say "The returns moved the valuations (step 130's 122 in Toronto, this 653 in Montreal): the stock metrics read them"
   say "as the valuations list them, in both plants:"
   stock_analytics
   stock_analytics "$MONTREAL"
+  return_into_stock_of_delivery "$order" "$delivery" "$doc" "$issued"
+  return_receipt_reversed "$doc"
   passed
+}
+
+# return_into_stock_of_delivery is V433 (ADR-0083 As built V433): of the
+# washers step_return_into_stock delivered, billed and took 2 back of,
+# Sally takes one more back by a returns order whose receipt names the
+# delivery it returns. It goes back at its share of that delivery's goods
+# issue's cost: 1 of the 3 it delivered that are not back, of what the 2
+# back did not take. Wade's reversal of that goods issue is refused while the
+# receipt names it.
+return_into_stock_of_delivery() {
+  local order=$1 delivery=$2 doc=$3 issued=$4 returns sales cost
+  as sally
+  say "Northwind sends a third washer back. Its receipt names the delivery it returns (V433), so it goes back at its"
+  say "share of that delivery's goods issue's cost: 1 of the 3 not back, of what the 2 back did not take:"
+  QUIET=1 api 200 '' listSalesDeliveries -p "id=$order"
+  sales=$(field "[.items[] | select(.outbound_delivery_id == \"$delivery\") | .id][0]")
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of delivery \(.delivery_no), cost \(.cost.amount) \(.cost.currency)")' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\", \"delivery_id\": \"$sales\"}]}"
+  cost=$(field '.items[0].cost.amount')
+  expect "the delivery the item names" "$(field '.items[0].delivery_id')" "$sales"
+  expect "the washer's cost in cents, its share of what the 2 back left of the $issued the delivery's goods issue took" "$(cents "$cost")" \
+    "$(jq -rn --argjson c "$(cents "$issued")" '($c - ($c * 2 / 5 | round)) / 3 | round')"
+  as wade
+  say "Wade cannot reverse that goods issue now: a return receipt names it and took its washer back at its cost:"
+  QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
+  refused 409 sales.delivery_returned reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+}
+
+# return_receipt_reversed is V432 (ADR-0083 As built V432): a receipt
+# of a fourth washer was confirmed in error (it never arrived); Sally
+# reverses it at the returns order's version: a 654 takes the washer out
+# of Montreal's store at the value its 653 put in, the cost of goods sold
+# debited again, the valuation and the cost of sales by segment are as
+# before, nothing is received any more, and the receipt is reversed once.
+return_receipt_reversed() {
+  local doc=$1 returns number receipt cost before md tag costs
+  as carla
+  QUIET=1 api 200 '' getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  costs=$(field '.totals.cost_of_sales.amount')
+  as sally
+  QUIET=1 api 201 '' createReturnsOrder -body "{\"billing_document_id\": \"$doc\", \"reason\": \"not_wanted\", \"items\": [{\"billing_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  returns=$(field .id) number=$(field .document_number)
+  QUIET=1 api 200 '' confirmReturnsOrder -p "id=$returns" -if-match "$ETAG"
+  before=$(QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"; field '.items[0] | "\(.quantity.value) \(.value.amount)"')
+  say "Sally confirms a fourth washer's receipt into Montreal's store, by mistake: it never arrived:"
+  api 201 '"receipt \(.receipt_no) of \(.returns_order_number): material document \(.material_document_number), cost \(.items[0].cost.amount) \(.items[0].cost.currency)"' \
+    confirmReturnReceipt -p "id=$returns" -body "{\"receipt_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"},
+      \"storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  receipt=$(field .id) cost=$(field '.items[0].cost.amount')
+  say "She reverses the receipt at the returns order's version (V432): a 654 takes the washer out at the value its 653 put in:"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  tag=$ETAG
+  api 200 '"receipt \(.receipt_no) reversed on \(.reversal_date) by material document \(.reversal_material_document_number)"' \
+    reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$tag"
+  md=$(field .reversal_material_document_id)
+  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.quantity.value) \(.quantity.unit) worth \(.amount.amount)")' \
+    getMaterialDocument -p "id=$md"
+  expect "the 654" "$(field '"\(.movement_type) \(.reference) \(.lines[0].quantity.value)"')" "654 $number -1"
+  expect "its value in cents, what the 653 put in" "$(cents "$(field '.lines[0].amount.amount')")" "-$(cents "$cost")"
+  say "Its WA entry debits the cost of goods sold again and credits the stock:"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the cost of goods sold, 5016" "$(field "[.lines[] | select(.account_id == \"$(account 5016)\") | .amount.amount] | join(\" \")")" "$cost"
+  QUIET=1 api 200 '' listMaterialValuations -p "material_id=$M10_WASHER" -p "plant_id=$MONTREAL"
+  expect "the washers' valuation in Montreal, as before the receipt" "$(field '.items[0] | "\(.quantity.value) \(.value.amount)"')" "$before"
+  QUIET=1 api 200 '' getReturnsOrder -p "id=$returns"
+  expect "what is received of the returns order" "$(field '.items[0].received_quantity.value')" "0"
+  say "A receipt is reversed once:"
+  refused 409 sales.receipt_reversed reverseReturnReceipt -p "id=$returns" -p "receipt_id=$receipt" -if-match "$ETAG"
+  as carla
+  say "Northwind's cost of sales by segment is as before the wrong receipt: the reversal gave back what it took:"
+  api 200 '"  totals: cost of sales \(.totals.cost_of_sales.amount) \(.totals.cost_of_sales.currency)"' \
+    getProfitabilityReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p page_size=500
+  expect "the cost of sales" "$(field .totals.cost_of_sales.amount)" "$costs"
 }
 
 # one_flow_page fails when the forecast flows just read have a further
@@ -24913,6 +25819,322 @@ screens_sales() {
   expect "the order in Ruth's worklist" "$(field "[.items[] | select(.document_number == \"$number\")] | length")" 1
 }
 
+# refund_paid_by_run is the payment of customer refund $1 (number $2) of
+# customer $3 for CAD $4 (V011): Tom's run from RBC pays it as a payment
+# of its own to the customer's bank account, Tara releases the run with
+# comment $5 (Fiona approving above the dual limit), and the refund is paid
+# naming the run, its number and the entry clearing the customer's credit,
+# leaving it nothing open. With $6 cancel, Ruth's cancellation is refused
+# while the run holds the refund.
+refund_paid_by_run() {
+  local run run_number etag total pay entry day
+  day=$(company_day)
+  as tom
+  say "Tom proposes a run from RBC for what is due today; it pays the refund as a payment of its own to Harbour:"
+  api 202 '"\(.kind) \(.status)"' proposePaymentRun \
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$day\", \"due_by\": \"$day\"}"
+  wait_op
+  run=$(field .resource | sed 's|.*/||')
+  QUIET=1 api 200 '' listPayments -p "id=$run" -p page_size=100
+  api 200 '.items[] | select(.kind == "refund") | "payment to \(.supplier_name): \(.kind) \(.customer_refund_number), \(.amount.amount) \(.amount.currency), method source \(.payment_method_source // "the run'"'"'s bank")"' \
+    listPayments -p "id=$run" -p page_size=100
+  pay=$(field "[.items[] | select(.customer_refund_id == \"$1\") | .id][0] // \"\"")
+  [ -n "$pay" ] || fail "the run pays no refund $2"
+  expect "the refund's payment" "$(field "[.items[] | select(.customer_refund_id == \"$1\") | \"\(.kind) \(.amount.amount) \(.supplier_id)\"][0]")" "refund $4 $3"
+  if [ "${6:-}" = cancel ]; then
+    as ruth
+    say "While the run holds the refund, Ruth cannot cancel it:"
+    QUIET=1 api 200 '' getCustomerRefund -p "id=$1"
+    refused 409 receivables.refund_in_payment_run cancelCustomerRefund -p "id=$1" -if-match "$ETAG" -body '{"reason": "Harbour changed its mind"}'
+  fi
+  as tom
+  api 200 '"run \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)"' getPaymentRun -p "id=$run"
+  etag=$ETAG total=$(field .total_amount.amount) run_number=$(field .document_number)
+  if [ "$(cents "$total")" -gt 400000 ]; then
+    as tara
+    api 200 '"run \(.document_number): release approval \(.release_approval.status)"' submitPaymentRun -p "id=$run" -if-match "$etag"
+    approve fiona "$(field .release_approval.request_id)" "Within the cash plan"
+    QUIET=1 api 200 '' getPaymentRun -p "id=$run"
+    etag=$ETAG
+  fi
+  as tara
+  say "Tara, not the proposer, releases the run; its posting clears Harbour's credit against RBC:"
+  api 202 '"\(.kind) \(.status)"' releasePaymentRun -p "id=$run" -if-match "$etag" -body "{\"comment\": \"$5\"}"
+  wait_op
+  api 200 '"run \(.document_number): \(.status)"' getPaymentRun -p "id=$run"
+  expect "the run" "$(field .status)" released
+  as ruth
+  api 200 '"customer refund \(.document_number): \(.status) on \(.paid_on), journal entry \(.journal_entry_number)"' getCustomerRefund -p "id=$1"
+  expect "the refund paid by the run" "$(field '"\(.status) \(.payment_run_id) \(.payment_id) \(.version)"')" "paid $run $pay 2"
+  expect "the run's number on the refund" "$(field .payment_run_number)" "$run_number"
+  entry=$(field .journal_entry_id)
+  api 200 '"journal entry \(.document_number) (\(.document_type)): \([.lines[] | "\(.amount.amount)"] | join(" / "))"' getJournalEntry -p "id=$entry"
+  expect "Harbour debited, clearing its credit" "$(field "[.lines[] | select(.partner_id == \"$3\") | .amount.amount] | join(\" \")")" "$4"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$3" -p page_size=100
+  expect "Harbour's open items" "$(field '.items | length')" 0
+}
+
+# step_customer_refund is V011 (ADR-0063 and ADR-0038 As built V011): a
+# customer's credit balance paid back by a payment run. Ada gives Maple
+# the customer_refund number range (RF) through a tier-1 change. Ruth
+# creates Harbour Outfitters, a customer with a bank account, and credits
+# it CAD 120.00 for returned goods; Harbour asks for its money back. She
+# requests a refund of the credit: a payment method Maple does not have is
+# refused, the refund holds the credit, and a second refund of it is
+# refused. Tom's run from RBC pays the refund as a payment of its own to
+# Harbour's bank account; Ruth cannot cancel the refund while the run
+# holds it. Tara releases the run (with Fiona's approval above the dual
+# limit): its posting clears the credit against the bank, the refund is
+# paid naming the run and the entry, and Harbour has nothing open.
+step_customer_refund() {
+  heading "Step 189 — Refund of a customer's credit balance: requested from the customer's credit, held for the refund, paid by a payment run to the customer's bank account through the run's release, the credit cleared against the bank"
+  local ar base cr customer day memo credit refund number
+  ar=$(account 1200)
+  day=$(company_day)
+  as ada
+  say "Ada gives Maple the number range of customer refunds, RF (V011), a number range like any other change (tier 1):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Customer refunds\", rationale: \"Maple pays customers' credit balances back (V011)\", base_version: $base,
+    proposed: (.items[0].document
+      | .number_ranges += [{company: \"$CC\", document_type: \"customer_refund\", fiscal_year: $YEAR, prefix: \"RF\", first: 1, last: 99999}])}" \
+    "$WORK/last.json" >"$WORK/refunds.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @refunds.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change" "$(field '"\(.tier) \([.items[].path] | join(" "))"')" "1 number_ranges[$CC/customer_refund/$YEAR]"
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as ruth
+  say "Harbour Outfitters buys from Maple. Ruth creates it as a customer, with its bank account, and Carla approves it:"
+  api 201 '"business partner \(.number) \(.name): \(.status), \(.roles | join(", "))"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Harbour Outfitters\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$ar\", \"payment_term_code\": \"NT30\"}], \"bank_accounts\": [{\"purpose\": \"payments\", \"account_scheme\": \"ca\", \"institution_number\": \"003\", \"transit_number\": \"00002\", \"account_number\": \"7000789\", \"bank_country_code\": \"CA\", \"holder_name\": \"Harbour Outfitters\", \"valid_from\": \"$day\"}], \"reason\": \"Outdoor retailer, buys tents\"}"
+  customer=$(field .id)
+  echo "$customer" >"$WORK/harbour.id" # step_credit_memo_refund credits Harbour again
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$customer" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  say "Harbour returned goods it had paid for. Ruth credits it CAD 120.00; the credit is Harbour's open item:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"invoice_date\": \"$day\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Returned tents\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"120.00\", \"currency\": \"CAD\"}}]}"
+  api 200 '"credit memo \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$day\"}"
+  memo=$(field .journal_entry_id)
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
+  expect "Harbour's open credit" "$(field '[.items[] | "\(.amount.amount)"] | join(" ")')" -120.00
+  credit="{\"fiscal_year\": $(field '.items[0].fiscal_year'), \"journal_entry_id\": \"$memo\", \"line_no\": $(field '.items[0].line_no')}"
+  say "Harbour buys nothing more this season and asks for its money back. A refund names a payment method Maple has,"
+  say "or none:"
+  refused 422 receivables.unknown_payment_method createCustomerRefund \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit], \"payment_method\": \"Z\"}"
+  say "Ruth requests the refund of the credit; it holds the credit for itself, posting nothing yet:"
+  api 201 '"customer refund \(.document_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency), items \([.items[] | .journal_entry_number] | join(", "))"' \
+    createCustomerRefund -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit], \"reference\": \"Returned tents\"}"
+  refund=$(field .id) number=$(field .document_number)
+  expect "the refund" "$(field '"\(.status) \(.amount.amount) \(.version)"')" "requested 120.00 1"
+  expect "its number, from range RF" "${number:0:2}" RF
+  say "A second refund of the same credit is refused: the first holds it."
+  refused 409 ledger.item_reserved createCustomerRefund -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"items\": [$credit]}"
+  refund_paid_by_run "$refund" "$number" "$customer" 120.00 "Harbour refund and what is due" cancel
+  passed
+}
+
+# step_credit_memo_refund is V015 (ADR-0063 As built V015): a posted credit
+# memo paid out. Ruth credits Harbour Outfitters (step 189's customer) CAD
+# 45.00 for a late delivery; Harbour asks for the money rather than a
+# deduction from its next order. A draft memo is refused: only a posted
+# one is paid out. Ruth pays the posted memo out with :refund: the refund
+# names the memo, takes its number as its reference and holds its credit,
+# so a second :refund of it is refused. The next run pays it as step 189's
+# was.
+step_credit_memo_refund() {
+  heading "Step 190 — A posted credit memo paid out: :refund requests the refund of the memo's open credit, naming the memo, which the next payment run pays to the customer's bank account"
+  local customer day draft etag memo number refund refund_number
+  customer=$(cat "$WORK/harbour.id")
+  day=$(company_day)
+  as ruth
+  say "Harbour's delivery came a week late. Ruth enters a credit memo of CAD 45.00; a draft is not paid out:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"invoice_date\": \"$day\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Late delivery\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}}]}"
+  draft=$(field .id) etag=$ETAG
+  refused 409 receivables.invalid_status refundCustomerCreditMemo -p "id=$draft" -if-match "$etag" -body '{}'
+  api 200 '"credit memo \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postCustomerInvoice -p "id=$draft" -if-match "$etag" -body "{\"posting_date\": \"$day\"}"
+  memo=$draft number=$(field .document_number) etag=$ETAG
+  say "Harbour wants the money, not a deduction from its next order. Ruth pays the memo out; the refund names it"
+  say "and takes its number as its reference:"
+  api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number): \(.status), \(.amount.amount) \(.amount.currency), reference \(.reference)"' \
+    refundCustomerCreditMemo -p "id=$memo" -if-match "$etag" -body '{}'
+  refund=$(field .id) refund_number=$(field .document_number)
+  expect "the refund of the memo" "$(field '"\(.status) \(.amount.amount) \(.customer_invoice_id) \(.reference)"')" "requested 45.00 $memo $number"
+  say "The refund holds the memo's credit: paying it out again is refused."
+  refused 409 ledger.item_reserved refundCustomerCreditMemo -p "id=$memo" -if-match "$etag" -body '{}'
+  refund_paid_by_run "$refund" "$refund_number" "$customer" 45.00 "Harbour's late-delivery credit"
+  passed
+}
+
+# step_credit_memo_request_refund is V306 (ADR-0067 As built V306): a
+# posted credit memo request's credit paid out instead of cleared. Sally
+# asks a goodwill credit of CAD 5.00 on step 64's billing document for
+# Northwind, Carla approves it and Ruth posts it as a credit memo. An
+# approved request has nothing to pay out yet. Northwind asks for the
+# money: Ruth pays the request's credit out with :refund, which requests
+# the refund of its credit memo (V015), naming the memo; the request stays
+# posted. A second payout is refused, the credit being held. Northwind
+# then takes the credit against its next order after all, and Ruth
+# cancels the refund, which frees the credit; how a run pays a refund is
+# steps 189 and 190.
+step_credit_memo_request_refund() {
+  heading "Step 191 — A credit memo request's credit paid out: the posted request's credit memo refunded to the customer instead of cleared, the request unchanged"
+  local doc=$BILLING_DOCUMENT request tag memo number refund
+  [ -n "$doc" ] || fail "step 64's billing document is not there"
+  as sally
+  say "Sally asks a goodwill credit of CAD 5.00 for Northwind on step 64's billing document; Carla approves it:"
+  api 201 '"credit memo request \(.document_number): \(.status), \(.net_amount.amount) \(.net_amount.currency)"' createCreditMemoRequest \
+    -body "{\"billing_document_id\": \"$doc\", \"reason\": \"Goodwill: late delivery\", \"items\": [{\"billing_item_no\": 1, \"net_amount\": {\"amount\": \"5.00\", \"currency\": \"CAD\"}}]}"
+  request=$(field .id)
+  as carla
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  api 200 '"credit memo request \(.document_number): \(.status)"' releaseCreditMemoRequest -p "id=$request" -if-match "$ETAG"
+  tag=$ETAG
+  as ruth
+  say "An approved request has no credit memo yet, so nothing to pay out:"
+  refused 409 sales.invalid_status refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  say "Ruth posts it; the credit memo is Northwind's open credit:"
+  api 200 '"credit memo request \(.document_number): \(.status) as \(.customer_invoice_number)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
+  tag=$ETAG memo=$(field .customer_invoice_id) number=$(field .customer_invoice_number)
+  say "Northwind wants the money rather than a deduction. Ruth pays the request's credit out; the refund names the credit"
+  say "memo and takes its number as its reference, and the next payment run would pay it as steps 189 and 190's:"
+  api 201 '"customer refund \(.document_number) of credit memo \(.customer_invoice_number) to \(.customer_name): \(.status), \(.amount.amount) \(.amount.currency)"' \
+    refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  refund=$(field .id)
+  expect "the refund of the request's memo" "$(field '"\(.status) \(.customer_invoice_id) \(.reference)"')" "requested $memo $number"
+  QUIET=1 api 200 '' getCreditMemoRequest -p "id=$request"
+  expect "the request, unchanged" "$(field '"\(.status) \(.version)"')" "posted 3"
+  say "The refund holds the credit: paying it out again is refused."
+  refused 409 ledger.item_reserved refundCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{}'
+  say "Northwind takes the credit against its next order after all; Ruth cancels the refund, freeing the credit:"
+  QUIET=1 api 200 '' getCustomerRefund -p "id=$refund"
+  api 200 '"customer refund \(.document_number): \(.status), \(.cancel_reason)"' cancelCustomerRefund -p "id=$refund" -if-match "$ETAG" \
+    -body '{"reason": "Northwind deducts it from its next order"}'
+  expect "the refund" "$(field .status)" cancelled
+  passed
+}
+
+# step_short_payment_dispute is V078 (ADR-0065 As built V078): a dispute
+# case opened from a customer's short payment. Maple invoices Northwind
+# CAD 300.00; Northwind pays 250.00, its remittance saying the freight was
+# not agreed. Ruth applies the receipt, leaving CAD 50.00 open as a
+# residual item, reason short_payment, then opens a dispute case from the
+# payment: it takes the residual in full and names the payment. A second
+# case from it is refused, the residual being in the first, and a payment
+# that paid its invoice in full has nothing short to dispute.
+step_short_payment_dispute() {
+  heading "Step 192 — A dispute case opened from a short payment: the residual item the payment left, disputed in full, the case naming the payment"
+  local item payment number clearing full
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  say "Maple invoices Northwind CAD 300.00; Northwind pays 250.00, its remittance saying the freight was not agreed:"
+  northwind_invoice 300.00
+  northwind_receipt 250.00
+  as ruth
+  say "Ruth applies the receipt and leaves the CAD 50.00 short open as a residual item, reason short_payment:"
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}, \"reason\": \"short_payment\", \"reason_text\": \"Freight not agreed\"}}"
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), residual \(.items[0].residual.amount.amount) (\(.items[0].residual.reason))"' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  payment=$(field .id) number=$(field .document_number) clearing=$(field .journal_entry_id)
+  say "Ruth opens a dispute case from the payment (V078): it takes the residual the payment left, in full, and names"
+  say "the payment:"
+  api 201 '"dispute case on \(.customer_name): \(.status), \(.disputed_amount.amount) \(.disputed_amount.currency), from payment \(.incoming_payment_number), items \([.items[] | "\(.document_number) line \(.line_no) \(.disputed_amount.amount)"] | join(", "))"' \
+    createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Northwind disputes the freight it was charged\"}"
+  expect "the case" "$(field '"\(.status) \(.disputed_amount.amount) \(.incoming_payment_id) \(.incoming_payment_number) \(.journal_entry_id) \(.line_no)"')" \
+    "open 50.00 $payment $number $clearing 3"
+  say "A second case from the payment is refused: its residual is in the first."
+  refused 409 collections.dispute_exists createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$payment\", \"reason\": \"Again\"}"
+  say "A payment that paid its invoice in full has nothing short to dispute:"
+  northwind_invoice 120.00
+  northwind_receipt 120.00
+  as ruth
+  item="{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1}"
+  QUIET=1 api 201 '' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [$item]}"
+  full=$(field .id)
+  refused 422 collections.no_short_payment createDisputeCase -body "{\"legal_entity_id\": \"$LE\", \"incoming_payment_id\": \"$full\", \"reason\": \"Nothing short\"}"
+  passed
+}
+
+# step_difference_tax is V012 (ADR-0063 As built V012; PO 2026-12-21): the
+# tax of a short payment written off follows its reason's kind. Ada applies
+# Canada pack 2026.15 to Maple, unsigned (packs/ca/TAX-PENDING-V012.md):
+# a price reduction is credited by a credit memo reducing the GST, a cash
+# discount reduces no GST (ETA s. 161). She gives Maple two reasons of
+# those kinds, both written off to 6850. Northwind pays CAD 1,045.80 of an
+# invoice of 1,050.00 (1,000.00 plus 50.00 GST on GO5), the price reduced
+# by 4.20 after the invoice: the payment posts a credit memo of 4.00 and
+# 0.20 GST crediting the invoice and applies it, so nothing stays open.
+# Northwind pays 208.95 of an invoice of 210.00 after taking a 1.05 cash
+# discount: a plain write-off, no memo, the GST untouched.
+step_difference_tax() {
+  heading "Step 204 — The tax of a short payment written off follows its reason: Canada pack 2026.15 applied (unsigned); a price reduction credited by a credit memo with its GST; a cash discount written off without a tax reduction"
+  local cr invoice entry payment memo clearing
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  as ada
+  say "Canada 2026.15 says what the GST does with a short payment written off, by its reason's kind: a later price"
+  say "reduction is credited by a credit memo (ETA s. 232), a cash discount reduces nothing (s. 161); no adviser has signed"
+  say "the rest yet (packs/ca/TAX-PENDING-V012.md), so the pack is not signed off. Ada applies it to $CC:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.15\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.15 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the rules in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$CC"'") | [.tax_settings.payment_differences[] | "\(.kind) \(.tax)"] | join(", ")')" \
+    "cash_discount none, price_reduction credit_memo, tolerance none, bad_debt none"
+  tax_setting_governed "$cr" "Canada pack 2026.15" "A price reduction credited with its GST"
+  say "Ada adds two reasons of those kinds, both written off to 6850 (tier 3, as every reason):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  jq --arg cc "$CC" '{title: "Price reductions and cash discounts", rationale: "Their tax follows their kind (V012)", base_version: .items[0].number,
+    proposed: (.items[0].document | .companies |= map(if .code == $cc then .receivables.payment_difference_reasons += [
+      {code: "price_cut", description: "Price reduced after the invoice", treatment: "write_off", account: "6850", kind: "price_reduction"},
+      {code: "early_payment", description: "Cash discount the customer took", treatment: "write_off", account: "6850", kind: "cash_discount"}]
+      else . end))}' "$WORK/last.json" >"$WORK/kinds.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @kinds.json
+  tax_setting_governed "$(field .id)" "the reasons' kinds" "Reasons for a price reduction and a cash discount"
+  as ruth
+  say "Maple invoices Northwind CAD 1,000.00 plus 5% GST. Sales then agrees a price 4.00 lower; Northwind pays 1,045.80:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Consulting\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}]}"
+  api 200 '"customer invoice \(.document_number): \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" \
+    -body "{\"posting_date\": \"$TODAY\"}"
+  invoice=$(field .id) entry=$(field .journal_entry_id)
+  northwind_receipt 1045.80
+  as ruth
+  say "Ruth gives the 4.20 the reason price_cut: the payment posts a credit memo crediting the invoice, 4.00 and its GST:"
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), difference \(.difference.amount)", (.items[] | "  item \(.item_no): \(.amount.amount)\(if .credit_memo then ", credited by memo \(.credit_memo.document_number), \(.credit_memo.amount.amount) (\(.credit_memo.reason))" else "" end)")' \
+    createIncomingPayment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$entry\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"4.20\", \"currency\": \"CAD\"}, \"reason\": \"price_cut\", \"reason_text\": \"Price agreed with Northwind's buyer\"}}]}"
+  payment=$(field .id) clearing=$(field .journal_entry_id)
+  memo=$(field '.items[0].credit_memo.customer_invoice_id')
+  expect "the items" "$(field '[.items[] | "\(.amount.amount) \(.credit_memo.amount.amount // "-") \(.write_off == null)"] | join(", ")')" "1050.00 4.20 true, -4.20 - true"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$memo"
+  say "  credit memo $(field .document_number): net $(field .net_amount.amount), GST $(field .tax_amount.amount), $(field .status)"
+  expect "the credit memo" "$(field '"\(.kind) \(.reference_invoice_id == "'"$invoice"'") \(.net_amount.amount) \(.tax_amount.amount) \(.status)"')" "credit_memo true 4.00 0.20 posted"
+  QUIET=1 api 200 '' getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the memo's lines" "$(field '[.lines[] | "\(.account_id) \(.amount.amount)"] | sort | join(", ")')" \
+    "$(printf '%s\n' "$(account 1200) -4.20" "$(account 2300) 0.20" "$(account 6850) 4.00" | sort | paste -sd, - | sed 's/,/, /g')"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$CUSTOMER" -p page_size=100
+  expect "the invoice or the memo open" "$(field "[.items[] | select(.journal_entry_id == \"$entry\" or .journal_entry_id == \"$clearing\")] | length")" 0
+  say "A second invoice, 200.00 plus GST; Northwind takes a 1.05 cash discount. In Canada that reduces no GST: a write-off"
+  say "to 6850 as before, no memo:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Workshop\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"200.00\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}]}"
+  QUIET=1 api 200 '' postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  entry=$(field .journal_entry_id)
+  northwind_receipt 208.95
+  as ruth
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency)", (.items[] | "  item \(.item_no): \(.amount.amount), written off \(.write_off.amount.amount // "none") (\(.write_off.reason // "-"))")' \
+    createIncomingPayment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$entry\", \"line_no\": 1, \"residual\": {\"amount\": {\"amount\": \"1.05\", \"currency\": \"CAD\"}, \"reason\": \"early_payment\"}}]}"
+  expect "the cash discount" "$(field '[.items[] | "\(.write_off.amount.amount) \(.write_off.account_number) \(.credit_memo == null)"] | join(", ")')" "1.05 6850 true"
+  passed
+}
+
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
 # ADR-0086, S1): Ada asks for a run of the risk agent through the API,
 # which queues it with its Operation for the operator-run runner (S3) to
@@ -25196,6 +26418,182 @@ tax_setting_governed() {
   expect "$2: status after activation" "$(field .status)" active
 }
 
+# step_billing_without_delivery is V287 (ADR-0067, As built V287): Sally
+# takes Northwind's order of ten brackets M10, billed as delivered, with a
+# site survey and a freight charge billed as ordered; an item of a
+# material kept in stock is not billed as ordered. Once the order is
+# confirmed (its credit block, should Northwind's limit be reached,
+# refusing the billing and released by Ruth first) Ruth bills the survey
+# and the freight with nothing delivered, the brackets left for their
+# delivery, and posts the document: the customer invoice and its output
+# tax are the service's and the charge's. Something billed holds the
+# order: it is not cancelled. The brackets delivered, a second document
+# bills them alone.
+step_billing_without_delivery() {
+  heading "Step 197 — Billing without a delivery: a service and a charge billed as ordered, once the order is confirmed and with nothing delivered, beside an item billed as delivered; posted as a customer invoice; a stocked material's item refused as ordered; the billed order not cancelled; the delivered brackets billed by a second document"
+  local sales brackets survey freight order doc number day tag invoice
+  as sally
+  sales=$(account 4000)
+  day=$(company_day)
+  brackets="{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
+  survey="{\"item_key\": \"SITE-SURVEY\", \"description\": \"Site survey\", \"quantity\": {\"value\": \"3\", \"unit\": \"H\"}, \"unit_price\": {\"amount\": \"95.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"billing_basis\": \"order\"}"
+  freight="{\"item_key\": \"FREIGHT\", \"description\": \"Freight\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"billing_basis\": \"order\"}"
+  say "Northwind orders ten brackets M10, a three-hour site survey before they are fitted and the freight. The brackets"
+  say "are billed as they are delivered; the survey and the freight have nothing to deliver, so Sally enters them billed"
+  say "as ordered (V287, SAP's order-related billing):"
+  api 201 '"sales order \(.document_number) of \(.customer_name): \(.status), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.item_key // "-") \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount), billed by \(.billing_basis)")' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [$brackets, $survey, $freight]}"
+  order=$(field .id)
+  expect "the items' billing bases and values" "$(field '[.items[] | "\(.billing_basis) \(.net_amount.amount)"] | join(", ")')" \
+    "delivery 100.00, order 285.00, order 45.00"
+  say "An item of a material kept in stock is billed as its outbound deliveries deliver it: billed as ordered, it is refused:"
+  refused 422 sales.billed_by_delivery createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"billing_basis\": \"order\"}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].billing_basis"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  as ruth
+  if [ "$(field .credit_block)" = blocked ]; then
+    say "Northwind is over its credit limit (the orders of the steps before): what is billed as ordered waits for the"
+    say "block's release, as a delivery would, so Ruth's billing is refused until she releases it:"
+    refused 409 sales.order_credit_blocked createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+    QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$ETAG"
+  fi
+  say "Nothing is delivered yet. Ruth bills the order: the survey and the freight, as ordered; the brackets wait:"
+  api 201 '"billing document \(.document_number) for sales order \(.sales_order_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) (order item \(.order_item_no)) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount), billed by \(.billing_basis)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  doc=$(field .id)
+  number=$(field .document_number)
+  expect "the document's items" "$(field '[.items[] | "\(.order_item_no): \(.quantity.value) \(.quantity.unit) \(.net_amount.amount) \(.billing_basis)"] | join(", ")')" \
+    "2: 3 H 285.00 order, 3: 1 EA 45.00 order"
+  expect "the document's net value" "$(field '"\(.net_amount.amount) \(.currency)"')" "330.00 CAD"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "each item's delivered and billed quantity" "$(field '[.items[] | "\(.delivered_quantity.value)/\(.billed_quantity.value)"] | join(" ")')" "0/0 0/3 0/1"
+  say "Nothing more is billable until the brackets are delivered:"
+  refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  say "Ruth posts the document: the customer invoice bills the survey and the freight, 330.00 and GST of 16.50:"
+  QUIET=1 api 200 '' getBillingDocument -p "id=$doc"
+  tag=$ETAG
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$tag"
+  invoice=$(field .customer_invoice_id)
+  api 200 '"customer invoice \(.document_number) from \(.source_document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' \
+    getCustomerInvoice -p "id=$invoice"
+  expect "the invoice's source, net, tax and gross" "$(field '"\(.source_document_number) \(.net_amount.amount) \(.tax_amount.amount) \(.gross_amount.amount)"')" \
+    "$number 330.00 16.50 346.50"
+  as sally
+  say "Something of the order is billed, so it is no longer cancelled:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 409 sales.order_delivered cancelSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Northwind changed its mind"}'
+  say "The brackets leave today; Sally confirms their delivery, and Ruth's second document bills them alone:"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  as ruth
+  api 201 '"billing document \(.document_number): " + ([.items[] | "order item \(.order_item_no) \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)"] | join(", "))' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the second document's items" "$(field '[.items[] | "\(.order_item_no): \(.quantity.value) \(.quantity.unit) \(.net_amount.amount) \(.billing_basis)"] | join(", ")')" \
+    "1: 10 EA 100.00 delivery"
+  passed
+}
+
+# step_billing_tax_date is V294 (ADR-0067 As built V294; po:2026-12-21):
+# the tax date of a billing document, unsigned pack content
+# (packs/*/TAX-PENDING-V294.md). Ada applies UAE pack 2026.17 to $AE and
+# Canada 2026.16 to $CC. Desert Rose's installation in Dubai was
+# completed twenty days ago and is billed today: its tax date is the
+# completion's, the earlier date of supply, the invoice is warned late
+# after 14 days, and the customer invoice and its entry take that date.
+# Northwind's delivery of seventy days ago is billed today in Canada: its
+# tax date stays the billing date, and the invoice is warned late after
+# the end of the month following the delivery's.
+step_billing_tax_date() {
+  heading "Step 205 — The tax date of a billing document: UAE pack 2026.17 and Canada 2026.16 applied (unsigned); in the UAE the earlier date of supply, the invoice warned late after 14 days, the customer invoice and its entry dated so; in Canada the billing date, warned after the end of the following month"
+  local ae cr customer sales order doc invoice entry day past older
+  as ada
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  say "UAE pack 2026.17 adds the tax date rule the product owner decided on 2026-12-21: a billing document's tax date is the"
+  say "earlier of its first goods issue or delivery and its billing date, and an invoice more than 14 days after that supply"
+  say "is warned of. Its legal references are to be confirmed by the tax adviser (packs/ae/TAX-PENDING-V294.md); Ada"
+  say "applies it here, outside production:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.17\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.17 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "the rule in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$AE"'") | .tax_settings.tax_date | "\(.basis) \(.late_invoice.within_days)"')" "earliest_supply 14"
+  tax_setting_governed "$cr" "UAE pack 2026.17" "Billing documents dated by the date of supply"
+  say "Canada 2026.16 keeps the invoice date as the tax date and warns when the invoice is issued after the end of the month"
+  say "following the delivery's (packs/ca/TAX-PENDING-V294.md); Ada applies it to $CC:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.16\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "Canada's rule in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$CC"'") | .tax_settings.tax_date | "\(.basis) \(.late_invoice.by_end_of_month_after)"')" "invoice_date 1"
+  tax_setting_governed "$cr" "Canada pack 2026.16" "Late invoices warned of"
+  as sally
+  day=$(ZONE=Asia/Dubai company_day)
+  past=$(date -u -d "$day -20 days" +%F 2>/dev/null || date -u -j -v-20d -f %F "$day" +%F)
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose"
+  customer=$(field '.items[0].id')
+  [ -n "$customer" ] || fail "step 145's customer Desert Rose Retail is not there"
+  sales=$(company_account "$ae" 4000)
+  say "Desert Rose ordered the installation of its new showroom shelving, which $AE's fitters completed on $past:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): net \(.net_amount.amount) \(.net_amount.currency)"' createSalesOrder \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"currency\": \"AED\", \"items\": [{\"item_key\": \"SHELF-INSTALL\", \"description\": \"Showroom shelving installation\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2000.00\", \"currency\": \"AED\"}, \"account_id\": \"$sales\", \"tax_code\": \"S5\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    local tag=$ETAG
+    as ruth
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$past\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  as ruth
+  say "Ruth bills it only today. The date of supply is the completion, the earlier date, so it is the document's tax date;"
+  say "twenty days is more than the 14 the rule gives, so the document is warned of, not refused:"
+  api 201 '"billing document \(.document_number): billed \(.billing_date), tax date \(.tax_date), supply \(.supply_date)", (.tax_date_warnings[] | "  warning \(.code): \(.message)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\", \"billing_date\": \"$day\"}"
+  doc=$(field .id)
+  expect "the document's dating" "$(field '"\(.tax_date) \(.supply_date) \([.tax_date_warnings[] | "\(.code) \(.pending_sign_off)"] | join(","))"')" "$past $past invoice_late true"
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  invoice=$(field .customer_invoice_id)
+  say "The customer invoice is dated today and taxed at the date of supply, which its entry carries into the VAT return:"
+  api 200 '"customer invoice \(.document_number): invoice date \(.invoice_date), tax date \(.tax_date), tax \(.tax_amount.amount) \(.currency)"' \
+    getCustomerInvoice -p "id=$invoice"
+  expect "the invoice's dates and tax" "$(field '"\(.invoice_date) \(.tax_date) \(.tax_amount.amount)"')" "$day $past 100.00"
+  entry=$(field .journal_entry_id)
+  api 200 '"journal entry \(.document_number): tax date \(.tax_date)"' getJournalEntry -p "id=$entry"
+  expect "the entry's tax date" "$(field .tax_date)" "$past"
+  as sally
+  day=$(company_day)
+  older=$(date -u -d "$day -70 days" +%F 2>/dev/null || date -u -j -v-70d -f %F "$day" +%F)
+  sales=$(account 4000)
+  say "In Canada, Northwind's survey report was delivered on $older and is billed only today:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): net \(.net_amount.amount) \(.net_amount.currency)"' createSalesOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"SURVEY-REPORT\", \"description\": \"Survey report\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"300.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    local tag=$ETAG
+    as ruth
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$older\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  as ruth
+  say "Canada's tax date stays the billing date; the invoice comes after the end of the month following the delivery's:"
+  api 201 '"billing document \(.document_number): billed \(.billing_date), tax date \(.tax_date), supply \(.supply_date)", (.tax_date_warnings[] | "  warning \(.code): \(.message)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\", \"billing_date\": \"$day\"}"
+  expect "the Canadian document's dating" "$(field '"\(.tax_date) \(.supply_date) \([.tax_date_warnings[] | .code] | join(","))"')" "$day $older invoice_late"
+  doc=$(field .id)
+  api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  invoice=$(field .customer_invoice_id)
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  expect "the Canadian invoice's dates" "$(field '"\(.invoice_date) \(.tax_date)"')" "$day $day"
+  passed
+}
+
 # step_uae_untaxed_purchase is A013 (ADR-0061 As built A013; po:2026-12-06,
 # po:2026-12-20): a supplier invoice line without a tax code in the FTA VAT
 # Audit File, read from the specification and unsigned
@@ -25388,6 +26786,598 @@ step_uae_advance_invoice() {
   passed
 }
 
+# step_profitability_segments is V158 (ADR-0075 As built V158): Ada names
+# the accounts of Maple's chart whose journal lines carry a profitability
+# segment, its sales revenue 4000, its cost of sales 5000 and its cost
+# of goods sold 5016, through
+# a governed change (tier 3: it decides what every posted line holds).
+# Sally sells Northwind brackets, Ruth bills and posts them: the billing
+# document's revenue line carries Northwind and the item key BRACKET-M8,
+# the customer and tax lines none. Alex posts a revenue correction by
+# journal entry: the line entering the item key alone takes the entry's
+# customer, and its reversal copies the segments; a segment on the bank
+# account is refused. Lines posted before the change keep none. Then
+# Carla reads the contribution margin by segment (V157,
+# profitability_segment_margin), each segment with its region, sales
+# organization and product group (V159, profitability_sales_org), and
+# Maple's margin by levels (V163, profitability_margin_levels), by segment
+# and by hierarchy node (V164, profitability_margin_layouts), and compared
+# with the year before and the budget (V165, profitability_margin_compared).
+step_profitability_segments() {
+  heading "Step 180 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163), by segment and by hierarchy node (V164), compared with the year before and the budget (V165)"
+  local base cr request sales bank order doc entry tag je number
+  local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-"), region \(.profitability_segment.region // "-"), sales organization \(.profitability_segment.sales_organization_code // "-"), product group \(.profitability_segment.product_group // "-")" else "" end)"'
+  local further='[.lines[] | select(.profitability_segment) | "\(.profitability_segment.region // "-") \(.profitability_segment.sales_organization_code // "-") \(.profitability_segment.product_group // "-")"] | join(", ")'
+  local carried='[.lines[] | select(.profitability_segment) | "\(.account_id) \(.profitability_segment.customer_id // "-") \(.profitability_segment.item_key // "-")"] | join(", ")'
+  as ada
+  say "Margin analysis reports by profitability segment, a customer and an item key (ADR-0075 §6). Until now the"
+  say "controller mapped revenue and cost to them by hand; from now on the ledger derives the segment on each line"
+  say "at posting (ADR-0075 As built V158). Which accounts' lines carry one is configuration: Ada names Maple's"
+  say "sales revenue 4000, its cost of sales 5000 and its cost of goods sold 5016. It decides what every posted line holds, so it is"
+  say "posting-related (tier 3), replayed and approved by the process owner and the controller:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" --argjson base "$base" '{title: "Profitability segments on journal lines", rationale: "Margin by customer and item key without mapping by hand (V158)",
+    base_version: $base, proposed: (.items[0].document | .controlling.profitability_segments = [{chart: $cc, segment_accounts: [{from: "4000"}, {from: "5000"}, {from: "5016"}]}])}' \
+    "$WORK/last.json" >"$WORK/segments.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @segments.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 3
+  expect "the change" "$(field '[.items[].path] | join(" ")')" "controlling.profitability_segments[$CC]"
+  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before profitability segments", "window_days": 366, "allow_empty": true}'
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Revenue and cost of goods sold by customer and item"
+  approve carla "$request" "The accounts margin analysis reads"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  accounts
+  sales=$(account 4000)
+  bank=$(account 100000)
+  profitability_sales_org
+  as sally
+  say "Sally sells Northwind 20 brackets at 11.75 each:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"BRACKET-M8\",
+    \"description\": \"Machined bracket M8\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"11.75\", \"currency\": \"CAD\"},
+    \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  QUIET=1 api 201 '' confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+  as ruth
+  QUIET=1 api 201 '' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  doc=$(field .id)
+  api 200 '"billing document \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), journal entry \(.journal_entry_number)"' \
+    postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  entry=$(field .journal_entry_id)
+  as carla
+  say "Ruth posted the billing document as Northwind's customer invoice. Its revenue line carries the segment the ledger"
+  say "derived at posting: Northwind, from the invoice, and BRACKET-M8, from the order item it bills; the receivable and"
+  say "the tax are on accounts that carry none:"
+  api 200 "$segments" getJournalEntry -p "id=$entry"
+  expect "the lines carrying a segment" "$(field "$carried")" "$sales $CUSTOMER BRACKET-M8"
+  number=$(field '.lines[] | select(.profitability_segment) | .profitability_segment.customer_number')
+  QUIET=1 api 200 '' getBusinessPartner -p "id=$CUSTOMER"
+  expect "the customer named by its number" "$number" "$(field .number)"
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  say "The segment's further characteristics (ADR-0075 As built V159): Northwind's region, CA, its country, since its"
+  say "address names no province; Maple's one sales organization, S100; no product group, since BRACKET-M8 is no material:"
+  expect "the revenue line's region, sales organization and product group" "$(field "$further")" "CA S100 -"
+  profitability_goods_issue
+  as alex
+  say "Two of the brackets were the M10 model, billed as M8. Alex moves their revenue, CAD 23.50, by journal entry,"
+  say "each line entering its segment, Northwind's M8 and Northwind's M10:"
+  api 201 '"journal entry \(.document_number)", ('"$segments"')' postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"header_text\": \"M10 brackets billed as M8\", \"lines\": [
+    {\"account_id\": \"$sales\", \"amount\": {\"amount\": \"23.50\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M8\"}},
+    {\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-23.50\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M10\"}}]}"
+  je=$(field .id)
+  tag=$ETAG
+  expect "the lines carrying a segment" "$(field "$carried")" "$sales $CUSTOMER BRACKET-M8, $sales $CUSTOMER BRACKET-M10"
+  say "Its reversal copies each line's segment, as it copies the line's centers:"
+  api 200 "$segments" reverseJournalEntry -p "id=$je" -if-match "$tag" -body '{}'
+  expect "the reversal's segments" "$(field "$carried")" "$sales $CUSTOMER BRACKET-M8, $sales $CUSTOMER BRACKET-M10"
+  say "A segment on the bank account, which carries none, is refused:"
+  refused 422 ledger.profitability_segment_invalid postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-1.00\", \"currency\": \"CAD\"}},
+    {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"item_key\": \"BRACKET-M8\"}}]}"
+  expect "the field refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[1].profitability_segment not_on_account"
+  say "A line entering a sales organization that is no active one of Maple's, here the Toronto plant, is refused:"
+  refused 422 ledger.profitability_segment_invalid postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-1.00\", \"currency\": \"CAD\"},
+    \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"sales_organization_id\": \"$PLANT\"}},
+    {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}}]}"
+  expect "the field refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[0].profitability_segment.sales_organization_id sales_organization"
+  as carla
+  say "The lines posted before the change keep no segment: the derivation applies from the activation on, and"
+  say "nothing is rewritten. Step 98's billing document's revenue line still has none:"
+  QUIET=1 api 200 '' listBillingDocuments -p "customer_id=$CUSTOMER" -p status=posted -p page_size=500
+  entry=$(field '[.items[] | select(.id != "'"$doc"'")][0].journal_entry_id')
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  expect "an earlier billing document's lines carrying a segment" "$(field "$carried")" ""
+  profitability_segment_margin
+  profitability_margin_levels
+  profitability_margin_layouts
+  profitability_margin_compared
+  passed
+}
+
+# profitability_segment_margin is V157 (ADR-0075 As built V157): Alex posts
+# the brackets' cost of sales with their segment, and Carla reads Maple's
+# contribution margin by profitability segment: Northwind's BRACKET-M8 with
+# the billing document's revenue, the cost Alex posted and their
+# difference; the M10 correction and its reversal leave no row; what no
+# segment carries is the unassigned row; the totals are the margin
+# report's, and the rows add up to them.
+profitability_segment_margin() {
+  local cc margin row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-") \(.region // "-") \(.sales_organization_code // "-") \(.product_group // "-")" end): revenue \(.revenue.amount), cost of sales \(.cost_of_sales.amount), margin \(.margin.amount) \(.margin.currency)"'
+  local sums='def cents: sub("\\."; "") | tonumber; "\([.items[].revenue.amount | cents] | add // 0) \([.items[].cost_of_sales.amount | cents] | add // 0) \([.items[].margin.amount | cents] | add // 0)"'
+  local totals='"\(.totals.revenue.amount) \(.totals.cost_of_sales.amount) \(.totals.margin.amount)"'
+  local cents_totals='def cents: sub("\\."; "") | tonumber; "\(.totals.revenue.amount | cents) \(.totals.cost_of_sales.amount | cents) \(.totals.margin.amount | cents)"'
+  as alex
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  say "Alex posts the cost of the 20 brackets Northwind bought, CAD 96.00, on cost of sales 5000 with their segment:"
+  api 201 '"journal entry \(.document_number)", ('"$segments"')' postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"header_text\": \"Cost of the M8 brackets sold to Northwind\", \"lines\": [
+    {\"account_id\": \"$(account 5000)\", \"amount\": {\"amount\": \"96.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\",
+      \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M8\"}},
+    {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-96.00\", \"currency\": \"CAD\"}}]}"
+  as carla
+  QUIET=1 api 200 '' getMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  margin=$(field "$totals")
+  say "Carla reads Maple's contribution margin of $YEAR by profitability segment (ADR-0075 As built V157): the margin"
+  say "report's revenue, cost of sales and margin, by the segment each line was posted with. Northwind's BRACKET-M8"
+  say "has the billing document's revenue and the cost Alex posted; the M10 correction and its reversal add up to"
+  say "nothing and have no row; the lines that carry no segment are the last row:"
+  api 200 "\"contribution margin by segment of $YEAR, in \(.currency); cost of sales accounts: \(.cost_of_sales_accounts | join(\", \"))\", (.items[] | $row), \"  totals: revenue \(.totals.revenue.amount), cost of sales \(.totals.cost_of_sales.amount), margin \(.totals.margin.amount) \(.totals.margin.currency)\"" \
+    getSegmentMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  expect "Northwind's BRACKET-M8" "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8")] | map("\(.revenue.amount) \(.cost_of_sales.amount) \(.margin.amount)") | join(", ")')" "235.00 96.00 139.00"
+  expect "the rows of BRACKET-M10" "$(field '[.items[] | select(.item_key == "BRACKET-M10")] | length')" 0
+  expect "Northwind's BRACKET-M8's region and sales organization (V159)" "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8")] | map("\(.region) \(.sales_organization_code)") | join(", ")')" "CA S100"
+  expect "the last row" "$(field '.items[-1].unassigned')" true
+  expect "the totals, the margin report's" "$(field "$totals")" "$margin"
+  expect "the rows add up to the totals" "$(field "$sums")" "$(field "$cents_totals")"
+}
+
+# profitability_margin_levels is V163 (ADR-0075 As built V163): Ada adds
+# account groups and margin levels to Maple's margin report through a
+# governed tier 2 change, and Carla reads Maple's margin by levels: its
+# revenue, the cost of goods sold, contribution margin I, the other
+# expenses and the operating result, which is the period's result.
+profitability_margin_levels() {
+  local base cr request revenue cogs
+  local lines='(.lines[] | if .kind == "level" then "  = \(.code) \(.name): \(.amount.amount) \(.amount.currency)" else "  \(.code) \(.name) (\(.accounts | length) accounts): \(.amount.amount)" end), "  not in a group: \(.not_grouped.amount); the period'"'"'s result: \(.period_result.amount) \(.period_result.currency)"'
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  as ada
+  say "Margin analysis reads several levels (ADR-0075 As built V163): Ada groups Maple's income statement accounts in"
+  say "the margin report's configuration, revenue first, then the cost of goods sold, which closes contribution margin I,"
+  say "then every other expense, which closes the operating result. The groups change what a report says and post"
+  say "nothing, so the change is tier 2, approved by the process owner:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --slurpfile acc "$WORK/accounts.json" "{title: \"Margin levels\", rationale: \"Maple's contribution margins (V163)\", base_version: $base,
+    proposed: (.items[0].document | .controlling.margin_report |= map(if .chart == \"$CC\" then .account_groups = [
+      {code: \"REVENUE\", name: \"Net revenue\", accounts: [\$acc[0].items[] | select(.account_type == \"revenue\") | {from: .number}]},
+      {code: \"COGS\", name: \"Cost of goods sold\", accounts: [{from: \"5000\"}, {from: \"5016\"}], level: {code: \"CM1\", name: \"Contribution margin I\"}},
+      {code: \"OPEX\", name: \"Other expenses\", accounts: [\$acc[0].items[] | select(.account_type == \"expense\" and .number != \"5000\" and .number != \"5016\") | {from: .number}],
+        level: {code: \"OR\", name: \"Operating result\"}}] else . end))}" "$WORK/last.json" >"$WORK/levels.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @levels.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Maple's margin levels, as agreed with the controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as carla
+  QUIET=1 api 200 '' getMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  revenue=$(field .totals.revenue.amount)
+  say "Carla reads Maple's margin by levels of $YEAR: each group's amount, revenue as credits less debits and costs as"
+  say "debits less credits, and each level the revenue less the costs up to it:"
+  api 200 "\"margin levels of $YEAR in \(.currency)\", $lines" getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  expect "the groups and levels in order" "$(field '[.lines[].code] | join(" ")')" "REVENUE COGS CM1 OPEX OR"
+  expect "the revenue, the margin report's" "$(field '.lines[0].amount.amount')" "$revenue"
+  expect "contribution margin I, the revenue less the cost of goods sold" "$(field "$cents"' (.lines[0].amount.amount | cents) - (.lines[1].amount.amount | cents)')" \
+    "$(field "$cents"' .lines[2].amount.amount | cents')"
+  expect "the operating result, contribution margin I less the other expenses" "$(field "$cents"' (.lines[2].amount.amount | cents) - (.lines[3].amount.amount | cents)')" \
+    "$(field "$cents"' .lines[4].amount.amount | cents')"
+  expect "every income statement account in a group" "$(field .not_grouped.amount)" "0.00"
+  expect "the operating result, the period's result" "$(field '.lines[4].amount.amount')" "$(field .period_result.amount)"
+}
+
+# profitability_margin_layouts is V164 (ADR-0075 As built V164): Carla
+# reads Maple's margin levels by profitability segment, Northwind's
+# BRACKET-M8 with the revenue the segment margin report gives it, the rows
+# adding up to the company's levels; and by node of the standard profit
+# center hierarchy, the root and every node below it in tree order, the
+# root and what it does not hold adding up to the company's levels.
+profitability_margin_layouts() {
+  local revenue hierarchy
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  local row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-")" end): \([.lines[] | "\(.code) \(.amount.amount)"] | join(", ")); result \(.period_result.amount) \(.period_result.currency)"'
+  local node='"  \([range(1; .level)] | map("  ") | join(""))\(.code) \(.name): \([.lines[] | "\(.code) \(.amount.amount)"] | join(", ")); result \(.period_result.amount) \(.period_result.currency)"'
+  as carla
+  QUIET=1 api 200 '' getSegmentMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p item_key=BRACKET-M8
+  revenue=$(field '.items[0].revenue.amount')
+  say "Carla reads the same levels by profitability segment (ADR-0075 As built V164): each segment's amount of every"
+  say "group and level, the lines without a segment the last row:"
+  api 200 "\"margin levels by segment of $YEAR in \(.currency): \([.lines[] | \"\(.code) \(.amount.amount)\"] | join(\", \"))\", (.items[] | $row)" \
+    getSegmentMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  expect "Northwind's BRACKET-M8's revenue group, the segment margin report's revenue" \
+    "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8") | .lines[] | select(.code == "REVENUE") | .amount.amount] | join(", ")')" "$revenue"
+  expect "the rows add up to the company's groups and levels" \
+    "$(field "$cents"' [.lines[] as $l | ([.items[].lines[] | select(.code == $l.code) | .amount.amount | cents] | add // 0) == ($l.amount.amount | cents)] | all')" true
+  expect "the last row" "$(field '.items[-1].unassigned')" true
+  QUIET=1 api 200 '' listHierarchies -p kind=profit_center -p is_standard=true
+  hierarchy=$(field '.items[0].id')
+  say "And by node of the standard profit center hierarchy: each node the profit centers at it and below it, so a"
+  say "node holds its children; the root and what it does not hold (the lines without a profit center) make the company:"
+  api 200 "\"margin levels by node of \(.hierarchy_code) in \(.currency); outside the root: \([.outside_node.lines[] | \"\(.code) \(.amount.amount)\"] | join(\", \"))\", (.items[] | $node)" \
+    getHierarchyMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "hierarchy_id=$hierarchy" -p page_size=500
+  expect "the first row, the root" "$(field '.items[0].level')" 1
+  expect "the root and what it does not hold add up to the company's groups and levels" \
+    "$(field "$cents"' [.lines[] as $l | ((.items[0].lines[] | select(.code == $l.code) | .amount.amount | cents) + (.outside_node.lines[] | select(.code == $l.code) | .amount.amount | cents)) == ($l.amount.amount | cents)] | all')" true
+  expect "PC-MTL's node EAST among the rows" "$(field '[.items[] | select(.code == "EAST")] | length')" 1
+}
+
+# margin_planned SELECT sums the plan lines in $WORK/plan.json that the jq
+# condition SELECT keeps ($a: the accounts by id), signed as the margin
+# levels sign their groups: credits on revenue accounts, debits on
+# expense accounts.
+margin_planned() {
+  jq -r --slurpfile acc "$WORK/accounts.json" 'def cents: sub("\\."; "") | tonumber; ([$acc[0].items[] | {key: .id, value: .}] | from_entries) as $a
+    | [.items[] | select('"$1"') | (.amount.amount | cents) * (if $a[.account_id].account_type == "revenue" then -1 else 1 end)] | add // 0' "$WORK/plan.json"
+}
+
+# profitability_margin_compared is V165 (ADR-0075 As built V165): Carla
+# reads Maple's margin levels against the same periods of the year before,
+# each comparison the year before's own margin levels; then against step
+# 79's budget (PLAN), its lines on cost centers (the other expenses planned
+# on CC-1100 and CC-1300) and its lines without a center (the revenue);
+# every variance is the amount less the comparison.
+profitability_margin_compared() {
+  local plan before cost account
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  local lines='(.lines[] | "  \(.code): \(.amount.amount), compared \(.comparison_amount.amount), variance \(.variance.amount)\(if .variance_percent then " (\(.variance_percent)%)" else "" end)"), "  compared: not in a group \(.comparison.not_grouped.amount), result \(.comparison.period_result.amount) \(.comparison.period_result.currency)"'
+  local variances="$cents"' [.lines[] | select((.amount.amount | cents) - (.comparison_amount.amount | cents) != (.variance.amount | cents))] | length'
+  as carla
+  QUIET=1 api 200 '' getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$((YEAR - 1))"
+  before=$(field '[.lines[] | "\(.code) \(.amount.amount)"] | join(", ")')
+  say "Carla compares Maple's margin levels (ADR-0075 As built V165), first with the same periods of the year before,"
+  say "each line's amount then, the variance and the variance in percent of it:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.fiscal_year)\", $lines" getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p compare_with=previous_year
+  expect "the year compared with" "$(field '"\(.comparison.basis) \(.comparison.fiscal_year)"')" "previous_year $((YEAR - 1))"
+  expect "the comparison, the year before's margin levels" "$(field '[.lines[] | "\(.code) \(.comparison_amount.amount)"] | join(", ")')" "$before"
+  expect "the lines whose variance is not the amount less the comparison" "$(field "$variances")" 0
+  QUIET=1 api 200 '' listPlanCategories -p code=PLAN
+  plan=$(field '.items[0].id')
+  QUIET=1 api 200 '' listPlanLines -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "plan_category_id=$plan" -p page_size=200
+  expect "a further page of PLAN's lines" "$(field '.next_page_token // ""')" ""
+  cp "$WORK/last.json" "$WORK/plan.json"
+  cost=$(margin_planned '.cost_center_id and ($a[.account_id].number as $n | $n != "5000" and $n != "5016") and $a[.account_id].account_type == "expense"')
+  account=$(margin_planned '(.cost_center_id or .profit_center_id | not) and $a[.account_id].account_type == "revenue"')
+  [ "$cost" != 0 ] && [ "$account" != 0 ] || fail "step 79's PLAN has no other expenses on cost centers ($cost) or no revenue without a center ($account)"
+  say "Then with step 79's budget, PLAN: one kind of its lines at a time, so an amount planned on a cost center and on"
+  say "a profit center counts once. Its lines on cost centers plan the other expenses; reading a plan needs"
+  say "controlling.plan.read, which Carla holds:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.plan_category_code) \(.comparison.plan_category_name), \(.comparison.plan_centers) centers\", $lines" \
+    getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p "plan_category_id=$plan" -p plan_centers=cost
+  expect "the other expenses planned on cost centers" "$(field "$cents"' .lines[3].comparison_amount.amount | cents')" "$cost"
+  expect "the lines whose variance is not the amount less the plan" "$(field "$variances")" 0
+  say "Its lines without a center plan the revenue:"
+  api 200 "\"margin levels of $YEAR against \(.comparison.plan_category_code), lines without a center\", $lines" \
+    getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p "plan_category_id=$plan" -p plan_centers=account
+  expect "the revenue planned without a center, credits as revenue" "$(field "$cents"' .lines[0].comparison_amount.amount | cents')" "$account"
+  expect "the lines whose variance is not the amount less the plan" "$(field "$variances")" 0
+  refused 400 request.invalid_parameter getMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p compare_with=plan -p plan_centers=cost
+  expect "the field refused" "$(field '[.errors[].field] | join(" ")')" plan_category_id
+}
+
+# profitability_sales_org is V159 (ADR-0075 As built V159): Ada creates
+# Maple's sales organization S100, its only one, which every segment
+# derived from then on carries.
+profitability_sales_org() {
+  as ada
+  say "Margin analysis also reports by region, sales organization and product group (ADR-0075 As built V159). Maple"
+  say "sells through one sales organization, which Ada creates; a segment derived from then on carries it:"
+  api 201 '"\(.kind) \(.code) \(.name): \(.status)"' createOrgUnit -body "{\"legal_entity_id\": \"$LE\", \"kind\": \"sales_org\", \"code\": \"S100\", \"name\": \"Maple sales\"}"
+  api 200 '"\(.kind) \(.code): \(.status)"' activateOrgUnit -p "id=$(field .id)" -if-match "$ETAG"
+}
+
+# profitability_goods_issue is step_profitability_segments' cost side:
+# Sally sells Northwind two brackets from stock, Wade delivers, picks and
+# posts the goods issue; its WA entry's cost of goods sold line on 5016
+# carries Northwind and the order item's key, and the goods issue's
+# reversal (602) takes back the same segment's.
+profitability_goods_issue() {
+  local order delivery tag key carried='[.lines[] | select(.profitability_segment) | "\(.account_id) \(.profitability_segment.customer_id // "-") \(.profitability_segment.item_key // "-")"] | join(", ")'
+  as sally
+  say "Sally sells Northwind two brackets from the Toronto plant's stock; Wade delivers, picks and issues them:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 4000)\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  key=$(field '.items[0].item_key // "-"')
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "2", "unit": "EA"}}]}'
+  api 200 '"outbound delivery \(.number): \(.status), cost of goods sold \(.cost_of_goods_sold.amount) \(.cost_of_goods_sold.currency)"' \
+    postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+  tag=$ETAG
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .material_document_id)"
+  as carla
+  say "The goods issue's cost of goods sold line on 5016 carries Northwind and the order item's key, $key:"
+  api 200 "$segments" getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the lines carrying a segment" "$(field "$carried")" "$(account 5016) $CUSTOMER $key"
+  say "Its product group is the material's group, BRACKETS (V159):"
+  expect "the cost of goods sold line's region, sales organization and product group" "$(field "$further")" "CA S100 BRACKETS"
+  as wade
+  say "Wade reverses the goods issue (602): it takes back the same segment's cost of goods sold:"
+  QUIET=1 api 200 '' reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .reversal_material_document_id)"
+  as carla
+  api 200 "$segments" getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the reversal's lines carrying a segment" "$(field "$carried")" "$(account 5016) $CUSTOMER $key"
+}
+
+# step_invoice_reversal is V001 (ADR-0063 As built V001): Ruth reverses a
+# customer invoice from the invoice itself, as a memo is reversed (step
+# 127). Maple invoices Northwind CAD 300.00 for a service another customer
+# took; a credit memo of CAD 30.00 names the invoice, so the invoice's
+# reversal is refused, numbering the memo, until the memo is reversed.
+# Then the invoice is reversed on its own posting date: DR with the signs
+# turned, its item cleared against the reversal's, Northwind owes nothing
+# of it; a draft credit memo entered against it no longer posts.
+step_invoice_reversal() {
+  heading "Step 186 — A wrong customer invoice reversed from the invoice: refused while a credit memo names it, reversed once the memo is, its entry turned and its item cleared; a credit memo naming the reversed invoice refused"
+  local customer=$CUSTOMER sales item invoice entry memo draft reversal
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ruth
+  sales=$(account 4000)
+  item="{\"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"@NET@\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
+  say "Ruth invoices Northwind CAD 300.00 and 5% GST for a calibration visit, and credits CAD 30.00 of it for a late start:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/300.00}]}"
+  invoice=$(field .id)
+  api 200 '"customer invoice \(.document_number): \(.status), gross \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  entry=$(field .journal_entry_id)
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/30.00}]}"
+  memo=$(field .id)
+  api 200 '"\(.kind) \(.document_number): \(.status), gross \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "The visit was another customer's. Ruth enters a second credit memo by habit, and then reverses the invoice"
+  say "itself (V001): refused while the posted memo names it, the problem numbering the memo:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/270.00}]}"
+  draft=$(field .id)
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  refused 409 receivables.invoice_has_corrections reverseCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body '{"reason": "Invoiced the wrong customer."}'
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$memo"
+  api 200 '"\(.kind) \(.document_number): \(.status)"' reverseCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body '{"reason": "Its invoice is reversed."}'
+  say "With the memo reversed, the invoice is reversed on its own posting date:"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  api 200 '"\(.kind) \(.document_number): \(.status), reversed by journal entry \(.reversal_entry_number) on \(.reversal_posting_date): \(.reversal_reason)"' \
+    reverseCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body '{"reason": "Invoiced the wrong customer."}'
+  expect "the reversed invoice" "$(field '"\(.kind) \(.status) \(.reversal_posting_date)"')" "invoice reversed $TODAY"
+  reversal=$(field .reversal_entry_id)
+  say "The reversal is the invoice's entry with the signs turned, document type DR kept:"
+  api 200 '"journal entry \(.document_number), \(.document_type), reversing \(.reversal_of_id)", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
+    getJournalEntry -p "id=$reversal"
+  expect "the reversal" "$(field '"\(.document_type) \(.reversal_of_id) \(.source_document_id)"')" "DR $entry $invoice"
+  expect "the reversal's amounts" "$(field '[.lines[].amount.amount] | join(" ")')" "-315.00 300.00 15.00"
+  say "Neither the invoice's item nor the reversal's is Northwind's open item:"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=100
+  expect "the invoice and its reversal open" "$(field "[.items[] | select(.journal_entry_id == \"$entry\" or .journal_entry_id == \"$reversal\")] | length")" 0
+  say "The second credit memo, entered while the invoice stood, no longer posts against the reversed invoice:"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$draft"
+  refused 422 receivables.invalid_reference_invoice postCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the field refused" "$(field '.errors[0].field')" reference_invoice_id
+  passed
+}
+
+# step_invoice_draft_change is V002 (ADR-0063 As built V002): Ruth enters
+# a draft invoice to Northwind for CAD 120.00 that should have been CAD
+# 180.00 for two visits, and dated a day early. She changes the draft:
+# the date and the items, its tax calculated again, its number kept. A
+# date in the next fiscal year is refused, the number being this year's.
+# A second draft, entered twice by mistake, is cancelled with a reason; it
+# keeps its number and posts nothing, and it is neither changed nor posted
+# after. The changed draft posts with what it was changed to.
+step_invoice_draft_change() {
+  heading "Step 187 — A draft customer invoice changed and another cancelled: the date and items changed with the tax calculated again and the number kept, a date in another fiscal year refused, the cancelled draft keeping its number and posting nothing"
+  local customer=$CUSTOMER sales item draft number twice entered next
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  # Next fiscal year set up (as step 107 or a December story did already),
+  # so a date in it is refused as another year's, not as a year not set up.
+  planning_year "$((YEAR + 1))"
+  as ruth
+  sales=$(account 4000)
+  item="{\"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"@NET@\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
+  # The day before, unless that is in the previous year: the change keeps
+  # the date in the fiscal year the number was drawn in.
+  entered=$(date_add "$TODAY" -1)
+  [ "${entered:0:4}" = "${TODAY:0:4}" ] || entered=$TODAY
+  next="$((${TODAY:0:4} + 1))-01-15"
+  say "Ruth enters a draft invoice to Northwind for one calibration visit, CAD 120.00 and 5% GST:"
+  api 201 '"customer invoice \(.document_number): \(.status), \(.invoice_date), gross \(.gross_amount.amount) \(.currency)"' \
+    createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$entered\", \"currency\": \"CAD\", \"items\": [${item/@NET@/120.00}]}"
+  draft=$(field .id)
+  number=$(field .document_number)
+  say "It was two visits, CAD 180.00, done today. Ruth changes the draft (V002): the date and the items, the tax"
+  say "calculated again, the number kept:"
+  api 200 '"\(.document_number): \(.status), \(.invoice_date), net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' \
+    updateCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"invoice_date\": \"$TODAY\", \"items\": [${item/@NET@/90.00}, ${item/@NET@/90.00}]}"
+  expect "the changed draft" "$(field '"\(.document_number) \(.status) \(.invoice_date) \(.gross_amount.amount) \(.items | length)"')" "$number draft $TODAY 189.00 2"
+  say "A date in the next fiscal year is refused: the number is of this year's range, and a number is never drawn again:"
+  refused 422 receivables.invoice_date_other_year updateCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"invoice_date\": \"$next\"}"
+  expect "the field refused" "$(field '.errors[0].field')" invoice_date
+  say "Ruth had entered the visit twice; she cancels the second draft with a reason. It keeps its number and posts nothing:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [${item/@NET@/120.00}]}"
+  twice=$(field .id)
+  api 200 '"\(.document_number): \(.status), \(.cancellation_reason)"' cancelCustomerInvoice -p "id=$twice" -if-match "$ETAG" -body '{"reason": "Entered twice."}'
+  expect "the cancelled draft" "$(field '"\(.status) \(.journal_entry_id // "no entry")"')" "cancelled no entry"
+  refused 409 receivables.invalid_status postCustomerInvoice -p "id=$twice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "The changed draft posts with what it was changed to:"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$draft"
+  api 200 '"customer invoice \(.document_number): \(.status), gross \(.gross_amount.amount) \(.currency)"' postCustomerInvoice -p "id=$draft" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the posted invoice" "$(field '"\(.document_number) \(.status) \(.gross_amount.amount)"')" "$number posted 189.00"
+  passed
+}
+
+# step_recognition_reversal is V047 (ADR-0068 As built V047): Nora finds
+# that a delivery was confirmed in the wrong period and reverses Maple's
+# latest revenue recognition run, step 82's: each of its entries reversed
+# on the run's posting date, the run kept and marked reversed. A run's
+# entry is not reversed through the ledger, and a run is reversed once.
+# The period is run again: the run reads what the runs in force posted,
+# none, so it posts each contract's position afresh.
+step_recognition_reversal() {
+  heading "Step 188 — A revenue recognition run reversed: its entries reversed on its posting date, the run kept and marked reversed, reversed once, and its period run again"
+  local run year period entry reversal count tag
+  as nora
+  QUIET=1 api 200 '' listRevenueRecognitionRuns -p "legal_entity_id=$LE" -p page_size=1
+  run=$(field '.items[0].id')
+  [ -n "$run" ] && [ "$run" != null ] || fail "step 82's recognition run is not there"
+  year=$(field '.items[0].fiscal_year')
+  period=$(field '.items[0].fiscal_period')
+  QUIET=1 api 200 '' getRevenueRecognitionRun -p "id=$run"
+  count=$(field .posting_count)
+  entry=$(field '.postings[0].journal_entry_id')
+  say "Maple's latest revenue recognition run is for $year/$period, with $count postings. A run's entry is not reversed through"
+  say "the ledger: the run is reversed as a whole. Ruth, who reverses journal entries, is refused:"
+  as ruth
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  refused 409 ledger.entry_owned_elsewhere reverseJournalEntry -p "id=$entry" -if-match "$ETAG" -body '{}'
+  as nora
+  say "A delivery was confirmed in the wrong period. Nora reverses the run (V047): each entry reversed on the run's posting date:"
+  QUIET=1 api 200 '' getRevenueRecognitionRun -p "id=$run"
+  api 200 '"revenue recognition run of \(.company_code) for \(.fiscal_year)/\(.fiscal_period), reversed by \(.reversed_by): \(.reversal_reason)", (.postings[] | "  sales order \(.sales_order_number): journal entry \(.journal_entry_number) reversed by \(.reversal_entry_number)")' \
+    reverseRevenueRecognitionRun -p "id=$run" -if-match "$ETAG" -body '{"reason": "A delivery was confirmed in the wrong period."}'
+  expect "the run reversed, each posting with its reversal entry" "$(field '"\(.reversal_reason) \([.postings[] | select(.reversal_entry_id != null)] | length)"')" \
+    "A delivery was confirmed in the wrong period. $count"
+  reversal=$(field '.postings[0].reversal_entry_id')
+  tag=$ETAG
+  api 200 '"journal entry \(.document_number), posted \(.posting_date)"' getJournalEntry -p "id=$reversal"
+  expect "the reversal entry balances, in cents" "$(field '[.lines[].amount.amount | sub("\\."; "") | tonumber] | add')" 0
+  refused 409 revenue.recognition_run_reversed reverseRevenueRecognitionRun -p "id=$run" -if-match "$tag" -body '{"reason": "Again."}'
+  say "The period is run again: the reversed run is no longer in force, so this run posts each contract's position as it stands:"
+  api 201 '"revenue recognition run of \(.company_code) for \(.fiscal_year)/\(.fiscal_period): \(.posting_count) of \(.contract_count) contracts posted, revenue moved by \(.revenue_amount.amount) \(.currency)"' \
+    createRevenueRecognitionRun -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $year, \"fiscal_period\": $period}"
+  expect "the period run again" "$(field '"\(.fiscal_year)/\(.fiscal_period) \(.reversed_at // "in force")"')" "$year/$period in force"
+  api 200 '.items[] | "  \(.fiscal_year)/\(.fiscal_period), posted \(.posting_date): \(.posting_count) posted, \(if .reversed_at then "reversed" else "in force" end)"' \
+    listRevenueRecognitionRuns -p "legal_entity_id=$LE" -p "fiscal_year=$year" -p "fiscal_period=$period"
+  expect "the period's runs, the latest first" "$(field '[.items[] | if .reversed_at then "reversed" else "in force" end] | join(" ")')" "in force reversed"
+  passed
+}
+
+# step_credit_recheck is V063 (ADR-0066 and ADR-0067, As built V063): an
+# order's credit is checked again when an outbound delivery of it is
+# created and when a change moves the value of an order blocked for
+# credit. Ruth gives Northwind's limit 300.00 CAD of room above its
+# exposure, and Sally's order of 2 boxes at 100.00 (210.00 with GST) is
+# confirmed within it. Ruth then lowers the limit to 150.00 above the
+# exposure the order left (a lowering holds at once). Wade's delivery of 1
+# box is created and the order blocked: on Ruth's worklist at 210.00, its
+# goods issue refused. Sally raises the order to 3 boxes: checked again,
+# still over the limit, it stays blocked, the block keeping its day and
+# taking the new value, 315.00. She cuts it to 1 box, 105.00: checked
+# again it fits, and the block is lifted, which the order's change says.
+# The delivery and the order are then cancelled and the limit put back,
+# with Carla's approval.
+step_credit_recheck() {
+  heading "Step 193 — Credit checked again: an order confirmed within Northwind's limit is blocked when its outbound delivery is created after the limit was lowered, its goods issue refused; a raise keeps the block with the new value, a cut within the limit lifts it"
+  local customer=$CUSTOMER limit amount exposure sales order number delivery dtag blocked_at
+  [ -n "$customer" ] && [ -n "$MATERIAL" ] && [ -n "$MAIN_STORE" ] && [ -n "$PLANT" ] || fail "the customer, material and plant of steps 47 and 122 are not there"
+  accounts
+  sales=$(account 4000)
+  say "Northwind paid in step 192, and a payment's check lifts its oldest blocked orders by itself when there is room"
+  say "(step 202): Ruth first releases Northwind's orders still blocked from earlier steps, so that check moves nothing here:"
+  release_left_blocks "$customer"
+  QUIET=1 api 200 '' listCreditLimits -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  limit=$(field '.items[0].id') amount=$(field '.items[0].limit.amount')
+  [ -n "$limit" ] && [ "$limit" != null ] || fail "step 59's limit of Northwind is not there"
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  exposure=$(field .exposure.amount)
+  say "Northwind's exposure is $exposure CAD and its limit $amount. Ruth sets the limit 300.00 above the exposure:"
+  change_credit_limit "$limit" "$(awk -v a="$exposure" 'BEGIN { printf "%.2f", a + 300 }')"
+  as wade
+  say "Wade counts one more box of the bracket in the main store (561), which the order takes:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"header_text\": \"A box found in the main store\", \"items\": [{\"material_id\": \"$MATERIAL\",
+    \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"BOX\"}}]}"
+  as sally
+  say "Sally sells Northwind 2 boxes at 100.00, 210.00 with GST, and confirms the order within the limit:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\", \"items\": [
+      {\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"2\", \"unit\": \"BOX\"}, \"unit_price\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id) number=$(field .document_number)
+  api 200 '"sales order \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+    confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  expect "the order within the limit" "$(field '"\(.status) \(.credit_block)"')" "confirmed none"
+  say "Northwind falls behind; Ruth lowers its limit to 150.00 above the exposure without the order, which holds at once:"
+  change_credit_limit "$limit" "$(awk -v a="$exposure" 'BEGIN { printf "%.2f", a + 150 }')"
+  as wade
+  say "Wade creates the delivery of 1 box. Creating it checks Northwind's credit again: the exposure with the order's"
+  say "210.00 is over the limit, so the delivery is created and the order blocked; its goods issue waits for Ruth:"
+  api 201 '"outbound delivery \(.number) of \(.sales_order_number): \(.status), its order blocked for credit: \(.sales_order_credit_blocked)"' \
+    createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"1\", \"unit\": \"BOX\"}}]}"
+  expect "the answer says the order was blocked" "$(field .sales_order_credit_blocked)" true
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "1", "unit": "BOX"}}]}'
+  dtag=$ETAG
+  refused 409 sales.order_credit_blocked postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$dtag"
+  as ruth
+  api 200 '.items[] | select(.document_number == "'"$number"'") | "  \(.document_number): \(.gross_amount.amount) \(.gross_amount.currency), blocked on \(.blocked_on)"' \
+    getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the order on the worklist at its gross value" "$(field '[.items[] | select(.document_number == "'"$number"'") | .gross_amount.amount] | join(" ")')" "210.00"
+  blocked_at=$(field '[.items[] | select(.document_number == "'"$number"'") | .blocked_at] | join(" ")')
+  as sally
+  say "Northwind asks for a third box. The change checks the blocked order again, whole: 315.00 is still over the limit,"
+  say "so the order stays blocked, its block dated as before and valued at what was checked:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): net \(.net_amount.amount), credit block \(.credit_block)"' changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"reason": "Northwind takes 3 boxes", "items": [{"item_no": 1, "quantity": {"value": "3", "unit": "BOX"}}]}'
+  expect "the raised order still blocked" "$(field '"\(.net_amount.amount) \(.credit_block)"')" "300.00 blocked"
+  as ruth
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the block valued again, dated as before" "$(field '[.items[] | select(.document_number == "'"$number"'") | "\(.gross_amount.amount) \(.blocked_at)"] | join(" ")')" "315.00 $blocked_at"
+  as sally
+  say "Then it settles for the box on the delivery: 105.00 fits within the limit, and the block is lifted:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): net \(.net_amount.amount), credit block \(.credit_block)"' changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"reason": "Northwind takes the box on the delivery", "items": [{"item_no": 1, "quantity": {"value": "1", "unit": "BOX"}}]}'
+  expect "the cut order no longer blocked" "$(field '"\(.net_amount.amount) \(.credit_block)"')" "100.00 none"
+  api 200 '.items[-1] | "  change \(.change_no): credit block \(.credit_block_before) → \(.credit_block_after)"' listSalesOrderChanges -p "id=$order"
+  expect "the lift in the order's last change" "$(field '.items[-1] | "\(.credit_block_before) \(.credit_block_after)"')" "blocked none"
+  as wade
+  say "Northwind will collect the box itself: Wade cancels the delivery and Sally the order, and Ruth puts the limit back:"
+  QUIET=1 api 200 '' cancelOutboundDelivery -p "id=$delivery" -if-match "$dtag" -body '{"reason": "Collected by the customer"}'
+  as sally
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  QUIET=1 api 200 '' cancelSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Collected by the customer"}'
+  change_credit_limit "$limit" "$amount"
+  passed
+}
+
 # step_order_delivery_block is V259 (ADR-0067, As built V259): Ada
 # configures Maple's delivery blocks (tier 2, Priya approves); Sally takes
 # Northwind's order for a commissioning service blocked until its
@@ -25397,7 +27387,7 @@ step_uae_advance_invoice() {
 # prepayment is in, Sally removes the block by a change, which keeps the
 # block before it, and the service is confirmed as delivered.
 step_order_delivery_block() {
-  heading "Step 180 — Delivery blocks on sales orders: the blocks configured; an order awaiting prepayment created blocked, confirmed, its delivery refused naming the block and the order listed as blocked; an unknown block refused; the block removed by a change that keeps it before, and the order delivered"
+  heading "Step 194 — Delivery blocks on sales orders: the blocks configured; an order awaiting prepayment created blocked, confirmed, its delivery refused naming the block and the order listed as blocked; an unknown block refused; the block removed by a change that keeps it before, and the order delivered"
   local base cr order tag day sales
   as ada
   say "Maple holds some orders back from delivery until something happens (V259; SAP's delivery blocks, from memory)."
@@ -25473,7 +27463,7 @@ step_order_delivery_block() {
 # other. A rule that is not one of the two is refused naming its field.
 # Sally sets the rule back, which the order keeps.
 step_order_partial_delivery() {
-  heading "Step 181 — Partial delivery rules per customer: Contoso's items delivered complete; an order taking the rule, a delivery of part of an item refused and each item delivered whole; an unknown rule refused; the rule set back, which the order keeps"
+  heading "Step 195 — Partial delivery rules per customer: Contoso's items delivered complete; an order taking the rule, a delivery of part of an item refused and each item delivered whole; an unknown rule refused; the rule set back, which the order keeps"
   local data tag order sales day contoso
   as sally
   say "Contoso asks Maple to deliver each item it orders in full, in one delivery (V260; SAP's partial delivery per item, from memory)."
@@ -25523,6 +27513,389 @@ step_order_partial_delivery() {
   passed
 }
 
+# step_dunning_letters is V071 (ADR-0065 As built V071): a dunning
+# notice written out as the letter its customer is sent, in the company's
+# text for its level and the customer's language. Ada proposes Maple's
+# letters of level 1 through a tier 2 change: one naming a placeholder
+# the product does not know is refused when submitted; English and French
+# letters are approved and activated. Ruth creates two customers, Côte
+# Marine, written to in French, and Harbour Tools, with no language, and
+# posts each an invoice on net 30 days; a run ten days past their due
+# date proposes a level 1 notice for each. Côte Marine's reads in the
+# French letter, Harbour Tools' in the English one, the level's first,
+# each with the notice's values and an item line per invoice. Reading a
+# letter changes nothing and sends nothing.
+step_dunning_letters() {
+  heading "Step 198 — Dunning letters: the company's letters per dunning level and language through a governed change, one with an unknown placeholder refused; a proposed notice written out in its customer's language, another in the level's first letter, the notice's values in place of the placeholders"
+  local due key base cr request cote harbour run notice
+  due=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 30 * 86400 | strftime("%Y-%m-%d")')
+  key=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 40 * 86400 | strftime("%Y-%m-%d")')
+  as ada
+  say "Maple's dunning notices have had no text of their own: a notice was a list of items. Ada writes Maple's letter of"
+  say "level 1, in English and in French (V071). A letter is the company's configuration, tier 2 as the levels are; its"
+  say "subject and body hold placeholders, {customer_name}, {items} and the like, which each notice's values replace."
+  say "A letter naming a placeholder the product does not know is refused when the change is submitted:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  cp "$WORK/last.json" "$WORK/letters-base.json"
+  jq "{title: \"Dunning letters\", rationale: \"Maple's letters of level 1 (V071)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \"$CC\" then .dunning.letters = [
+      {level: 1, language: \"en\", subject: \"Payment reminder: account {customer}\", body: \"Dear {customer_name}\"}] else . end))}" \
+    "$WORK/letters-base.json" >"$WORK/letters.json"
+  QUIET=1 api 201 '' createChangeRequest -body @letters.json
+  refused 422 config.validation_failed submitChangeRequest -p "id=$(field .id)" -if-match "$ETAG"
+  expect "the field refused" "$(field '[.errors[].field] | join(" ")')" "proposed.companies[$CC].dunning.letters[1/en].subject"
+  jq "{title: \"Dunning letters\", rationale: \"Maple's letters of level 1 (V071)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \"$CC\" then .dunning.letters = [
+      {level: 1, language: \"en\", subject: \"Payment reminder: account {customer_number}\",
+       body: \"Dear {customer_name},\n\nThe following items were overdue on {key_date}:\n{items}\n\nTotal due: {total_amount}\n\n{company_name}\"},
+      {level: 1, language: \"fr\", subject: \"Rappel de paiement : compte {customer_number}\",
+       body: \"Madame, Monsieur,\n\nLes postes suivants de {customer_name} étaient échus au {key_date} :\n{items}\n\nTotal dû : {total_amount}\n\n{company_name}\"}]
+      else . end))}" "$WORK/letters-base.json" >"$WORK/letters.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @letters.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  request=$(field .workflow_request_id)
+  approve priya "$request" "The letters, as agreed with the controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ruth
+  say "Two new customers buy from Maple: Côte Marine, which is written to in French, and Harbour Tools, which has no"
+  say "language on file. Ruth creates both on net 30 days, Carla approves them, and Ruth posts each an invoice:"
+  api 201 '"business partner \(.number) \(.name): \(.status), language \(.language)"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Côte Marine\", \"country_code\": \"CA\", \"language\": \"fr\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Buys marine fittings from Maple\"}"
+  cote=$(field .id) LETTER_COTE=$(field .id)
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$cote" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  api 201 '"business partner \(.number) \(.name): \(.status), language \(.language // "none")"' createBusinessPartner \
+    -body "{\"kind\": \"organization\", \"name\": \"Harbour Tools\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(account 1200)\", \"payment_term_code\": \"NT30\"}], \"reason\": \"Buys hand tools from Maple\"}"
+  harbour=$(field .id) LETTER_HARBOUR=$(field .id)
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$harbour" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its first order"
+  as ruth
+  for customer in "$cote" "$harbour"; do
+    QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+      \"items\": [{\"description\": \"Deck fittings\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"250.00\", \"currency\": \"CAD\"}}]}"
+    api 200 '"customer invoice \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency), due \(.net_due_date)"' \
+      postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  done
+  say "A run on $key, ten days past their due date $due, proposes a level 1 notice for each. Côte Marine's is written"
+  say "out in French, the notice's values in place of the placeholders; nothing is sent:"
+  QUIET=1 api 201 '' createDunningRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$key\"}"
+  run=$(field .id)
+  QUIET=1 api 200 '' listDunningNotices -p "id=$run" -p "customer_id=$cote"
+  notice=$(field '.items[0].id')
+  api 200 '"letter of level \(.level) in \(.language) (\(.source)): \(.subject)", (.body | split("\n")[] | "  \(.)")' getDunningLetter -p "id=$run" -p "notice_id=$notice"
+  expect "Côte Marine's letter" "$(field '"\(.language) \(.source) \(.subject)"')" "fr configured Rappel de paiement : compte $(field .customer_number)"
+  expect "its total due" "$(field '.body | split("\n") | map(select(startswith("Total"))) | join("")')" "Total dû : 250.00 CAD"
+  say "Maple has no letter in a language for Harbour Tools: its notice is written out in the level's first letter, English:"
+  QUIET=1 api 200 '' listDunningNotices -p "id=$run" -p "customer_id=$harbour"
+  notice=$(field '.items[0].id')
+  api 200 '"letter of level \(.level) in \(.language) (\(.source)): \(.subject)", (.body | split("\n")[] | "  \(.)")' getDunningLetter -p "id=$run" -p "notice_id=$notice"
+  expect "Harbour Tools' letter" "$(field '"\(.language) \(.source) \(.body | split("\n")[0])"')" "en configured Dear Harbour Tools,"
+  expect "its item line" "$(field '.body | split("\n")[3] | split("  ") | "\(.[2]) \(.[3]) \(.[4])"')" "$due 10 250.00 CAD"
+  QUIET=1 api 200 '' getDunningRun -p "id=$run"
+  expect "the run, still a proposal" "$(field .status)" proposed
+  passed
+}
+
+# step_dunning_emails is V071's second slice (ADR-0065 As built V071,
+# product owner 2026-12-21): a confirmed run's notices e-mailed to their
+# customers over Maple's own mail server. Ada connects the server, an
+# email connector whose password is a secret in Maple's vault namespace:
+# mail in the clear is refused, and a tenant has one mail server. Ruth
+# keeps the customers' dunning addresses: Côte Marine's, and Harbour
+# Tools' at a domain the server refuses; a name with the address is
+# refused, and so is a second address. A proposed run is not sent. Ruth
+# confirms a run on step 198's key date and sends it: each notice with an
+# address is queued, the others listed without one. The mailer sends
+# them after the commit: Côte Marine's letter goes, in French, plain
+# text; Harbour Tools' is refused by the server (550) and failed, not
+# dropped. Ruth corrects Harbour Tools' address and sends the run again:
+# Côte Marine's is left as sent, Harbour Tools' queued again and sent.
+# The audit trail names each send without the address or the text. Ruth
+# cancels the run, so the story's later steps meet the receivables as
+# they were.
+step_dunning_emails() {
+  heading "Step 199 — Dunning e-mails: the tenant's own mail server connected, its password a tenant secret, mail in the clear refused; customers' dunning addresses kept; a confirmed run's letters e-mailed after the commit, one refused by the server recorded failed and sent again to a corrected address"
+  local key run tag harbour recipient i eml server
+  [ -n "${LETTER_COTE:-}" ] && [ -n "${LETTER_HARBOUR:-}" ] || fail "step 198's customers are not there"
+  key=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 40 * 86400 | strftime("%Y-%m-%d")')
+  server="\"host\": \"${SMTP_ADDR%:*}\", \"port\": ${SMTP_ADDR##*:}, \"username\": \"dunning@maple.example\", \"from_address\": \"dunning@maple.example\""
+  as ada
+  say "Maple sends its dunning letters by e-mail over its own mail server, an SMTP submission server Ada connects as"
+  say "an email connector (V071): the server, the account and the address mail comes from; the password is a secret"
+  say "in Maple's vault namespace, named by secret_ref, never a setting. Here it is the mail server's stand-in on"
+  say "this machine, which only the walkthrough may reach. Mail in the clear is refused:"
+  vault_put smtp "$WORK/smtp/password"
+  refused 422 integration.invalid_settings createConnector -body "{\"kind\": \"email\", \"name\": \"Maple mail\", \"secret_ref\": \"$SECRET_REF\", \"settings\": {$server, \"security\": \"none\"}}"
+  expect "the setting refused" "$(field '.errors[0].field')" settings.security
+  api 201 '"connector \(.name): \(.kind), \(.status), \(.settings.security) to \(.settings.host):\(.settings.port), from \(.settings.from_name) <\(.settings.from_address)>"' \
+    createConnector -body "{\"kind\": \"email\", \"name\": \"Maple mail\", \"secret_ref\": \"$SECRET_REF\", \"settings\": {$server, \"security\": \"starttls\", \"from_name\": \"Maple Receivables\"}}"
+  say "A tenant sends mail through one server; a second is refused while the first is active:"
+  refused 409 integration.mail_server_exists createConnector -body "{\"kind\": \"email\", \"name\": \"Second mail server\", \"secret_ref\": \"$SECRET_REF\", \"settings\": {$server, \"security\": \"tls\"}}"
+  as ruth
+  say "Ruth keeps the address each customer's dunning letters go to, per company. A name with the address is refused:"
+  refused 422 collections.invalid_email createDunningRecipient -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_COTE\", \"email\": \"Côte Marine <compta@cote-marine.example>\"}"
+  api 201 '"dunning address of \(.customer_number): \(.email)"' createDunningRecipient \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_COTE\", \"email\": \"compta@cote-marine.example\"}"
+  api 201 '"dunning address of \(.customer_number): \(.email)"' createDunningRecipient \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_HARBOUR\", \"email\": \"ap@refused.example\"}"
+  harbour=$(field .id) recipient=$ETAG
+  say "A customer has one dunning address in a company; it is changed, not added again:"
+  refused 409 collections.recipient_exists createDunningRecipient -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$LETTER_HARBOUR\", \"email\": \"ap@harbour-tools.example\"}"
+  say "Ruth proposes a run on $key, as in step 198. Only a confirmed run's notices are sent:"
+  QUIET=1 api 201 '' createDunningRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$key\"}"
+  run=$(field .id) tag=$ETAG
+  refused 409 collections.invalid_status sendDunningRun -p "id=$run" -if-match "$tag"
+  api 200 '"dunning run at \(.key_date): \(.status), \(.notice_count) notice(s)"' confirmDunningRun -p "id=$run" -if-match "$tag"
+  tag=$ETAG
+  say "She sends it. Each notice whose customer has an address is written out as getDunningLetter writes it and queued in"
+  say "the same transaction; the others are counted without an address. Nothing has gone yet:"
+  api 200 '"queued \(.queued), queued again \(.requeued); \(.pending) pending, \(.sent) sent, \(.no_address) without an address"' sendDunningRun -p "id=$run" -if-match "$tag"
+  expect "queued" "$(field '"\(.queued) \(.requeued) \(.pending)"')" "2 0 2"
+  say "The run's e-mails waiting to go, listed by status:"
+  api 200 '.items[] | "  \(.customer_number) level \(.level): \(.status) to \(.recipient) in \(.language)"' listDunningEmails -p "id=$run" -p status=pending
+  expect "the two pending" "$(field "[.items[] | .customer_id] | sort | join(\" \")")" "$(printf '%s\n' "$LETTER_COTE" "$LETTER_HARBOUR" | sort | tr '\n' ' ' | sed 's/ $//')"
+  say "The mailer sends them after the commit, with no transaction open, over the server's STARTTLS. The server takes"
+  say "Côte Marine's; it refuses Harbour Tools' address for good (550), so that e-mail is failed, not dropped:"
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' listDunningEmails -p "id=$run" -p page_size=500
+    if [ "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | .status] | sort | join(\" \")")" = "failed sent" ]; then break; fi
+    sleep 0.25
+  done
+  api 200 ".items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | \"  \(.customer_number): \(.status) after \(.attempts) attempt(s)\(if .last_error then \", \(.last_error)\" else \"\" end)\"" \
+    listDunningEmails -p "id=$run" -p page_size=500
+  expect "the outcomes (after $i checks)" "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | \"\(.status) \(.attempts) \(.last_error // \"-\")\"] | sort | join(\", \")")" \
+    "failed 1 collections.mail_refused, sent 1 -"
+  eml=$(ls "$WORK/smtp/received"/*-compta@cote-marine.example.eml)
+  say "What the server took for Côte Marine: plain text, no attachment, from Maple's address:"
+  grep -E '^(From|To|Subject|Content-Type):' "$eml" | sed 's/^/  /'
+  expect "the message's type" "$(grep -c '^Content-Type: text/plain; charset=utf-8' "$eml" || true)" 1
+  expect "its sender" "$(grep '^From:' "$eml" | tr -d '\r')" "From: \"Maple Receivables\" <dunning@maple.example>"
+  say "Ruth corrects Harbour Tools' address and sends the run again: Côte Marine's e-mail is left as sent; Harbour"
+  say "Tools' is queued again from no attempt, to the new address:"
+  api 200 '"dunning address of \(.customer_number): \(.email), version \(.version)"' updateDunningRecipient -p "id=$harbour" -if-match "$recipient" \
+    -body '{"email": "ap@harbour-tools.example"}'
+  api 200 '"queued \(.queued), queued again \(.requeued); \(.pending) pending, \(.sent) sent, \(.failed) failed"' sendDunningRun -p "id=$run" -if-match "$tag"
+  expect "queued again" "$(field '"\(.queued) \(.requeued) \(.pending) \(.sent) \(.failed)"')" "0 1 1 1 0"
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' listDunningEmails -p "id=$run" -p page_size=500
+    if [ "$(field ".items[] | select(.customer_id == \"$LETTER_HARBOUR\") | .status")" = sent ]; then break; fi
+    sleep 0.25
+  done
+  expect "both sent (after $i checks)" "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | \"\(.status) \(.recipient)\"] | sort | join(\", \")")" \
+    "sent ap@harbour-tools.example, sent compta@cote-marine.example"
+  expect "the messages the server took" "$(ls "$WORK/smtp/received" | sed 's/^[0-9]*-//' | sort | tr '\n' ' ')" "ap@harbour-tools.example.eml compta@cote-marine.example.eml "
+  as carla
+  say "Each e-mail queued, sent, failed or queued again is audited, naming the run, the notice and the customer's number,"
+  say "never the address or the letter:"
+  api 200 '.items | reverse | .[] | "  \(.action) \(.detail.customer_number // "")"' listAuditEvents -p object_type=collections.dunning_email
+  expect "no address in the trail" "$(field '[.items[] | tostring | select(test("@"))] | length')" 0
+  as ruth
+  say "Ruth cancels the run, so the story's later steps meet Maple's receivables as they were:"
+  QUIET=1 api 200 '' getDunningRun -p "id=$run"
+  api 200 '"dunning run at \(.key_date): \(.status) (\(.cancellation_reason))"' cancelDunningRun -p "id=$run" -if-match "$ETAG" \
+    -body '{"reason": "Letters e-mailed for the walkthrough"}'
+  passed
+}
+
+# step_credit_release is V064 (ADR-0066, As built V064): a payment
+# brings Northwind back within its limit and its oldest blocked order is
+# released by itself. Ruth first releases Northwind's orders still blocked
+# from earlier steps, which the check would take first. She then gives
+# Northwind's limit 300.00 CAD of room above
+# its exposure (Carla approves the raise) and Maple invoices it 200.00, so
+# 100.00 is left. Sally's order of 1 box at 100.00 (105.00 with GST) and
+# then one of 2 boxes (210.00) are both confirmed blocked. Northwind pays
+# the invoice: receivables publishes IncomingPaymentApplied, and the sales
+# context's consumer checks Northwind's blocked orders again, the longest
+# blocked first: the first, 105.00 within the 300.00 of room, is lifted,
+# audited by the system naming the payment; the second, 210.00 over the
+# 195.00 left, stays on Ruth's worklist. Sally then cancels both and Ruth
+# puts the limit back.
+step_credit_release() {
+  heading "Step 202 — Credit block released by a payment: Northwind pays its invoice, and its oldest order blocked for credit is released by itself while the customer stays within its limit; the next, over it, stays blocked"
+  local customer=$CUSTOMER limit amount exposure sales first second numbers=() payment i
+  [ -n "$customer" ] && [ -n "$MATERIAL" ] && [ -n "$PLANT" ] || fail "the customer, material and plant of steps 47 and 122 are not there"
+  accounts
+  sales=$(account 4000)
+  as ruth
+  say "A payment's check starts from the longest blocked order. Ruth first works through Northwind's orders still"
+  say "on her worklist from earlier steps and releases them, Northwind having paid since:"
+  api 200 '.items[] | "  \(.document_number): \(.gross_amount.amount // "-") \(.gross_amount.currency // ""), blocked on \(.blocked_on)"' \
+    getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer" -p page_size=100
+  release_left_blocks "$customer"
+  QUIET=1 api 200 '' listCreditLimits -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  limit=$(field '.items[0].id') amount=$(field '.items[0].limit.amount')
+  [ -n "$limit" ] && [ "$limit" != null ] || fail "step 59's limit of Northwind is not there"
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  exposure=$(field .exposure.amount)
+  say "Northwind's exposure is $exposure CAD and its limit $amount. Ruth sets the limit 300.00 above the exposure:"
+  change_credit_limit "$limit" "$(awk -v a="$exposure" 'BEGIN { printf "%.2f", a + 300 }')"
+  say "Maple invoices Northwind CAD 200.00, which leaves 100.00 of room:"
+  northwind_invoice 200.00
+  as sally
+  say "Sally sells Northwind 1 box at 100.00 (105.00 with GST), then 2 boxes (210.00); both are confirmed blocked:"
+  for i in 1 2; do
+    QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\", \"items\": [
+        {\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"$i\", \"unit\": \"BOX\"}, \"unit_price\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+    api 200 '"sales order \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+      confirmSalesOrder -p "id=$(field .id)" -if-match "$ETAG"
+    expect "order $i blocked" "$(field '"\(.status) \(.credit_block)"')" "confirmed blocked"
+    numbers+=("$(field .document_number)")
+    if [ "$i" = 1 ]; then first=$(field .id); else second=$(field .id); fi
+  done
+  say "Northwind pays the invoice, and Ruth applies the receipt to it:"
+  northwind_receipt 200.00
+  as ruth
+  api 201 '"incoming payment \(.document_number): \(.amount.amount) \(.amount.currency), \(.status)"' createIncomingPayment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"receipt_journal_entry_id\": \"$RECEIPT\", \"posting_date\": \"$TODAY\", \"items\": [{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$INVOICE_ENTRY\", \"line_no\": 1}]}"
+  payment=$(field .document_number)
+  say "Applying it published IncomingPaymentApplied. The sales context reads it from the event bus and checks"
+  say "Northwind's blocked orders again, the longest blocked first, releasing each that fits while Northwind stays"
+  say "within its limit (ADR-0066, As built V064): nobody asks for it."
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' getSalesOrder -p "id=$first"
+    if [ "$(field .credit_block)" = none ]; then break; fi
+    sleep 0.25
+  done
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' getSalesOrder -p "id=$first"
+  expect "the first order released by the payment (after $i checks)" "$(field .credit_block)" none
+  QUIET=1 api 200 '' getSalesOrder -p "id=$second"
+  expect "the second order, 210.00 over the 195.00 left, still blocked" "$(field .credit_block)" blocked
+  api 200 '.items[] | "  on the worklist: \(.document_number), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "of the two orders, the second alone on the worklist" "$(field '[.items[] | select(.document_number == "'"${numbers[0]}"'" or .document_number == "'"${numbers[1]}"'") | .gross_amount.amount] | join(" ")')" "210.00"
+  as ada
+  say "The release in the first order's audit history, by the system, naming the payment:"
+  api 200 '.items[] | select(.action == "sales.sales_order.check_credit") | "  \(.action) by the \(.actor_kind): \(.detail.credit_check.occasion), \(.detail.credit_block_before) → \(.detail.credit_block), payment \(.detail.incoming_payment_number)"' \
+    listAuditEvents -p "object_id=$first" -p page_size=50
+  expect "the release's audit record" "$(field '[.items[] | select(.action == "sales.sales_order.check_credit") | "\(.actor_kind) \(.detail.credit_check.occasion) \(.detail.credit_block) \(.detail.incoming_payment_number)"] | join(", ")')" \
+    "system payment none $payment"
+  as sally
+  say "Northwind orders again later; Sally cancels both orders, and Ruth puts the limit back:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$first"
+  QUIET=1 api 200 '' cancelSalesOrder -p "id=$first" -if-match "$ETAG" -body '{"reason": "Ordered again later"}'
+  QUIET=1 api 200 '' getSalesOrder -p "id=$second"
+  QUIET=1 api 200 '' cancelSalesOrder -p "id=$second" -if-match "$ETAG" -body '{"reason": "Ordered again later"}'
+  change_credit_limit "$limit" "$amount"
+  passed
+}
+
+# step_expense_submission is V111 (ADR-0074 As built V111a and V111b):
+# Ben, the employee of step 97, submits his own expense reports. Ada
+# gives the staff's role the right to submit their own reports and names
+# Ben's person employee BP of Maple: Ben then submits as that employee
+# alone, reads his reports, step 97's among them, and cannot read the
+# company's others; Ada, who is no employee, is refused. By step 97's
+# approval tiers a taxi of CAD 30.00 is approved at once, and a train
+# ticket of CAD 84.00 waits for Priya, the purchasing manager: Carla
+# cannot post it before. Priya approves it, and Carla posts it as an
+# accountant's.
+step_expense_submission() {
+  heading "Step 203 — Employees submit their own expense reports: a person named a company's employee; Ben submits reports of his own, marked his, and reads them; someone who is no employee refused; a small one approved at once, a larger one approved by his manager before it is posted to his open item"
+  local ben employee role assignment day report number tag request
+  ben=$(awk -F'\t' '$2 == "Ben Buyer" { print $1 }' "$WORK/names")
+  [ -n "$ben" ] || fail "Ben's person is not there"
+  as ada
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Ben Buyer" -p role=supplier
+  employee=$(field '.items[0].id')
+  [ -n "$employee" ] && [ "$employee" != null ] || fail "step 97's employee Ben Buyer is not there"
+  say "Maple's staff enter their own expenses from now on. Ada gives a role of its own the right to submit one's own"
+  say "reports, payables.expense.submit, and gives it to Ben:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "employee", "name": "Employee"}'
+  role=$(field .id)
+  grant "$role" payables.expense.submit
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$ben\", \"role_id\": \"$role\"}"
+  say "She names Ben's person the employee Ben Buyer of $CC: whatever he submits there is that employee's claim, never"
+  say "another's (ADR-0074 As built V111a):"
+  api 201 '"\(.company_code): \(.principal_name) submits as employee \(.employee_number) \(.employee_name), \(.status), may submit: \(.principal_active)"' \
+    createExpenseEmployee -body "{\"legal_entity_id\": \"$LE\", \"principal_id\": \"$ben\", \"employee_id\": \"$employee\"}"
+  assignment=$(field .id)
+  expect "the assignment" "$(field '"\(.status) \(.principal_active) \(.employee_id)"')" "active true $employee"
+  day=$(company_day)
+  say "Ada is no employee of $CC, so she cannot submit a report there:"
+  refused 422 payables.not_an_employee submitExpenseReport \
+    -body "{\"legal_entity_id\": \"$LE\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}}]}"
+  as ben
+  say "Ben took the train to a supplier in Ottawa, CAD 84.00 with GST on V1. He submits the report himself: it names no"
+  say "employee, his is taken; it is created submitted, the GST taken out of the gross as an entered report's:"
+  api 201 '"expense report \(.document_number) of \(.employee_number) \(.employee_name): \(.status), by the employee: \(.submitted_by_employee), gross \(.gross_amount.amount), tax \(.tax_amount.amount), net \(.net_amount.amount) \(.gross_amount.currency)"' \
+    submitExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Supplier visit, Ottawa\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"84.00\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\", \"description\": \"Train to Ottawa\"}]}"
+  report=$(field .id)
+  number=$(field .document_number)
+  expect "the submitted report" "$(field '"\(.status) \(.submitted_by_employee) \(.employee_id) \(.gross_amount.amount) \(.tax_amount.amount) \(.net_amount.amount)"')" \
+    "submitted true $employee 84.00 4.00 80.00"
+  request=$(field .workflow_request_id)
+  [ -n "$request" ] && [ "$request" != null ] || fail "the submitted report names no approval request"
+  say "Above CAD 50.00 it waits for the purchasing manager's approval (companies[].expense_approval_tiers), never his"
+  say "own as its requester. A taxi of CAD 30.00 is within the first tier, approved at once:"
+  api 201 '"expense report \(.document_number): \(.status), gross \(.gross_amount.amount) \(.gross_amount.currency), approval request: \(.workflow_request_id // "none")"' \
+    submitExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Taxi, Ottawa\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}}]}"
+  expect "the taxi" "$(field '"\(.status) \(.workflow_request_id)"')" "approved null"
+  say "He reads his own reports, the one Alex entered for him in step 97 among them, but not the company's others:"
+  api 200 '.items[] | "  \(.document_number): \(.status), \(.gross_amount.amount) \(.gross_amount.currency), by the employee: \(.submitted_by_employee)"' \
+    listMyExpenseReports -p order_by=document_number
+  expect "Ben's reports, all of his employee" "$(field '[.items[].employee_id] | unique | join(" ")')" "$employee"
+  expect "his one waiting among them" "$(field '[.items[] | select(.status == "submitted") | .document_number] | join(" ")')" "$number"
+  refused 403 identity.permission_missing getExpenseReport -p "id=$report"
+  as carla
+  say "Carla cannot post the train ticket before it is approved:"
+  QUIET=1 api 200 '' getExpenseReport -p "id=$report"
+  refused 409 payables.invalid_status postExpenseReport -p "id=$report" -if-match "$ETAG"
+  approve priya "$request" "The Ottawa visit was planned."
+  as carla
+  QUIET=1 api 200 '' getExpenseReport -p "id=$report"
+  expect "the approved report" "$(field '"\(.status) \(.version)"')" "approved 2"
+  tag=$ETAG
+  say "Approved, Carla posts it as she posts an entered report: the expense on 6000, the GST on V1, Ben's open item:"
+  api 200 '"expense report \(.document_number): \(.status) on \(.posting_date), due \(.net_due_date)"' postExpenseReport -p "id=$report" -if-match "$tag"
+  expect "the posted report, still his" "$(field '"\(.status) \(.submitted_by_employee) \(.version)"')" "posted true 3"
+  QUIET=1 api 200 '' listAuditEvents -p object_type=payables.expense_report -p "object_id=$report"
+  expect "the report's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "payables.expense_report.approve payables.expense_report.post payables.expense_report.submit"
+  as ada
+  api 200 '.items[] | "  \(.company_code): \(.principal_name) as \(.employee_number), \(.status)"' listExpenseEmployees -p "principal=$ben"
+  expect "Ben's assignments" "$(field '[.items[].id] | join(" ")')" "$assignment"
+  passed
+}
+
+# step_workspace_preferences is a person's own workspace preferences
+# (lane shellnav, ADR-0085 As built shellnav): the side bar's pinned
+# screens and colour, changed at the version read and audited, and the
+# screens opened last, which a visit moves without a version; another
+# person's are their own.
+step_workspace_preferences() {
+  heading "Step 206 — A person's workspace preferences: screens pinned and the side bar's colour changed at the version read, a stale version refused, the screens opened last, newest first, and another person's preferences their own"
+  local tag
+  as carla
+  say "Carla has never changed her preferences: the defaults, at version 0."
+  api 200 '"pinned \(.pinned), recent \(.recent), side bar \(.sidebar), version \(.version)"' getMyPreferences
+  expect "the defaults" "$(field '"\(.pinned | length) \(.sidebar) \(.version)"')" "0 indigo 0"
+  say "She pins the supplier invoices and the journal and picks the graphite side bar:"
+  api 200 '"pinned \(.pinned | join(", ")), side bar \(.sidebar), version \(.version)"' updateMyPreferences -if-match "$ETAG" \
+    -body '{"pinned": ["/invoices", "/journal"], "sidebar": "graphite"}'
+  expect "pinned in her order" "$(field '.pinned | join(" ")')" "/invoices /journal"
+  tag=$ETAG
+  say "A change made from an older page, at the version before, is refused and changes nothing:"
+  refused 412 request.version_mismatch updateMyPreferences -if-match '"0"' -body '{"sidebar": "stone"}'
+  say "She opens three screens, the journal twice: it is the newest, once."
+  QUIET=1 api 200 '' recordScreenVisit -body '{"path": "/journal"}'
+  QUIET=1 api 200 '' recordScreenVisit -body '{"path": "/cash"}'
+  api 200 '"recent \(.recent | join(", ")), version \(.version)"' recordScreenVisit -body '{"path": "/journal"}'
+  expect "the screens opened last, newest first" "$(field '.recent | join(" ")')" "/journal /cash"
+  expect "a visit moves no version" "$ETAG" "$tag"
+  as nora
+  say "Nora's preferences are her own: Carla's pins are not hers."
+  api 200 '"pinned \(.pinned), side bar \(.sidebar)"' getMyPreferences
+  expect "Nora's defaults" "$(field '"\(.pinned | length) \(.sidebar)"')" "0 indigo"
+  passed
+}
+
 # step_order_item_dates is V253 (ADR-0067, As built V253): Northwind wants
 # the latches of one order on two days. Mira creates a cabinet latch kept
 # in Toronto's main store with a replenishment lead time of 7 days, Wade
@@ -25535,7 +27908,7 @@ step_order_partial_delivery() {
 # item to day 10: the change keeps its day before and after, and the item
 # is checked again, all 12 on its new day.
 step_order_item_dates() {
-  heading "Step 182 — A requested delivery date per order item: an order's items asked for on two days, each checked and scheduled on its own day, the one asked for sooner than the lead time in two schedule lines; a day before the order's refused; an item moved to a later day by a change that keeps its day before and after, checked again on it"
+  heading "Step 207 — A requested delivery date per order item: an order's items asked for on two days, each checked and scheduled on its own day, the one asked for sooner than the lead time in two schedule lines; a day before the order's refused; an item moved to a later day by a change that keeps its day before and after, checked again on it"
   local latch order sales day soon tag
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   as mira
@@ -27812,7 +30185,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_order_delivery_block step_order_partial_delivery step_order_item_dates step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_order_item_dates step_close'
 
 main() {
   stop_unseen

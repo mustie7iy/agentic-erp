@@ -36,7 +36,7 @@ func leaseContractJSON(t *testing.T, x leaseStub, status string, n int) string {
 		LegalEntityID: x.company, CompanyCode: "2000", CompanyName: "Acme GmbH", LessorID: x.lessor, LessorNumber: "BP1", LessorName: "Tyrell",
 		CommencementDate: leaseAt, EndDate: leaseAt.AddDate(0, n, -1), TermMonths: int32(n), PaymentAmount: eur("1000.00"), PaymentFrequency: "monthly",
 		PaymentTiming: "advance", AnnualDiscountRatePercent: "4.5", CostCenterID: x.center, CostCenterCode: "CC-1", Currency: "EUR",
-		PaymentCount: int32(n), TotalPayments: eur("30000.00"), Status: status}
+		PaymentCount: int32(n), TotalPayments: eur("30000.00"), Status: status, PaymentPosting: "invoice"}
 	if status == "odd" {
 		c.PaymentFrequency, c.PaymentTiming = "weekly", "midway"
 	}
@@ -70,7 +70,7 @@ func leaseRunJSON(t *testing.T, x leaseStub, n int) string {
 	t.Helper()
 	r := gen.LeaseRun{ID: x.run, LegalEntityID: x.company, CompanyCode: "2000", CompanyName: "Acme GmbH", FiscalYear: 2026, FiscalPeriod: 1,
 		PostingDate: leaseAt, Currency: "EUR", ContractCount: int32(n), PostingCount: int32(n), InterestAmount: eur("10.00"),
-		DepreciationAmount: eur("20.00"), CreatedAt: leaseAt, CreatedBy: x.by}
+		DepreciationAmount: eur("20.00"), PaymentAmount: eur("0.00"), CreatedAt: leaseAt, CreatedBy: x.by}
 	for i := range n {
 		r.Postings = append(r.Postings, gen.LeaseRunPosting{LeaseContractID: x.contract, DocumentNumber: fmt.Sprintf("LC%06d", i+1), LessorID: x.lessor,
 			LessorNumber: "BP1", LessorName: "Tyrell", CostCenterID: x.center, CostCenterCode: "CC-1", FirstLineNo: 1, LastLineNo: 1,

@@ -30,6 +30,7 @@ func (s *Server) arReceiptRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.ArReceiptsPath+"/{id}", s.signedIn(s.arReceiptDoc))
 	route("POST "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptReset, s.signedIn(s.csrf(s.arReceiptReset)))
 	route("GET "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptApply, s.signedIn(s.arReceiptApplyForm))
+	route("POST "+ui.ArReceiptsPath+"/{id}/applications/{no}/"+ui.ArReceiptApplicationReset, s.signedIn(s.csrf(s.arReceiptUndo)))
 	route("POST "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptApply, s.signedIn(s.csrf(s.arReceiptApply)))
 }
 
@@ -69,6 +70,8 @@ var arReceiptScreens = map[string][]Operation{
 	"GET /receipts/{id}": opArReceiptPage,
 	"POST /receipts/{id}/reset": append([]Operation{{ID: "resetIncomingPayment", HiddenBy: permApplyArReceipts, HumanOnly: true}},
 		opArReceiptPage...),
+	"POST /receipts/{id}/applications/{no}/reset": append([]Operation{{ID: "resetIncomingPaymentApplication", HiddenBy: permApplyArReceipts,
+		HumanOnly: true}}, opArReceiptPage...),
 	"GET /receipts/{id}/apply": opArReceiptApply,
 	"POST /receipts/{id}/apply": append([]Operation{{ID: "applyIncomingPaymentOnAccount", HiddenBy: permApplyArReceipts, HumanOnly: true}},
 		opArReceiptApply...),
@@ -91,7 +94,7 @@ var arReceiptProblems = func() map[string]i18n.Key {
 var arReceiptStatuses = map[string]i18n.Key{"applied": i18n.ArReceiptStatusApplied, "reset": i18n.ArReceiptStatusReset}
 
 // arReceiptDone is the notice of what was just done to a payment.
-var arReceiptDone = map[string]i18n.Key{"applied": i18n.ArReceiptDoneApplied, "reset": i18n.ArReceiptDoneReset}
+var arReceiptDone = map[string]i18n.Key{"applied": i18n.ArReceiptDoneApplied, "reset": i18n.ArReceiptDoneReset, "undone": i18n.ArDocDoneUndone}
 
 // arReceiptPath is an incoming payment's page.
 func arReceiptPath(id uuid.UUID) string { return ui.ArReceiptPath(id.String()) }
@@ -105,7 +108,7 @@ func (s *Server) arReceiptList(w http.ResponseWriter, r *http.Request, p *person
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	l := ui.ArReceiptList{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)),
-		Unapplied: ui.UnappliedArReceiptsFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})}
+		Unapplied: ui.UnappliedArReceiptsFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}}), Refunds: refundsLink(q)}
 	params := gen.ListIncomingPaymentsParams{PageSize: gen.NewOptInt32(arReceiptPageSize), OrderBy: gen.NewOptString("posting_date desc")}
 	status, valid := http.StatusOK, false
 	if params.LegalEntityID, params.PageToken, valid = companyAndPage(q); !valid {
@@ -191,14 +194,13 @@ func (s *Server) arReceiptDoc(w http.ResponseWriter, r *http.Request, p *person)
 	if !ok {
 		return
 	}
-	s.showArReceipt(w, r, p, m, id, http.StatusOK, ui.ArReceiptResetForm{}, nil)
+	s.showArReceipt(w, r, p, m, id, http.StatusOK, arReceiptTyped{}, nil)
 }
 
-// showArReceipt reads the payment and renders its page with status: the
-// reset form fresh (the payment's current ETag, a new idempotency key)
-// holding what the person typed, and the API's refusal of what they
-// asked.
-func (s *Server) showArReceipt(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, reset ui.ArReceiptResetForm,
+// showArReceipt reads the payment and renders its page with status: its
+// forms fresh (the payment's current ETag, new idempotency keys) holding
+// what the person typed, and the API's refusal of what they asked.
+func (s *Server) showArReceipt(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, typed arReceiptTyped,
 	refused *ui.Refusal) {
 	res, err := s.API.GetIncomingPayment(r.Context(), gen.GetIncomingPaymentParams{ID: id})
 	got, ok := res.(*gen.GetIncomingPaymentOKHeaders)
@@ -209,12 +211,16 @@ func (s *Server) showArReceipt(w http.ResponseWriter, r *http.Request, p *person
 	ip := got.Response
 	rp := arReceiptPage(ip, m)
 	rp.Done, rp.Refusal = arReceiptDone[r.URL.Query().Get("done")], refused
+	tag := got.ETag.Or(etag.Format(ip.Version))
+	arReceiptOffers(&rp, ip, p, m, tag, typed)
 	if ip.Status == "applied" && m.may(permApplyArReceipts) {
-		reset.Action, reset.CSRF, reset.ETag, reset.Key = arReceiptPath(id)+"/"+ui.ArReceiptReset, p.CSRF, got.ETag.Or(etag.Format(ip.Version)), uuid.NewString()
+		reset := typed.reset
+		reset.Action, reset.CSRF, reset.ETag, reset.Key = arReceiptPath(id)+"/"+ui.ArReceiptReset, p.CSRF, tag, uuid.NewString()
 		rp.Reset = &reset
 		if rp.OnAccountOpen != nil {
 			rp.Apply = arReceiptPath(id) + "/" + ui.ArReceiptApply
 		}
+		rp.Undo = undoForm(ip, p, tag, typed.undo)
 	}
 	s.render(w, r, status, ui.ArReceipt(s.page(i18n.ArReceiptDocTitle, ui.ArReceiptsPath, p, m), rp))
 }
@@ -242,6 +248,7 @@ func arReceiptPage(ip gen.IncomingPayment, m me) ui.ArReceiptPage {
 	if rs, ok := ip.Reset.Get(); ok {
 		rp.ResetAt, rp.ResetReason, rp.ResetEntry = &rs.CreatedAt, rs.Reason, entryIf(m, rs.JournalEntryID)
 	}
+	rp.Applications = receiptApplications(ip, m)
 	for _, it := range ip.Items {
 		rp.Items = append(rp.Items, ui.ArReceiptItem{Number: it.JournalEntryNumber, Entry: entryIf(m, it.JournalEntryID),
 			Customer: ui.PartyName{Number: it.CustomerNumber, Name: it.CustomerName}, Reference: it.Reference, Amount: moneyOf(it.Amount), ItemAmount: moneyOf(it.ItemAmount),
@@ -273,7 +280,7 @@ func (s *Server) arReceiptReset(w http.ResponseWriter, r *http.Request, p *perso
 		reset.ReasonError = textError(reset.Reason, maxResetReason)
 	}
 	if reset.ReasonError != "" {
-		s.showArReceipt(w, r, p, m, id, http.StatusUnprocessableEntity, reset, nil)
+		s.showArReceipt(w, r, p, m, id, http.StatusUnprocessableEntity, arReceiptTyped{reset: reset}, nil)
 		return
 	}
 	res, err := s.API.ResetIncomingPayment(r.Context(), &gen.IncomingPaymentReset{Reason: reset.Reason},
@@ -283,7 +290,7 @@ func (s *Server) arReceiptReset(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "resetIncomingPayment", res, err); show {
-		s.showArReceipt(w, r, p, m, id, int(prob.Status), reset, explainIn(arReceiptProblems, i18n.ArReceiptResetRefused, prob, m))
+		s.showArReceipt(w, r, p, m, id, int(prob.Status), arReceiptTyped{reset: reset}, explainIn(arReceiptProblems, i18n.ArReceiptResetRefused, prob, m))
 	}
 }
 

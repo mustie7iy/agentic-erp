@@ -101,6 +101,8 @@ func arReceiptPageOf(held bool) ArReceiptPage {
 		r := refusal()
 		rp.OnAccountOpen, rp.Apply, rp.Done, rp.Refusal = &open, "/receipts/1/apply", i18n.ArReceiptDoneApplied, &r
 		rp.Reset = &ArReceiptResetForm{Action: "/receipts/1/reset", CSRF: "c", ETag: `"3"`, Key: "k", Reason: " ", ReasonError: i18n.ActionReasonNeeded}
+		rp.Refund = &RefundOffer{Action: "/receipts/1/refund", CSRF: "c", ETag: `"3"`, Key: "k"}
+		rp.Dispute = &ArReceiptDisputeForm{Action: "/receipts/1/dispute", CSRF: "c", Key: "k", Reason: " ", ReasonError: i18n.ActionReasonNeeded}
 		return rp
 	}
 	rp.Status = Label{Key: i18n.ArReceiptStatusReset, Raw: "reset"}

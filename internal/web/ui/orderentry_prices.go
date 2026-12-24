@@ -18,7 +18,9 @@ func SalesPrices(s Shell, l SalesPriceList) templ.Component { return Screen(s, s
 func salesPricesPage(l SalesPriceList) ds.ListPage {
 	p := ds.ListPage{Header: ds.PageHeader{Title: ds.M(i18n.OrderEntryPricesTitle), Sub: ds.M(i18n.OrderEntryPricesLead)}, Filters: salesPriceFilters(l)}
 	if l.New != "" {
-		p.Header.Actions = ds.Button{Label: ds.M(i18n.OrderEntryNewPrice), Kind: ds.Primary, Icon: "add", Href: l.New}
+		p.Header.Actions = ds.Group(ds.Button{Label: ds.M(i18n.PriceChangeNav), Icon: "arrow-trending", Href: l.Change},
+			ds.Button{Label: ds.M(i18n.PriceUploadNav), Icon: "arrow-upload", Href: l.Upload},
+			ds.Button{Label: ds.M(i18n.OrderEntryNewPrice), Kind: ds.Primary, Icon: "add", Href: l.New})
 	}
 	switch {
 	case l.Invalid:
@@ -26,12 +28,27 @@ func salesPricesPage(l SalesPriceList) ds.ListPage {
 	case l.Refusal != nil:
 		p.Notice = RefusalMessage(*l.Refusal)
 	default:
-		if l.Created {
-			p.Notice = ds.Message{Tone: ds.Success, ID: "orderentry-done", Title: ds.M(i18n.OrderEntryPriceCreatedTitle), Body: ds.M(i18n.OrderEntryPriceCreated)}
-		}
+		p.Notice = salesPriceNotice(l)
 		p.Table = salesPriceTable(l)
 	}
 	return p
+}
+
+// salesPriceNotice says what was just recorded: a price, or a batch's
+// records, which the list then shows; a list of one batch's records says
+// so. Nil for none.
+func salesPriceNotice(l SalesPriceList) templ.Component {
+	switch {
+	case l.Created:
+		return ds.Message{Tone: ds.Success, ID: "orderentry-done", Title: ds.M(i18n.OrderEntryPriceCreatedTitle), Body: ds.M(i18n.OrderEntryPriceCreated)}
+	case l.Batched == PriceBatchChanged:
+		return ds.Message{Tone: ds.Success, ID: "price-batch-done", Title: ds.M(i18n.PriceBatchChangedTitle), Body: ds.M(i18n.PriceBatchChangedBody)}
+	case l.Batched == PriceBatchUploaded:
+		return ds.Message{Tone: ds.Success, ID: "price-batch-done", Title: ds.M(i18n.PriceBatchUploadedTitle), Body: ds.M(i18n.PriceBatchUploadedBody)}
+	case l.Batch:
+		return ds.Message{ID: "price-batch-of", Body: ds.M(i18n.PriceBatchOfBatch)}
+	}
+	return nil
 }
 
 // salesPriceFilters are the list's company, item key and day; a company
@@ -96,10 +113,10 @@ func salesPriceValue(r SalesPriceRow) templ.Component {
 	return ds.M(i18n.OrderEntryPercent, r.Percent)
 }
 
-// salesPricePer is the quantity and unit a price is per; a discount has
-// none.
+// salesPricePer is the quantity and unit a price is per; a discount or a
+// fixed amount has none.
 func salesPricePer(r SalesPriceRow) templ.Component {
-	if r.Price == nil {
+	if r.Price == nil || r.Fixed {
 		return ds.Raw(ds.Dash.Text)
 	}
 	return ds.Group(number(r.PriceUnit), ds.Value(" "), code(r.Unit))

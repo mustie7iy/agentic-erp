@@ -17,8 +17,9 @@ import (
 // The form of a new count document (createPhysicalInventoryDocument;
 // batch 120, lane invcounts; SAP MI01): a storage location, chosen under
 // its plant, and the materials counted there by their numbers, typed or
-// brought from the counts due. The plant sent is the storage location's
-// own. Each number is looked up (listMaterials) before the API is
+// brought from the counts due, and the stock type they are counted in
+// (V356: unrestricted unless another is chosen). The plant sent is the
+// storage location's own. Each number is looked up (listMaterials) before the API is
 // called, so a number no material has is said beside the field; every
 // other rule is the API's (a material kept there, valued, counted by no
 // other open document), said by its problem's code with what was typed
@@ -33,7 +34,9 @@ const invCountMaxItems = 100
 // with them.
 type invCountTyped struct {
 	location, materials      string
+	stockType                string
 	locationErr, materialErr i18n.Key
+	stockTypeErr             i18n.Key
 	unknown                  []string
 }
 
@@ -41,7 +44,8 @@ type invCountTyped struct {
 // to choose.
 func (t invCountTyped) form(p *person, units invCountUnits, refused *ui.Refusal) ui.InvCountForm {
 	return ui.InvCountForm{CSRF: p.CSRF, Key: uuid.NewString(), Locations: units.locationOptions("", t.location), Location: t.location,
-		Materials: t.materials, LocationError: t.locationErr, MaterialsError: t.materialErr, Unknown: strings.Join(t.unknown, " "), Refusal: refused}
+		Materials: t.materials, StockTypes: invCountStockTypes(t.stockType), StockTypeError: t.stockTypeErr, LocationError: t.locationErr,
+		MaterialsError: t.materialErr, Unknown: strings.Join(t.unknown, " "), Refusal: refused}
 }
 
 // invCountBarred answers a person who may not create count documents
@@ -63,7 +67,8 @@ func (s *Server) invCountNew(w http.ResponseWriter, r *http.Request, p *person) 
 		return
 	}
 	q := r.URL.Query()
-	t := invCountTyped{location: q.Get(ui.FieldInvCountLocation), materials: strings.Join(q[ui.FieldMaterial], "\n")}
+	t := invCountTyped{location: q.Get(ui.FieldInvCountLocation), materials: strings.Join(q[ui.FieldMaterial], "\n"),
+		stockType: q.Get(ui.FieldInvCountStockType)}
 	s.render(w, r, http.StatusOK, ui.NewInvCount(s.page(i18n.InvCountNew, ui.CountsPath, p, m), t.form(p, s.invCountUnitsOf(r.Context(), m), nil)))
 }
 
@@ -81,7 +86,7 @@ func (s *Server) invCountCreate(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	ctx := r.Context()
 	t := invCountTyped{location: strings.TrimSpace(r.PostForm.Get(ui.FieldInvCountLocation)),
-		materials: strings.TrimSpace(r.PostForm.Get(ui.FieldInvCountMaterials))}
+		materials: strings.TrimSpace(r.PostForm.Get(ui.FieldInvCountMaterials)), stockType: r.PostForm.Get(ui.FieldInvCountStockType)}
 	units := s.invCountUnitsOf(ctx, m)
 	shell := s.page(i18n.InvCountNew, ui.CountsPath, p, m)
 	body := s.invCountBody(ctx, units, &t)
@@ -114,6 +119,9 @@ func (s *Server) invCountBody(ctx context.Context, units invCountUnits, t *invCo
 	default:
 		body.PlantID, body.StorageLocationID = plant, location
 	}
+	if _, known := stockTypes[t.stockType]; t.stockType != "" && !known {
+		t.stockTypeErr = i18n.InvCountStockTypeWrong
+	}
 	var numbers []string
 	for _, n := range strings.FieldsFunc(t.materials, func(c rune) bool { return c == ',' || unicode.IsSpace(c) }) {
 		if !slices.Contains(numbers, n) {
@@ -128,10 +136,26 @@ func (s *Server) invCountBody(ctx context.Context, units invCountUnits, t *invCo
 	default:
 		body.Items = s.invCountItemsOf(ctx, numbers, t)
 	}
-	if t.locationErr != "" || t.materialErr != "" || len(t.unknown) > 0 {
+	if t.locationErr != "" || t.materialErr != "" || t.stockTypeErr != "" || len(t.unknown) > 0 {
 		return nil
 	}
 	return &body
+}
+
+// invCountStockOrder is the order the form offers the stock types in.
+var invCountStockOrder = []string{"unrestricted", "quality_inspection", "blocked"}
+
+// invCountStockTypes are the stock types a count counts, chosen the one
+// typed (unrestricted when none is).
+func invCountStockTypes(chosen string) []ui.LabelOption {
+	if chosen == "" {
+		chosen = invCountStockOrder[0]
+	}
+	out := make([]ui.LabelOption, 0, len(invCountStockOrder))
+	for _, v := range invCountStockOrder {
+		out = append(out, ui.LabelOption{Value: v, Label: labelOf(stockTypes, v), Selected: v == chosen})
+	}
+	return out
 }
 
 // invCountItemsOf are the materials of the numbers, each found by its
@@ -149,7 +173,11 @@ func (s *Server) invCountItemsOf(ctx context.Context, numbers []string, t *invCo
 		case !found:
 			t.unknown = append(t.unknown, n)
 		default:
-			items = append(items, gen.PhysicalInventoryItemInput{MaterialID: id})
+			item := gen.PhysicalInventoryItemInput{MaterialID: id}
+			if t.stockType != "" {
+				item.StockType = gen.NewOptString(t.stockType)
+			}
+			items = append(items, item)
 		}
 	}
 	return items

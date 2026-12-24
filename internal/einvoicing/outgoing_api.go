@@ -152,6 +152,9 @@ func (e *Endpoints) render(ctx context.Context, tx pgx.Tx, p reqctx.Principal, s
 			return OutgoingEInvoice{}, false, err
 		}
 	}
+	if err := e.stillPosted(ctx, s); err != nil {
+		return OutgoingEInvoice{}, false, err
+	}
 	if err := e.advancesHeld(ctx, s); err != nil {
 		return OutgoingEInvoice{}, false, err
 	}
@@ -175,6 +178,31 @@ func (e *Endpoints) advancesHeld(ctx context.Context, s Sale) error {
 	if !slices.EqualFunc(now, s.Advances, func(a, b Advance) bool { return a.Number == b.Number && a.Amount == b.Amount && a.Tax == b.Tax }) {
 		return problem.Conflict("einvoicing.advances_changed", "An advance was cleared against invoice "+s.Number+
 			", or a clearing reversed, while its e-invoice was rendered; render it again.")
+	}
+	return nil
+}
+
+// stillPosted holds the customer document FOR SHARE once the store has
+// the XML, so no row lock spans the store's call, and refuses it when it
+// was reversed after renderable read it posted (409
+// einvoicing.document_not_posted): a reversal and this write never both
+// commit, as the reversal refuses a document whose e-invoice is issued
+// (receivables, ADR-0063 As built V001). A refused render leaves its XML
+// in the store unreferenced: content-addressed, it is the same object a
+// later render of the same content would put, and no row names it. A
+// received down payment (As built A005) is no customer invoice row and
+// is not held: its reversal does not ask for its e-invoice.
+func (e *Endpoints) stillPosted(ctx context.Context, s Sale) error {
+	if s.Kind == SaleDownPayment {
+		return nil
+	}
+	status, err := e.Sales.Hold(ctx, s.ID)
+	if err != nil {
+		return err
+	}
+	if status != salePosted {
+		return problem.Conflict("einvoicing.document_not_posted", "Customer document "+s.Number+" is "+status+
+			"; only a posted one is rendered as an e-invoice.")
 	}
 	return nil
 }

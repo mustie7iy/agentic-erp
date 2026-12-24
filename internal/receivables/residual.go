@@ -34,10 +34,14 @@ type ResidualInput struct {
 // reasonRule is a payment-difference reason as an application reads it
 // (T75o): written off or left open, and the id of the account a write-off
 // goes to, uuid.Nil when the company's chart has no account of the number
-// the configuration names.
+// the configuration names. credit says a write-off is a credit memo
+// crediting the item's invoice, which reduces its output tax: the
+// reason's kind is one the company's country credits so (V012,
+// config.TaxSettings.CreditsDifference).
 type reasonRule struct {
 	writeOff bool
 	account  uuid.UUID
+	credit   bool
 }
 
 // differenceRules are what decides an application's payment differences:
@@ -116,7 +120,8 @@ func residualOf(field string, r *ResidualInput, code string, exp int, rules diff
 
 // differenceRules reads the company's tolerance, in minor units of its
 // currency, and its payment-difference reasons, each write-off's account
-// found by its number in the company.
+// found by its number in the company and whether its tax settings credit
+// it by a credit memo (V012).
 func (e *Endpoints) differenceRules(ctx context.Context, tx pgx.Tx, le tenancy.Entity) (differenceRules, error) {
 	doc, _, err := e.Settings.Document(ctx)
 	if err != nil {
@@ -139,9 +144,14 @@ func (e *Endpoints) differenceRules(ctx context.Context, tx pgx.Tx, le tenancy.E
 	if err != nil {
 		return differenceRules{}, fmt.Errorf("receivables: write-off accounts of company %s: %w", le.Code, err)
 	}
+	var tax config.TaxSettings
+	if co != nil {
+		tax = co.TaxSettings
+	}
 	for _, r := range co.DifferenceReasons() {
 		rules.codes = append(rules.codes, r.Code)
-		rules.reasons[r.Code] = reasonRule{writeOff: r.Treatment == config.TreatmentWriteOff, account: ids[r.Account]}
+		writeOff := r.Treatment == config.TreatmentWriteOff
+		rules.reasons[r.Code] = reasonRule{writeOff: writeOff, account: ids[r.Account], credit: writeOff && tax.CreditsDifference(r.Kind)}
 	}
 	return rules, nil
 }

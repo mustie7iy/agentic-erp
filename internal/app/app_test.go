@@ -20,6 +20,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/analytics"
 	"github.com/mustie7iy/agentic-erp/internal/approvals"
+	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn/authntest"
@@ -29,6 +30,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/ratelimit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/telemetry"
 	"github.com/mustie7iy/agentic-erp/internal/procurement"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 func TestMain(m *testing.M) { pgtest.Main(m) }
@@ -195,6 +197,7 @@ func TestApprovalObjectsLocated(t *testing.T) {
 		approvals.CreditLimitChange:   "/v1/credit-limit-changes/",
 		approvals.InventoryDifference: "/v1/physical-inventory-documents/",
 		approvals.SopPlan:             "/v1/sop-plans/",
+		approvals.ExpenseReport:       "/v1/expense-reports/",
 	}
 	for kind := range approvals.ObjectPermissions {
 		t.Run(kind, func(t *testing.T) {
@@ -237,6 +240,18 @@ func TestNamingPortsNeedARequest(t *testing.T) {
 		},
 		"order numbers": func() error {
 			_, err := procurement.Orders{}.Numbers(context.Background(), []uuid.UUID{uuid.New()})
+			return err
+		},
+		"customer regions": func() error {
+			_, err := partner.Postings{}.Regions(context.Background(), []uuid.UUID{uuid.New()}, time.Now())
+			return err
+		},
+		"sales organizations": func() error {
+			_, err := tenancy.Directory{}.SalesOrganizations(context.Background(), uuid.New())
+			return err
+		},
+		"material groups": func() error {
+			_, err := materials.Materials{}.MaterialGroups(context.Background(), []string{"M-100"})
 			return err
 		},
 	} {

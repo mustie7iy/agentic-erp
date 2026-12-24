@@ -20,7 +20,7 @@ var counterKinds = map[string]string{"501": config.InventoryReceipt, "502": conf
 	"562": config.InventoryInitialEntry, "201": config.InventoryConsumption, "202": config.InventoryConsumption, "551": config.InventoryScrapping,
 	"552": config.InventoryScrapping, "553": config.InventoryScrapping, "554": config.InventoryScrapping, "555": config.InventoryScrapping,
 	"556": config.InventoryScrapping, "601": config.InventoryCostOfGoodsSold, "602": config.InventoryCostOfGoodsSold, "643": config.InventoryCostOfGoodsSold,
-	"653": config.InventoryCostOfGoodsSold, "701": config.InventoryDifference, "702": config.InventoryDifference}
+	"653": config.InventoryCostOfGoodsSold, "654": config.InventoryCostOfGoodsSold, "701": config.InventoryDifference, "702": config.InventoryDifference}
 
 // entryRef is the journal entry a document or price change posted; all
 // nil when it posted none.
@@ -97,7 +97,8 @@ func (e *Endpoints) entryLines(ctx context.Context, in posting, vals map[valuati
 			return nil, err
 		}
 		if mt.transfer == noTransfer {
-			if err := add(counterKinds[in.movementType], class, -(l.Amount + l.Difference), ledger.PostingLine{CostCenterID: l.CostCenterID}); err != nil {
+			if err := add(counterKinds[in.movementType], class, -(l.Amount + l.Difference), ledger.PostingLine{CostCenterID: l.CostCenterID,
+				Profitability: characteristics(l)}); err != nil {
 				return nil, err
 			}
 		}
@@ -133,4 +134,15 @@ func (e *Endpoints) post(ctx context.Context, in posting, id uuid.UUID, number s
 		return entryRef{}, fmt.Errorf("inventory: post material document %s: %w", number, err)
 	}
 	return entryOf(entry), nil
+}
+
+// characteristics are what the line gives its counter line's
+// profitability segment (V158): the customer and the item key a delivery's
+// goods issue, a customer's return or their reversal names; nil for any
+// other line, whose counter line derives none from inventory.
+func characteristics(l Line) *ledger.Characteristics {
+	if l.CustomerID == nil && l.ItemKey == nil {
+		return nil
+	}
+	return &ledger.Characteristics{CustomerID: l.CustomerID, ItemKey: l.ItemKey}
 }

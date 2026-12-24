@@ -89,6 +89,18 @@ func (r requests) Numbers(context.Context, []uuid.UUID) (map[uuid.UUID]string, e
 	return r.numbers, r.err
 }
 
+// refunds is a receivables context that holds the customer refunds
+// numbered, and fails when told to; it answers nothing else.
+type refunds struct {
+	Refunds
+	numbers map[uuid.UUID]string
+	err     error
+}
+
+func (r refunds) Numbers(context.Context, []uuid.UUID) (map[uuid.UUID]string, error) {
+	return r.numbers, r.err
+}
+
 // entries is a ledger context that holds the journal entries numbered, and
 // fails when told to; it answers nothing else.
 type entries struct {
@@ -102,31 +114,35 @@ func (e entries) Numbers(context.Context, []uuid.UUID) (map[uuid.UUID]string, er
 }
 
 // TestPaymentNumbers: a page's payments are given the numbers of the
-// requests they pay, of their postings and of their items' journal
-// entries, from each context in turn; either failing, or not holding a
-// document, fails the page.
+// requests and refunds they pay, of their postings and of their items'
+// journal entries, from each context in turn; any failing, or not holding
+// a document, fails the page.
 func TestPaymentNumbers(t *testing.T) {
-	request, entry, posting, unknown := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	page := []Payment{{ID: uuid.New(), Kind: KindDownPayment, RequestID: &request}, {ID: uuid.New(), Kind: KindItems, Items: []Item{{EntryID: entry}}, JournalEntryID: &posting}}
+	request, refund, entry, posting, unknown := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	page := []Payment{{ID: uuid.New(), Kind: KindDownPayment, RequestID: &request}, {ID: uuid.New(), Kind: KindItems, Items: []Item{{EntryID: entry}}, JournalEntryID: &posting},
+		{ID: uuid.New(), Kind: KindRefund, RefundID: &refund}}
+	refunded := refunds{numbers: map[uuid.UUID]string{refund: "RF1"}}
 	held := requests{numbers: map[uuid.UUID]string{request: "DP1"}}
 	ledgerHolds := entries{numbers: map[uuid.UUID]string{entry: "5100000001", posting: "1500000001"}}
-	payablesDown, ledgerDown := errors.New("payables down"), errors.New("ledger down")
+	payablesDown, ledgerDown, receivablesDown := errors.New("payables down"), errors.New("ledger down"), errors.New("receivables down")
 	for name, c := range map[string]struct {
 		requests requests
+		refunds  refunds
 		entries  entries
 		page     []Payment
 		want     string // the error
 	}{
-		"both numbered":        {held, ledgerHolds, page, ""},
-		"the payables failing": {requests{err: payablesDown}, ledgerHolds, page, payablesDown.Error()},
-		"the ledger failing":   {held, entries{err: ledgerDown}, page, ledgerDown.Error()},
-		"an entry unknown": {held, ledgerHolds, append(page[:2:2], Payment{Items: []Item{{EntryID: unknown}}}),
+		"all numbered":            {held, refunded, ledgerHolds, page, ""},
+		"the payables failing":    {requests{err: payablesDown}, refunded, ledgerHolds, page, payablesDown.Error()},
+		"the receivables failing": {held, refunds{err: receivablesDown}, ledgerHolds, page, receivablesDown.Error()},
+		"the ledger failing":      {held, refunded, entries{err: ledgerDown}, page, ledgerDown.Error()},
+		"an entry unknown": {held, refunded, ledgerHolds, append(page[:3:3], Payment{Items: []Item{{EntryID: unknown}}}),
 			"journal entry " + unknown.String() + " is not held by the ledger context"},
-		"a posting unknown": {held, ledgerHolds, append(page[:2:2], Payment{JournalEntryID: &unknown}),
+		"a posting unknown": {held, refunded, ledgerHolds, append(page[:3:3], Payment{JournalEntryID: &unknown}),
 			"journal entry " + unknown.String() + " is not held by the ledger context"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := &Endpoints{DownPayments: c.requests, OpenItems: c.entries}
+			e := &Endpoints{DownPayments: c.requests, Refunds: c.refunds, OpenItems: c.entries}
 			numbers, err := e.paymentNumbers(context.Background(), c.page)
 			got := ""
 			if err != nil {
@@ -137,6 +153,9 @@ func TestPaymentNumbers(t *testing.T) {
 			}
 			if err != nil {
 				return
+			}
+			if numbers[refund] != "RF1" {
+				t.Errorf("the refund's number: got %q, want RF1", numbers[refund])
 			}
 			if numbers[request] != "DP1" {
 				t.Errorf("the request's number: got %q, want DP1", numbers[request])
@@ -182,7 +201,7 @@ func TestPaymentRefs(t *testing.T) {
 		"the house banks outside a request": {held, page, Run{HouseBankID: &bank}, false, reqctx.ErrOutsideRequest.Error()},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := &Endpoints{Payees: c.partners, DownPayments: requests{}, OpenItems: entries{err: ledgerDown}}
+			e := &Endpoints{Payees: c.partners, DownPayments: requests{}, Refunds: refunds{}, OpenItems: entries{err: ledgerDown}}
 			refs, err := e.paymentRefs(context.Background(), c.run, c.page, !c.hidden)
 			got := ""
 			if err != nil {

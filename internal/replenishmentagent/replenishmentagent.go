@@ -93,7 +93,7 @@ var Reads = []string{"getMrpRun", "getRequisition", "getMaterial", "listCatalogI
 // tools hold none of; the buyer, the planner and the master data
 // specialist do these.
 var Never = []string{"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
-	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",
+	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder", "setPurchaseOrderItemDeliveryCompleted",
 	"createPurchaseOrderChange", "updatePurchaseOrderChange", "cancelPurchaseOrderChange", "submitPurchaseOrderChange",
 	"postIntercompanyGoodsIssue", "createGrIrClearing",
 	"createScheduleLine", "updateScheduleLine", "deleteScheduleLine", "callOffScheduleLine", "createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "withdrawRfqAward", "startMrpRun", "createMaterialPlan", "updateMaterialPlan",

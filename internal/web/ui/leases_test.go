@@ -81,6 +81,7 @@ func leasePageOf(draft bool) LeasePage {
 		lp.Status, lp.State, lp.Rate = Label{Key: i18n.LeaseStatusActive}, "active", ""
 		lp.Liability, lp.RightOfUse = &Money{Amount: "32000.00", Currency: "EUR"}, &Money{Amount: "33000.00", Currency: "EUR"}
 		lp.Entry, lp.Split, lp.Done = &LeaseEntry{Number: "100001", Year: 2026, Path: "/journal/e1"}, LeaseSplitPath, i18n.LeaseDoneActivated
+		lp.Modify, lp.Modifications = "/leases/l1/modify", "/leases/l1/modifications"
 		return lp
 	}
 	r := refusal()
@@ -138,6 +139,9 @@ func leaseRunOf(posted bool) LeaseRunPage {
 		Depreciation: eurOf("0.00"), By: Name{Text: "Lena Leases"}, At: day}
 	if posted {
 		d.Postings, d.Done, d.Prev, d.More = 1, i18n.LeaseDonePosted, "/lease-runs/r1?from=1", "/lease-runs/r1?from=26"
+		d.Payments = LeaseRunPayments{Count: 1, Amount: eurOf("1000.00"), Prev: "/lease-runs/r1?payments_from=1", More: "/lease-runs/r1?payments_from=26",
+			Rows: []LeaseRunPayment{{Number: "LC000001", Path: "/leases/l1", Lessor: PartyName{Number: "BP1", Name: "Tyrell"}, First: 1, Last: 1,
+				Amount: eurOf("1000.00"), Posted: day, Entry: LeaseEntry{Number: "100003", Year: 2026, Path: "/journal/e3"}}}}
 		d.Lines = []LeasePosting{{Number: "LC000001", Path: "/leases/l1", Lessor: PartyName{Number: "BP1", Name: "Tyrell"}, Center: "1000", First: 1, Last: 2,
 			Interest: eurOf("150.00"), Depreciation: eurOf("916.67"), Entry: LeaseEntry{Number: "100002", Year: 2026, Path: "/journal/e2"}}}
 	}
@@ -221,5 +225,22 @@ func TestLeasePaths(t *testing.T) {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+// TestLeaseTerms: the list draws its page's contracts from commencement
+// to end, each by its number and lessor with its status in its tooltip;
+// a list without contracts draws no chart.
+func TestLeaseTerms(t *testing.T) {
+	ctx := locale(t)
+	got := markupOf(t, ctx, leasesPage(leaseListOf(true)))
+	for _, want := range []string{"Terms of the contracts on this page", `aria-label="LC000001 Tyrell: 2026-10-22 – 2026-10-22 · Active"`,
+		`aria-label="LC000002: 2026-10-22 – 2026-10-22 · ended"`, "<td>ended</td>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %s, want %q in it", got, want)
+		}
+	}
+	if got := markupOf(t, ctx, leasesPage(LeaseList{})); strings.Contains(got, "erp-chart") {
+		t.Errorf("no contracts: got a chart in %s", got)
 	}
 }

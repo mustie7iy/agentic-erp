@@ -17,6 +17,10 @@ type Controlling struct {
 	// MarginReport names, per chart of accounts, the accounts the margin
 	// report counts as cost of sales (ADR-0075 §2, T92b).
 	MarginReport []MarginChart `yaml:"margin_report,omitempty" json:"margin_report,omitempty"`
+	// ProfitabilitySegments names, per chart of accounts, the accounts
+	// whose journal lines carry a profitability segment, derived at
+	// posting (ADR-0075 As built V158).
+	ProfitabilitySegments []SegmentChart `yaml:"profitability_segments,omitempty" json:"profitability_segments,omitempty"`
 }
 
 // CostCenterCategory is a kind of cost center, such as administration or
@@ -113,6 +117,7 @@ func determinationKeys(ad AccountDetermination) [][2]string {
 		{"contract_liability", ad.ContractLiability},
 		{"right_of_use_asset", ad.RightOfUseAsset}, {"lease_liability", ad.LeaseLiability}, {"lease_interest", ad.LeaseInterest},
 		{"right_of_use_depreciation", ad.RightOfUseDepreciation}, {"right_of_use_accumulated_depreciation", ad.RightOfUseAccumulatedDepreciation},
+		{"lease_modification_gain", ad.LeaseModificationGain}, {"lease_modification_loss", ad.LeaseModificationLoss},
 		{"payment_difference_expense", ad.PaymentDifferenceExpense}, {"payment_difference_revenue", ad.PaymentDifferenceRevenue}}
 }
 
@@ -191,6 +196,7 @@ func (v *validator) controlling(c *Config) {
 		}
 	}
 	v.marginReport(c)
+	v.profitabilitySegments(c)
 }
 
 // companyControlling checks a company's controlling rules: cost elements,

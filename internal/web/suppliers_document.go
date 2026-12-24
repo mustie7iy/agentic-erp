@@ -42,7 +42,7 @@ var (
 		"rejected": i18n.SupplierChangeRejected, "cancelled": i18n.SupplierChangeCancelled}
 	duplicateMatches = map[string]i18n.Key{"tax_registration_number": i18n.SupplierMatchTax, "name_and_country": i18n.SupplierMatchName}
 	supplierDone     = map[string]i18n.Key{"created": i18n.SupplierDoneCreated, ui.SupplierBlock: i18n.SupplierDoneBlocked,
-		ui.SupplierUnblock: i18n.SupplierDoneUnblock}
+		ui.SupplierUnblock: i18n.SupplierDoneUnblock, "bank_change": i18n.BankChangeDone, "bank_end": i18n.BankEndDone, "change": i18n.PartnerChangeDone}
 )
 
 // supplierTyped is what the person sent in a decision's form that the API
@@ -87,6 +87,7 @@ func (s *Server) showSupplier(w http.ResponseWriter, r *http.Request, p *person,
 		return
 	}
 	sp.Action = supplierAction(bp, m, p, tag, t)
+	partnerPages(&sp, id, m)
 	s.render(w, r, status, ui.SupplierDocument(s.page(i18n.SupplierOne, ui.SuppliersPath, p, m), sp))
 }
 
@@ -154,7 +155,7 @@ func (s *Server) supplierLists(w http.ResponseWriter, r *http.Request, p *person
 	}
 	res, err := s.API.ListBankAccounts(r.Context(), ap)
 	if page, ok := res.(*gen.BankAccountPage); ok {
-		sp.Accounts = accountViews(page.Items)
+		sp.Accounts = accountViews(page.Items, id)
 		if next := page.NextPageToken.Or(""); next != "" {
 			sp.AccountsMore = supplierPath(id) + "?" + with(without(q, "done"), "accounts_page", next).Encode()
 		}
@@ -180,12 +181,12 @@ func (s *Server) supplierLists(w http.ResponseWriter, r *http.Request, p *person
 
 // accountViews are a page of the supplier's bank accounts as the API
 // answers them: the account number's last characters alone.
-func accountViews(items []gen.BankAccount) []ui.SupplierAccount {
+func accountViews(items []gen.BankAccount, partner uuid.UUID) []ui.SupplierAccount {
 	out := make([]ui.SupplierAccount, 0, len(items))
 	for _, a := range items {
 		v := ui.SupplierAccount{Purpose: labelOf(accountPurposes, a.Purpose), Scheme: labelOf(accountSchemes, a.AccountScheme), Last4: a.AccountLast4,
 			BIC: a.Bic.Or(""), Institution: a.InstitutionNumber.Or(""), Transit: a.TransitNumber.Or(""), Country: a.BankCountryCode, Holder: a.HolderName,
-			From: a.ValidFrom}
+			From: a.ValidFrom, Path: ui.BankAccountPath(partner.String(), a.ID.String())}
 		if to, ok := a.ValidTo.Get(); ok {
 			v.To = &to
 		}
@@ -285,5 +286,19 @@ func (s *Server) decideSupplier(verb string) func(http.ResponseWriter, *http.Req
 		if prob, show := s.refusal(w, r, p, supplierOps[verb].ID, res, err); show {
 			s.showSupplier(w, r, p, m, id, int(prob.Status), t, explainIn(i18n.SupplierProblems, i18n.SupplierDecisionRefusedTitle, prob, m))
 		}
+	}
+}
+
+// partnerPages are the partner's other pages (lane scrsales), each where
+// the person may use it: its personal data (read by whoever reads the
+// partner), a new bank account's request and a change of its master
+// data.
+func partnerPages(sp *ui.SupplierPage, id uuid.UUID, m me) {
+	sp.Privacy = ui.PersonalDataPath(ui.SuppliersPath, id.String())
+	if m.may(permChangeBank) {
+		sp.NewAccount = ui.NewBankAccountPath(id.String())
+	}
+	if m.may(permChangeSuppliers) {
+		sp.Change = ui.PartnerChangePath(id.String())
 	}
 }

@@ -135,7 +135,9 @@ func itemRejected(field string, o Order, it OrderItem) *problem.Problem {
 }
 
 // rejectable words why the item's rest cannot be rejected, "" when it
-// can: something of it is delivered (an item with nothing delivered is
+// can: no more of it is billed than is delivered, which only an item
+// billed as ordered can have (V287), since the item would keep less than
+// is billed; something of it is delivered (an item with nothing delivered is
 // removed instead, T78e), nothing is in an outbound delivery, whose goods
 // issue would deliver more than the item then keeps, something is still
 // open, and what is delivered is worth at least a minor unit, as an item's
@@ -143,6 +145,8 @@ func itemRejected(field string, o Order, it OrderItem) *problem.Problem {
 func (it OrderItem) rejectable() string {
 	delivered := money.ParseRat(it.Delivered)
 	switch {
+	case money.ParseRat(it.Billed).Cmp(delivered) > 0:
+		return fmt.Sprintf("is billed as ordered and has %s %s billed, more than is delivered; cancel its billing documents first", it.Billed, it.Unit)
 	case delivered.Sign() == 0:
 		return "has nothing delivered; remove it instead (removed_items)"
 	case money.ParseRat(it.InDelivery).Sign() != 0:
@@ -156,18 +160,47 @@ func (it OrderItem) rejectable() string {
 }
 
 // rejected is the item with its rest rejected for the reason in change
-// no, and that change: it keeps what is delivered as its quantity and the
-// value of that (valueOf) as its net value, at its price, and the
-// reason's code and description as they are now.
+// no, and that change: it keeps what is delivered as its quantity, the
+// value of that (valueOf) as its net value and each condition's share of
+// it (keptConditions), at its price, and the reason's code and description
+// as they are now. The change keeps the conditions as they were priced,
+// which a withdrawal gives back (withdrawnItem).
 func (it OrderItem) rejected(reason config.RejectionReason, no int32) (OrderItem, ItemChange) {
 	delivered := money.ParseRat(it.Delivered)
 	rest := money.PlainQuantity(new(big.Rat).Sub(money.ParseRat(it.Quantity), delivered))
 	after := it
-	after.Quantity, after.Net = it.Delivered, it.valueOf(delivered)
+	after.Quantity, after.Net, after.Conditions = it.Delivered, it.valueOf(delivered), it.keptConditions(delivered)
 	after.RejectedInChange, after.RejectedQuantity, after.RejectionReasonCode, after.RejectionReason = &no, &rest, &reason.Code, &reason.Description
 	ch := changedRecord(it.Item, after.Item)
-	ch.Kind, ch.ReasonCode, ch.ReasonText = ItemRejected, reason.Code, reason.Description
+	ch.Kind, ch.ReasonCode, ch.ReasonText, ch.ConditionsBefore = ItemRejected, reason.Code, reason.Description, it.Conditions
 	return after, ch
+}
+
+// keptConditions is what of the item's conditions q of its quantity keeps:
+// each condition's amount × q ÷ its quantity, the shares rounded together
+// by largest remainder (money.Allocate), so they add up to valueOf(q), the
+// share of the net value they add up to, to the minor unit (ADR-0067, As
+// built, the rejected rest's conditions). Rates (a unit price, a percent,
+// a fixed amount, a scale's level) stay as priced: they say how the item
+// was priced, not what it keeps. An item without conditions keeps none.
+func (it OrderItem) keptConditions(q *big.Rat) []Condition {
+	if len(it.Conditions) == 0 {
+		return it.Conditions
+	}
+	whole := money.ParseRat(it.Quantity)
+	exact := make([]*big.Rat, len(it.Conditions))
+	for i, c := range it.Conditions {
+		exact[i] = new(big.Rat).Quo(new(big.Rat).Mul(new(big.Rat).SetInt64(int64(c.Amount)), q), whole)
+	}
+	// q is less than the quantity (rejectable), so each share lies between
+	// nothing and its condition's amount, and their sum is a share of the
+	// net value: in range.
+	amounts, _ := money.Allocate(exact)
+	out := slices.Clone(it.Conditions)
+	for i := range out {
+		out[i].Amount = amounts[i]
+	}
+	return out
 }
 
 // writeRejected writes the items whose rest the change rejects (number
@@ -178,10 +211,11 @@ func writeRejected(ctx context.Context, tx pgx.Tx, o Order, c changed, no int32)
 	var nos []int32
 	var quantities, rests, codes, texts []string
 	var nets []money.Minor
+	var conditions [][]Condition
 	for _, ch := range c.changes {
 		if ch.Kind == ItemRejected {
 			it := c.items[ch.ItemNo-1]
-			nos, quantities, nets = append(nos, ch.ItemNo), append(quantities, it.Quantity), append(nets, it.Net)
+			nos, quantities, nets, conditions = append(nos, ch.ItemNo), append(quantities, it.Quantity), append(nets, it.Net), append(conditions, conditionsOf(it.Item))
 			rests, codes, texts = append(rests, *it.RejectedQuantity), append(codes, ch.ReasonCode), append(texts, ch.ReasonText)
 		}
 	}
@@ -189,9 +223,9 @@ func writeRejected(ctx context.Context, tx pgx.Tx, o Order, c changed, no int32)
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order_item t SET quantity = x.q::numeric, net_amount = x.na, rejected_quantity = x.r::numeric,
-			rejection_reason_code = x.code, rejection_reason = x.text, rejected_in_change = $2
-		FROM unnest($3::int[], $4::text[], $5::bigint[], $6::text[], $7::text[], $8::text[]) AS x(n, q, na, r, code, text)
-		WHERE t.sales_order_id = $1 AND t.item_no = x.n`, o.ID, no, nos, quantities, nets, rests, codes, texts); err != nil {
+			rejection_reason_code = x.code, rejection_reason = x.text, rejected_in_change = $2, conditions = $9::jsonb -> (x.ord::int - 1)
+		FROM unnest($3::int[], $4::text[], $5::bigint[], $6::text[], $7::text[], $8::text[]) WITH ORDINALITY AS x(n, q, na, r, code, text, ord)
+		WHERE t.sales_order_id = $1 AND t.item_no = x.n`, o.ID, no, nos, quantities, nets, rests, codes, texts, conditions); err != nil {
 		return fmt.Errorf("sales: reject the rest of items of sales order %s: %w", o.ID, err)
 	}
 	return nil

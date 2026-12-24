@@ -41,7 +41,7 @@ const QuotationRange = "quotation"
 // Tax is the output tax of its items as calculated when it was made or
 // last revised (V244): nil for one made before V244 and not revised
 // since, and for one whose latest revision did not calculate it (one the
-// previous version wrote during a rolling release, migration 000602).
+// previous version wrote during a rolling release, migration 000657).
 type Quotation struct {
 	ID             uuid.UUID
 	DocumentNumber string
@@ -56,11 +56,16 @@ type Quotation struct {
 	Status         string
 	Revision       int32
 	Items          []Item
-	Version        int32
-	CreatedAt      time.Time
-	CreatedBy      uuid.UUID
-	UpdatedAt      time.Time
-	UpdatedBy      uuid.UUID
+	// Headers are the header conditions entered on the quotation (V266).
+	Headers []HeaderCondition
+	// PricingDate is the day a repricing (V275) priced the quotation's
+	// items on and later revisions price them on, nil for its date.
+	PricingDate *time.Time
+	Version     int32
+	CreatedAt   time.Time
+	CreatedBy   uuid.UUID
+	UpdatedAt   time.Time
+	UpdatedBy   uuid.UUID
 }
 
 // QuotationInput is a quotation as a client sends it.
@@ -70,17 +75,19 @@ type QuotationInput struct {
 	ValidUntil    time.Time
 	Currency      string
 	Items         []ItemInput
+	// Headers are the header conditions entered (V266).
+	Headers []HeaderInput
 }
 
 var quotationSelect = `SELECT q.id, q.document_number, q.legal_entity_id, q.customer_id, q.quotation_date, q.valid_until, q.currency, c.exponent,
 		q.net_amount, CASE WHEN q.tax_revision = q.revision THEN q.tax_amount END, q.status, q.revision, ` + itemsJSONWhere("quotation_item", "quotation_id", "q", "", standingQuotationItems) + `,
-		q.version, q.created_at, q.created_by, q.updated_at, q.updated_by
+		q.header_conditions, q.pricing_date, q.version, q.created_at, q.created_by, q.updated_at, q.updated_by
 	FROM sales.quotation q JOIN ref.currency c ON c.code = q.currency`
 
 func scanQuotation(row pgx.Row) (Quotation, error) {
 	var q Quotation
 	err := row.Scan(&q.ID, &q.DocumentNumber, &q.LegalEntityID, &q.CustomerID, &q.QuotationDate, &q.ValidUntil, &q.Currency, &q.Exponent,
-		&q.Net, &q.Tax, &q.Status, &q.Revision, &q.Items, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
+		&q.Net, &q.Tax, &q.Status, &q.Revision, &q.Items, &q.Headers, &q.PricingDate, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
 	return q, errs.Wrapf(err, "scan quotation")
 }
 
@@ -158,7 +165,7 @@ func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quota
 		return Quotation{}, problem.Invalid("sales.invalid_validity", "valid_until",
 			"A quotation is valid until a day not before the day it is made, "+doc.date.Format(time.DateOnly)+", the company's date in "+doc.zone.String()+".")
 	}
-	items, net, err := e.items(ctx, tx, doc, in.Items)
+	items, headers, net, err := e.headedItems(ctx, tx, doc, in.Items, in.Headers)
 	if err != nil {
 		return Quotation{}, err
 	}
@@ -172,9 +179,9 @@ func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quota
 	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.quotation (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_date, valid_until,
-			currency, net_amount, tax_amount, tax_revision, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11, $12, $12)`,
-		p.TenantID, id, number, le.ID, in.CustomerID, doc.date, in.ValidUntil, in.Currency, net, tax, Open, p.ID); err != nil {
+			currency, net_amount, tax_amount, tax_revision, status, created_by, updated_by, header_conditions)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11, $12, $12, $13)`,
+		p.TenantID, id, number, le.ID, in.CustomerID, doc.date, in.ValidUntil, in.Currency, net, tax, Open, p.ID, headers); err != nil {
 		return Quotation{}, fmt.Errorf("sales: insert quotation %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, "quotation_item", "quotation_id", p.TenantID, id, items, nil); err != nil {
@@ -267,7 +274,7 @@ func (e *Endpoints) document(ctx context.Context, tx pgx.Tx, le tenancy.Entity, 
 		return document{}, err
 	}
 	doc := document{le: le, customer: customer, priceGroup: group, procedure: cfg.Pricing.Steps(), currency: code, exp: exp, date: day.Date, zone: day.Zone,
-		today: day.Date, statuses: cfg.Materials}
+		today: day.Date, statuses: cfg.Materials, rates: e.Rates}
 	if co := cfg.Company(le.Code); co != nil && co.PostalAddress != nil && co.PostalAddress.Region != "" {
 		region := co.PostalAddress.Region // a copy: the configuration is shared
 		doc.establishment = &region

@@ -49,8 +49,8 @@ which would make a cell's series grow with its customers. T54 closes this.
   `telemetry.Metrics`, which records it. `Metrics.Check` holds them to the
   catalog: names and help pass promlint, every label name is in
   `telemetry.Labels`, and the worst case (every label at its ceiling,
-  histograms with every bucket) stays under `telemetry.MaxSeries` (70,000
-  series per process since batch 110S). The cell's test runs it over every metric the
+  histograms with every bucket) stays under `telemetry.MaxSeries` (75,000
+  series per process since batch 142). The cell's test runs it over every metric the
   server registers and checks that the operation, class and context
   enumerations fit their ceilings. It runs in the existing test suite, not
   as a CI job of its own.
@@ -316,3 +316,20 @@ traces, and CPU and memory saturation.
   5,000 that holds it) keeps, under the 75,000 above which the labels
   are a cost question for the product owner. Beyond 832 values, or past
   70,000 series, this ADR is to be revisited again.
+
+## As built: the operation label's ceiling and MaxSeries raised again (batch 142)
+
+- Decided by the product owner (2026-12-21, "approved, raise the
+  ceiling"): the `operation` label's ceiling is 896 and `MaxSeries`
+  75,000. Batch 142 (V011, V015, V306, V078, V164, V165, V381, V432,
+  V093, V105, V102) brings the contracts to 834 values (812 operations
+  of the API, 21 of the control plane, and "unmatched"), past batch
+  110S's 832. Each value of the label's ceiling is worth 49 series in the
+  worst case (`erp_http_requests_total` by 32 codes, and the latency
+  histogram's 14 buckets, +Inf, `_sum` and `_count`); the worst case
+  `TestMetricsCatalog`'s `Check` computes, measured and not estimated, is
+  67,575 series with the ceiling at 834 and 70,613 at 896, which 75,000
+  holds (batch 110S's 67,415 at 832 plus 2 × 49 is 67,513: the other 62
+  series are metrics added since). Above
+  75,000 series the labels stay the product owner's cost question: past
+  896 values, or past 75,000 series, this ADR is to be revisited again.

@@ -40,6 +40,7 @@ func (s *Server) revRecRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.NewRevenueRunPath, s.signedIn(s.revRecRunNew))
 	route("POST "+ui.NewRevenueRunPath, s.signedIn(s.csrf(s.revRecRunPost)))
 	route("GET "+ui.RevenueRunsPath+"/{id}", s.signedIn(s.revRecRunDoc))
+	route("POST "+ui.RevenueRunsPath+"/{id}/"+ui.RevRecRunReverseVerb, s.signedIn(s.csrf(s.revRecRunReverse)))
 }
 
 // The lane's permissions besides permWriteRevenue (operations.go): the
@@ -89,6 +90,8 @@ var revRecScreens = map[string][]Operation{
 	"GET /revenue-runs/new":                 opRevRecRunFormPage,
 	"POST /revenue-runs/new":                append([]Operation{opRevRecRunCall}, opRevRecRunFormPage...),
 	"GET /revenue-runs/{id}":                opRevRecRunPage,
+	"POST /revenue-runs/{id}/reverse": append([]Operation{{ID: "reverseRevenueRecognitionRun", HiddenBy: permRevRecRun, HumanOnly: true}},
+		opRevRecRunPage...),
 }
 
 // revRecPageSize is how many contracts, runs or a run's postings a page
@@ -106,7 +109,8 @@ var (
 		label  i18n.Key
 	}{{"", i18n.RevRecStatusDraft}, {"active", i18n.RevRecStatusActive}, {revRecAll, i18n.RevRecStatusAll}}
 	revRecDone = map[string]i18n.Key{"created": i18n.RevRecDoneCreated, "exists": i18n.RevRecDoneExists, "changed": i18n.RevRecDoneChanged,
-		"activated": i18n.RevRecDoneActivated, "posted": i18n.RevRecDonePosted}
+		"activated": i18n.RevRecDoneActivated, "posted": i18n.RevRecDonePosted,
+		"reversed": i18n.RevRecDoneReversed}
 )
 
 // revRecAll is the list's tab of every status.

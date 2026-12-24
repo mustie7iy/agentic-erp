@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -274,6 +275,13 @@ type Config struct {
 	// stand-in, ERP_WALKTHROUGH_SFTP, refused outside development); nil:
 	// public addresses only.
 	SFTPControl func(network, address string, c syscall.RawConn) error
+	// SMTPControl judges every address a tenant's mail server is dialled
+	// at (egress.DialControl: public addresses, and the walkthrough's SMTP
+	// stand-in, ERP_WALKTHROUGH_SMTP, refused outside development); nil:
+	// public addresses only. SMTPRoots are the certificates its TLS
+	// trusts; nil: the system's (the stand-in's in the walkthrough).
+	SMTPControl func(network, address string, c syscall.RawConn) error
+	SMTPRoots   *x509.CertPool
 }
 
 // certifications bounds agents' autonomy by their type's certification
@@ -475,6 +483,7 @@ func Configuration(cfg Config) configuration.Dependencies {
 // entries' activity to park with the same ports (ADR-0056).
 func Ledger(cfg Config) *ledger.Endpoints {
 	return &ledger.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, CostObjects: controlling.CostObjects{},
+		Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{},
 		Numbers: configuration.Numbers{}, Orders: procurement.Orders{}, Approvals: opener(), Settings: configuration.Settings{}, TaxReturns: taxfiling.Holds{},
 		PartnerNames: LedgerPartners{}, Now: cfg.Now, People: identity.Actors{}, PersonNames: LedgerPeople{}, Releases: payments.PeriodReleases{},
 		Clearings: receivables.Clearings{WriteOffs: collections.WriteOffs{}}}
@@ -488,7 +497,7 @@ func Payments(cfg Config) *payments.Endpoints {
 		Payees:   partner.Payees{Keys: cfg.FieldKeys}, Numbers: configuration.Numbers{}, Calendar: calendar(),
 		Settings: configuration.Settings{}, Actors: identity.Actors{}, Roles: identity.Directory{}, Keys: cfg.FieldKeys, Connector: cfg.Connector, Objects: cfg.Objects,
 		Retention: cfg.Retention, Channels: integration.BankChannels{Secrets: resolver(cfg.Secrets), Control: cfg.SFTPControl},
-		Accounts: ledger.Accounts{}, DownPayments: downPayments{}, Approvals: opener(), Sessions: agents.Sessions{}, Now: cfg.Now}
+		Accounts: ledger.Accounts{}, DownPayments: downPayments{}, Refunds: newCustomerRefunds(), Approvals: opener(), Sessions: agents.Sessions{}, Now: cfg.Now}
 }
 
 // laterContexts sets the handler's contexts of the later phases, each wired
@@ -514,12 +523,13 @@ func (h *handler) laterContexts(cfg Config) {
 // API reads them (approvals.Locator).
 func approvalHandlers(cfg Config) map[string]approvals.Handler {
 	return map[string]approvals.Handler{
-		approvals.Requisition:         procurement.Approvals{Endpoints: Procurement(cfg)},
-		approvals.PartnerChange:       partner.Approvals{Schemas: configuration.Settings{}},
-		approvals.ConfigChange:        configuration.Approvals{},
-		approvals.InvoiceException:    payables.Approvals{},
-		approvals.PeriodUnlock:        ledger.PeriodUnlocks{},
-		approvals.ManualEntry:         ledger.ManualEntries{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{}},
+		approvals.Requisition:      procurement.Approvals{Endpoints: Procurement(cfg)},
+		approvals.PartnerChange:    partner.Approvals{Schemas: configuration.Settings{}},
+		approvals.ConfigChange:     configuration.Approvals{},
+		approvals.InvoiceException: payables.Approvals{},
+		approvals.PeriodUnlock:     ledger.PeriodUnlocks{},
+		approvals.ManualEntry: ledger.ManualEntries{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{},
+			Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}},
 		approvals.PurchaseOrder:       procurement.OrderReleases{Endpoints: Procurement(cfg)},
 		approvals.OrderChange:         procurement.OrderChanges{Endpoints: Procurement(cfg)},
 		approvals.BankClearing:        payments.BankClearings{Endpoints: Payments(cfg)},
@@ -531,6 +541,7 @@ func approvalHandlers(cfg Config) map[string]approvals.Handler {
 		approvals.CreditLimitChange:   credit.Approvals{Endpoints: Credit(cfg)},
 		approvals.InventoryDifference: inventory.Approvals{Endpoints: Inventory(cfg)},
 		approvals.SopPlan:             mrp.SopApprovals{},
+		approvals.ExpenseReport:       payables.ExpenseApprovals{Endpoints: Payables(cfg)},
 	}
 }
 
@@ -545,6 +556,7 @@ func Integration(cfg Config) *integration.Endpoints {
 		Dunning: collections.Migration{Endpoints: Collections(cfg)}, Orders: Procurement(cfg), OrderLocks: procurement.Orders{}, OrderValues: procurement.Orders{},
 		Invoices: payablesEndpoints(cfg, uploads(cfg)), InvoiceCounts: payables.Invoices{}, Invoiced: payables.Invoices{}, Postings: postings(), Reports: ledger.Reports{}, Centers: ledger.CenterMigration{}, Actuals: ledger.AssignmentBalances{},
 		Materials: materials.Migration{Endpoints: Materials(cfg)}, OrgUnits: tenancy.OrgUnitMigration{}, Stock: Inventory(cfg),
+		Prices:  priceMigration{sales.PriceMigration{Endpoints: Sales(cfg)}},
 		Secrets: resolver(cfg.Secrets), Requesters: identity.Actors{}, Keys: cfg.FieldKeys, Resolver: net.DefaultResolver, Receiver: cfg.WebhookReceiver, ExtractDir: cfg.ExtractDir, SAP: sapClient(cfg.SAP), Workflows: cfg.Workflows != nil, RefuseEBICS: cfg.RefuseEBICS,
 		Now: cfg.Now} // the clock a migration run's day is read from (the company's date, review:batch63)
 }
@@ -584,7 +596,7 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 		Orders: procurement.Orders{}, Postings: postings(), Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{},
 		Calendar: calendar(), Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{Orders: controlling.CostObjects{}}, Rates: rates(), Approvals: opener(),
 		Payments: payments.Reservations{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, OrderNumbers: procurement.Orders{},
-		Extractor: cfg.Extractor, Objects: cfg.Objects, Uploads: uploads, ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}, Stock: Inventory(cfg),
+		Extractor: cfg.Extractor, Objects: cfg.Objects, Uploads: uploads, ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}, People: LedgerPeople{}, Stock: Inventory(cfg),
 		TaxNumbers: partner.Payees{Keys: cfg.FieldKeys}, Billings: payablesIntercompany{}, Now: cfg.Now}
 }
 
@@ -594,13 +606,14 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 // tenant's, for customers as for suppliers: partner.Suppliers is their one
 // reader. Bad debt relief reads a dispute case's write-off through
 // collections (ADR-0049 As built), which imports receivables, so the port
-// is wired here.
+// is wired here, as is whether a document's e-invoice was issued
+// (einvoicing, a leaf, ADR-0063 As built V001).
 func Receivables(cfg Config) *receivables.Endpoints {
 	return &receivables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
 		Postings: postings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
-		TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Now: cfg.Now}
+		TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
 }
 
 // Sales is the sales context as the API wires it (ADR-0067 §1): the
@@ -624,11 +637,11 @@ func Sales(cfg Config) *sales.Endpoints {
 func salesAndCredit(cfg Config) (*sales.Endpoints, *credit.Endpoints) {
 	s := &sales.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{},
-		Accounts: ledger.Accounts{}, References: ledger.AssetReads{}, Invoices: Receivables(cfg), Entries: ledger.OpenItems{},
+		Accounts: ledger.Accounts{}, References: ledger.AssetReads{}, Invoices: Receivables(cfg), Refunds: Receivables(cfg), Entries: ledger.OpenItems{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(),
 		Settings: configuration.Settings{}, Rates: ledger.Rates{LegalEntities: tenancy.Directory{}}, People: LedgerPeople{},
 		Uploads: uploads(cfg), OrderExtractor: cfg.OrderExtractor, Finder: partner.Payees{Keys: cfg.FieldKeys}, Materials: materials.Materials{}, Stock: Inventory(cfg),
-		LeadTimes: mrp.Plans{}, Intercompany: salesIntercompany{}, Returns: salesReturns{Inventory(cfg)}, Now: cfg.Now}
+		LeadTimes: mrp.Plans{}, Receipts: salesReceipts{}, Intercompany: salesIntercompany{}, Returns: salesReturns{Inventory(cfg)}, Now: cfg.Now}
 	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Advances: Receivables(cfg), Customers: partner.Customers{},
 		Partners: partner.Payees{}, Orders: s, Settings: configuration.Settings{}, Requests: opener(), Now: cfg.Now}
 	s.Credit = salesCredit{credit: c}
@@ -680,8 +693,20 @@ func (receivablesStatements) Lines(ctx context.Context, entries []ledger.ItemRef
 // published API and the ledger's posting port (ADR-0065 As built T86d).
 func Collections(cfg Config) *collections.Endpoints {
 	return &collections.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Partners: partner.Payees{},
-		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
-		Resolving: collections.Resolving{Postings: postings(), Accounts: ledger.Accounts{}, Sources: ledger.OpenItems{}}}
+		Settings: configuration.Settings{}, People: LedgerPeople{}, Invoices: Receivables(cfg), Payments: Receivables(cfg), Accounts: ledger.AssetReads{}, Now: cfg.Now,
+		Mail: mail(cfg), Resolving: collections.Resolving{Postings: postings(), Accounts: ledger.Accounts{}, Sources: ledger.OpenItems{}}}
+}
+
+// mail is the tenant's mail server, integration's email connector, as
+// collections sends its dunning letters over it (V071).
+func mail(cfg Config) integration.Mail {
+	return integration.Mail{Secrets: resolver(cfg.Secrets), Control: cfg.SMTPControl, Roots: cfg.SMTPRoots}
+}
+
+// DunningMailer sends the dunning e-mails a run's send queued (V071); the
+// caller sets its pool, roles and log.
+func DunningMailer(cfg Config) *collections.Mailer {
+	return &collections.Mailer{Mail: mail(cfg), Now: cfg.Now}
 }
 
 // Audit is the audit context as the API wires it (ADR-0011): its
@@ -775,7 +800,7 @@ func rates() ledger.Rates { return ledger.Rates{LegalEntities: tenancy.Directory
 // postings posts journal entries for the contexts that post.
 func postings() ledger.Postings {
 	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{},
-		Settings: configuration.Settings{}}
+		Settings: configuration.Settings{}, Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}
 }
 
 // calendar resolves fiscal periods.
@@ -786,7 +811,7 @@ func calendar() ledger.Calendar { return ledger.Calendar{LegalEntities: tenancy.
 // name internal orders, so it is wired with the cost objects port.
 func controllingPostings() ledger.Postings {
 	return ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{},
-		CostObjects: controlling.CostObjects{}}
+		CostObjects: controlling.CostObjects{}, Organizations: tenancy.Directory{}, MaterialGroups: materials.Materials{}}
 }
 
 // sapClient is the configured OData client as integration takes it: a

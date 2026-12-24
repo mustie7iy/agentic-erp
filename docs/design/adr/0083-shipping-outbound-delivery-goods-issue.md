@@ -991,3 +991,263 @@ default while building (listed for the product owner):
   today (S2b6's Later), so no integration field is added.
 - **Later:** reasons analysed in analytics; a warehouse system's closing
   short with a reason.
+
+### V433 A return receipt valued at the delivery it returns (2026-12-20)
+
+**V433** (lane retval, 2026-12-20; migration 000623; product owner's
+approved variants, 2026-12-02 and 2026-12-20). Closes "a receipt naming
+the delivery it returns, at that delivery's cost" of S2b4's Later.
+
+- **What it adds.** A return receipt's item received into stock may name
+  the delivery it returns (`ReturnReceiptItemCreate.delivery_id`, the
+  sales order's delivery as `listSalesDeliveries` gives it); the receipt's
+  item gives it back with its number (`delivery_id`, `delivery_no`), and
+  ReturnReceived's item `delivery_id` (not required, ADR-0041). An item
+  naming none is valued as S2b4 values it.
+- **Valuation (settled by S2b4, decided by default).** S2b4 values a
+  return at what its goods issue took out, the cost of goods sold getting
+  back what it was debited; with the delivery named, "its goods issue" is
+  that delivery's: the item takes its share by quantity of what that goods
+  issue took of the order item, less what earlier receipts naming it took
+  back, rounded half away from zero, the last the remainder, as S2b4
+  shares an order item's goods issues. The 653 values the line at that
+  cost as before (at a moving price the stock takes it, at a standard
+  price the rest goes to the price difference account), so no new
+  valuation rule: what changes is which goods issue's cost. SAP values a
+  returns delivery with reference to the outbound delivery at that
+  delivery's cost of goods sold, from memory (specialist list).
+- **Two pools kept in step (decided by default; a money rule, for the
+  product owner and the specialist).** A named item counts as given back
+  of its order item too, so an item naming none afterwards takes its
+  share of what is left of the order item's goods issues together. An
+  unnamed item takes the average, a named one its delivery's actual cost,
+  so the two pools part: a named item therefore takes at most what is
+  left of its order item's cost, and the order item's last returned
+  quantity, named or not, takes all that is left of it. The order item's
+  cost of goods sold so gets back exactly what it was debited, never more;
+  a named item after unnamed ones may take less than its delivery's cost
+  (review round 1 found the uncapped rule could credit the cost of goods
+  sold more than it was debited).
+- **Refusals.** A delivery of another order or order item, or one a
+  person confirmed (no goods issue, so no cost), is 422
+  `sales.invalid_returned_delivery` naming `items[i].delivery_id`; one
+  whose goods issue is reversed, 409 `sales.returned_delivery_reversed`;
+  beyond what it delivered and is not back, 422
+  `sales.exceeds_delivered_quantity` naming `items[i].quantity.value`,
+  after the order item's own check (422 `sales.exceeds_issued_quantity`);
+  on an item not received into stock, 422 `sales.return_not_stocked`
+  naming `items[i].delivery_id`. The database keeps the same rule
+  (000623's trigger).
+- **Its goods issue stays (decided by default).** A goods issue a return
+  receipt names is not reversed (409 `sales.delivery_returned`, on both
+  `reverseOutboundDeliveryGoodsIssue` and the partial goods issue's
+  reversal): its goods came back at its cost, and the receipt has no
+  reversal yet (V432), as procurement refuses a receipt's reversal while
+  returns naming it stand (V376).
+- **Locks.** A receipt naming a delivery and a reversal of its goods
+  issue wait for one another on the outbound delivery's returns' lock (an
+  advisory lock, `sales.returned_delivery`; the delivery's row is
+  insert-only and takes no row lock). Both take it before anything of
+  inventory's: the receipt right after its sales order's receipts' lock
+  (`holdNamed`), the reversal through sales' `HoldReturns`, which shipping
+  calls before inventory's 602 locks valuations and stock and numbers its
+  document and entry. Taken after those, a receipt into another plant
+  than the delivery's held the delivery and waited for the number range
+  the reversal held, which waited for the delivery (review round 1); now
+  neither holds anything the other waits for before it, and
+  `TestCustomerReturnOfADeliveryRacesItsReversal` runs the two at once.
+  `ReverseIssue` takes it again (`notReturned`) before it reads the
+  receipts naming the delivery.
+- **Operations:** none added. **Walkthrough:** step 166
+  (`return_into_stock_of_delivery`).
+- **Later:** naming the delivery when the returns order is created; a
+  warehouse system's return receipt naming it.
+
+### V432 A return receipt reversed (2026-12-21)
+
+**V432** (lane retval, 2026-12-21; migrations 000624 and 000625; product
+owner's approved variants, 2026-12-02 and 2026-12-20). Closes "the 653's
+reversal" of S2b4's Later.
+
+- **What it adds.** `reverseReturnReceipt` (`POST
+  /v1/returns-orders/{id}/receipts/{receipt_id}:reverse`, permission
+  `sales.return.receive`, human-only) reverses a wrong return receipt,
+  once, at the returns order's version the caller read (`If-Match`): what
+  it received is no longer received of the returns order's items (the
+  database takes it off and moves the returns order's version, 000624's
+  trigger, as 000307's adds it), so a new receipt takes it again. The
+  receipt gives back `reversal_date` and, of one into stock,
+  `reversal_material_document_id` and `_number`; the answer's `ETag` is
+  the returns order's new version. Audited
+  (`sales.return_receipt.reverse`), published as ReturnReceiptReversed
+  (new, not a webhook event) and, for one into stock, MaterialDocumentPosted.
+  The reversal is a row of its own (`sales.return_receipt_reversal`,
+  insert-only); the receipt is never changed.
+- **Valuation (settled by ADR-0082 §7; no new rule).** A receipt into
+  stock is reversed by a material document of movement type `654`
+  reversing its `653` (inventory's `ReverseForReturn`), posted as every
+  reversal is: on the company's date today, its lines the 653's negated,
+  each taking out of stock the value its 653 line put in (at a standard
+  price changed since, the difference on the price difference account;
+  at a moving price the stock gives up that value), in one WA entry
+  debiting the cost of goods sold again; the stock must still hold it
+  (409 `inventory.insufficient_stock`). The 654 is mapped to the cost of
+  goods sold as the 653 is. The cost the receipt took back is then no
+  longer given back of its order item or of the delivery it names
+  (`issueBases`, `deliveryBases` and 000624's version of 000623's trigger
+  leave reversed receipts out), so a later receipt takes it back again
+  and the pools stay as V433 keeps them. SAP reverses a 653 by a 654,
+  from memory (specialist list).
+- **Refusals.** A receipt reversed already is refused (409
+  `sales.receipt_reversed`); one of another returns order is not found.
+  A receipt whose quantities credit memo requests not rejected credit
+  beyond what then stays received is refused (409
+  `sales.receipt_credited`, decided by default: the credit is declined
+  first, as a billed goods issue is cancelled before its reversal, S2b3);
+  so that a request and a reversal never both pass, `RequestCredit` now
+  reads the returns order under its row lock, which the reversal takes
+  too (`TestReturnReceiptReversalRacesACredit`), before the sales
+  order's: receipts take the returns order's lock before inventory's, and
+  goods issues inventory's before the sales order's, so taking it after
+  the sales order's would close a cycle (review round 1).
+  The 654 is no person's to reverse (409
+  `inventory.cannot_reverse_reversal`), and the 653 is reversed only
+  through its receipt (409 `inventory.reverse_customer_return`).
+- **Its delivery.** A goods issue a reversed receipt named is no longer
+  held by it (`notReturned` leaves reversed receipts out), so it may be
+  reversed when nothing else stops it.
+- **Locks.** The returns order's row, then, for a receipt into stock, the
+  sales order's receipts-into-stock lock (`sales.return_stock`), then
+  inventory's, the order a receipt takes them in; the reversal takes no
+  outbound delivery's lock, as it only frees a delivery.
+- **Operations:** one added (`reverseReturnReceipt`). **Walkthrough:**
+  `return_receipt_reversed` in `step_return_into_stock`.
+- **Later:** a reversal of part of a receipt; a reversal dated other than
+  today; a warehouse system's reversal.
+
+
+**V400** (lane picking, 2026-12-21; migration 000639; walkthrough step
+196, `step_picking_tracked`): batches named at picking, the item
+"batches named at picking" of the leaf "later: batch variants" (approved
+list V400, product owner 2026-12-02 and 2026-12-20). S2f2 named a
+delivery's batches at its goods issue only, saying picking records
+quantities alone so that no pick could leave delivery state stale; this
+adds the naming at picking as an option and keeps that property by
+numbering each pick. Decided by default while building (listed for the
+product owner):
+
+- **An option of the pick, not a requirement.** `pickOutboundDelivery`'s
+  item takes optional `lines`: for an item of a batch-managed material,
+  one line per batch (SAP's batch split items of a delivery, from
+  memory), each a quantity in the item's unit and the batch by number.
+  An item picked without lines is named at the goods issue as before
+  (S2f2), so no client changes. Lines on an item of another material are
+  refused (422 `shipping.item_not_tracked`, the code the goods issue uses
+  for the same fault), and so are lines on an item of a material with a
+  serial number profile as well as batches (review round 1): its goods
+  issue names its units' serial numbers too, which a line does not carry
+  until V415, so the pick stores nothing its goods issue could not use.
+  A warehouse system's reported goods issue re-picks each item it reports
+  without lines, dropping any a person named, so such an item is refused
+  there as before (S2q).
+- **What the lines name.** What the pick leaves to issue: the item's
+  picked quantity less what its partial goods issues took (S2b5), which
+  is what the goods issue issues of it; they add up to that exactly (422
+  `shipping.pick_quantity_mismatch`). Each line is more than zero in the
+  item's unit (`shipping.invalid_quantity`, `shipping.unit_mismatch`),
+  an exact quantity of the base unit (`shipping.inexact_quantity`), of
+  a batch of the material (`shipping.unknown_batch`), each batch once per
+  item (`shipping.batch_repeated`).
+- **Checked as a pick is, reserving nothing.** With the delivery's other
+  items' lines naming the batch, a line is at most what the storage
+  location holds of the batch now, unrestricted
+  (`inventory.Endpoints.HeldBatches`, a read without locks; 422
+  `shipping.insufficient_batch_stock`), as a pick's quantities are held
+  against the location's stock (§5). Quality inspection and blocked
+  stock are not picked (S1c3). The goods issue checks each batch again
+  under inventory's locks, so a batch emptied since is refused there (409
+  `inventory.insufficient_stock`, naming no field of the request, which
+  does not name the item; `TestPickBatchesGoneAtIssue`). An expired batch
+  is not refused at picking: the expiry check (S2f3) is a posting rule,
+  applied at the goods issue where the company checks expiry.
+- **The goods issue issues them.** An item whose latest pick named its
+  batches and that the goods issue's body does not name issues them, each
+  line an entry of the 601 checked as a named entry is (`pickedEntries`).
+  The body may still name the item, and then issues what it names: the
+  person at the goods issue has the last word, as SAP lets a delivery's
+  batch split be changed until the goods issue (from memory). No new code
+  is added to the goods issue.
+- **Picks numbered, nothing deleted.** The application deletes no row
+  (000001's `secure_table`), so the lines are insert-only and each pick
+  of an item numbers them anew (`outbound_delivery_item.pick_no`): the
+  item's lines are its current pick's. A pick of the item without lines
+  drops them (the batches are named at the goods issue again); a partial
+  goods issue of the item drops them too (`dropPicked`), since it issued
+  part of what they named, and they no longer add up to the rest: the
+  rest is named again by a pick or at the goods issue. A partial goods
+  issue of another item, and a partial goods issue's reversal, leave them
+  (the reversal changes neither the picked quantity nor what the partial
+  goods issues took, S2b5). The goods issue keeps them: `picked_lines`
+  then says what the pick named, `issue_lines` what was issued.
+- **Read and event.** The delivery's item gains `picked_lines` (line,
+  quantity in the item's unit, batch by id and number), absent when its
+  current pick named none; OutboundDeliveryChanged carries them (not
+  required, ADR-0041) and so the pick's audit record. No operation is
+  added; the pick stays human-only, and the agents' never lists, which
+  name it, are unchanged.
+- **Locks.** Unchanged: the pick holds the delivery's row lock and reads
+  the stock without locks; the goods issue's order (delivery, valuations,
+  stock, batch stock, serial numbers, then order) is unchanged, and a
+  partial goods issue moves its items' pick numbers under the delivery's
+  lock it already holds.
+- **Later:** batch determination (FEFO) proposing the lines; serial
+  numbers named at picking (built as V415, below).
+
+**V415** (lane picking, 2026-12-21; migrations 000640 and 000641;
+walkthrough step 196, `step_picking_tracked`, extended; approved list
+V415, product owner 2026-12-02 and 2026-12-20). V400's lines extend to
+serial numbers, as SAP assigns serial numbers to a delivery item at
+picking (from memory). Decided by default:
+
+- **One line shape.** A pick line names its quantity, its batch for a
+  batch-managed material (422 `shipping.batch_required`; refused for
+  another, `shipping.batch_not_allowed`) and its units' serial numbers
+  for a serial-managed one (refused for another,
+  `shipping.serial_not_allowed`), as a goods issue entry does (S2f2,
+  S2g2). A material without batches may take one or more lines without a
+  batch. V400's refusal of a batch- and serial-managed material
+  (`shipping.item_not_tracked`) is lifted: such an item's lines name both.
+- **Whole units, one serial number each.** A line of a serial-managed
+  material picks a whole number of units of the base unit and names one
+  serial number for each (422 `shipping.serial_count_mismatch`, at the
+  quantity for a part of a unit and at the serial numbers otherwise), as
+  inventory's posting checks (`inventory.serial_quantity`,
+  `inventory.serial_required`); the pick gives one code, as the request
+  names both on one line.
+- **Checked as a pick is, reserving nothing.** Each serial number is in
+  stock at the delivery's storage location now (422
+  `shipping.serial_not_in_stock`; inventory's `HeldSerials`, a read
+  without locks: one in transit, issued or elsewhere is not) and is named
+  once in the delivery's picks: twice in the request, or by the current
+  lines of an item the request does not name, is refused (422
+  `shipping.serial_repeated`); an item picked anew frees its own. A unit
+  issued since the pick, by another document, is refused at the goods
+  issue under inventory's lock (409 `inventory.serial_not_in_stock`, no
+  field of the request), as a batch emptied since is (V400). Serial
+  numbers carry no batch (S2g2), so a line's serial numbers are not
+  checked against its batch, as the goods issue does not.
+- **Stored sorted.** The line's serial numbers are kept sorted
+  (`serial_numbers`, 1 to 1000, a text array as the issue lines'); the
+  batch columns become nullable, by id and number together, and a line
+  names at least one of the two (checks added NOT VALID in 000640,
+  validated in 000641; 000640's down refuses while any line names serial
+  numbers). V400's code reads every line's batch, so V400 and V415 ship
+  together, never V400 alone on 000640's schema.
+- **Unchanged.** The goods issue issues the lines with their serial
+  numbers unless its body names the item (`pickedEntries`); a pick
+  without lines, or a partial goods issue of the item, drops them; locks,
+  the never lists and the operation count are unchanged (no operation
+  added). `picked_lines` and OutboundDeliveryChanged gain
+  `serial_numbers` (not required, ADR-0041).
+- **Later:** serial numbers proposed at picking (oldest first, or by a
+  WMS); a WMS-reported pick still names no lines (V400).

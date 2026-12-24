@@ -108,7 +108,9 @@ func (e *Endpoints) plantRequiredFor(ctx context.Context, o Order, items []Order
 // its unit, with the part of it that rests on the lead time (nil: none);
 // unvalued when its unit is no longer one of the material's, so it kept
 // what it had. leadDays is the material's lead time at the plant, nil
-// for none or for an order asked for no date.
+// for none or for an order asked for no date. receipts is what the
+// check counted of the material's planned receipts (V445), nil where the
+// company counts none.
 type promise struct {
 	item      OrderItem
 	material  uuid.UUID
@@ -117,16 +119,21 @@ type promise struct {
 	lead      *LeadPart
 	leadDays  *int32
 	unvalued  bool
+	receipts  map[string]any
 }
 
 // detail is the audit record's account of the check of one item, with
 // the lead time it was judged on and what rests on it when the material
-// has one or the item rests on one.
+// has one or the item rests on one, and the planned receipts it counted
+// where its company counts them (V445).
 func (p promise) detail() map[string]any {
 	d := map[string]any{"item_no": p.item.ItemNo, "material_id": p.material, "quantity": p.item.Quantity, "unit": p.item.Unit,
 		"confirmed_before": p.before, "confirmed_quantity": p.confirmed, "unvalued": p.unvalued}
 	if p.leadDays != nil || p.lead != nil {
 		d["lead_time_days"], d["lead_time_before"], d["lead_time"] = p.leadDays, p.item.LeadTime, p.lead
+	}
+	if p.receipts != nil {
+		d["planned_receipts"] = p.receipts
 	}
 	return d
 }
@@ -157,7 +164,10 @@ func promised(ps []promise, plant *uuid.UUID) map[string]any {
 // then the materials' locks (lockMaterials), under which what is promised
 // (demand) is read before the stock (Stock.PlantStock), so a goods issue
 // committed between the two reads counts out of the stock but still in
-// the demand and the check promises less, never more.
+// the demand and the check promises less, never more. Where the company
+// counts planned receipts (V445), they are read and held between the two
+// (addReceipts), so a goods receipt cannot count both as a receipt and as
+// stock.
 func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, items []OrderItem,
 	check func(it OrderItem, judged bool) bool) ([]promise, error) {
 	if o.PlantID == nil {
@@ -187,6 +197,9 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	}
 	available, err := demand(ctx, tx, o, plan.materials)
 	if err != nil {
+		return nil, err
+	}
+	if available.receipts, err = e.addReceipts(ctx, o, le, plan, available); err != nil {
 		return nil, err
 	}
 	if err := e.addStock(ctx, *o.PlantID, plan.ids, available); err != nil {
@@ -277,10 +290,12 @@ func lockMaterials(ctx context.Context, tx pgx.Tx, plant uuid.UUID, ids []uuid.U
 // stockLeft is what is available of each material at the plant, in its
 // base unit, as the check counts it down; unknown marks a material of
 // which a promise could not be valued (its unit is no longer one of the
-// material's), which then has nothing available.
+// material's), which then has nothing available; receipts is what of it
+// is planned receipts (V445), nil where the company counts none.
 type stockLeft struct {
-	left    map[uuid.UUID]*big.Rat
-	unknown map[uuid.UUID]bool
+	left     map[uuid.UUID]*big.Rat
+	unknown  map[uuid.UUID]bool
+	receipts *counted
 }
 
 // take counts q, in the base unit, out of the material's stock; nil: q
@@ -419,7 +434,7 @@ func (s stockLeft) allocate(p plan, leads leadDays, o Order) []promise {
 // it was promised.
 func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool, requested *time.Time) promise {
 	quantity := money.ParseRat(it.Quantity)
-	p := promise{item: it, material: *it.MaterialID, before: it.Confirmed}
+	p := promise{item: it, material: *it.MaterialID, before: it.Confirmed, receipts: s.receipts.detail(m)}
 	if hasLead {
 		p.leadDays = &lt.days
 	}

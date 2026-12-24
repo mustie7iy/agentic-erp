@@ -77,7 +77,14 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
 - **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer
   points; give `Exact` when the value is an amount. `ds.SignedChart` for
-  one series that goes below zero. No other chart type.
+  one series that goes below zero. The second set (ds/figure.go) where
+  its shape fits the data better: `ds.Sankey` (flows from stages to
+  stages), `ds.Treemap` (many parts of a whole), `ds.Donut` (a whole in
+  at most five parts), `ds.Funnel` (a process's steps), `ds.Bullet` (a
+  measure against its target), `ds.Scatter` (two measures of each
+  thing), `ds.Gantt` (when things run) and `ds.BoxPlot` (a spread the
+  API computed). All take whole units and the exact amount beside them;
+  none is a pie or has two value axes.
 - **Width**: a page never scrolls sideways, whatever font the browser
   shows (none is served: Linux's is wider than macOS's). The components
   wrap or scroll inside their own box; a screen adds nothing that holds
@@ -114,7 +121,8 @@ All of `ds`; `/dev/design-system` shows each with sample data.
   document).
 - **Data**: `Table` with `Column`, `Row` and `Pagination`, `LineItems`,
   `Facts`, `List`, `Timeline`, `Approval`, `Chart`, `SignedChart` (one
-  series whose values may be below zero: a balance by period),
+  series whose values may be below zero: a balance by period), `Sankey`,
+  `Treemap`, `Donut`, `Funnel`, `Bullet`, `Scatter`, `Gantt`, `BoxPlot`,
   `Statement` (a financial statement: sections, indented lines,
   subtotals and totals as given), `Progress`.
 - **Forms**: `Form` with `Section` and `Field` (text, amount, date,

@@ -1441,3 +1441,199 @@ else SAP's key in a fixed text, a warning. `collections.Migration.Blocks`
 reads the unreleased customer-level blocks ending on `LastKeyDate` for
 the run's reconciliation. A dunning run leaves the blocked customer's
 items out as `blocked_items` (§T76e), with nothing new in the run.
+
+### As built V078: a dispute case opened from a customer's short payment (po:2026-12-02 · po:2026-12-20)
+
+- `createDisputeCase` takes `incoming_payment_id` in place of items: the
+  case's items are the residual items (T75f) the payment left of its
+  customer's items it paid in part, by the payment itself or by an
+  application of its credit on account (T75g; each such residual a line
+  of that application's clearing entry, `IncomingPayment.ResidualRef`),
+  those still open, each disputed at what is still owed of it: its open
+  amount less what resolved cases accepted of it (the rule `stillOwed`
+  holds, through the shared `acceptedSoFar`), a residual owing nothing left
+  out. The approved variant's reason is that short payments are the
+  usual start of a dispute; the case is opened from the payment by the
+  AR accountant who reads it.
+- Collections reads the payment through the port `collections.Payments`
+  (`receivables.Endpoints.Payment`, GetPayment: company access, another
+  company's payment not found), wired in `internal/app`. The case names
+  the payment (`incoming_payment_id`, `incoming_payment_number`,
+  migration 000631) and DisputeCaseChanged carries both.
+- Decided by default: every residual of the payer is taken, whatever its
+  reason code (short_payment, disputed, deduction, a company's own): the
+  accountant opening the case decides it is disputed. The residuals of
+  other customers the payment paid (T75h) are left out, each customer's
+  case being its own. The payment is checked before the company: a
+  payment of another company, or none, is 422
+  `request.reference_not_found` naming `incoming_payment_id`. More than
+  50 residuals still open (a case's limit) is 422
+  `collections.too_many_short_items`, none still owed 422
+  `collections.no_short_payment`, a request naming items as well 422
+  `collections.items_or_item`, all naming `incoming_payment_id`. A
+  residual already in an open case is refused as any item is (409
+  `collections.dispute_exists`).
+- Tests: receivables' `TestDisputeFromShortPayment` (through the API: an
+  earlier accepted case, an application's residual, its failures under
+  FailingTx); collections' `TestTooManyShortItems`; db's
+  `TestDisputeCasePayment`. Walkthrough step 192
+  (`step_short_payment_dispute`).
+
+### As built V071: dunning letters (po:2026-12-02 · po:2026-12-20 · PO 2026-12-21)
+
+The product owner decided V071 on 2026-12-21: dunning notices go out by
+e-mail over the tenant's own SMTP submission server, its credentials
+tenant-scoped secrets and its connection through the egress path, as
+connector secrets are (ADR-0017 As built, PO 2026-11-16); plain body
+text, no PDF and no attachment; one template per dunning level and
+language, tenant-editable, with a shipped default; sending through the
+outbox, idempotent; a failed send recorded and retried, never silently
+dropped; every send audited; no personal data in events beyond what the
+dunning events carry. Two slices: the letters and a notice written out
+(slice 1, read only), then the server, sending, status and retry (slice
+2). Decided by default within that decision, each listed for the product
+owner's digest:
+
+- **Letters are configuration** (slice 1). `companies[].dunning.letters`:
+  per level the company duns by and language (ISO 639-1, two lower-case
+  letters, as a business partner's `language` is kept), a `subject` (1-200
+  characters) and a plain-text `body` (1-8,000), tier 2 with the levels
+  (§2: they post nothing), compared by level and language in a change's
+  diff (`letters[<level>/<language>]`). Configuration, not a table of the
+  context, because the levels they belong to are configuration and a
+  governed change already gives a tenant's text its review, approval and
+  history (03 §3.5).
+- **Placeholders, no template language.** A text holds `{name}`
+  placeholders from a closed list, `config.LetterPlaceholders`: the
+  customer's name and number, the company's name, the run's key date, the
+  notice's level, overdue amount, charge, interest and total, and
+  `{items}`, one line per item (document number, reference or `-`, net due
+  date, days overdue, amount in its own currency, two spaces apart), in the
+  body alone. A `{` always opens a placeholder: an unknown or unclosed one
+  is refused when the change is submitted, so a typing mistake never
+  reaches a customer; a literal brace cannot be written. No conditions,
+  loops or functions: a tenant's text cannot run logic in the server
+  (security posture: the smaller surface). Neither text may hold a control
+  character, a line or paragraph separator or a bidirectional control but
+  the body's line feeds and tabs: the subject becomes a mail header line,
+  where a line break would start another header. The values put in place
+  of the placeholders are kept to their line the same way
+  (`platform/plaintext`, moved there from procurement's order document,
+  ADR-0054): a customer's name or an item's reference a user entered
+  cannot forge a header, an item line or the order of the amounts.
+- **Which letter.** The company's letter of the notice's level in the
+  customer's language; else the level's first letter as configured (a
+  customer whose language the company writes no letter in is written to
+  in one it does); else the product's shipped text (`shippedLetter`), in
+  English, one for every level, naming the level in its subject. A
+  customer without a language takes the level's first letter. Only
+  English is shipped: a French or Arabic text is the tenant's to write
+  (for the product owner: whether a shipped French text is wanted for
+  Canada, or an Arabic one for the UAE).
+- **Values.** Amounts are written as the API writes them, without
+  thousands separators, followed by their currency code (`160.00 EUR`),
+  dates as `YYYY-MM-DD`, so no language's way of grouping digits or
+  writing dates is assumed. The customer's and the company's names are as
+  they are now; the rest is the notice's as its run proposed it.
+- **Read.** `GET /v1/dunning-runs/{id}/notices/{notice_id}/letter`
+  (`getDunningLetter`, `collections.dunning.read`, an agent may read it as
+  it reads notices): the notice's level, the letter's language, `source`
+  (`configured`, `shipped`; open enumeration), subject and body, written
+  out at the read from the active configuration, whatever the run's
+  status. It changes and sends nothing. A notice of another run, or a run
+  of a company the caller may not act in, is not found. The customer's
+  name is masked as the notice's is (ADR-0079 §11). `partner.Payees`
+  gains `Languages`, read through collections' `Partners` port.
+- **No migration, no event, no audit record** in slice 1: nothing is
+  stored or changed.
+- **Walkthrough.** `step_dunning_letters` (step 198): Ada's letters of
+  level 1 in English and French through a tier 2 change, one naming an
+  unknown placeholder refused when submitted; Côte Marine (French) and
+  Harbour Tools (no language) each invoiced; a run ten days past their
+  due date proposes a notice for each, Côte Marine's written out in
+  French and Harbour Tools' in the level's first letter, English, with
+  its item line.
+
+Slice 2, sending (PO 2026-12-21), decided by default within the
+decision, each listed for the product owner's digest:
+
+- **The server is a connector.** The tenant's SMTP submission server is an
+  integration connector of the kind `email` (a kind the connector table
+  allowed since migration 000010 but nothing used): `host`, `security`
+  (`starttls`, default port 587, or `tls`, 465; never in the clear: a
+  server offering no STARTTLS is not signed in to), `port`, `username`,
+  `from_address` (a bare address) and `from_name`; the password is the
+  connector's `secret_ref`, resolved under the tenant's own vault
+  namespace as every connector secret is (ADR-0017 As built), with no
+  transaction open. A tenant has one active `email` connector (409
+  `integration.mail_server_exists`, under the tenant's lock of the kind,
+  as a plant's one wms connector is). Collections reads it through its
+  `MailServers` port, wired to `integration.Mail`; the connection is
+  dialled through `egress.DialControl` (public addresses only; the
+  walkthrough's stand-in, `ERP_WALKTHROUGH_SMTP` with `_CA`, in
+  development alone), the transport `platform/smtpclient` (AUTH PLAIN
+  over TLS only, the server's certificate verified for its host).
+- **Addresses.** A customer's dunning address per company is
+  `collections.dunning_recipient` (migration 000644): an address alone,
+  one per customer and company (409 `collections.recipient_exists`),
+  changed at the version read (`createDunningRecipient`,
+  `updateDunningRecipient`, `listDunningRecipients`;
+  `collections.dunning.run` to keep, `.read` to list; human only). The
+  partner master holds no e-mail address for a customer, and its contact
+  persons are another slice's: the address is the collections context's
+  own, so a credit controller keeps it where the dunning is.
+- **Sending is the outbox.** `POST /v1/dunning-runs/{id}:send`
+  (`sendDunningRun`, `collections.dunning.run`, human only) reads a
+  `confirmed` run under its row lock (409 `collections.invalid_status`
+  otherwise; 409 `collections.no_mail_server` without an active server)
+  and writes, in the request's transaction, one
+  `collections.dunning_email` row per notice whose customer has an
+  address: the letter as `getDunningLetter` writes it, the address and
+  language, `pending`. That row is the outbox (ADR-0007): the dunning
+  mailer (`collections.Mailer`, started by erp-server, as the WMS exchange
+  is) claims it after the commit (FOR UPDATE SKIP LOCKED, a lease),
+  submits it with no transaction open and records the outcome guarded by
+  the version its claim wrote (ADR-0008). Idempotent: a notice is one
+  e-mail (`dunning_email_once`); sending again queues only notices
+  without one and `failed` ones, so a retried request queues nothing
+  twice; the Message-ID is the e-mail's id at the sender's domain, the
+  same each attempt, so a lapsed claim sent again is recognisable as a
+  copy. Only a confirmed run is sent: a proposal is not yet what the
+  company says to its customer. The send answers counts (queued, queued
+  again, and the run's notices by e-mail status), not the e-mails: a run
+  of thousands of customers is read a page at a time.
+- **Failures are kept.** A 4xx reply, a connection or TLS failure, no
+  server or credentials that do not resolve are failed attempts, tried
+  again after 1, 5 and 15 minutes, 1 and 4 hours; a 5xx reply
+  (`collections.mail_refused`; `collections.mail_sign_in_refused` when
+  it answers the sign-in or the sender, which the connector's
+  administrator puts right, not the customer's address) or the sixth
+  failure leaves the e-mail
+  `failed` with the code (`listDunningEmails`), never dropped; sending
+  the run again queues it anew from no attempt, to the address and in
+  the letter as they are then. An e-mail of a run cancelled before it
+  went is `withdrawn`. A run's e-mails, and its notices without an
+  address (`no_address`), are listed by `GET
+  /v1/dunning-runs/{id}/emails`, paged by customer number and filtered
+  by status, customer and level (`status=failed`: what needs a look). A
+  failed attempt is logged with its code and, for a server's refusal,
+  its step and reply code alone: a reply's text often repeats the
+  address, which erasure cannot reach in a log. A subject's header is
+  folded at 78 characters (RFC 5322), so a long encoded Arabic subject
+  is never a line a server refuses.
+- **Audit, no event.** Each address added or changed and each e-mail
+  queued, queued again, sent, retried, failed or withdrawn writes an
+  audit record naming the run, the notice and the customer's number, never
+  the address or the text; no event is published, so no event carries
+  more than the dunning events do. The address, the subject and the body
+  as sent are personal data in the inventory (`records.Inventory`).
+- **Walkthrough.** `step_dunning_emails` (step 199): Ada connects Maple's
+  mail server, the stand-in (`smtptest/smtpstub`, STARTTLS with its own
+  certificate, on a loopback port), mail in the clear and a second server
+  refused; Ruth keeps Côte Marine's and Harbour Tools' addresses, the
+  second at a domain the stand-in refuses, a name with an address and a
+  second address refused; a proposed run is refused, a confirmed one sent;
+  Côte Marine's letter is taken, Harbour Tools' refused (550) and failed;
+  the address corrected and the run sent again, Côte Marine's is left
+  sent and Harbour Tools' sent; the audit trail names no address; the run
+  is cancelled.

@@ -37,6 +37,12 @@ type ItemInput struct {
 	// reverse-charge supply code only (reverseChargeGoods).
 	GoodsType, GTIN              *string
 	CostCenterID, ProfitCenterID *uuid.UUID
+	// ItemKey is the key of the sales order item a billing document's item
+	// bills, which sales gives the invoice it posts as and the credit
+	// memos it enters (ADR-0075 As built V158): the item's revenue line
+	// carries it in its profitability segment. The API's request cannot
+	// set it.
+	ItemKey *string
 	// Tax is the item's tax as a context that enters a credit memo in
 	// process gives it (sales' credit memo request, T85d): its share of
 	// the tax the credited invoice's item bore, so a document credited in
@@ -65,6 +71,31 @@ type Input struct {
 	// from (a billing document of sales, T79b); nil for an invoice a person
 	// enters.
 	Source *Source
+	// TaxDate is the date of supply the source document gives (a billing
+	// document's, ADR-0067 As built V294), which decides the tax rates and
+	// the return period, on or before InvoiceDate; nil: the invoice date
+	// (§4). Only an invoice entered from a source document gives one: the
+	// API's request cannot.
+	TaxDate *time.Time
+}
+
+// taxDay is the input's tax date: the one given, else its invoice date.
+func (in Input) taxDay() time.Time {
+	if in.TaxDate != nil {
+		return *in.TaxDate
+	}
+	return in.InvoiceDate
+}
+
+// givenTaxDate refuses a tax date only a caller can give wrongly: one
+// without a source document, or after the invoice date
+// (customer_invoice_tax_date). It is a caller's error, not a client's.
+func givenTaxDate(in Input) error {
+	if in.TaxDate != nil && (in.Source == nil || in.TaxDate.After(in.InvoiceDate)) {
+		return fmt.Errorf("receivables: tax date %s given for an invoice dated %s, which only a source document's invoice on or after it gives",
+			in.TaxDate.Format(time.DateOnly), in.InvoiceDate.Format(time.DateOnly))
+	}
+	return nil
 }
 
 // Source names the document an invoice came from, by id and by the number
@@ -127,10 +158,10 @@ func (e *Endpoints) CreateInvoice(ctx context.Context, in Input) (Invoice, error
 	sourceID, sourceNumber := in.Source.columns()
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
 			posting_date, currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, payment_term_code, reference_invoice_id,
-			source_document_id, source_document_number)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18)`,
+			source_document_id, source_document_number, tax_date)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19)`,
 		p.TenantID, id, number, in.LegalEntityID, in.CustomerID, c.kind, in.InvoiceDate, in.PostingDate, in.Currency, c.net, c.tax, c.gross,
-		Draft, p.ID, in.PaymentTermCode, in.ReferenceInvoiceID, sourceID, sourceNumber); err != nil {
+		Draft, p.ID, in.PaymentTermCode, in.ReferenceInvoiceID, sourceID, sourceNumber, in.TaxDate); err != nil {
 		return Invoice{}, fmt.Errorf("receivables: insert customer invoice %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, p.TenantID, id, c.items); err != nil {
@@ -143,23 +174,32 @@ func (e *Endpoints) CreateInvoice(ctx context.Context, in Input) (Invoice, error
 	return v, recordEntry(ctx, v, c)
 }
 
-// insertItems writes a new invoice's items.
+// insertItems writes an invoice's items, by number: a new invoice's, or
+// a draft's again (V002), each written over the item of its number. An
+// item's key is written with a new item only: only a document another
+// context entered carries keys (V158), and such a draft is never changed
+// (receivables.entered_from_source), so the application holds no UPDATE
+// of the column (000617's grant).
 func insertItems(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, items []Item) error {
 	n := len(items)
 	nos, descriptions, accounts, nets := make([]int32, n), make([]*string, n), make([]uuid.UUID, n), make([]money.Minor, n)
 	codes, taxes, costCenters, profitCenters := make([]*string, n), make([]money.Minor, n), make([]*uuid.UUID, n), make([]*uuid.UUID, n)
-	jurisdictions, goods, gtins := make([]*string, n), make([]*string, n), make([]*string, n)
+	jurisdictions, goods, gtins, keys := make([]*string, n), make([]*string, n), make([]*string, n), make([]*string, n)
 	for i, it := range items {
 		nos[i], descriptions[i], accounts[i], nets[i] = it.ItemNo, it.Description, it.AccountID, it.Net
 		codes[i], taxes[i], costCenters[i], profitCenters[i] = it.TaxCode, it.Tax, it.CostCenterID, it.ProfitCenterID
-		jurisdictions[i], goods[i], gtins[i] = it.TaxJurisdiction, it.GoodsType, it.GTIN
+		jurisdictions[i], goods[i], gtins[i], keys[i] = it.TaxJurisdiction, it.GoodsType, it.GTIN, it.ItemKey
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.customer_invoice_item (tenant_id, customer_invoice_id, item_no, description, account_id,
-			net_amount, tax_code, tax_amount, cost_center_id, profit_center_id, tax_jurisdiction, goods_type, gtin)
-		SELECT $1, $2, n, d, ac, na, tc, ta, cc, pc, tj, gt, gi
+			net_amount, tax_code, tax_amount, cost_center_id, profit_center_id, tax_jurisdiction, goods_type, gtin, item_key)
+		SELECT $1, $2, n, d, ac, na, tc, ta, cc, pc, tj, gt, gi, ik
 		FROM unnest($3::int[], $4::text[], $5::uuid[], $6::bigint[], $7::text[], $8::bigint[], $9::uuid[], $10::uuid[], $11::text[], $12::text[],
-			$13::text[]) AS x(n, d, ac, na, tc, ta, cc, pc, tj, gt, gi)`,
-		tenant, invoice, nos, descriptions, accounts, nets, codes, taxes, costCenters, profitCenters, jurisdictions, goods, gtins); err != nil {
+			$13::text[], $14::text[]) AS x(n, d, ac, na, tc, ta, cc, pc, tj, gt, gi, ik)
+		ON CONFLICT (tenant_id, customer_invoice_id, item_no) DO UPDATE SET description = EXCLUDED.description, account_id = EXCLUDED.account_id,
+			net_amount = EXCLUDED.net_amount, tax_code = EXCLUDED.tax_code, tax_amount = EXCLUDED.tax_amount, cost_center_id = EXCLUDED.cost_center_id,
+			profit_center_id = EXCLUDED.profit_center_id, tax_jurisdiction = EXCLUDED.tax_jurisdiction, goods_type = EXCLUDED.goods_type,
+			gtin = EXCLUDED.gtin`,
+		tenant, invoice, nos, descriptions, accounts, nets, codes, taxes, costCenters, profitCenters, jurisdictions, goods, gtins, keys); err != nil {
 		return fmt.Errorf("receivables: write items of customer invoice %s: %w", invoice, err)
 	}
 	return nil
@@ -224,7 +264,10 @@ func (e *Endpoints) validate(ctx context.Context, tx pgx.Tx, in Input) (checked,
 	if err := e.assignments(ctx, in, c); err != nil {
 		return checked{}, err
 	}
-	if err := e.outputTax(ctx, c.le, in.Currency, in.InvoiceDate, c.items); err != nil {
+	if err := givenTaxDate(in); err != nil {
+		return checked{}, err
+	}
+	if err := e.outputTax(ctx, c.le, in.Currency, in.taxDay(), c.items); err != nil {
 		return checked{}, err
 	}
 	if err := givenTax(in, c.items); err != nil {
@@ -327,7 +370,8 @@ func (e *Endpoints) item(ctx context.Context, le tenancy.Entity, code string, ex
 		return Item{}, problem.Invalid("receivables.account_not_postable", field+".account_id", "The account cannot be posted in this legal entity.")
 	}
 	return Item{ItemNo: int32(i + 1), Description: it.Description, AccountID: it.AccountID, Net: net, TaxCode: it.TaxCode,
-		TaxJurisdiction: it.TaxJurisdiction, GoodsType: it.GoodsType, GTIN: it.GTIN, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID}, nil
+		TaxJurisdiction: it.TaxJurisdiction, GoodsType: it.GoodsType, GTIN: it.GTIN, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID,
+		ItemKey: it.ItemKey}, nil
 }
 
 // assignments checks the items' centers against the ledger as the posting

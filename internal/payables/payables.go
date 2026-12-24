@@ -223,6 +223,7 @@ type Endpoints struct {
 	Uploads       *Uploads             // direct uploads of large documents; nil or without a store: uploads answer 503
 	ExpenseLedger ExpenseLedger        // the accounts and cost centers expense reports name (ADR-0074)
 	Partners      PartnerNames         // the numbers and names of expense reports' employees
+	People        People               // the names of the people expense employees name (ADR-0074 As built V111a)
 	Stock         Stock                // an invoice's price differences on stock items' stock (S1e)
 	TaxNumbers    TaxNumbers           // whether a supplier holds an e-invoice's seller TRN (ADR-0061 §6)
 	Billings      IntercompanyBillings // the supplying companies' intercompany billings, entered as invoices (S2i3)

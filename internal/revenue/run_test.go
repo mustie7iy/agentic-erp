@@ -151,6 +151,14 @@ func TestRecognitionRunAccrual(t *testing.T) {
 		if got, want := e.entryLines(t, ps[0]["journal_entry_id"]), "400000 -62500; 125000 62500"; got != want {
 			t.Errorf("the entry's lines: got %s, want %s", got, want)
 		}
+		var segment string
+		pgtest.Scan(t, `SELECT string_agg(format('%s %s %s', a.number, s.customer_id, s.item_key), '; ' ORDER BY l.line_no) FROM ledger.journal_line l
+			JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+			JOIN ledger.profitability_segment s ON s.tenant_id = l.tenant_id AND s.id = l.profitability_segment_id
+			WHERE l.tenant_id = $1 AND l.journal_entry_id = $2`, []any{e.Tenant.ID, ps[0]["journal_entry_id"]}, &segment)
+		if want := "400000 " + e.customer.String() + " BRACKET-M8"; segment != want {
+			t.Errorf("the revenue line's profitability segment (V158): got %s, want %s", segment, want)
+		}
 		var kept, posted int
 		pgtest.Scan(t, `SELECT (SELECT count(*) FROM ledger.company_ledger WHERE tenant_id = $1 AND legal_entity_id = $2),
 			(SELECT count(*) FROM ledger.journal_entry WHERE tenant_id = $1 AND source_context = 'revenue' AND document_type = 'SA' AND posting_date = '2026-01-31'

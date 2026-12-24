@@ -61,22 +61,33 @@ type Margin struct {
 }
 
 // marginAccounts are the company's accounts the margin is read on ($1 the
-// legal entity, $9 the cost of sales accounts' numbers): its revenue
-// accounts, and the expense accounts among the numbers.
-const marginAccounts = `SELECT a.id, a.account_type = 'revenue' AS revenue FROM ledger.gl_account a
+// legal entity, numbers the placeholder of the cost of sales accounts'
+// numbers): its revenue accounts, and the expense accounts among the
+// numbers. The segment margin reads the same accounts (SegmentMargin), so
+// its totals are the margin report's.
+func marginAccounts(numbers string) string {
+	return `SELECT a.id, a.account_type = 'revenue' AS revenue FROM ledger.gl_account a
 	JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $1
-	WHERE a.account_type = 'revenue' OR (a.account_type = 'expense' AND a.number = ANY($9))`
+	WHERE a.account_type = 'revenue' OR (a.account_type = 'expense' AND a.number = ANY(` + numbers + `))`
+}
 
 // marginCompany are the company's balances by account, credit positive,
 // in periods $4 to $5 of $3 fiscal year in $2 ledger, as the trial
 // balance reads them (balanceRows): projected, and still queued.
-const marginCompany = `SELECT b.account_id, b.credit_lc - b.debit_lc AS net FROM ledger.period_balance b
-	WHERE b.legal_entity_id = $1 AND b.ledger_id = $2 AND b.fiscal_year = $3 AND b.fiscal_period BETWEEN $4 AND $5
+var marginCompany = companyNets("$3")
+
+// companyNets are the company's balances by account, credit positive, in
+// periods $4 to $5 of the fiscal year the expression year gives, in $2
+// ledger: marginCompany's of $3, or the year before's (V165).
+func companyNets(year string) string {
+	return `SELECT b.account_id, b.credit_lc - b.debit_lc AS net FROM ledger.period_balance b
+	WHERE b.legal_entity_id = $1 AND b.ledger_id = $2 AND b.fiscal_year = ` + year + ` AND b.fiscal_period BETWEEN $4 AND $5
 	UNION ALL
 	SELECT l.account_id, -l.amount_lc FROM ledger.balance_projection q
 	JOIN ledger.journal_entry e ON e.tenant_id = q.tenant_id AND e.fiscal_year = q.fiscal_year AND e.id = q.journal_entry_id
 	JOIN ledger.journal_line l ON l.tenant_id = q.tenant_id AND l.fiscal_year = q.fiscal_year AND l.journal_entry_id = q.journal_entry_id
-	WHERE q.projected_at IS NULL AND q.fiscal_year = $3 AND e.legal_entity_id = $1 AND e.ledger_id = $2 AND l.fiscal_period BETWEEN $4 AND $5`
+	WHERE q.projected_at IS NULL AND q.fiscal_year = ` + year + ` AND e.legal_entity_id = $1 AND e.ledger_id = $2 AND l.fiscal_period BETWEEN $4 AND $5`
+}
 
 // marginSums are a selection's revenue and cost of sales from rows with a
 // net amount, credit positive, joined to acc. The sums are integers, so a
@@ -106,7 +117,7 @@ func (AssignmentBalances) Margin(ctx context.Context, q MarginQuery) (Margin, er
 	}
 	// $1-$8 are the profit center report's (rows); $9 the cost of sales
 	// accounts, $10 and $11 the key the page starts after, $12 its size.
-	rows, _ := tx.Query(ctx, `WITH acc AS MATERIALIZED (`+marginAccounts+`),
+	rows, _ := tx.Query(ctx, `WITH acc AS MATERIALIZED (`+marginAccounts("$9")+`),
 		company AS (SELECT `+marginSums+` FROM (`+marginCompany+`) u JOIN acc ON acc.id = u.account_id),
 		centers AS (SELECT u.center_id, `+marginSums+` FROM (SELECT b.center_id, b.account_id, b.credit_lc - b.debit_lc AS net
 			FROM (`+profitCenterBalances.rows()+`) b) u JOIN acc ON acc.id = u.account_id GROUP BY 1),

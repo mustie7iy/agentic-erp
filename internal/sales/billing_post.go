@@ -56,7 +56,8 @@ const itemBillings = `, 'billings', coalesce((SELECT json_agg(json_build_object(
 // PostBilling posts a created billing document, once (ADR-0067 §9, T79b):
 // it enters a customer invoice in receivables with the document's items,
 // one for one, and posts it, in the request's transaction. The invoice is
-// dated the billing date, which is its tax date (ADR-0063 §4), carries
+// dated the billing date, its tax date the document's (V294: the billing
+// date unless the company's rule gave an earlier date of supply), carries
 // the order's payment term and names the billing document as its source;
 // receivables calculates the output tax and posts Dr the customer's
 // reconciliation account, Cr each item's account, Cr output tax, so the
@@ -121,7 +122,8 @@ func (e *Endpoints) PostBilling(ctx context.Context, id uuid.UUID, ifMatch func(
 
 // invoice enters the billing document as a customer invoice in
 // receivables and posts it (ADR-0067 §9): the document's company,
-// customer and currency, the billing date as invoice date, the order's
+// customer and currency, the billing date as invoice date, its tax date
+// (V294) as the invoice's, the order's
 // payment term, an item per item of the document with its description,
 // account, amount, tax code and tax jurisdiction, and the document as its
 // source. An
@@ -133,10 +135,11 @@ func (e *Endpoints) PostBilling(ctx context.Context, id uuid.UUID, ifMatch func(
 func (e *Endpoints) invoice(ctx context.Context, b BillingDocument, postingDate *time.Time) (receivables.Invoice, error) {
 	in := receivables.Input{LegalEntityID: b.LegalEntityID, CustomerID: b.CustomerID, InvoiceDate: b.BillingDate, PostingDate: postingDate,
 		Currency: b.Currency, PaymentTermCode: &b.PaymentTermCode, Items: make([]receivables.ItemInput, len(b.Items)),
-		Source: &receivables.Source{ID: b.ID, Number: b.DocumentNumber}}
+		Source: &receivables.Source{ID: b.ID, Number: b.DocumentNumber}, TaxDate: &b.TaxDate}
 	for i, it := range b.Items {
 		in.Items[i] = receivables.ItemInput{Description: &it.Description, AccountID: it.AccountID,
-			Net: receivables.Amount{Value: it.Net.Plain(b.Exponent), Currency: b.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction}
+			Net: receivables.Amount{Value: it.Net.Plain(b.Exponent), Currency: b.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction,
+			ItemKey: it.ItemKey}
 	}
 	draft, err := e.Invoices.CreateInvoice(ctx, in)
 	if err != nil {

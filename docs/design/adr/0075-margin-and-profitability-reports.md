@@ -320,8 +320,8 @@ configuration, not shipped).
   sales of CAD 700.00 posted by journal entry on a cost center of PC-MTL
   shows at once in PC-MTL's row; the rows add up to the totals; a reader
   without the permission is refused.
-- **Not built** (the plan's "Later"): several margin levels, the report
-  by segment and by hierarchy node, comparison with the plan and the
+- **Not built** (the plan's "Later"): several margin levels (V163,
+  below), the report by segment and by hierarchy node, comparison with the plan and the
   previous year, the group's currency, drill-down to journal entries,
   export.
 
@@ -362,7 +362,7 @@ configuration, not shipped).
   less its posted credit memos; a reader without the permissions is
   refused.
 - **Not built** (the plan's "Later"): cost of sales and contribution
-  margins per segment, segments on journal lines, further
+  margins per segment, segments on journal lines (V158, below), further
   characteristics, overhead allocation, plan against actual per segment,
   segments from SAP CO-PA; documents in a foreign currency converted.
 
@@ -374,3 +374,378 @@ counted in `foreign_currency_documents`), and its `margin`, net revenue
 less it, in the rows and the totals; `includes_cost` is true. "Cost of
 sales per segment" leaves the list of what is not built; contribution
 margins beyond it stay there.
+
+### V158 Profitability segments derived on journal lines (migrations 000599-000603)
+
+Lane profseg, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
+approved variant V158). Decided by default, for the product owner's
+digest:
+
+- **A segment is a row of its own.** `ledger.profitability_segment`
+  holds one row per combination of characteristics in the tenant, today
+  the customer and the item key (§6's segment), insert-only
+  (`profitability_segment_kept`), the combination unique
+  (`profitability_segment_values`, NULL counted as a value). A journal
+  line names one by `profitability_segment_id` (SAP's CO-PA
+  `PAOBJNR` on the line). More characteristics (V159) are columns of this
+  table, part of the combination; a line keeps naming one row.
+- **Which accounts' lines carry one is configuration.** The section
+  `controlling.profitability_segments` names, per chart of accounts, the
+  ranges `segment_accounts` (revenue or expense accounts only, as the
+  margin report's cost of sales accounts, §2); setup flags them on
+  `gl_account.profitability_segment`. It decides what every posted line
+  holds, so it is tier 3 (posting-related): replayed and approved as
+  every posting rule is. No section: no line carries one.
+- **Derived at posting, in the posting transaction.** For each line on a
+  flagged account, each characteristic is the first of: what the line
+  enters (a manual journal entry's `profitability_segment`), what the
+  posting document gives, the entry's
+  customer (the one customer its customer reconciliation lines all name).
+  A line deriving neither carries none, which is not refused: the
+  ledger never stops a posting for a reporting characteristic. What a
+  document gives for a line on an account that carries none is dropped;
+  what a person enters there is refused (422
+  `ledger.profitability_segment_invalid`, `not_on_account`), as is an
+  empty segment and a customer that is not one the company may post to.
+  The row is found or written in the same transaction (read first; the
+  missing ones `INSERT … ON CONFLICT DO NOTHING` in key order, then read),
+  so concurrent postings of a new combination take one row. The derivation
+  and the entered segment's checks use the accounts the posting's own
+  checks read (review round 3). The key order holds within one
+  posting; a transaction posting several entries (a revenue recognition
+  run) writes each entry's new segments in turn, so two such runs first
+  writing the same combinations in opposite orders can deadlock: one is
+  ended and answered 503 (retryable), nothing written twice or wrong.
+- **What the documents give.** A customer invoice item: its invoice's
+  customer and, for one billed from a sales order, the order item's
+  `item_key`, now kept on `receivables.customer_invoice_item.item_key`
+  (billing documents, their cancellations and credit memo requests). A
+  delivery's goods issue (601, partial ones too): the delivery's customer
+  and the order item's key, kept on `shipping.outbound_delivery_item.item_key`
+  from the delivery's creation, on its cost of goods sold line. A
+  customer's return into stock (653): the returns order's customer and
+  item's key. A revenue recognition run: the contract's customer and the
+  obligation's order item's key, on its revenue lines. A material
+  document's line keeps the customer and key its counter line was posted
+  with (`inventory.movement.customer_id`, `item_key`), so its reversal
+  (602) posts the same segment. Contract asset and liability, tax and
+  receivable lines are on accounts the configuration would not name.
+- **Reversals copy each line's segment**, as they copy its centers; the
+  derivation does not run again.
+- **History is not rewritten.** Lines posted before an account was
+  flagged, or before this release, keep no segment; flagging or
+  unflagging an account applies to postings from the activation on.
+  Restating earlier periods is a later variant (a settlement-style
+  repost), not a silent update of posted lines (ADR-0005, journal lines
+  are immutable).
+- **Not parkable.** A parked entry, an entry template and an
+  integration's entry parked above its limit refuse a segment (422
+  `ledger.profitability_segment_not_parkable`): their tables do not hold
+  one, and a person posting from them enters it then.
+- **Read and published.** `JournalLine.profitability_segment` gives the
+  id, the customer (with its number and name to a caller who may read
+  business partners, as trading partners are named) and the item key;
+  `JournalEntryPosted` carries the id, the customer id and the item key,
+  never the name (product owner 2026-11-05).
+- **Not built here:** the read model per segment (V157); further
+  characteristics (V159, below); a delivery created before this release, whose
+  item has no key, gives its goods issue the customer alone.
+
+What V157, V159 and V164 can rely on: every line on a flagged account
+posted from the activation on names a segment whenever the document or
+the entry names a customer or an item key; `journal_line.profitability_segment_id`
+is validated on every partition; a segment's characteristics never
+change, so a report may group by the id and read the characteristics
+once.
+
+### V157 Contribution margin by profitability segment (migration 000604)
+
+`GET /v1/segment-margin-report` (`getSegmentMarginReport`) gives a
+company's revenue, cost of sales and contribution margin per
+profitability segment over a range of periods, from the leading ledger.
+Decided by default, for the product owner's digest:
+
+- **The margin report's accounts and amounts, by segment.** Revenue is the
+  credits less the debits on the accounts of type `revenue`, the cost of
+  sales the debits less the credits on the chart's
+  `controlling.margin_report` accounts, and the contribution margin their
+  difference, as §3 defines the margin; the rows are what the lines
+  carrying each segment add. So the totals are the margin report's, and
+  the lines without a segment (on an account that carries none, posted
+  before the activation that named the account, or deriving neither
+  characteristic) are one last `unassigned` row. A segment's cost of sales
+  is what the ledger holds for it: the cost of goods sold of its goods
+  issues, reversals and returns (V158) and what a person posts with a
+  segment. One margin level only: several levels and account groups are
+  V163's, report layouts by segment and by hierarchy node V164's.
+- **Read from a projection.** `ledger.profitability_segment_balance` holds
+  the local currency debits and credits per ledger, company, account,
+  segment, year, period and transaction currency, kept by a trigger on
+  `balance_projection` as `trading_partner_balance` is (000219); the read
+  adds the lines the projector has not reached, so it is exact at the
+  moment of the read, in one statement with the company's totals. The
+  migration adds the lines projected since 000599 once, after creating
+  the trigger, whose lock orders it against a concurrent projection.
+- **Rows by segment id**, a version 7 uuid, so about the order the segments
+  were first posted in, with the page after the last segment holding the
+  unassigned row, as the margin report pages. A segment with neither
+  revenue nor cost of sales in the periods has no row.
+- **Selected by customer or item key.** `customer_id` and `item_key`
+  select the segments of a customer or an item key, as the profitability
+  report selects by customer; `totals` are then the selected segments'
+  sum, the selection's as that report's are, and there is no
+  `unassigned` row, which belongs to no customer or item key. A customer
+  the tenant does not have selects nothing (no refusal: the report reads,
+  and row-level security keeps other tenants' segments out).
+- **Customers named as the profitability report names them**
+  (`partner.Payees`), to a caller with `controlling.profitability.read`;
+  the figures are ledger amounts, so the caller also needs
+  `ledger.entry.read`, as for the margin report.
+
+- **Budget:** `TestSegmentMarginReportBudget`: a page of 100 of 21,000
+  segments (the profitability report's count) over 1,008,000 segment
+  balances, the margin report's 360,000 period balances and 100 queued
+  entries: p95 0.38 s on a development machine under load (2026-12-20),
+  within the 3 s of a report read (01-requirements §1.3). Every page
+  computes every segment and the totals.
+- **Rows by id, not by customer number** (review: challenged, kept): the
+  ledger holds the customer's id, not its number, and may not read the
+  partner context's tables (02 §2.1); `customer_id` finds a customer's
+  rows instead. Ordering by number is a layout's (V164).
+
+What V163 and V164 can rely on: `AssignmentBalances.SegmentMargin` reads
+per segment and account class, each row with its five characteristics, in one statement from
+`profitability_segment_balance` plus the queued lines, with the company's
+totals from `period_balance`; a further level or layout reads the same
+balance table by account.
+
+### V159 Further characteristics of a profitability segment (migrations 000605-000608)
+
+Lane margin, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
+approved variant V159). Decided by default, for the product owner's
+digest:
+
+- **Three more characteristics, part of the combination.**
+  `ledger.profitability_segment` gains `region`, `sales_organization_id`
+  and `product_group`; the unique key is the five
+  (`profitability_segment_combination`, built concurrently, then 000599's
+  two-column key dropped), so a customer's sales in two regions are two
+  segments. A row still never changes: a later change of a customer's
+  address, a company's sales organizations or a material's group changes
+  no posted line's segment, as V158 keeps history.
+- **Derived at posting, after the customer and the item key**, each
+  unless the line enters it:
+  - *region*: the customer's country and, when its legal address valid on
+    the posting date is in that country and names a subdivision code (one
+    to three letters or digits), that subdivision: an ISO 3166 code, `CA`
+    or `CA-ON`; an address abroad gives the country alone. SAP's
+    margin analysis takes the region from the customer master (KNA1-REGIO
+    with LAND1; from memory, for the specialist). A customer who is a
+    **person gives none**: a segment is kept for good and its region would
+    be a copy of a person's address that blocking and erasure
+    (ADR-0079 §11) do not reach (question for the product owner below);
+  - *sales organization*: the company's only active org unit of kind
+    `sales_org`. Sales documents name no sales organization in this
+    product, so a company with several derives none (a gap: a sales order's
+    sales organization would be the sales context's change);
+  - *product group*: the material group of the material whose number is
+    the item key (a material item's key is its number, ADR-0082), as SAP
+    derives the material group (MARA-MATKL; from memory).
+  The ledger reads them through ports, `Partners.Regions` (partner
+  context), `Organizations` (tenancy) and `MaterialGroups` (materials),
+  once per posting; a posting that derives a segment without the two new
+  ports wired fails (`ledger.ErrNoSources`) rather than leaving them out.
+- **They refine a segment, never make one**: a line deriving neither a
+  customer nor an item key and entering nothing still carries none, so
+  V158's unassigned lines stay unassigned. A manual line may enter any of
+  the five; at least one makes a segment.
+- **Entered characteristics are checked**: the region an ISO 3166 code
+  of a country of `ref.country`, the product group a material group's form, the sales organization an
+  active `sales_org` of the entry's company (422
+  `ledger.profitability_segment_invalid`, fields `region`,
+  `product_group`, `sales_organization_id`). The contract's patterns
+  refuse the first two before the ledger does.
+- **Shown and published.** `ProfitabilitySegment` on a journal line adds
+  the three and the sales organization's code as it is now;
+  `JournalEntryPosted` the three by value and id; the segment margin
+  report's rows the three and the sales organization's code (V157's read
+  selects them with the segment; controlling names the code through
+  `LegalEntities.OrgUnits`, once per page).
+- **History**: segments written before keep no further characteristic,
+  and the lines posted with them keep those segments (V158's rule).
+
+Question for the product owner (privacy posture): should a customer who
+is a person give a region (country and province), knowing the segment row
+keeps it after the person's data are blocked or erased? Built: no
+derivation for a person. A manual line may still enter a region beside a
+person's id: it is what the person posting chooses, as a line's text is,
+and refusing it would need the customer's kind read on every manual line;
+the same question decides whether to refuse it.
+
+### V163 Margin levels and account groups (no migration)
+
+Lane margin, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
+approved variant V163). `GET /v1/margin-level-report`
+(`getMarginLevelReport`) gives a company's margin by levels over a range
+of periods, from the leading ledger. Decided by default, for the product
+owner's digest:
+
+- **Account groups in the margin report's section.** A chart's entry of
+  `controlling.margin_report` may list `account_groups`, in order: each a
+  code, a name and accounts (single numbers or ranges, as
+  `cost_of_sales_accounts`), all revenue accounts or all expense accounts
+  of the chart, and optionally the `level` it closes (a code and a name).
+  An account is in one group at most; codes of groups and levels are
+  each once; the last group closes a level, so every group counts in one;
+  at most 30 groups. The setting changes what a report says and posts
+  nothing, so it is tier 2, as the section is (§2). This is SAP's
+  contribution margin scheme in the form of a financial statement
+  version's nodes (from memory, for the specialist).
+- **Signs as the margin report's.** A revenue group is its accounts'
+  credits less debits, an expense group its debits less credits, a level
+  the revenue groups less the expense groups up to and including the
+  group that closes it. So a chart whose groups are the revenue accounts
+  and the cost of sales accounts, closing one level, gives the margin
+  report's margin.
+- **Nothing dropped silently.** `not_grouped` is the credits less the
+  debits on the company's revenue and expense accounts no group holds, and
+  `period_result` those on all of them, so the last level plus
+  `not_grouped` is the period's result. A chart without groups answers
+  `levels_named: false`, no lines, and the result.
+- **Read in one statement** (`ledger.AssignmentBalances.GroupBalances`):
+  the trial balance's figures of the company (`period_balance` plus the
+  lines still queued, as the margin report's totals), every sum and level
+  a bigint in the statement, so a figure beyond it fails the read rather
+  than wrap. No page: a chart has at most 30 groups.
+- **Permissions as the margin report's**: `controlling.margin.read` and
+  `ledger.entry.read`. Company level only: levels by profitability
+  segment and by hierarchy node are V164's (below), against plan and the
+  previous year V165's.
+
+### V164 Margin levels by profitability segment and by hierarchy node (no migration)
+
+Lane margin2, 2026-12-21 (product owner 2026-12-02 and 2026-12-20,
+approved variant V164). Two reads give V163's account groups and margin
+levels in two layouts: `GET /v1/segment-margin-level-report`
+(`getSegmentMarginLevelReport`) per profitability segment and
+`GET /v1/hierarchy-margin-level-report`
+(`getHierarchyMarginLevelReport`) per node of a profit center hierarchy.
+Decided by default, for the product owner's digest:
+
+- **V163's groups and signs, per row.** Each row has every group's amount
+  and every level's margin by code, in the order of the report's `lines`,
+  with what no group holds and the result of its lines, as V163 adds them
+  up for the company. The report's `lines`, `not_grouped` and
+  `period_result` are the selection's figures: the company's, as V163
+  gives them, or, by segment with `customer_id` or `item_key`, the
+  selected segments' sum. A chart without groups answers
+  `levels_named: false`, empty lines and each row's result.
+- **By segment, as V157 reads segments**: the lines' segments from
+  `profitability_segment_balance` and the queued lines, on every income
+  statement account (V163's accounts, not V157's revenue and cost of
+  sales only); a segment whose income statement accounts all net to zero
+  has no row; rows by the segment's id, the unassigned row last (present
+  when one of its figures is not zero), paged and named as V157's
+  (`segmentSelect`, `segmentNaming`, shared). The permissions are V157's,
+  `controlling.profitability.read` and `ledger.entry.read`, since a row
+  names its customer.
+- **By node, as the profit center report reads a node.** A node's figures
+  are the lines of the profit centers placed at it and below it under
+  today's tree (hierarchies are not time-dependent, ADR-0050 decision P7),
+  the profit center each line carries (`assignment_balance` and the queued
+  lines, `profitCenterBalances`). The rows are the node asked for
+  (`hierarchy_node_id`, the root by default) and every node below it in
+  tree order, each with its parent and level; every node has a row, with
+  zeros when nothing is posted below it, since the tree is the layout. A
+  node holds its children, so the rows do not add up: `outside_node` is
+  what the node asked for does not hold (the lines without a profit
+  center and the profit centers outside it), and the node's row plus it
+  is the company. `hierarchy_id` is required: a tenant may have
+  alternative hierarchies beside the standard one, and the layout is the
+  caller's choice; one that is no profit center hierarchy of the tenant,
+  or a node outside it, is 422 `request.reference_not_found` on its
+  field. Permissions as V163's, `controlling.margin.read` and
+  `ledger.entry.read`.
+- **Pages of a tree by path.** Nodes come in the order of their paths
+  from the root, each step a node's position and code (codes are unique
+  in a hierarchy), siblings at one position by code in byte order, not
+  the database's collation, which ignores `-` and `_` and would let a
+  page's cursor skip or repeat a sibling (review round 1); a page token holds the last
+  node's path, so a page starts after it even when the tree changed
+  between two pages (`TestHierarchyMarginLevelReportPages`), and no
+  token is refused because a node moved.
+- **One statement each** (`ledger.AssignmentBalances.SegmentGroupBalances`,
+  `NodeGroupBalances`): the rows, what they leave and the whole are of one
+  database state; V163's statement end (`groupFigures`) adds up every
+  set, every sum and margin a bigint, so a figure beyond it fails the
+  read. The segments' characteristics are read by a second statement:
+  a segment never changes (V158).
+- **Budget:** `TestSegmentMarginLevelReportBudget` (a page of 100 of
+  21,000 segments over V157's 1,008,000 segment balances, 360,000 period
+  balances and 100 queued entries) and `TestHierarchyMarginLevelReportBudget`
+  (a page of 100 of 111 nodes over 100 profit centers and 720,000
+  balances): p95 2.34 s and 1.86 s on a development machine under load
+  (2026-12-21), within the 3 s of the other margin reports.
+- **Not built:** the profit centers themselves as rows below their nodes
+  (the margin report by profit center gives them), cost center
+  hierarchies (revenue is not on cost centers), comparison by segment or
+  by node (V165 compares the company's levels), the group's currency,
+  drill-down to journal entries, export.
+
+### V165 Margin levels compared with the plan and the year before (no migration)
+
+Lane margin2, 2026-12-21 (product owner 2026-12-02 and 2026-12-20,
+approved variant V165). `GET /v1/margin-level-report` takes
+`compare_with`: `previous_year` or `plan` (with `plan_category_id` and
+`plan_centers`). Each line then has `comparison_amount`, `variance` and
+`variance_percent`, and the report has `comparison` (the basis, the year
+compared with, the category and the comparison's `not_grouped` and
+`period_result`). No new operation. Decided by default, for the product
+owner's digest:
+
+- **The year before: the same period numbers of the fiscal year before**,
+  read as the year's own figures (projected balances and queued lines of
+  the leading ledger) in the same statement
+  (`ledger.AssignmentBalances.ComparedGroupBalances`, which replaces
+  V163's `GroupBalances`; `companyNets` builds both years' reads), as a
+  close's `prior_year` basis compares a period (ADR-0058 §9). A year the
+  company has no figures in compares as zero.
+- **The plan: one kind of line, named by the caller.** A plan category is
+  a version (ADR-0050 §8); its current lines (`replaced_by_batch_id IS
+  NULL`) of the company, year and periods are summed per account, debit
+  positive, and the ledger adds them up into the same groups, a credit
+  plan as revenue. `plan_centers` (`cost`, `profit`, `account`) chooses the
+  lines on cost centers, on profit centers or without a center, as a
+  close's plan basis does (`plan_centers`, ADR-0058 §9, `linesOfKind`), since
+  a category may plan an amount in more than one kind and summing them
+  would count it twice; the close's read and this one share one query
+  (`planAmounts`, a range of periods). It is a parameter, not configuration: the margin
+  report has no plan basis configured, and the caller picks the version
+  per read. The parameter is required with a plan rather than defaulted,
+  so that no kind is preferred silently.
+- **Variance as the close's variance report gives it:** the line's
+  amount less the comparison, both signed as the line is (an expense
+  group's debits less credits, so a positive variance there is more
+  cost); in percent of the comparison's absolute value, two places,
+  computed exactly and rounded half away from zero
+  (`money.PercentOfMagnitude`), absent on a zero comparison. A variance
+  beyond what an amount holds fails the read.
+- **Refusals.** An unknown `compare_with` or `plan_centers`, a plan
+  without its category or kind of line, or either given without a plan is
+  400 `request.invalid_parameter`, naming every field refused in the
+  parameters' order, before the company is read; a category the tenant does
+  not have is 422 `request.reference_not_found` on `plan_category_id`
+  (the report always answers lines, so an unknown version cannot answer
+  none, as the plan comparisons' rows do). Reading a plan also needs
+  `controlling.plan.read` (403 `identity.permission_missing`,
+  `authz.Require`), checked only with a plan, so a reader of margins
+  without it still compares with the year before.
+- **Budget:** `TestMarginLevelReportComparedBudget` (V163's volume, 5,000
+  accounts over 360,000 period balances of three years and 100 queued
+  entries, compared with the year before): p95 0.21 s on a development
+  machine under load (2026-12-21), within V163's 3 s. The statement is
+  planned per call (`pagination.PlanPerCall`): with a generic plan the
+  year before's read took 2.27 s (review round 1).
+- **Not built:** comparison by segment or by node, a plan's quantities,
+  plans in another currency (plans are in local currency, ADR-0050 §8),
+  more than one comparison at a time.

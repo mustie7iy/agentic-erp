@@ -53,6 +53,7 @@ const (
 	FieldInvCountLocation  = "storage_location_id"
 	FieldInvCountReason    = "reason_code"
 	FieldInvCountMaterials = "materials"
+	FieldInvCountStockType = "stock_type"
 	FieldInvCountQuantity  = "quantity_"
 	FieldInvCountItemWhy   = "reason_"
 	FieldInvCountItem      = "item"
@@ -161,7 +162,9 @@ type InvCountForm struct {
 	CSRF, Key                     string
 	Locations                     []Option
 	Location, Materials           string
+	StockTypes                    []LabelOption // the stock types a count counts, the one chosen selected
 	LocationError, MaterialsError i18n.Key
+	StockTypeError                i18n.Key
 	Unknown                       string
 	Refusal                       *Refusal
 }
@@ -176,6 +179,7 @@ type InvCountItem struct {
 	No                                  int32
 	Material, Description, MaterialPath string
 	Batch                               string
+	StockType                           *Label // nil: unrestricted
 	Book                                InvCountQty
 	Counted                             *InvCountQty
 	CountNo                             int32

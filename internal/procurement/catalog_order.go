@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
@@ -42,26 +43,47 @@ func (e *Endpoints) orderedFromCatalog(ctx context.Context, tx pgx.Tx, r Requisi
 	if err != nil || !ok {
 		return r, err
 	}
-	if _, err := tx.Exec(ctx, `SAVEPOINT catalog_requisition_order`); err != nil {
-		return Requisition{}, fmt.Errorf("procurement: savepoint before ordering requisition %s: %w", r.ID, err)
+	ordered, err := e.orderOrRefuse(ctx, tx, "catalog_requisition_order", r.ID, func() error {
+		_, err := e.orderAsApprover(ctx, in)
+		return err
+	})
+	switch {
+	case err != nil:
+		return Requisition{}, err
+	case !ordered:
+		return r, nil
+	}
+	return getRequisition(ctx, tx, r.ID, false)
+}
+
+// orderOrRefuse runs order, which creates an automatic order of the
+// requisition (V216, V466), under the savepoint: true once it created
+// one. What its path refuses (a problem, not a server error nor one to
+// retry) is rolled back with the audit records it wrote and audited as
+// the automatic order's refusal (orderRefused): false, and the caller's
+// work stands. Any other error is returned.
+func (e *Endpoints) orderOrRefuse(ctx context.Context, tx pgx.Tx, savepoint string, requisition uuid.UUID, order func() error) (bool, error) {
+	name := pgx.Identifier{savepoint}.Sanitize()
+	if _, err := tx.Exec(ctx, `SAVEPOINT `+name); err != nil {
+		return false, fmt.Errorf("procurement: savepoint before ordering requisition %s: %w", requisition, err)
 	}
 	mark := audit.Mark(ctx)
-	_, err = e.orderAsApprover(ctx, in)
+	err := order()
 	var why *problem.Problem
 	switch {
 	case err == nil:
-		if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT catalog_requisition_order`); err != nil {
-			return Requisition{}, fmt.Errorf("procurement: release the order of requisition %s: %w", r.ID, err)
+		if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT `+name); err != nil {
+			return false, fmt.Errorf("procurement: release the order of requisition %s: %w", requisition, err)
 		}
-		return getRequisition(ctx, tx, r.ID, false)
+		return true, nil
 	case !errors.As(err, &why) || why.Status >= 500 || why.RetryAfter > 0:
-		return Requisition{}, err
+		return false, err
 	}
-	if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT catalog_requisition_order`); err != nil {
-		return Requisition{}, fmt.Errorf("procurement: roll back the order of requisition %s: %w", r.ID, err)
+	if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT `+name); err != nil {
+		return false, fmt.Errorf("procurement: roll back the order of requisition %s: %w", requisition, err)
 	}
 	audit.DiscardFrom(ctx, mark)
-	return r, orderRefused(ctx, r, why)
+	return false, orderRefused(ctx, requisition, why)
 }
 
 // orderAsApprover creates the order as whoever approved, under their
@@ -73,14 +95,14 @@ func (e *Endpoints) orderAsApprover(ctx context.Context, in NewOrder) (PurchaseO
 	return e.createOrder(ctx, in)
 }
 
-// orderRefused audits why requisition r was not ordered at once, as
+// orderRefused audits why the requisition was not ordered at once, as
 // audit.RefuseProblem records a refusal (whatever its status here: the
 // approval stands), marked automatic.
-func orderRefused(ctx context.Context, r Requisition, why *problem.Problem) error {
+func orderRefused(ctx context.Context, requisition uuid.UUID, why *problem.Problem) error {
 	detail := audit.ProblemDetail(why)
 	detail["status"], detail["automatic"] = why.Status, true
 	// audit.Refuse fails only outside a request's unit of work (ErrNoBuffer), as RefuseProblem's callers return it.
-	return audit.Refuse(ctx, audit.Entry{Action: "procurement.requisition.order", ObjectType: "procurement.requisition", ObjectID: r.ID,
+	return audit.Refuse(ctx, audit.Entry{Action: "procurement.requisition.order", ObjectType: "procurement.requisition", ObjectID: requisition,
 		Outcome: "refused", Detail: detail})
 }
 
