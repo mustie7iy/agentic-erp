@@ -84,6 +84,18 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.numberingRoutes,
 		// The Administration lanes of batch 135 (wave 2), each in its own file.
 		s.recordRoutes, s.controlRoutes, s.riskRoutes, s.oversightRoutes,
+		// The screens built since batch 140, in a list of their own.
+		s.laterScreenRoutes,
+	} {
+		routes(route)
+	}
+}
+
+// laterScreenRoutes routes the screens built since batch 140: the lanes'
+// routes functions in this order, kept apart from screenRoutes so that
+// neither list outgrows a function's length.
+func (s *Server) laterScreenRoutes(route func(string, http.HandlerFunc)) {
+	for _, routes := range []func(func(string, http.HandlerFunc)){
 		// The screens of what batches 140 and 141 built (lane scr141).
 		s.coSegmentRoutes, s.priceBatchRoutes, s.scheduleLineRoutes,
 		// The screens' search and the person's preferences (lane
