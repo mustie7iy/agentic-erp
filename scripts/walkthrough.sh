@@ -27986,11 +27986,13 @@ step_dunning_emails() {
   say "the same transaction; the others are counted without an address. Nothing has gone yet:"
   api 200 '"queued \(.queued), queued again \(.requeued); \(.pending) pending, \(.sent) sent, \(.no_address) without an address"' sendDunningRun -p "id=$run" -if-match "$tag"
   expect "queued" "$(field '"\(.queued) \(.requeued) \(.pending)"')" "2 0 2"
-  say "The run's e-mails, as the send queued them. The mailer runs on its own, every two seconds, so by this read it"
-  say "may already have taken them; the send's own counts above are the pending ones at its commit:"
-  api 200 '.items[] | "  \(.customer_number) level \(.level): to \(.recipient) in \(.language)"' listDunningEmails -p "id=$run"
-  expect "the two queued" "$(field "[.items[] | .customer_id] | sort | join(\" \")")" "$(printf '%s\n' "$LETTER_COTE" "$LETTER_HARBOUR" | sort | tr '\n' ' ' | sed 's/ $//')"
-  expect "none gone elsewhere" "$(field '[.items[] | select(.status != "pending" and .status != "sent" and .status != "failed")] | length')" 0
+  say "The run's e-mails, as the send queued them, beside its notices without an address. The mailer runs on its own,"
+  say "every two seconds, so by this read it may already have taken them; the send's counts above are its commit's:"
+  api 200 '.items[] | select(.status != "no_address") | "  \(.customer_number) level \(.level): to \(.recipient) in \(.language)"' \
+    listDunningEmails -p "id=$run" -p page_size=500
+  expect "the two queued" "$(field "[.items[] | select(.status != \"no_address\") | .customer_id] | sort | join(\" \")")" \
+    "$(printf '%s\n' "$LETTER_COTE" "$LETTER_HARBOUR" | sort | tr '\n' ' ' | sed 's/ $//')"
+  expect "each pending, sent or failed" "$(field "[.items[] | select(.customer_id == \"$LETTER_COTE\" or .customer_id == \"$LETTER_HARBOUR\") | select(.status == \"pending\" or .status == \"sent\" or .status == \"failed\")] | length")" 2
   say "The mailer sends them after the commit, with no transaction open, over the server's STARTTLS. The server takes"
   say "Côte Marine's; it refuses Harbour Tools' address for good (550), so that e-mail is failed, not dropped:"
   for i in $(seq 1 240); do

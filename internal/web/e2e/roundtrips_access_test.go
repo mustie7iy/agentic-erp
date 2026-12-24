@@ -303,7 +303,7 @@ func newSteppedUpBinder(t *testing.T) steppedUp {
 
 // registerProvider registers the tenant's identity provider at issuer, as
 // the control plane registers it, by the principal by, and retires it when
-// the test ends. The issuer is the stand-in's https://127.0.0.1:<port>, and
+// the test ends. The issuer is the stand-in's http://127.0.0.1:<port>, and
 // an active issuer and audience are unique across tenants (000056): once
 // the stand-in has closed, a later test of the package's database (the
 // next of -count=3, or the other test registering one) may be given the

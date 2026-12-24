@@ -57,7 +57,7 @@ func TestListReadsOnlyItsPage(t *testing.T) {
 	}
 }
 
-// seedCopies copies the entries ids n times with new ids and document
+// seedCopies copies the entries named by ids n times, with new ids and document
 // numbers, in one transaction so that each copy balances at commit. The
 // k-th copies of the entries are written together, in the order given,
 // with UUIDv7 ids made in that order, as a posting writes its copy in each
@@ -66,8 +66,8 @@ func TestListReadsOnlyItsPage(t *testing.T) {
 // random ids each run split the index pages differently, and the ledger
 // page index and the shallower one without the ledger came out up to a
 // tenth larger or smaller from run to run, more than the few per cent
-// their costs differ by for the leading ledger's page: about one run in
-// ten of TestListReadsOnlyItsLedgersPage took the shallower index and read
+// their costs differ by for the leading ledger's page: one run in 16
+// alone of TestListReadsOnlyItsLedgersPage took the shallower index and read
 // a page of each ledger (GitHub's race run of PR #248).
 func seedCopies(t *testing.T, n int, ids ...string) {
 	t.Helper()
