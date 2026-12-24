@@ -246,7 +246,14 @@ body {
 .erp-shell-action:hover { background: var(--shell-hover); }
 .erp-shell-action[aria-pressed="true"], .erp-shell-action[aria-expanded="true"] { background: var(--shell-selected); }
 .erp-shell :is(.erp-shell-header, .erp-sidenav) :focus-visible { outline-color: var(--shell-accent); }
-.erp-shell-search { flex: 1; max-inline-size: 480px; margin-inline: auto; display: flex; align-items: center; gap: var(--space-8); block-size: var(--control-sm); padding-inline: var(--space-12); border-radius: var(--radius-md); background: var(--shell-layer); color: var(--shell-text-secondary); border: 1px solid var(--shell-border); }
+/* The search may shrink below its field's own width (an input's default
+   size, 20 characters of the font, so a width that follows the font): at
+   a phone's width that width squeezed the header's buttons below their
+   40px and pushed the account menu past the page's edge where the font
+   or a classic scrollbar left less room (CI's Linux Chrome). Below 900px
+   the search starts from 10rem instead and the product's name gives way
+   first. */
+.erp-shell-search { flex: 1; min-inline-size: 0; max-inline-size: 480px; margin-inline: auto; display: flex; align-items: center; gap: var(--space-8); block-size: var(--control-sm); padding-inline: var(--space-12); border-radius: var(--radius-md); background: var(--shell-layer); color: var(--shell-text-secondary); border: 1px solid var(--shell-border); }
 .erp-shell-search input { flex: 1; min-inline-size: 0; border: 0; background: none; color: var(--shell-text); font: inherit; outline: 0; }
 .erp-shell-search input::placeholder { color: var(--shell-text-secondary); opacity: 1; }
 .erp-shell-search:focus-within { outline: 2px solid var(--shell-accent); outline-offset: -1px; }
@@ -947,6 +954,7 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-tabs--contained { max-inline-size: 100%; }
 .erp-shell-header { min-inline-size: 0; }
 .erp-shell-product { min-inline-size: 0; overflow: hidden; }
+@media (max-width: 899px) { .erp-shell-search { flex-basis: 10rem; } .erp-shell-product { flex-shrink: 100; } }
 :where(.erp-page, .erp-page-list, .erp-page-document, .erp-dashboard, .erp-page-header, .erp-page-header-main, .erp-card, .erp-stack, .erp-row, .erp-action-form, .erp-live, .erp-filterbar, .erp-toolbar, .erp-form-actions) > * { min-inline-size: 0; }
 .erp-action-form > * { max-inline-size: 100%; }
 .erp-dashboard { grid-template-columns: repeat(12, minmax(0, 1fr)); }
