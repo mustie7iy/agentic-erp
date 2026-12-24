@@ -115111,11 +115111,13 @@ func (s *OutboundDeliveryTradeCompliance) SetReleasedAt(val OptDateTime) {
 // Ref: #/components/schemas/OutgoingEInvoice
 type OutgoingEInvoice struct {
 	ID uuid.UUID `json:"id"`
-	// The customer document it renders, as `customer_document` says: a customer invoice or credit memo
-	// (`getCustomerInvoice`), or a customer down payment whose tax invoice it is
+	// The customer document it renders, as `customer_document` says: a customer invoice, credit memo or an
+	// additional tax invoice (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As
+	// built V307b) (`getCustomerInvoice`), or a customer down payment whose tax invoice it is
 	// (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
-	// What `customer_invoice_id` names: customer_invoice (a customer invoice or credit memo,
+	// What `customer_invoice_id` names: customer_invoice (a customer invoice, credit memo or an additional
+	// tax invoice (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As built V307b),
 	// `getCustomerInvoice`) or customer_down_payment (a customer down payment received, rendered as the
 	// tax invoice of the advance, `getCustomerDownPayment`; ADR-0061 As built A005). Open enumeration:
 	// clients must accept and preserve values not listed here; values may be added within /v1.

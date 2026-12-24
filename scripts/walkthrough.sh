@@ -26649,7 +26649,7 @@ step_debit_memo_tax_invoice() {
   grep -qF "<cbc:ID>$invoice</cbc:ID>" "$WORK/einvoice-debit.xml" || fail "the additional tax invoice's e-invoice does not cite $invoice"
   say "Not transmitted yet, it is on the worklist of documents to transmit within 14 business days:"
   api 200 '.items[] | select(.customer_invoice_id == "'"$memo"'") | "  \(.customer_invoice_number) \(.kind): issued \(.issue_date), deadline \(.deadline)"' \
-    listEInvoiceTransmissionDeadlines -p "legal_entity_id=$ae" -p "key_date=$day" -p page_size=100
+    listEInvoiceTransmissionDeadlines -p "legal_entity_id=$ae" -p "issued_from=$day" -p "key_date=$day" -p page_size=100
   expect "the additional tax invoice on the worklist" "$(field '[.items[] | select(.customer_invoice_id == "'"$memo"'") | .kind] | join(",")')" debit_memo
   passed
 }

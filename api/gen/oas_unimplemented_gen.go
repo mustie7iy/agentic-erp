@@ -4133,37 +4133,40 @@ func (UnimplementedHandler) CreateOutboundDelivery(ctx context.Context, req *Out
 // e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered;
 // nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed
 // (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the
-// document's state, not the request's. A debit memo is not rendered (422
-// `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax
-// specialist). A customer document of a company the caller may not act in, or none, is refused as not
-// found (422 `request.reference_not_found`); one not posted is refused (409
-// `einvoicing.document_not_posted`), as is one reversed while it was rendered, no e-invoice written
-// (the document is held from the moment the XML is kept); an invoice whose e-invoice is valid is no
-// longer reversed (`reverseCustomerInvoice`, 409 `receivables.invoice_not_reversible`) but credited;
-// one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503
-// while the server has no object storage. A received customer down payment (`customer_invoice_id` the
-// down payment's id) is rendered as the tax invoice of the advance where the company's down payment
-// rule issues one (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14,
-// unsigned until the tax adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE
-// Electronic Invoicing Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380
-// numbered as the down payment (a commercial invoice 480, naming the buyer's legal registration, for
-// an advance under an exempt or out-of-scope code, as for any document of such lines only), dated and
-// due on its receipt's posting date, of one line, the advance net of VAT under its tax code, its VAT,
-// and its gross payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule
-// it is refused (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or
-// reversed) is refused as not posted. Under the rule, a final invoice cites the tax invoice of each
-// advance cleared against it (IBG-03: the down payment's number, IBT-025, and its receipt's date,
-// IBT-026) and shows them as the rule's `final_invoice` says: `balance`, the pack's reading, states
-// only what the advances left (and so do the e-invoice's `net_amount`, `tax_amount` and
-// `gross_amount`), each line of an advance's tax code reduced by its share of the advance's base and
-// VAT by the lines' net amounts and VAT, the totals, the VAT breakdown and the amounts in AED
-// likewise, no paid amount (an advance under a tax code the invoice's lines cannot take it from keeps
-// the document invalid, `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do
-// the e-invoice's amounts, the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the
-// gross less them payable. The advances are read again under the invoice's row lock before the
-// e-invoice is kept: one cleared or a clearing reversed meanwhile is refused (409
-// `einvoicing.advances_changed`) to be rendered again; once valid, the invoice's advances are neither
-// cleared nor reset (`receivables.einvoice_final`). Human-only (`x-agent: false`).
+// document's state, not the request's. An additional tax invoice, a customer debit memo naming the
+// document it corrects and bearing VAT (ADR-0061 As built V307b; the product owner's direction of
+// 2026-12-23, to be confirmed by the tax adviser), is rendered as a tax invoice (380) citing that
+// document in its billing reference (IBT-025); any other debit memo is not rendered (422
+// `einvoicing.unsupported_document`: PINT AE has no debit note type). A customer document of a company
+// the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one
+// not posted is refused (409 `einvoicing.document_not_posted`), as is one reversed while it was
+// rendered, no e-invoice written (the document is held from the moment the XML is kept); an invoice
+// whose e-invoice is valid is no longer reversed (`reverseCustomerInvoice`, 409
+// `receivables.invoice_not_reversible`) but credited; one of a company that is not in the UAE or not
+// in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received
+// customer down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice
+// of the advance where the company's down payment rule issues one
+// (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax
+// adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing
+// Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down
+// payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an
+// exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's
+// posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross
+// payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused
+// (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is
+// refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared
+// against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows
+// them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the
+// advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line
+// of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net
+// amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an
+// advance under a tax code the invoice's lines cannot take it from keeps the document invalid,
+// `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts,
+// the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The
+// advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a
+// clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again;
+// once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/outgoing-e-invoices
 func (UnimplementedHandler) CreateOutgoingEInvoice(ctx context.Context, req *OutgoingEInvoiceRender, params CreateOutgoingEInvoiceParams) (r CreateOutgoingEInvoiceRes, _ error) {
@@ -10230,9 +10233,9 @@ func (UnimplementedHandler) ListDunningRuns(ctx context.Context, params ListDunn
 // `count` and `overdue_count` at the top are the totals of every row listed, not of the page. Computed
 // at the read and stored nowhere; paged by cursor in the worklist's order, a page token bound to the
 // company and dates. `issued_from` defaults to 90 days before the key date and may be at most 366 days
-// before it (422 `einvoicing.invalid_period`, naming `issued_from`, as for one after it). A debit memo
-// is not listed (PINT AE has no debit note type). A legal entity the caller cannot act in, or one that
-// is not a UAE company in AED, is refused (422 `request.reference_not_found`,
+// before it (422 `einvoicing.invalid_period`, naming `issued_from`, as for one after it). Any other
+// debit memo is not listed (PINT AE has no debit note type). A legal entity the caller cannot act in,
+// or one that is not a UAE company in AED, is refused (422 `request.reference_not_found`,
 // `einvoicing.not_a_uae_company`, naming `legal_entity_id`).
 //
 // GET /v1/e-invoice-transmission-deadlines

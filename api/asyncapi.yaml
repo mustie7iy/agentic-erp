@@ -6759,7 +6759,7 @@ components:
       required: [outgoing_einvoice_id, customer_invoice_id, customer_invoice_number, legal_entity_id, legal_entity_code, customer_id, customer_number, kind, type_code, status, status_before, problem_rules, sha256, version]
       properties:
         outgoing_einvoice_id: {$ref: '#/components/schemas/Uuid', description: '`einvoicing.outgoing_einvoice.id`.'}
-        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: "The customer document it renders, as `customer_document` says: a customer invoice or credit memo, or a customer down payment whose tax invoice it is (ADR-0061 As built A005)."}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: "The customer document it renders, as `customer_document` says: a customer invoice, credit memo or an additional tax invoice (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As built V307b), or a customer down payment whose tax invoice it is (ADR-0061 As built A005)."}
         customer_document: {type: string, description: "What `customer_invoice_id` names. Open enum: customer_invoice (`GET /v1/customer-invoices/{id}`), customer_down_payment (`GET /v1/customer-down-payments/{id}`; ADR-0061 As built A005). Added within v1, so not required (ADR-0041); every event carries it."}
         customer_invoice_number: {type: string, description: "That document's number, the e-invoice's (IBT-001)."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that issues it.}
