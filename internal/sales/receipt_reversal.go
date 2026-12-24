@@ -101,7 +101,8 @@ func reversible(ctx context.Context, tx pgx.Tx, r ReturnsOrder, id uuid.UUID) (R
 // order received less than the credit memo requests neither rejected nor
 // cancelled (freed, V307) credit of it by quantity (409
 // sales.receipt_credited naming the first such item): a credit for goods
-// no longer received is declined, or once posted cancelled, first. The
+// no longer received is declined while open, or once posted cancelled,
+// first. The
 // requests read are those for this returns order, which take its lock.
 func notCredited(ctx context.Context, tx pgx.Tx, r ReturnsOrder, c ReturnReceipt) error {
 	var no int32
@@ -125,7 +126,7 @@ func notCredited(ctx context.Context, tx pgx.Tx, r ReturnsOrder, c ReturnReceipt
 		return fmt.Errorf("sales: what is credited of receipt %d of returns order %s: %w", c.No, r.DocumentNumber, err)
 	}
 	return problem.Conflict("sales.receipt_credited", fmt.Sprintf(
-		"Credit memo requests credit %s %s of item %d of returns order %s; reversing receipt %d leaves %s %s received. Decline the open or approved requests, or cancel the posted ones (POST /v1/credit-memo-requests/{id}:cancel), first.",
+		"Credit memo requests credit %s %s of item %d of returns order %s; reversing receipt %d leaves %s %s received. Decline the open requests, or cancel the posted ones (POST /v1/credit-memo-requests/{id}:cancel), first; an approved one is posted and then cancelled.",
 		credited, unit, no, r.DocumentNumber, c.No, left, unit))
 }
 
