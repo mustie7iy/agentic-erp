@@ -216,8 +216,12 @@ func (e *Endpoints) EnterExpenseReport(ctx context.Context, in ExpenseInput) (Ex
 }
 
 // numberedExpense is a report checked and numbered, not yet written: what
-// entering it established, its id and its document number.
+// entering it established, its id and its document number, and the
+// request's transaction and principal numberExpense read, so that the
+// write is made in the same ones without asking for them again.
 type numberedExpense struct {
+	tx     pgx.Tx
+	p      reqctx.Principal
 	x      expenseEntry
 	id     uuid.UUID
 	number string
@@ -227,7 +231,7 @@ type numberedExpense struct {
 // on employeeField, and numbers it from its company's expense_report
 // range of the report date's fiscal year.
 func (e *Endpoints) numberExpense(ctx context.Context, in ExpenseInput, employeeField string) (numberedExpense, error) {
-	tx, _, err := reqctx.Request(ctx)
+	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return numberedExpense{}, err
 	}
@@ -248,20 +252,16 @@ func (e *Endpoints) numberExpense(ctx context.Context, in ExpenseInput, employee
 	if err != nil {
 		return numberedExpense{}, err
 	}
-	return numberedExpense{x: x, id: uuid.Must(uuid.NewV7()), number: number}, nil
+	return numberedExpense{tx: tx, p: p, x: x, id: uuid.Must(uuid.NewV7()), number: number}, nil
 }
 
 // writeExpense writes a numbered report as w says, audited with the
 // action and published as ExpenseReportChanged.
 func (e *Endpoints) writeExpense(ctx context.Context, in ExpenseInput, n numberedExpense, w expenseWrite, action string) (ExpenseReport, error) {
-	tx, p, err := reqctx.Request(ctx)
-	if err != nil {
+	if err := insertExpense(ctx, n.tx, n.p, n.id, n.number, in, n.x, w); err != nil {
 		return ExpenseReport{}, err
 	}
-	if err := insertExpense(ctx, tx, p, n.id, n.number, in, n.x, w); err != nil {
-		return ExpenseReport{}, err
-	}
-	r, err := expenseReport(ctx, tx, n.id, false)
+	r, err := expenseReport(ctx, n.tx, n.id, false)
 	if err != nil {
 		return ExpenseReport{}, err
 	}
