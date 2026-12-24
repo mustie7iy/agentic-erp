@@ -124,18 +124,8 @@ func seedCopies(t *testing.T, n int, ids ...string) {
 // page in the same scan as the entries' lines took the shallower index
 // (GitHub's race run of PR #147; ADR-0045 As built finfix).
 func TestListReadsOnlyItsLedgersPage(t *testing.T) {
-	e := setup(t)
-	if err := e.applyTax(t, parallel(t)); err != nil {
-		t.Fatal(err)
-	}
-	pgtest.Exec(t, `UPDATE ledger.period_status SET status = 'open', version = version + 1 WHERE tenant_id = $1 AND fiscal_year = 2026 AND period <= 12
-		AND status <> 'open'`, e.ten.ID)
-	bank, revenue := e.account(t, "2000", "100000"), e.account(t, "2000", "400000")
-	je, _ := e.Must(201, "POST", "/v1/journal-entries", entry(e.de, "2026-06-15", "EUR", line{bank, "1.00", ""}, line{revenue, "-1.00", ""}), "")
-	var copyID, local string
-	pgtest.Scan(t, `SELECT c.id::text, c.ledger_id::text FROM ledger.journal_entry e JOIN ledger.journal_entry c ON c.tenant_id = e.tenant_id
-		AND c.posting_group_id = e.posting_group_id AND c.id <> e.id WHERE e.id = $1`, []any{je["id"]}, &copyID, &local)
-	seedCopies(t, 1999, je["id"].(string), copyID)
+	e, entryID, copyID, local := twoLedgers(t)
+	seedCopies(t, 1999, entryID, copyID)
 	t.Run("company alone", func(t *testing.T) { readsLedgersPage(t, e, local) })
 	usBank, usRevenue := e.account(t, "1000", "100000"), e.account(t, "1000", "400000")
 	e.rate(t, "USD", "EUR", "2026-01-01", "0.9")
@@ -147,6 +137,46 @@ func TestListReadsOnlyItsLedgersPage(t *testing.T) {
 	})
 	seedCopies(t, 5999, us["id"].(string)) // its ANALYZE takes the setting
 	t.Run("larger journal", func(t *testing.T) { readsLedgersPage(t, e, local) })
+}
+
+// TestListReadsOnlyItsPageInASharedJournal: in a journal many tenants
+// share, the planner multiplies the frequencies of the tenant, the company
+// and the ledger, which are not independent, and estimates a company's
+// ledger of thousands of entries below a page. 2,000 entries in each of
+// the company's two ledgers beside 26,000 of another tenant's (more, when
+// the package's other tests have run first, which only lowers the
+// estimate): the company's ledger is estimated at about 35 entries.
+// Planned for every row it expects, the page read all 2,000 and sorted
+// them, which cost the planner no more than walking the page index, as
+// TestListReadsOnlyItsLedgersPage did on GitHub's race run of PR #248;
+// planned for its first rows (pageIndexServes), it walks the page index
+// and reads the page.
+func TestListReadsOnlyItsPageInASharedJournal(t *testing.T) {
+	e, entryID, copyID, local := twoLedgers(t)
+	o := setup(t)
+	oBank, oRevenue := o.account(t, "2000", "100000"), o.account(t, "2000", "400000")
+	other, _ := o.Must(201, "POST", "/v1/journal-entries", entry(o.de, "2026-06-15", "EUR", line{oBank, "1.00", ""}, line{oRevenue, "-1.00", ""}), "")
+	seedCopies(t, 25999, other["id"].(string))
+	seedCopies(t, 1999, entryID, copyID) // its ANALYZE reads the other tenant's entries too
+	readsLedgersPage(t, e, local)
+}
+
+// twoLedgers is a tenant whose company 2000 keeps a second ledger (2L,
+// its id local) with one entry posted on 15 June: its id in the leading
+// ledger and its copy's in 2L.
+func twoLedgers(t *testing.T) (e env, entryID, copyID, local string) {
+	t.Helper()
+	e = setup(t)
+	if err := e.applyTax(t, parallel(t)); err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, `UPDATE ledger.period_status SET status = 'open', version = version + 1 WHERE tenant_id = $1 AND fiscal_year = 2026 AND period <= 12
+		AND status <> 'open'`, e.ten.ID)
+	bank, revenue := e.account(t, "2000", "100000"), e.account(t, "2000", "400000")
+	je, _ := e.Must(201, "POST", "/v1/journal-entries", entry(e.de, "2026-06-15", "EUR", line{bank, "1.00", ""}, line{revenue, "-1.00", ""}), "")
+	pgtest.Scan(t, `SELECT c.id::text, c.ledger_id::text FROM ledger.journal_entry e JOIN ledger.journal_entry c ON c.tenant_id = e.tenant_id
+		AND c.posting_group_id = e.posting_group_id AND c.id <> e.id WHERE e.id = $1`, []any{je["id"]}, &copyID, &local)
+	return e, je["id"].(string), copyID, local
 }
 
 // readsLedgersPage lists a page of company 2000's entries in each sort,
