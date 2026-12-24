@@ -5881,10 +5881,14 @@ check includes, purchase orders among them, and its cumulative ATP,
   query is the planning run's, `procurement.Orders.OpenReceipts`, shared
   as `openItemsSQL`), due on or before the date the check is for: each
   item by its delivery date, else its order's date, overdue ones
-  included. The date is the order's requested delivery date, or the
-  company's date today for an order asked for no date (S2j2 reads no
-  date as today). A receipt due later is not counted: what is confirmed
-  is available on the requested date. An intercompany order the plant
+  included. The date is the day the sales order's item is asked for, its
+  own or its order's requested delivery date (V253, ADR-0067 As built
+  V253; review:batch145), or the company's date today for one asked for
+  no date (S2j2 reads no date as today): the receipts are read once per
+  such day, and an item counts those due by its own day beside what is
+  left of the stock, so one asked for sooner than its order's other items
+  never counts a receipt due only for them. A receipt due later is not
+  counted: what is confirmed is available on the requested date. An intercompany order the plant
   receives is a purchase order (S2h) and counts, as in the planning
   run. Requisitions and stock transport orders within the company
   (`TransportReceipts`) are not counted (the item names purchase orders;

@@ -68,3 +68,30 @@ func TestItemsCheckedOnTheirOwnDays(t *testing.T) {
 		t.Errorf("the first item's own date cleared: got %s, want it on the order's day", got)
 	}
 }
+
+// TestPlannedReceiptsByItemDay: where the company counts planned receipts
+// (V445), each item counts those due by its own day (V253), not by its
+// order's: an item asked for before a purchase order is due has the stock
+// alone, and the item asked for on the order's later day has the receipt
+// too, so the order never promises a receipt before it is due. Its audit
+// record names each item's day. An order's items asked for on one day,
+// the order's, read the receipts once.
+func TestPlannedReceiptsByItemDay(t *testing.T) {
+	e := countingReceipts(t)
+	e.onOrder(t, "4500000001", "released", e.bracket, "100", "EA", "2099-01-10")
+	id := e.askedFor(t, "2099-01-20", askedOn(e.ofMaterial(e.bracket, "250 EA"), "2099-01-05"), e.ofMaterial(e.bracket, "50 EA"))
+	if got := confirmedOf(t, e.confirmedOn(t, id)); got != "200 EA, 50 EA" {
+		t.Errorf("confirmed: got %s, want the stock alone for 5 January and the receipt for the 20th", got)
+	}
+	a := e.audits(t, id.String(), "sales.sales_order.confirm")
+	if len(a) != 1 {
+		t.Fatalf("got %d audit records, want 1", len(a))
+	}
+	var counted []string
+	for _, it := range a[0]["availability"].(map[string]any)["items"].([]any) {
+		counted = append(counted, fmt.Sprint(it.(map[string]any)["planned_receipts"]))
+	}
+	if got, want := strings.Join(counted, ", "), "map[due_by:2099-01-05 quantity:0 unit:EA], map[due_by:2099-01-20 quantity:100 unit:EA]"; got != want {
+		t.Errorf("counted: got %s, want %s", got, want)
+	}
+}

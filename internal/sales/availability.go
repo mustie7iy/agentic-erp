@@ -199,7 +199,7 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	if err != nil {
 		return nil, err
 	}
-	if available.receipts, err = e.addReceipts(ctx, o, le, plan, available); err != nil {
+	if available.receipts, err = e.addReceipts(ctx, o, le, plan); err != nil {
 		return nil, err
 	}
 	if err := e.addStock(ctx, *o.PlantID, plan.ids, available); err != nil {
@@ -290,8 +290,10 @@ func lockMaterials(ctx context.Context, tx pgx.Tx, plant uuid.UUID, ids []uuid.U
 // stockLeft is what is available of each material at the plant, in its
 // base unit, as the check counts it down; unknown marks a material of
 // which a promise could not be valued (its unit is no longer one of the
-// material's), which then has nothing available; receipts is what of it
-// is planned receipts (V445), nil where the company counts none.
+// material's), which then has nothing available; receipts are the
+// planned receipts counted by each item's day (V445, V253), nil where the
+// company counts none, added to what is left for the item asked for
+// that day (free).
 type stockLeft struct {
 	left     map[uuid.UUID]*big.Rat
 	unknown  map[uuid.UUID]bool
@@ -308,13 +310,18 @@ func (s stockLeft) take(material uuid.UUID, q *big.Rat) {
 	s.left[material] = new(big.Rat).Sub(s.left[material], q)
 }
 
-// free is what is available of the material, never below zero, as a
-// value of its own.
-func (s stockLeft) free(material uuid.UUID) *big.Rat {
-	if s.unknown[material] || s.left[material].Sign() < 0 {
+// free is what is available of the material for an item asked for
+// requested (nil: none), never below zero, as a value of its own: what is
+// left of the stock and the receipts due by the item's day (V253). As
+// what an item takes is counted out of what is left whatever its day, an
+// item never counts a receipt due after its day, nor one another item
+// already took.
+func (s stockLeft) free(material uuid.UUID, requested *time.Time) *big.Rat {
+	q := new(big.Rat).Add(s.left[material], s.receipts.on(material, requested))
+	if s.unknown[material] || q.Sign() < 0 {
 		return new(big.Rat)
 	}
-	return new(big.Rat).Set(s.left[material])
+	return q
 }
 
 // promisedSQL is what the confirmed orders of the plant ($2) other than
@@ -434,7 +441,7 @@ func (s stockLeft) allocate(p plan, leads leadDays, o Order) []promise {
 // it was promised.
 func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool, requested *time.Time) promise {
 	quantity := money.ParseRat(it.Quantity)
-	p := promise{item: it, material: *it.MaterialID, before: it.Confirmed, receipts: s.receipts.detail(m)}
+	p := promise{item: it, material: *it.MaterialID, before: it.Confirmed, receipts: s.receipts.detail(m, requested)}
 	if hasLead {
 		p.leadDays = &lt.days
 	}
@@ -442,7 +449,7 @@ func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasL
 	p.unvalued = err != nil
 	var reach *big.Rat // what the stock reaches, with what is delivered; not known (nil) in a unit the material lacks
 	if !p.unvalued {
-		reach = new(big.Rat).Add(money.ParseRat(it.Delivered), money.FloorQuantity(new(big.Rat).Quo(s.free(*it.MaterialID), f)))
+		reach = new(big.Rat).Add(money.ParseRat(it.Delivered), money.FloorQuantity(new(big.Rat).Quo(s.free(*it.MaterialID, requested), f)))
 	}
 	var confirmed *big.Rat
 	if held {

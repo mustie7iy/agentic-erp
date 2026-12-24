@@ -3585,6 +3585,15 @@ person may change per item (from memory, for the specialist).
   change is marked (`ItemChangeInput.repriced`, set by `orderRepriced`)
   rather than skipped as no pricing; its refusal names `reprice`
   (`TestOrderRepriced`, items named for their date alone).
+  (b) where the company counts planned receipts (V445, ADR-0082 As
+  built V445), each item counts those due by its own day, its own date
+  or its order's, not by its order's: `addReceipts` reads them once per
+  day the checked items are asked for (`receiptDays`), and
+  `stockLeft.free` adds to what is left of the stock those due by the
+  item's day, its audit record naming that day; before, an item asked
+  for sooner than its order's date counted receipts due after its day
+  and was promised more than the plant could deliver on it
+  (`TestPlannedReceiptsByItemDay`).
 
 ### V244 Output tax shown on a quotation (migration 000657)
 
