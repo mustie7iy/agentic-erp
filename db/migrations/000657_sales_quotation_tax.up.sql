@@ -3,8 +3,8 @@
 -- net value (from memory, for the specialist). A quotation keeps the
 -- output tax of its items as it was calculated when it was made and at
 -- each revision: the calculator's (internal/tax) over the items that
--- carry a tax code, on the quotation's date, rounded as the company's tax
--- settings say, which is how a sales order's value with its tax is
+-- carry a tax code, on the day its items are priced (its pricing date,
+-- else its date), rounded as the company's tax settings say, which is how a sales order's value with its tax is
 -- calculated for the customer's credit (ADR-0066, As built T77b). Kept
 -- rather than calculated on each read, so the quotation shows the tax
 -- the customer was given even after a tax code's configuration changes.

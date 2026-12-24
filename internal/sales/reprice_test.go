@@ -138,6 +138,16 @@ func TestOrderRepriced(t *testing.T) {
 			if got, want := fmt.Sprintf("%s %s", day(o.Items[0].Requested), day(o.Items[1].Requested)), "2026-03-30 2026-03-30"; got != want {
 				t.Errorf("items' dates: got %s, want %s", got, want)
 			}
+			h.Now = func() time.Time { return instant(t, "2026-03-25T15:00:00Z") }
+			later := instant(t, "2026-03-31T00:00:00Z")
+			o, err = h.ChangeOrder(ctx, o.ID, never, sales.OrderChangeInput{Reprice: true, Items: []sales.ItemChangeInput{
+				{ItemNo: 2, Quantity: ptr("2"), Unit: ptr("H")}, {ItemNo: 1, DateSet: true, Date: &later}}})
+			if err != nil {
+				return err
+			}
+			if got, want := priced(o), "3000 at 1500, 18000 at 9000, 21000 (2026-03-25)"; got != want {
+				t.Errorf("beside another item's change: got %s, want %s, the dated item priced again", got, want)
+			}
 			return nil
 		})
 		if err != nil {

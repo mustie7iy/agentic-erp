@@ -80,7 +80,9 @@ func redateItems(o Order, items []OrderItem, changes []ItemChange, in []ItemChan
 		if err := deliveryDateFrom(fmt.Sprintf("items[%d].requested_delivery_date", i), ch.Date, o.OrderDate); err != nil {
 			return nil, nil, err
 		}
-		it := items[ch.ItemNo-1] // items are numbered from 1 in order (insertItems), and added after the highest (T78e)
+		// items are numbered from 1 in order (insertItems), and added after the highest (T78e); planItems
+		// (itemChangeable) has refused an unknown item before this runs (change), so the index is in range
+		it := items[ch.ItemNo-1]
 		if clock.SameDay(ch.Date, it.Requested) {
 			continue
 		}
