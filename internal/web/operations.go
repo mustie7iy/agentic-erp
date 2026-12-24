@@ -475,5 +475,9 @@ var Screens = func() map[string][]Operation {
 	// And the person's preferences: the fragment every page asks for once
 	// loaded, and their forms (lane shellnav, preferences.go).
 	maps.Copy(screens, prefScreens)
+	// Collections' and receivables' screens of the operations without one
+	// (lane scrcoll).
+	maps.Copy(screens, collRecordScreens)
+	maps.Copy(screens, arDocScreens)
 	return screens
 }()

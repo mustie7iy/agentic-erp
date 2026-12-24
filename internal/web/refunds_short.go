@@ -22,6 +22,7 @@ import (
 type arReceiptTyped struct {
 	reset   ui.ArReceiptResetForm
 	dispute ui.ArReceiptDisputeForm
+	undo    arDocTyped // an application's undoing (lane scrcoll, arreceipt_undo.go)
 }
 
 // shortPaid says whether the payment paid an item short: an item it left

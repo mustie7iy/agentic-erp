@@ -197,6 +197,11 @@ func components() map[string]templ.Component {
 	for name, c := range screensComponents() {
 		out[name] = c
 	}
+	// The screens of collections' and receivables' operations without
+	// one (lane scrcoll).
+	for name, c := range scrcollComponents() {
+		out[name] = c
+	}
 	return out
 }
 

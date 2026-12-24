@@ -37,15 +37,19 @@ func CustomerRefundsFor(q url.Values) string { return listPath(CustomerRefundsPa
 var refundTones = map[string]string{"requested": ds.Info, "paid": ds.Success, "cancelled": ds.Neutral}
 
 // CustomerRefundList is the refunds' list: its status tabs, the company
-// filter, a page of refunds and the next page's path.
+// filter, a page of refunds and the next page's path, and for a person who
+// may ask for refunds the forms that request one of a customer's credit
+// items and of a credit memo request (lane scrcoll's, collforms.go).
 type CustomerRefundList struct {
-	Tabs      []StatusTab
-	Status    string
-	Companies []Option
-	Rows      []CustomerRefundRow
-	More      string
-	Invalid   bool
-	Refusal   *Refusal
+	New           string
+	RequestRefund string
+	Tabs          []StatusTab
+	Status        string
+	Companies     []Option
+	Rows          []CustomerRefundRow
+	More          string
+	Invalid       bool
+	Refusal       *Refusal
 }
 
 // CustomerRefundRow is a refund on the list: its number and page, the day
@@ -125,11 +129,16 @@ type RefundOffer struct {
 
 // CustomerRefunds is the refunds' list on the list template: a company's
 // or every one, by status, each linked to its page. A refund is asked for
-// on the credit's own document, not from the list.
+// on the credit's own document, or from the list's forms of a customer's
+// credit items and of a credit memo request.
 func CustomerRefunds(s Shell, l CustomerRefundList) templ.Component {
-	return Screen(s, statusList{Title: i18n.RefundTitle, Lead: i18n.RefundLead, TabsLabel: i18n.RefundTabs, RefusedTitle: i18n.RefundListRefused,
-		Path: CustomerRefundsPath, FilterID: "refunds-company", Status: l.Status, Tabs: l.Tabs, Companies: l.Companies, Invalid: l.Invalid,
-		Refusal: l.Refusal}.page(func() ds.Table { return refundsTable(l) }))
+	p := statusList{Title: i18n.RefundTitle, Lead: i18n.RefundLead, TabsLabel: i18n.RefundTabs, NewLabel: i18n.ArDocRefundsNew,
+		RefusedTitle: i18n.RefundListRefused, Path: CustomerRefundsPath, FilterID: "refunds-company", New: l.New, Status: l.Status, Tabs: l.Tabs,
+		Companies: l.Companies, Invalid: l.Invalid, Refusal: l.Refusal}.page(func() ds.Table { return refundsTable(l) })
+	if l.RequestRefund != "" {
+		p.Toolbar = ds.Toolbar{Start: ds.Link{Label: ds.M(i18n.ArDocRequestRefundLink), Href: l.RequestRefund, Standalone: true}}
+	}
+	return Screen(s, p)
 }
 
 // refundsTable is a page of refunds, amounts as the API wrote them.

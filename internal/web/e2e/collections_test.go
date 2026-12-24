@@ -22,6 +22,10 @@ type collections struct {
 	f       fixture.Env
 	run     uuid.UUID // proposed at 30 June
 	dispute uuid.UUID // open
+	// collector is the person signed in (lane scrcoll: assigned
+	// customers, and the dispute cases' assignee).
+	collector pgtest.Actor
+	customer  uuid.UUID // Southwind
 }
 
 // withCollections gives company 2000 the customer reconciliation account
@@ -39,13 +43,14 @@ func withCollections(doc *config.Config) {
 	}
 }
 
-func newCollections(t *testing.T) collections {
+func newCollections(t *testing.T, more ...string) collections {
 	t.Helper()
-	f := fixture.NewWith(t, nil, withCollections, "tenancy.org.read", "collections.worklist.read", "collections.dunning.read", "collections.dunning.run",
-		"collections.dispute.read", "collections.dispute.resolve", "collections.dispute.write", "receivables.invoice.read", "receivables.invoice.write",
-		"receivables.invoice.post", "ledger.entry.read")
+	f := fixture.NewWith(t, nil, withCollections, append([]string{"tenancy.org.read", "collections.worklist.read", "collections.dunning.read",
+		"collections.dunning.run", "collections.dispute.read", "collections.dispute.resolve", "collections.dispute.write", "receivables.invoice.read",
+		"receivables.invoice.write", "receivables.invoice.post", "ledger.entry.read"}, more...)...)
 	s := collections{f: f}
 	customer := f.Customer(t, "BP70000001", "Southwind")
+	s.customer = customer
 	pgtest.Exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code,
 			created_by, updated_by) VALUES ($1, $2, $3, $4, 'NT30', $5, $5)`, f.Tenant.ID, customer, f.DE, f.Account(t, "2000", "120000"), f.Tenant.Human.ID)
 	invoice := func(day, net string) string {
@@ -62,7 +67,8 @@ func newCollections(t *testing.T) collections {
 	s.dispute = uuid.MustParse(c["id"].(string))
 	run, _ := f.Must(201, "POST", "/v1/dunning-runs", fmt.Sprintf(`{"legal_entity_id": %q, "key_date": "2026-06-30"}`, f.DE), "")
 	s.run = uuid.MustParse(run["id"].(string))
-	s.stack = stackWith(t, f.Tenant, f.Person(t, "collector"), nil)
+	s.collector = f.Person(t, "collector")
+	s.stack = stackWith(t, f.Tenant, s.collector, nil)
 	return s
 }
 

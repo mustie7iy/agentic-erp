@@ -58,7 +58,9 @@ func (s *Server) arInvoiceRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opArInvoiceList = Operation{ID: "listCustomerInvoices", HiddenBy: permReadReceivables}
 	opArInvoicePage = []Operation{opMe, {ID: "getCustomerInvoice", HiddenBy: permReadReceivables}, opCompanies,
-		{ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices}, {ID: "listConnectors", HiddenBy: permReadConnectors}}
+		{ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices}, {ID: "listConnectors", HiddenBy: permReadConnectors},
+		// The written-off cases a bad debt relief names (lane scrcoll).
+		{ID: "listDisputeCases", HiddenBy: permReadDisputes}}
 	opArInvoiceForm    = []Operation{opMe, opCompanies, opAccounts, opToday}
 	opArInvoiceLookups = []Operation{{ID: "listBusinessPartners", Lookup: true}, {ID: "listAccounts", Lookup: true},
 		{ID: "listCustomerInvoices", Lookup: true}}

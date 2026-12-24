@@ -22,6 +22,7 @@ func dunningListPage(l DunningList) ds.ListPage {
 		Header: ds.PageHeader{Title: ds.M(i18n.CollectionDunningTitle), Sub: ds.M(i18n.CollectionDunningLead),
 			Tabs: statusTabs(i18n.CollectionStatusNav, l.Tabs)},
 		Filters: dunningFilters(l),
+		Toolbar: ds.Toolbar{End: ds.Link{Label: ds.M(i18n.CollRecBlocksTitle), Href: BlocksPath, Standalone: true}},
 	}
 	var notices []templ.Component
 	if l.StartRefusal != nil {

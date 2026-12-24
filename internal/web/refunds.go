@@ -99,6 +99,10 @@ func (s *Server) refundList(w http.ResponseWriter, r *http.Request, p *person) {
 	ctx, q := r.Context(), r.URL.Query()
 	l := ui.CustomerRefundList{Tabs: statusTabsOf(ui.CustomerRefundsFor, q, refundTabs, refundStatuses, i18n.InvoicesStatusAll),
 		Status: q.Get(ui.FieldStatus), Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}
+	if m.may(permRequestRefunds) {
+		l.New = ui.CollNewPath(ui.CollRefunds, url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
+		l.RequestRefund = ui.CollNewPath(ui.CollRequestRefund, nil)
+	}
 	params := gen.ListCustomerRefundsParams{PageSize: gen.NewOptInt32(refundPageSize), OrderBy: gen.NewOptString("requested_on desc")}
 	setString(&params.Status, l.Status)
 	status, valid := http.StatusOK, false

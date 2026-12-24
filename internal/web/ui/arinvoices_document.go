@@ -60,7 +60,8 @@ func arInvoiceCards(ip ArInvoicePage) []templ.Component {
 	return append(cards, journalLinks(journalLink{ip.EntryPath, i18n.ArInvoiceEntryLink}, journalLink{ip.ReversalPath, i18n.ArInvoiceReversalLink},
 		journalLink{ip.ReferencePath, i18n.ArInvoiceReferenceLink}, journalLink{ip.Memos, i18n.ArInvoiceMemosLink},
 		journalLink{ip.NewMemo, i18n.ArInvoiceNewMemoLink}, journalLink{ip.CustomerPath, i18n.ArInvoiceCustomerLink},
-		journalLink{ip.Statement, i18n.ArInvoiceStatementLink}, journalLink{ip.Audit, i18n.AuditLink})...)
+		journalLink{ip.Statement, i18n.ArInvoiceStatementLink}, journalLink{ip.Edit, i18n.ArDocEditLink},
+		journalLink{ip.Reliefs, i18n.ArDocReliefsLink}, journalLink{ip.Audit, i18n.AuditLink})...)
 }
 
 // arInvoiceFacts are the rest of the document's facts: its customer, its
@@ -123,6 +124,9 @@ func arInvoiceDecisions(ip ArInvoicePage) ds.Decisions {
 	}
 	if ip.Reverse != nil {
 		d.Forms = append(d.Forms, arInvoiceReverseForm(*ip.Reverse))
+	}
+	for _, a := range ip.More {
+		d.Forms = append(d.Forms, arActionForm(a))
 	}
 	if f := ip.Cancel; f != nil {
 		reason := msgError(ds.Field{Kind: ds.TextAreaField, ID: "arinvoice-cancel-reason", Name: FieldComment, Label: ds.M(i18n.ArInvoiceReverseReason),
