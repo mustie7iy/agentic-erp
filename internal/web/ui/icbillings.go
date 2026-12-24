@@ -38,13 +38,14 @@ type ICBillingList struct {
 	Shown     bool // the refusal is an entry's: the list is still shown
 }
 
-// ICBillingRow is one billing: who billed whom, for which order, when
-// and how much, and its entry for a person who may enter invoices.
+// ICBillingRow is one billing: its page, who billed whom, for which
+// order, when and how much, and its entry for a person who may enter
+// invoices.
 type ICBillingRow struct {
-	Number, Supplying, Receiving, Order string
-	Date                                time.Time
-	Net, Tax, Gross                     Money
-	Enter                               *ICBillingEnterForm
+	Path, Number, Supplying, Receiving, Order string
+	Date                                      time.Time
+	Net, Tax, Gross                           Money
+	Enter                                     *ICBillingEnterForm
 }
 
 // ICBillingEnterForm is a billing's entry: a button posting the CSRF
@@ -67,7 +68,7 @@ func ICBillings(s Shell, l ICBillingList) templ.Component {
 			enter = ds.ActionForm{ID: f.ID, Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 				Submit: ds.Button{Label: ds.M(i18n.ICBillEnter), Size: "xs", Attrs: templ.Attributes{"id": f.ID + "-button"}}}
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), code(r.Supplying), code(r.Receiving), code(r.Order),
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(r.Number, r.Path), ds.Date(r.Date), code(r.Supplying), code(r.Receiving), code(r.Order),
 			money(r.Net), money(r.Tax), money(r.Gross), enter}})
 	}
 	p := ds.ListPage{Header: header, Filters: companyFilter(ICBillingsPath, icBillingsID+"-company", l.Companies, nil)}

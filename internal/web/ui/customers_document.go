@@ -24,7 +24,13 @@ type CustomerCompany struct {
 
 // CustomerSales is a customer's sales data in one company: its price
 // group by code and name.
-type CustomerSales struct{ Company, PriceGroup, PriceGroupName string }
+type CustomerSales struct {
+	Company, PriceGroup, PriceGroupName string
+	// Partial is its partial delivery rule (V260), Change its form for a
+	// person who may set sales data (lane scrsales).
+	Partial Label
+	Change  string
+}
 
 // CustomerLimit is a customer's credit limit in one company, as the API
 // answers it: the amount in the company's currency, its validity, its
@@ -74,6 +80,9 @@ type CustomerPage struct {
 	SalesError                            *Refusal
 	Orders, Invoices, Statement, NewLimit string
 	Done                                  i18n.Key
+	// NewSales is the form that sets up sales data in a company, for a
+	// person who may (lane scrsales).
+	NewSales string
 }
 
 // CustomerDocument is one customer on the document template (ADR-0085):
@@ -129,7 +138,7 @@ func customerLinks(cp CustomerPage) []templ.Component {
 		path string
 		text i18n.Key
 	}{{cp.Orders, i18n.CustomerOrders}, {cp.Invoices, i18n.CustomerInvoices}, {cp.Statement, i18n.CustomerStatement},
-		{cp.NewLimit, i18n.CustomerCreditLimit}} {
+		{cp.NewLimit, i18n.CustomerCreditLimit}, {cp.Partner.Privacy, i18n.PrivacyTitle}} {
 		if l.path != "" {
 			out = append(out, ds.Button{Label: ds.M(l.text), Href: l.path})
 		}
@@ -254,14 +263,23 @@ func customerSales(cp CustomerPage) templ.Component {
 		return RefusalMessage(*cp.SalesError)
 	}
 	t := ds.Table{
-		Caption:    ds.M(i18n.CustomerSalesTitle),
-		Columns:    columns([]i18n.Key{i18n.InvoiceCompany, i18n.CustomerPriceGroup, i18n.CustomerPriceGroupName}),
+		Caption: ds.M(i18n.CustomerSalesTitle),
+		Columns: columns([]i18n.Key{i18n.InvoiceCompany, i18n.CustomerPriceGroup, i18n.CustomerPriceGroupName, i18n.SalesDataPartial,
+			i18n.SalesDataChange}),
 		Empty:      ds.Empty{Icon: "tag", Title: ds.M(i18n.CustomerSalesNone)},
 		Density:    "compact",
 		Pagination: ds.Pagination{Next: cp.SalesMore},
 	}
 	for _, d := range cp.Sales {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{party(d.Company), codeOrNone(d.PriceGroup), ds.Data(d.PriceGroupName)}})
+		change := templ.Component(none)
+		if d.Change != "" {
+			change = ds.Link{Href: d.Change, Label: ds.M(i18n.SalesDataChange)}
+		}
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{party(d.Company), codeOrNone(d.PriceGroup), ds.Data(d.PriceGroupName),
+			labelMsg(d.Partial), change}})
+	}
+	if cp.NewSales != "" {
+		return ds.Group(t, ds.Link{Href: cp.NewSales, Label: ds.M(i18n.SalesDataNew)})
 	}
 	return t
 }

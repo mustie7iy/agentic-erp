@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,9 @@ const (
 	orderEntryMaxTaxCode     = 20
 	orderEntryMaxReason      = 500
 )
+
+// deliveryBlock is a delivery block's code as the API takes it (V259).
+var deliveryBlock = regexp.MustCompile(`^[A-Z0-9_]{1,10}$`)
 
 // orderEntryLine is one line as typed: its number in the form, the
 // order's item it is ("" for a new line), its fields by name, whether it
@@ -309,7 +313,7 @@ func (t *orderEntryTyped) added() {
 // requested delivery date and a change's reason; the currency and the
 // terms are taken in capitals.
 func (t *orderEntryTyped) checkHeader(edit bool) {
-	for _, name := range []string{ui.FieldCurrency, ui.FieldOrderEntryTerm} {
+	for _, name := range []string{ui.FieldCurrency, ui.FieldOrderEntryTerm, ui.FieldOrderEntryBlock} {
 		t.v[name] = strings.ToUpper(t.v[name])
 	}
 	if !edit && t.v[ui.FieldOrderEntryCustomer] == "" {
@@ -320,6 +324,9 @@ func (t *orderEntryTyped) checkHeader(edit bool) {
 	}
 	if term := t.v[ui.FieldOrderEntryTerm]; term != "" && !paymentTerm.MatchString(term) {
 		t.fail(ui.FieldOrderEntryTerm, i18n.OrderEntryTermInvalid)
+	}
+	if block := t.v[ui.FieldOrderEntryBlock]; block != "" && !deliveryBlock.MatchString(block) {
+		t.fail(ui.FieldOrderEntryBlock, i18n.OrderEntryBlockInvalid)
 	}
 	var wrong i18n.Key
 	if t.requested, wrong = dateParam(t.v[ui.FieldOrderEntryRequested]); wrong != "" {
@@ -395,6 +402,9 @@ func (t *orderEntryTyped) create(company uuid.UUID) *gen.SalesOrderCreate {
 	if term := t.v[ui.FieldOrderEntryTerm]; term != "" {
 		body.PaymentTermCode = gen.NewOptString(term)
 	}
+	if block := t.v[ui.FieldOrderEntryBlock]; block != "" {
+		body.DeliveryBlockCode = gen.NewOptString(block)
+	}
 	return body
 }
 
@@ -415,6 +425,9 @@ func (t *orderEntryTyped) changeOf(so gen.SalesOrder) *gen.SalesOrderChangeReque
 	}
 	if term := t.v[ui.FieldOrderEntryTerm]; term != "" && term != so.PaymentTermCode {
 		body.PaymentTermCode = gen.NewOptString(term)
+	}
+	if block := t.v[ui.FieldOrderEntryBlock]; block != so.DeliveryBlockCode.Or("") {
+		body.DeliveryBlockCode = gen.OptNilString{Set: true, Null: block == "", Value: block}
 	}
 	if reason := t.v[ui.FieldOrderEntryReason]; reason != "" {
 		body.Reason = gen.NewOptString(reason)

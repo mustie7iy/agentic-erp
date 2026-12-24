@@ -224,6 +224,8 @@ func supplierField(f SupplierForm, in supplierInput) ds.Field {
 		field.Options = choices("", supplierKindChoices, field.Value)
 	case FieldSupplierBankScheme:
 		field.Options = choices("", supplierSchemeChoices, field.Value)
+	case FieldBankPurpose:
+		field.Options = choices("", bankPurposeChoices, field.Value)
 	case FieldCompany:
 		field.Options = append([]ds.Option{{Value: "", Label: ds.M(i18n.SupplierFormNoCompany)}}, options(f.Companies)...)
 	}

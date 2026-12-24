@@ -54,24 +54,17 @@ const (
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
-	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
 	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
 	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
-	uPrivacy       = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
 	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
 	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
 	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
-	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
-	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
-	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
-	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
-	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -137,12 +130,6 @@ var unscreened = map[string]noScreen{
 	"getUnitOfMeasure":    {catMachine, rOneByID, ""},
 	"removeUnitOfMeasure": {catUndecided, uUnits, ""},
 	// partner
-	"requestBankAccountChange": {catLater, rMasterData, "T73k"},
-	"getBankAccount":           {catLater, rMasterData, "T73k"},
-	"requestBankAccountEnd":    {catLater, rMasterData, "T73k"},
-	"blockPersonalData":        {catUndecided, uPrivacy, ""},
-	"unblockPersonalData":      {catUndecided, uPrivacy, ""},
-	"createPartnerChange":      {catLater, rMasterData, "T73k"},
 	// payables
 	"submitExpenseReport":   {catUndecided, uExpenses, ""},
 	"listMyExpenseReports":  {catUndecided, uExpenses, ""},
@@ -183,27 +170,8 @@ var unscreened = map[string]noScreen{
 	"getPersonalDataInventory":         {catUndecided, uRecords, ""},
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
 	// sales
-	"createCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
-	"getCreditMemoRequest":            {catUndecided, uMemoRequests, ""},
-	"declineCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
-	"postCreditMemoRequest":           {catUndecided, uMemoRequests, ""},
-	"releaseCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
-	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
-	"getCustomerSalesData":            {catMachine, rOneByID, ""},
-	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
-	"createIntercompanyBilling":       {catUndecided, uIntercompany, ""},
-	"getIntercompanyBilling":          {catUndecided, uIntercompany, ""},
-	"listReturnsOrders":               {catUndecided, uReturns, ""},
-	"createReturnsOrder":              {catUndecided, uReturns, ""},
-	"getReturnsOrder":                 {catUndecided, uReturns, ""},
-	"confirmReturnReceipt":            {catUndecided, uReturns, ""},
-	"listReturnReceipts":              {catUndecided, uReturns, ""},
-	"reverseReturnReceipt":            {catUndecided, uReturns, ""},
-	"confirmReturnsOrder":             {catUndecided, uReturns, ""},
-	"createSalesOrderUpload":          {catUndecided, uOrderCapture, ""},
-	"getSalesOrderUpload":             {catUndecided, uOrderCapture, ""},
-	"withdrawSalesOrderItemRejection": {catUndecided, uRejection, ""},
-	"captureSalesOrder":               {catUndecided, uOrderCapture, ""},
-	"getSalesPrice":                   {catMachine, rOneByID, ""},
+	"getCustomerSalesData":      {catMachine, rOneByID, ""},
+	"createIntercompanyBilling": {catUndecided, uIntercompany, ""},
+	"getSalesPrice":             {catMachine, rOneByID, ""},
 	// tax
 }

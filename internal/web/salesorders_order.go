@@ -22,7 +22,8 @@ import (
 // The notices of an action done, by the done parameter of the address
 // the action redirects to.
 var salesOrderDone = map[string]i18n.Key{"confirmed": i18n.SalesOrderDoneConfirmed, "cancelled": i18n.SalesOrderDoneCancelled,
-	"released": i18n.SalesOrderDoneReleased, "rejected": i18n.SalesOrderDoneRejected, "delivered": i18n.SalesOrderDoneDelivered}
+	"released": i18n.SalesOrderDoneReleased, "rejected": i18n.SalesOrderDoneRejected, "delivered": i18n.SalesOrderDoneDelivered,
+	"withdrawn": i18n.SalesOrderDoneWithdrawn}
 
 // salesItemChanges are the kinds of change of an order's item.
 var salesItemChanges = map[string]i18n.Key{"added": i18n.SalesOrderItemAdded, "changed": i18n.SalesOrderItemChanged,
@@ -38,6 +39,7 @@ type salesOrderTyped struct {
 	verb, reason string
 	reasonErr    i18n.Key
 	delivery     *deliveryTyped
+	item         int32 // the item whose rejection's withdrawal was typed
 }
 
 // salesOrder is an order's own page.
@@ -87,6 +89,10 @@ func salesOrderHeader(o gen.SalesOrder, m me, tab string) ui.SalesOrderHeader {
 	if d, ok := o.RequestedDeliveryDate.Get(); ok {
 		h.Requested = &d
 	}
+	if code, ok := o.DeliveryBlockCode.Get(); ok {
+		h.DeliveryBlock = codeName(code, o.DeliveryBlock.Or(""))
+	}
+	h.Partial = labelOf(ui.PartialDeliveryKeys, o.PartialDelivery)
 	if m.may(permReadSuppliers) {
 		h.CustomerPath = ui.CustomerPath(o.CustomerID.String())
 	}
@@ -178,7 +184,8 @@ func salesOrderItems(items []gen.SalesOrderItem) []ui.SalesOrderItem {
 	for _, it := range items {
 		v := ui.SalesOrderItem{No: it.ItemNo, Key: it.ItemKey.Or(""), Description: it.Description, Unit: it.Quantity.Unit, Quantity: it.Quantity.Value,
 			Delivered: it.DeliveredQuantity.Value, Billed: it.BilledQuantity.Value, Price: moneyOf(it.UnitPrice), PriceUnit: it.PriceUnit,
-			Net: moneyOf(it.NetAmount), TaxCode: it.TaxCode.Or(""), Removed: it.RemovedInChange.Set, Rejected: it.RejectedInChange.Set}
+			Net: moneyOf(it.NetAmount), TaxCode: it.TaxCode.Or(""), Removed: it.RemovedInChange.Set, Rejected: it.RejectedInChange.Set,
+			Withdrawn: it.RejectionWithdrawnInChange.Set, ByOrder: it.BillingBasis == "order"}
 		if c, ok := it.ConfirmedQuantity.Get(); ok {
 			v.Confirmed = c.Value
 		}

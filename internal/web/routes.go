@@ -97,6 +97,8 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.liquidityRoutes,
 		// Collections' and receivables' screens of the operations without one (lane scrcoll).
 		s.collRecordRoutes, s.arDocRoutes,
+		// The screens of sales and partners left to build (lane scrsales).
+		s.returnsRoutes, s.memoRequestsRoutes, s.salesDataRoutes, s.privacyRoutes, s.partnerChangeRoutes, s.icBillingPageRoutes, s.salesCaptureRoutes,
 	} {
 		routes(route)
 	}

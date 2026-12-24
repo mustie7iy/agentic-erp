@@ -390,6 +390,24 @@ var formLedger = map[string]evidence{
 	"POST /leases/{id}/modify":                                    {accepted: "TestRoundTripsOfALeaseModification", refused: "TestRoundTripsOfALeaseModification", trip: true},
 	"POST /receipts/{id}/dispute":                                 {accepted: "TestRoundTripsOfAPaymentsCredit", refused: "TestRoundTripsOfAPaymentsCredit", trip: true},
 	"POST /receipts/{id}/refund":                                  {accepted: "TestRoundTripsOfAPaymentsCredit", trip: true},
+	"POST /returns-orders/new":                                    {accepted: "TestRoundTripsOfReturns", refused: "TestRoundTripsOfReturns", trip: true},
+	"POST /returns-orders/{id}/receipts":                          {accepted: "TestRoundTripsOfReturns", refused: "TestRoundTripsOfReturns", trip: true},
+	"POST /credit-memo-requests/new":                              {accepted: "TestRoundTripsOfCreditRequests", refused: "TestRoundTripsOfCreditRequests", trip: true},
+	"POST /credit-memo-requests/{id}/decline":                     {accepted: "TestRoundTripsOfCreditRequests", refused: "TestRoundTripsOfCreditRequests", trip: true},
+	"POST /credit-memo-requests/{id}/post":                        {accepted: "TestRoundTripsOfCreditRequests", refused: "TestRoundTripsOfCreditRequests", trip: true},
+	"POST /returns-orders/{id}/confirm":                           {accepted: "TestRoundTripsOfReturns", trip: true},
+	"POST /returns-orders/{id}/receipts/{receipt}/reverse":        {accepted: "TestRoundTripsOfReturns", trip: true},
+	"POST /credit-memo-requests/{id}/release":                     {accepted: "TestRoundTripsOfCreditRequests", trip: true},
+	"POST /customers/{id}/sales-data":                             {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /customers/{id}/personal-data/block":                    {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /customers/{id}/personal-data/unblock":                  {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /suppliers/{id}/personal-data/block":                    {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /suppliers/{id}/personal-data/unblock":                  {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /suppliers/{id}/bank-accounts/new":                      {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /suppliers/{id}/change":                                 {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /suppliers/{id}/bank-accounts/{account}/end":            {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
+	"POST /sales-orders/capture":                                  {accepted: "TestRoundTripsOfASalesCapture", refused: "TestRoundTripsOfASalesCapture", trip: true},
+	"POST /sales-orders/{id}/withdraw-rejection":                  {accepted: "TestRoundTripsOfAWithdrawnRejection", refused: "TestRoundTripsOfAWithdrawnRejection", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
@@ -490,6 +508,9 @@ var waived = map[string]waiver{
 	"POST /year-end/{id}/check":                                   {refused: "a button: nothing typed"},
 	"POST /customer-invoices/{id}/refund":                         {refused: "a button: nothing typed"},
 	"POST /receipts/{id}/refund":                                  {refused: "a button: nothing typed"},
+	"POST /returns-orders/{id}/confirm":                           {refused: "a button: nothing typed"},
+	"POST /returns-orders/{id}/receipts/{receipt}/reverse":        {refused: "a button: nothing typed"},
+	"POST /credit-memo-requests/{id}/release":                     {refused: "a button: nothing typed"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with

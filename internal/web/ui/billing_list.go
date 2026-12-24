@@ -22,9 +22,14 @@ func billingListPage(l BillingList) ds.ListPage {
 		Header:  ds.PageHeader{Title: ds.M(i18n.BillingTitle), Sub: ds.M(i18n.BillingLead), Tabs: statusTabs(i18n.BillingStatusNav, l.Tabs)},
 		Filters: billingFilters(l.Filters),
 	}
+	var actions []templ.Component
 	if l.Order != "" {
-		p.Header.Actions = ds.Button{Label: ds.M(i18n.BillingOrderOpen), Href: l.Order}
+		actions = append(actions, ds.Button{Label: ds.M(i18n.BillingOrderOpen), Href: l.Order})
 	}
+	if l.Intercompany != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.ICBillingLink), Href: l.Intercompany, Icon: "building-multiple"})
+	}
+	p.Header.Actions = ds.Group(actions...)
 	switch {
 	case l.Invalid:
 		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.BillingRefusedTitle), Body: ds.M(i18n.FilterInvalid)}

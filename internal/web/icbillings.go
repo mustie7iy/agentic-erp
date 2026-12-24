@@ -79,7 +79,7 @@ func (s *Server) showICBillings(w http.ResponseWriter, r *http.Request, p *perso
 func icBillingRows(items []gen.IntercompanyBilling, p *person, m me, query string) []ui.ICBillingRow {
 	out := make([]ui.ICBillingRow, 0, len(items))
 	for _, b := range items {
-		row := ui.ICBillingRow{Number: b.DocumentNumber, Supplying: b.CompanyCode, Receiving: b.ReceivingCompanyCode, Order: b.PurchaseOrderNumber,
+		row := ui.ICBillingRow{Path: ui.ICBillingPath(b.ID.String()), Number: b.DocumentNumber, Supplying: b.CompanyCode, Receiving: b.ReceivingCompanyCode, Order: b.PurchaseOrderNumber,
 			Date: b.BillingDate, Net: moneyOf(b.NetAmount), Tax: moneyOf(b.TaxAmount), Gross: moneyOf(b.GrossAmount)}
 		if m.may(permCaptureInvoices) {
 			action := ui.ICBillingsPath + "/" + b.ID.String() + "/" + ui.ICBillingEnter

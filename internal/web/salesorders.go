@@ -85,10 +85,11 @@ var (
 // its ETag, by verb, each hidden by its x-permission; all are people's
 // alone.
 var salesOrderOps = map[string]Operation{
-	ui.SalesOrderConfirm: {ID: "confirmSalesOrder", HiddenBy: permConfirmSalesOrders, HumanOnly: true},
-	ui.SalesOrderCancel:  {ID: "cancelSalesOrder", HiddenBy: permWriteSalesOrders, HumanOnly: true},
-	ui.SalesOrderRelease: {ID: "releaseSalesOrderCreditBlock", HiddenBy: permReleaseSalesCredit, HumanOnly: true},
-	ui.SalesOrderReject:  {ID: "rejectSalesOrderCreditBlock", HiddenBy: permReleaseSalesCredit, HumanOnly: true},
+	ui.SalesOrderConfirm:  {ID: "confirmSalesOrder", HiddenBy: permConfirmSalesOrders, HumanOnly: true},
+	ui.SalesOrderCancel:   {ID: "cancelSalesOrder", HiddenBy: permWriteSalesOrders, HumanOnly: true},
+	ui.SalesOrderRelease:  {ID: "releaseSalesOrderCreditBlock", HiddenBy: permReleaseSalesCredit, HumanOnly: true},
+	ui.SalesOrderReject:   {ID: "rejectSalesOrderCreditBlock", HiddenBy: permReleaseSalesCredit, HumanOnly: true},
+	ui.SalesOrderWithdraw: {ID: "withdrawSalesOrderItemRejection", HiddenBy: permWriteSalesOrders, HumanOnly: true},
 }
 
 // opSalesDelivery confirms a delivery on the order, a person's alone.
@@ -122,8 +123,9 @@ func (s *Server) salesOrders(w http.ResponseWriter, r *http.Request, p *person) 
 		return
 	}
 	q := r.URL.Query()
-	l := ui.SalesOrderList{Tabs: salesOrderStatusTabs(q), New: m.may(permWriteSalesOrders), Filters: ui.SalesOrderFilters{Status: q.Get(ui.FieldStatus),
+	l := ui.SalesOrderList{Tabs: salesOrderStatusTabs(q), New: m.may(permWriteSalesOrders), Capture: m.may(permCaptureSalesOrders), Filters: ui.SalesOrderFilters{Status: q.Get(ui.FieldStatus),
 		Number: q.Get(ui.FieldDocumentNumber), Customer: q.Get(ui.FieldSalesCustomer), Credit: choices(salesCreditBlocks, q.Get(ui.FieldCreditBlock)),
+		Blocked:   choices(deliveryBlockedChoices, q.Get(ui.FieldDeliveryBlocked)),
 		Companies: companyOptions(s.companies(r.Context(), m), q.Get(ui.FieldCompany))}}
 	status := http.StatusOK
 	if params, valid := salesOrderParams(q); !valid {
@@ -163,6 +165,9 @@ func salesOrderStatusTabs(q url.Values) []ui.StatusTab {
 	return tabs
 }
 
+// deliveryBlockedChoices are the list's choices by delivery block (V259).
+var deliveryBlockedChoices = map[string]i18n.Key{"true": i18n.SalesOrderBlockedFilter, "false": i18n.SalesOrderNotBlockedFilter}
+
 // salesOrderParams are the API's filters the query asks for, the latest
 // order first, and whether its company and customer are ids.
 func salesOrderParams(q url.Values) (gen.ListSalesOrdersParams, bool) {
@@ -172,9 +177,17 @@ func salesOrderParams(q url.Values) (gen.ListSalesOrdersParams, bool) {
 	params.CustomerID, customerOK = idParam(q.Get(ui.FieldSalesCustomer))
 	setString(&params.Status, q.Get(ui.FieldStatus))
 	setString(&params.CreditBlock, q.Get(ui.FieldCreditBlock))
+	blockedOK := true
+	switch q.Get(ui.FieldDeliveryBlocked) {
+	case "":
+	case "true", "false":
+		params.DeliveryBlocked = gen.NewOptBool(q.Get(ui.FieldDeliveryBlocked) == "true")
+	default:
+		blockedOK = false
+	}
 	setString(&params.DocumentNumber, q.Get(ui.FieldDocumentNumber))
 	setString(&params.PageToken, q.Get(ui.FieldPage))
-	return params, companyOK && customerOK
+	return params, companyOK && customerOK && blockedOK
 }
 
 // salesOrderRows are a page of orders as the list shows them.

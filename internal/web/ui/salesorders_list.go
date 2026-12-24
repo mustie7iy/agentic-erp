@@ -24,9 +24,14 @@ func salesOrdersPage(l SalesOrderList) ds.ListPage {
 			Tabs: statusTabs(i18n.SalesOrderStatusNav, l.Tabs)},
 		Filters: salesOrderFilters(l.Filters),
 	}
-	if l.New {
-		p.Header.Actions = ds.Button{Label: ds.M(i18n.OrderEntryNew), Kind: ds.Primary, Href: NewSalesOrderPath, Icon: "add"}
+	var actions []templ.Component
+	if l.Capture {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.SalesCaptureLink), Href: SalesCapturePath, Icon: "arrow-upload"})
 	}
+	if l.New {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.OrderEntryNew), Kind: ds.Primary, Href: NewSalesOrderPath, Icon: "add"})
+	}
+	p.Header.Actions = ds.Group(actions...)
 	switch {
 	case l.Invalid:
 		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.SalesOrderListRefused), Body: ds.M(i18n.FilterInvalid)}
@@ -50,6 +55,8 @@ func salesOrderFilters(f SalesOrderFilters) ds.FilterBar {
 	bar.Fields = append(bar.Fields,
 		ds.Field{Kind: ds.SelectField, ID: "orders-credit", Name: FieldCreditBlock, Label: ds.M(i18n.SalesOrderCredit),
 			Options: labelOptions(i18n.SalesOrderCreditAll, f.Credit)},
+		ds.Field{Kind: ds.SelectField, ID: "orders-blocked", Name: FieldDeliveryBlocked, Label: ds.M(i18n.SalesOrderDeliveryBlock),
+			Options: labelOptions(i18n.SalesOrderBlockedAll, f.Blocked)},
 		ds.Field{ID: "orders-number", Name: FieldDocumentNumber, Label: ds.M(i18n.SalesOrderNumberFilter), Value: f.Number, Code: true})
 	if f.Customer != "" {
 		label := ds.M(i18n.SalesOrderCustomerChosen)
@@ -72,6 +79,11 @@ func salesOrderKept(f SalesOrderFilters) url.Values {
 	for _, c := range f.Credit {
 		if c.Selected {
 			keep.Set(FieldCreditBlock, c.Value)
+		}
+	}
+	for _, c := range f.Blocked {
+		if c.Selected {
+			keep.Set(FieldDeliveryBlocked, c.Value)
 		}
 	}
 	return keep

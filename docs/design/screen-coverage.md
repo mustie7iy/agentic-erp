@@ -35,7 +35,7 @@ An operation without a screen is in one of four categories:
 | ledger | 80 | 79 | 1 | 0 | 0 | 0 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
-| partner | 14 | 8 | 0 | 0 | 4 | 2 |
+| partner | 14 | 14 | 0 | 0 | 0 | 0 |
 | payables | 31 | 25 | 1 | 0 | 0 | 5 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
@@ -44,12 +44,12 @@ An operation without a screen is in one of four categories:
 | receivables | 32 | 32 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
-| sales | 56 | 34 | 2 | 0 | 0 | 20 |
+| sales | 56 | 53 | 2 | 0 | 0 | 1 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 826 | 717 | 20 | 5 | 14 | 70 |
+| **All** | 826 | 742 | 20 | 5 | 10 | 49 |
 
 ## agents
 
@@ -419,7 +419,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `getCreditExposure` | Get a customer's credit exposure and check an amount against its limit | `GET /customers/{id}`, `GET /customers/{id}/credit-limit`, `POST /customers/{id}/credit-limit`, and 6 more |
+| `getCreditExposure` | Get a customer's credit exposure and check an amount against its limit | `GET /customers/{id}`, `GET /customers/{id}/credit-limit`, `POST /customers/{id}/credit-limit`, and 7 more |
 | `listCreditLimitChanges` | List credit limit changes | `GET /customers/{id}/credit-limit`, `POST /customers/{id}/credit-limit` |
 | `getCreditLimitChange` | Get a credit limit change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listCreditLimits` | List credit limits | `GET /customers/{id}`, `GET /customers/{id}/credit-limit`, `POST /customers/{id}/credit-limit` |
@@ -492,7 +492,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 815 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 847 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -638,7 +638,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 80 more |
+| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 81 more |
 | `getAccount` | Get an account | `GET /accounts/{id}` |
 | `listBalanceCarryForwards` | List balance carry-forward runs | `GET /carry-forwards`, `POST /carry-forwards/run` |
 | `runBalanceCarryForward` | Carry a fiscal year's balances forward | `POST /carry-forwards/run` |
@@ -770,29 +770,24 @@ An operation without a screen is in one of four categories:
 
 ## partner
 
-### With a screen (8)
+### With a screen (14)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 67 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
-| `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
+| `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
+| `requestBankAccountChange` | Request a bank detail change | `POST /suppliers/{id}/bank-accounts/new` |
+| `getBankAccount` | Get a bank account | `GET /suppliers/{id}/bank-accounts/{account}`, `POST /suppliers/{id}/bank-accounts/{account}/end` |
+| `requestBankAccountEnd` | Request to end a bank account | `POST /suppliers/{id}/bank-accounts/{account}/end` |
 | `blockBusinessPartner` | Block a business partner | `POST /suppliers/{id}/block` |
+| `blockPersonalData` | Block a business partner's personal data | `POST /customers/{id}/personal-data/block`, `POST /suppliers/{id}/personal-data/block` |
 | `unblockBusinessPartner` | Request to unblock a business partner | `POST /suppliers/{id}/unblock` |
+| `unblockPersonalData` | Unblock a business partner's personal data | `POST /customers/{id}/personal-data/unblock`, `POST /suppliers/{id}/personal-data/unblock` |
 | `listPartnerChanges` | List partner changes | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
+| `createPartnerChange` | Request a partner master data change | `POST /suppliers/{id}/change` |
 | `getPartnerChange` | Get a partner change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-
-### Without a screen (6)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `requestBankAccountChange` | Request a bank detail change | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
-| `getBankAccount` | Get a bank account | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
-| `requestBankAccountEnd` | Request to end a bank account | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
-| `blockPersonalData` | Block a business partner's personal data | undecided | No screen yet, and no tracker leaf plans one: blocking a business partner's personal data. |
-| `unblockPersonalData` | Unblock a business partner's personal data | undecided | No screen yet, and no tracker leaf plans one: blocking a business partner's personal data. |
-| `createPartnerChange` | Request a partner master data change | later | Planned with the master data and change request screens after go-live (T73k; the command line meanwhile). Tracker: T73k. |
 
 ## payables
 
@@ -1061,20 +1056,28 @@ An operation without a screen is in one of four categories:
 
 ## sales
 
-### With a screen (34)
+### With a screen (53)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBillingDocuments` | List billing documents | `GET /billing`, `GET /sales-orders/{id}`, `POST /sales-orders/{id}/cancel`, and 4 more |
+| `listBillingDocuments` | List billing documents | `GET /billing`, `GET /sales-orders/{id}`, `POST /sales-orders/{id}/cancel`, and 5 more |
 | `createBillingDocument` | Create a billing document for a sales order | `POST /billing/new` |
-| `getBillingDocument` | Get a billing document | `GET /billing/{id}`, `POST /billing/{id}/cancel`, `POST /billing/{id}/post` |
+| `getBillingDocument` | Get a billing document | `GET /billing/{id}`, `POST /billing/{id}/cancel`, `POST /billing/{id}/post`, and 4 more |
 | `cancelBillingDocument` | Cancel a billing document | `POST /billing/{id}/cancel` |
 | `postBillingDocument` | Post a billing document as a customer invoice | `POST /billing/{id}/post` |
 | `getCreditBlockWorklist` | Get a company's credit block worklist | `GET /credit-blocks` |
-| `listCreditMemoRequests` | List credit memo requests | `POST /credit-memo-refunds/new` |
+| `listCreditMemoRequests` | List credit memo requests | `POST /credit-memo-refunds/new`, `GET /credit-memo-requests` |
+| `createCreditMemoRequest` | Create a credit memo request against a posted billing document | `POST /credit-memo-requests/new` |
+| `getCreditMemoRequest` | Get a credit memo request | `GET /credit-memo-requests/{id}`, `POST /credit-memo-requests/{id}/decline`, `POST /credit-memo-requests/{id}/post`, and 1 more |
+| `declineCreditMemoRequest` | Reject a credit memo request (decline it) | `POST /credit-memo-requests/{id}/decline` |
+| `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | `POST /credit-memo-requests/{id}/post` |
 | `refundCreditMemoRequest` | Pay a posted credit memo request's credit out to the customer | `POST /credit-memo-refunds/new` |
-| `listCustomerSalesData` | List customers' sales data | `GET /customers/{id}` |
+| `releaseCreditMemoRequest` | Approve a credit memo request (release it) | `POST /credit-memo-requests/{id}/release` |
+| `listCustomerSalesData` | List customers' sales data | `GET /customers/{id}`, `GET /customers/{id}/sales-data`, `POST /customers/{id}/sales-data` |
+| `createCustomerSalesData` | Set up a customer's sales data in a company | `POST /customers/{id}/sales-data` |
+| `updateCustomerSalesData` | Change a customer's sales data | `POST /customers/{id}/sales-data` |
 | `listIntercompanyBillings` | List intercompany billings | `GET /intercompany-billings`, `POST /intercompany-billings/{id}/enter` |
+| `getIntercompanyBilling` | Get an intercompany billing | `GET /intercompany-billings/{id}` |
 | `listQuotations` | List quotations | `GET /quotations` |
 | `createQuotation` | Create a quotation | `POST /quotations/new` |
 | `getQuotation` | Get a quotation | `GET /quotations/{id}`, `POST /quotations/{id}/accept`, `POST /quotations/{id}/decline`, and 3 more |
@@ -1082,17 +1085,28 @@ An operation without a screen is in one of four categories:
 | `acceptQuotation` | Record that the customer accepted a quotation | `POST /quotations/{id}/accept` |
 | `changeQuotation` | Revise a quotation | `POST /quotations/{id}/revise` |
 | `declineQuotation` | Record that the customer rejected a quotation | `POST /quotations/{id}/decline` |
+| `listReturnsOrders` | List returns orders | `GET /returns-orders` |
+| `createReturnsOrder` | Create a returns order for a posted billing document | `POST /returns-orders/new` |
+| `getReturnsOrder` | Get a returns order | `GET /credit-memo-requests/new`, `POST /credit-memo-requests/new`, `GET /returns-orders/{id}`, and 3 more |
+| `listReturnReceipts` | List a returns order's receipts | `GET /returns-orders/{id}`, `POST /returns-orders/{id}/confirm`, `POST /returns-orders/{id}/receipts`, and 1 more |
+| `confirmReturnReceipt` | Confirm that returned quantities were received | `POST /returns-orders/{id}/receipts` |
+| `reverseReturnReceipt` | Reverse a return receipt | `POST /returns-orders/{id}/receipts/{receipt}/reverse` |
+| `confirmReturnsOrder` | Confirm a returns order | `POST /returns-orders/{id}/confirm` |
+| `createSalesOrderUpload` | Start a direct upload of a customer's purchase order | `POST /sales-orders/capture` |
+| `getSalesOrderUpload` | Get an upload of a customer's purchase order | `POST /sales-orders/capture` |
 | `listSalesOrders` | List sales orders | `GET /outbound-deliveries`, `GET /outbound-deliveries/new`, `POST /outbound-deliveries/new`, and 5 more |
 | `createSalesOrder` | Create a sales order | `POST /quotations/{id}/order`, `POST /sales-orders/new` |
-| `getSalesOrder` | Get a sales order | `GET /billing/new`, `POST /billing/new`, `GET /outbound-deliveries/new`, and 12 more |
+| `getSalesOrder` | Get a sales order | `GET /billing/new`, `POST /billing/new`, `GET /outbound-deliveries/new`, and 13 more |
 | `listSalesOrderChanges` | List a sales order's changes | `GET /sales-orders/{id}/changes` |
-| `listSalesDeliveries` | List a sales order's deliveries | `GET /sales-orders/{id}`, `POST /sales-orders/{id}/cancel`, `POST /sales-orders/{id}/confirm`, and 3 more |
+| `listSalesDeliveries` | List a sales order's deliveries | `GET /returns-orders/{id}`, `POST /returns-orders/{id}/confirm`, `POST /returns-orders/{id}/receipts`, and 8 more |
 | `confirmSalesDelivery` | Confirm a delivery against a sales order | `POST /sales-orders/{id}/deliveries` |
 | `cancelSalesOrder` | Cancel a sales order | `POST /sales-orders/{id}/cancel` |
 | `changeSalesOrder` | Change a sales order | `POST /sales-orders/{id}/edit` |
 | `confirmSalesOrder` | Confirm a sales order | `POST /sales-orders/{id}/confirm` |
 | `rejectSalesOrderCreditBlock` | Reject a blocked sales order | `POST /sales-orders/{id}/reject-credit` |
 | `releaseSalesOrderCreditBlock` | Release a sales order's credit block | `POST /sales-orders/{id}/release-credit` |
+| `withdrawSalesOrderItemRejection` | Withdraw the rejection of a sales order item's rest | `POST /sales-orders/{id}/withdraw-rejection` |
+| `captureSalesOrder` | Capture a customer's purchase order into a draft sales order | `POST /sales-orders/capture` |
 | `changeSalesPrices` | Change many sales prices at once | `POST /sales-prices/change` |
 | `previewSalesPriceChange` | Preview a mass change of sales prices | `GET /sales-prices/change`, `POST /sales-prices/change` |
 | `uploadSalesPrices` | Load sales prices from a file | `POST /sales-prices/upload` |
@@ -1100,31 +1114,12 @@ An operation without a screen is in one of four categories:
 | `listSalesPrices` | List sales prices | `GET /sales-prices` |
 | `createSalesPrice` | Record a sales price | `POST /sales-prices/new` |
 
-### Without a screen (22)
+### Without a screen (3)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `createCreditMemoRequest` | Create a credit memo request against a posted billing document | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `getCreditMemoRequest` | Get a credit memo request | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `declineCreditMemoRequest` | Reject a credit memo request (decline it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `postCreditMemoRequest` | Post an approved credit memo request as a customer credit memo | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `releaseCreditMemoRequest` | Approve a credit memo request (release it) | undecided | No screen yet, and no tracker leaf plans one: credit memo requests. |
-| `createCustomerSalesData` | Set up a customer's sales data in a company | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `getCustomerSalesData` | Get a customer's sales data | machine | Its list's screen shows it; reading one by its id serves API consumers. |
-| `updateCustomerSalesData` | Change a customer's sales data | undecided | No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data. |
 | `createIntercompanyBilling` | Bill an intercompany stock transport order's goods issue and post it as a customer invoice | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
-| `getIntercompanyBilling` | Get an intercompany billing | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
-| `listReturnsOrders` | List returns orders | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `createReturnsOrder` | Create a returns order for a posted billing document | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `getReturnsOrder` | Get a returns order | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `listReturnReceipts` | List a returns order's receipts | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `confirmReturnReceipt` | Confirm that returned quantities were received | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `reverseReturnReceipt` | Reverse a return receipt | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `confirmReturnsOrder` | Confirm a returns order | undecided | No screen yet, and no tracker leaf plans one: returns orders and their receipts. |
-| `createSalesOrderUpload` | Start a direct upload of a customer's purchase order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
-| `getSalesOrderUpload` | Get an upload of a customer's purchase order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
-| `withdrawSalesOrderItemRejection` | Withdraw the rejection of a sales order item's rest | undecided | No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection. |
-| `captureSalesOrder` | Capture a customer's purchase order into a draft sales order | undecided | No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document. |
 | `getSalesPrice` | Get a sales price | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 
 ## shipping
@@ -1172,15 +1167,15 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 334 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 340 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 108 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 112 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
-| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 39 more |
+| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 43 more |
 | `createOrgUnit` | Create an org unit | `POST /org-units/new` |
 | `getOrgUnit` | Get an org unit | `GET /org-units/{id}`, `POST /org-units/{id}/activate`, `POST /org-units/{id}/block`, and 4 more |
 | `updateOrgUnit` | Update an org unit | `POST /org-units/{id}/edit` |

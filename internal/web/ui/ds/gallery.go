@@ -163,6 +163,11 @@ func (s samples) parts() []Exhibit {
 				{Kind: AmountField, ID: "gallery-line-amount", Label: Raw("Net amount"), Value: "9,600.00", Unit: "AED"}},
 			Below: Check{ID: "gallery-line-remove", Name: "item_remove", Value: "1", Label: Raw("Leave this line out")}},
 			Fieldset{Legend: Raw("Line 2")})},
+		{"EditLines", EditLines{ID: "gallery-edit-lines", Title: Raw("Items received"), Help: Raw("Leave an item's quantity empty to leave it out."),
+			Columns: []Column{{Label: Raw("Item")}, {Label: Raw("Quantity"), Numeric: true}, {Label: Raw("Storage location")}},
+			Lines: []EditLine{{Head: Raw("1 Bracket (EA)"), Cells: []EditCell{{ID: "gallery-edit-qty", Name: "quantity", Value: "2", Numeric: true},
+				{ID: "gallery-edit-loc", Name: "storage_location_id", Options: []Option{{Value: "", Label: Raw("None")},
+					{Value: "sl1", Label: Raw("0001 Main store"), Selected: true}}}}}}}},
 	}
 }
 
