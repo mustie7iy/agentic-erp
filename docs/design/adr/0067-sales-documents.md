@@ -3655,3 +3655,14 @@ tax beside its net value, from the pricing procedure's tax condition
   a revision does not keep the tax before and after in
   `quotation_revision` (its net values do): the revision's audit record
   has `tax_amount_before`; (6) no web screen (January).
+- **Fix after the batch 145 review (review:batch145):** the tax is
+  calculated on the day the quotation's items are priced and their tax
+  codes checked, its pricing date (V275) else its date
+  (`doc.date`, `pricedOn`), where a revision calculated it on the
+  quotation's date while it checked the codes on the pricing date, so a
+  repricing across a rate change showed the old rate. **Decided by
+  default, to be confirmed by the tax adviser:** no tax rule of its own;
+  the quotation is checked and taxed on one day, as main's V275 already
+  checks its codes, and default (1) reads "on that day" for "on the
+  quotation's date" (`TestQuotationTaxOnThePricingDate`). The invoice's
+  tax date stays the billing document's (V294).

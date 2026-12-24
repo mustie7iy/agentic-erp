@@ -1,9 +1,14 @@
 package sales_test
 
 import (
+	"context"
+	"fmt"
 	"testing"
+	"time"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/sales"
 )
 
 // taxed is a quotation's output tax and gross value as the API gives
@@ -120,5 +125,65 @@ func TestQuotationTaxTooLarge(t *testing.T) {
 	got, _ := e.Must(200, "GET", "/v1/quotations/"+id, "", "")
 	if s := taxed(t, got); s != "190000.00 EUR + net 1000000.00 EUR = 1190000.00 EUR" {
 		t.Errorf("tax after the refusal: got %s, want the quotation's as made", s)
+	}
+}
+
+// TestQuotationTaxOnThePricingDate: a quotation's output tax is
+// calculated on the day its items' tax codes are checked and its prices
+// determined, its pricing date (V275), else its own date: a repricing
+// across a change of A1's rate, 19% until 14 March 2026 and 16% from the
+// 15th, prices and taxes the items on the day it reprices them, and a
+// later revision keeps both on that day (ADR-0067 As built V244; to be
+// confirmed by the tax adviser).
+func TestQuotationTaxOnThePricingDate(t *testing.T) {
+	e := setupWith(t, func(doc *config.Config) {
+		outputCodes(doc)
+		doc.Pricing.ConditionTypes = conditionTypes
+		doc.Pricing.Procedure = append(doc.Pricing.Procedure, config.ProcedureStep{ConditionType: "PR00"})
+		codes := doc.Company("2000").TaxCodes
+		for i := range codes {
+			if codes[i].Code == "A1" {
+				codes[i].Components[0].Rates = []config.TaxRate{{RatePercent: "19", ValidFrom: "2026-01-01", ValidTo: "2026-03-14"},
+					{RatePercent: "16", ValidFrom: "2026-03-15"}}
+			}
+		}
+	})
+	e.priced(t, rec{amount: "10.00"})
+	e.priced(t, rec{amount: "12.00", from: "2026-03-15"})
+	h := endpoints(t, instant(t, "2026-03-10T15:00:00Z"))
+	never := func(int32) error { return nil }
+	taxOf := func(q sales.Quotation) string {
+		if q.Tax == nil {
+			return fmt.Sprintf("net %d, no tax", q.Net)
+		}
+		return fmt.Sprintf("net %d, tax %d (%s)", q.Net, *q.Tax, day(q.PricingDate))
+	}
+	err := e.inRequest(t, func(ctx context.Context) error {
+		q, err := h.MakeQuotation(ctx, sales.QuotationInput{LegalEntityID: e.DE, CustomerID: e.customer, ValidUntil: instant(t, far+"T00:00:00Z"),
+			Currency: "EUR", Items: []sales.ItemInput{{ItemKey: ptr("BRACKET-M8"), Description: "Bracket", Quantity: "2", Unit: "EA",
+				AccountID: e.revenue, TaxCode: ptr("A1")}}})
+		if err != nil {
+			return err
+		}
+		if got, want := taxOf(q), "net 2000, tax 380 ()"; got != want {
+			t.Errorf("as made on 10 March: got %s, want %s, 19%%", got, want)
+		}
+		h.Now = func() time.Time { return instant(t, "2026-03-20T15:00:00Z") }
+		if q, err = h.ReviseQuotation(ctx, q.ID, never, sales.QuotationChangeInput{Reprice: true}); err != nil {
+			return err
+		}
+		if got, want := taxOf(q), "net 2400, tax 384 (2026-03-20)"; got != want {
+			t.Errorf("repriced on 20 March: got %s, want %s, 16%% on the pricing date", got, want)
+		}
+		if q, err = h.ReviseQuotation(ctx, q.ID, never, sales.QuotationChangeInput{Items: []sales.ItemChangeInput{{ItemNo: 1, Quantity: ptr("3"), Unit: ptr("EA")}}}); err != nil {
+			return err
+		}
+		if got, want := taxOf(q), "net 3600, tax 576 (2026-03-20)"; got != want {
+			t.Errorf("revised after: got %s, want %s, still on the pricing date", got, want)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

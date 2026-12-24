@@ -124285,10 +124285,10 @@ type Quotation struct {
 	Currency string `json:"currency"`
 	// The sum of the items' net values.
 	NetAmount Money `json:"net_amount"`
-	// The output tax of the items (V244): what their tax codes give on the quotation's date, rounded as
-	// the company's tax settings say, as when it was made or last revised; an item without a tax code
-	// bears none. The invoice calculates its tax again at its own date. Absent for a quotation made before
-	// V244 and not revised since.
+	// The output tax of the items (V244): what their tax codes give on the day they are priced (the
+	// quotation's `pricing_date`, else its date), rounded as the company's tax settings say, as when it
+	// was made or last revised; an item without a tax code bears none. The invoice calculates its tax
+	// again at its own date. Absent for a quotation made before V244 and not revised since.
 	TaxAmount OptMoney `json:"tax_amount"`
 	// The net value plus the output tax (`tax_amount`, V244); absent with it.
 	GrossAmount OptMoney `json:"gross_amount"`

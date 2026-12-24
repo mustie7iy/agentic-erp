@@ -158,8 +158,9 @@ func revisionDetail(q Quotation, r revised, reason *string) map[string]any {
 // items (reviseItems) priced on it, else on the quotation's own date, the
 // day its prices were determined on; a request that changes nothing is
 // refused (422 sales.nothing_changed). The items' output tax is calculated
-// again (quotationTax, V244), also when only the validity moves: a
-// quotation made before V244 shows its tax from its first revision on.
+// again (quotationTax, V244) on that same day, the one their tax codes are
+// checked on, also when only the validity moves: a quotation made before
+// V244 shows its tax from its first revision on.
 func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenancy.Entity, in QuotationChangeInput) (revised, error) {
 	doc, err := e.document(ctx, tx, le, q.CustomerID, q.Currency)
 	if err != nil {
@@ -196,7 +197,7 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 	if err := headersInRange(q.Headers, r.items); err != nil {
 		return revised{}, err
 	}
-	if r.tax, err = e.quotationTax(ctx, le, q.DocumentNumber, q.QuotationDate, q.Currency, r.items, r.net); err != nil {
+	if r.tax, err = e.quotationTax(ctx, le, q.DocumentNumber, doc.date, q.Currency, r.items, r.net); err != nil { // the day its codes are checked on
 		return revised{}, err
 	}
 	return r, nil
