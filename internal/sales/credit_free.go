@@ -23,11 +23,12 @@ type kindField struct {
 // document it names neither a company, a customer nor a currency, which
 // are the document's, and each item names its billing item and none of
 // what an item without one names; without one it names no returns order
-// but its company, customer and currency, and each item its description
-// and account, a tax code and jurisdiction when it has them, and no
-// billing item. What the other kind names is refused naming the field
-// (422 sales.credit_memo_request_basis), what its own kind needs is
-// required (422 request.validation_failed naming it).
+// but its company, customer and currency, and each item its description,
+// its account (freeLine: required but where memo rules give the goodwill
+// account), a tax code and jurisdiction when it has them, and no billing
+// item nor a tax choice (V303b). What the other kind names is refused
+// naming the field (422 sales.credit_memo_request_basis), what its own
+// kind needs is required (422 request.validation_failed naming it).
 func creditKind(in CreditInput) error {
 	free := in.BillingDocumentID == nil
 	// needs is a field the request's kind requires, may a field it allows, never one of the other kind.
@@ -38,11 +39,11 @@ func creditKind(in CreditInput) error {
 		return kindField{name: name, set: set, allowed: ofFree == free}
 	}
 	fields := []kindField{needs("legal_entity_id", in.LegalEntityID != nil, true), needs("customer_id", in.CustomerID != nil, true),
-		needs("currency", in.Currency != nil, true), may("returns_order_id", in.ReturnsOrderID != nil, false)}
+		needs("currency", in.Currency != nil, true), may("returns_order_id", in.ReturnsOrderID != nil, false), may("credit_tax", in.CreditTax != nil, false)}
 	for i, it := range in.Items {
 		item := fmt.Sprintf("items[%d].", i)
 		fields = append(fields, needs(item+"billing_item_no", it.BillingItemNo != nil, false),
-			needs(item+"description", it.Description != nil, true), needs(item+"account_id", it.AccountID != nil, true),
+			needs(item+"description", it.Description != nil, true), may(item+"account_id", it.AccountID != nil, true),
 			may(item+"tax_code", it.TaxCode != nil, true), may(item+"tax_jurisdiction", it.TaxJurisdiction != nil, true))
 	}
 	for _, f := range fields {
@@ -84,10 +85,14 @@ func (e *Endpoints) requestFree(ctx context.Context, tx pgx.Tx, p reqctx.Princip
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
+	goodwill, err := e.freeRules(ctx, le.ID, in, doc.date)
+	if err != nil {
+		return CreditMemoRequest{}, err
+	}
 	check := itemCheck{e: e, tx: tx, doc: doc, accounts: map[uuid.UUID]bool{}, codes: map[string]ledger.TaxCode{}}
 	lines := make([]creditLine, len(in.Items))
 	for i, a := range in.Items {
-		if lines[i], err = check.freeLine(ctx, i, a); err != nil {
+		if lines[i], err = check.freeLine(ctx, i, a, goodwill); err != nil {
 			return CreditMemoRequest{}, err
 		}
 	}
@@ -111,11 +116,28 @@ func (e *Endpoints) requestFree(ctx context.Context, tx pgx.Tx, p reqctx.Princip
 // sales order item's are on the company's date today (itemCheck.tax): an
 // output code with a rate then, no reverse-charge supply code, and the
 // jurisdiction the code levies, a UAE item's defaulting to the seller's
-// emirate. Each refusal names the item's field.
-func (c itemCheck) freeLine(ctx context.Context, i int, a CreditAmount) (creditLine, error) {
+// emirate. Each refusal names the item's field. Under the company's memo
+// rules a goodwill credit (goodwill, the company's goodwill expense
+// account; V303b) bears no tax: an item naming a tax code is refused (422
+// sales.goodwill_without_tax), since a credit reducing the price of a
+// supply names its billing document, and one naming no account takes the
+// goodwill account. Without them the account is required (422
+// request.validation_failed).
+func (c itemCheck) freeLine(ctx context.Context, i int, a CreditAmount, goodwill *uuid.UUID) (creditLine, error) {
 	field := fmt.Sprintf("items[%d]", i)
 	if err := problem.RequireText(field+".description", *a.Description); err != nil { // an item without a billing item names its description (creditKind)
 		return creditLine{}, fmt.Errorf("sales: description of item %d of a credit memo request: %w", i+1, err)
+	}
+	if goodwill != nil && a.TaxCode != nil {
+		return creditLine{}, problem.Invalid("sales.goodwill_without_tax", field+".tax_code", "A goodwill credit naming no invoice bears no tax under the "+
+			"company's memo rules; a credit reducing the price of a supply names its billing document.")
+	}
+	if a.AccountID == nil {
+		a.AccountID = goodwill
+	}
+	if a.AccountID == nil {
+		return creditLine{}, problem.Unprocessable("request.validation_failed", "The request is not valid: "+field+".account_id is required.",
+			problem.FieldError{Field: field + ".account_id", Code: "required", Message: "required"})
 	}
 	net, err := creditNet(i, a, c.doc.currency, c.doc.exp)
 	if err != nil {

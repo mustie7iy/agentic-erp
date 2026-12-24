@@ -230,3 +230,44 @@ func (e *Endpoints) recordReversed(ctx context.Context, v Invoice, rev ledger.En
 	}
 	return nil
 }
+
+// ClearLinked clears a posted debit memo entered from another context's
+// document against the credit memo it names (V307b: sales' additional
+// tax invoice giving back a cancelled tax credit note's tax, whose gross
+// is the credit memo's): the two documents' open items, each its entry's
+// customer line, on the debit memo's posting date, as a person's clearing
+// does (ledger.Postings.ClearItems, held by Clearings). It locks no
+// document row itself; its caller holds the credit memo's (sales'
+// cancellation, LockedInvoice) and the debit memo's (PostInvoice) before
+// the clearing guard takes the customer's hold and the relieved invoices'
+// rows, the reverse of baddebt's hold-then-invoice order. That is safe
+// because nothing takes a credit or debit memo's row under the hold: the
+// hold locks only relieved invoices, of kind invoice. The ledger locks the
+// items and refuses one no longer open or reserved (a refund requested, a
+// payment run). Anything but such a pair is a caller's error.
+func (e *Endpoints) ClearLinked(ctx context.Context, id uuid.UUID) error {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return err
+	}
+	d, err := load(ctx, tx, id, false)
+	if err != nil {
+		return err
+	}
+	if d.Kind != KindDebitMemo || d.Status != Posted || d.SourceDocumentID == nil || d.ReferenceInvoiceID == nil {
+		return fmt.Errorf("receivables: customer %s %s is not a posted debit memo naming the credit memo it gives tax back to", d.Kind, d.DocumentNumber)
+	}
+	c, err := load(ctx, tx, *d.ReferenceInvoiceID, false)
+	if err != nil {
+		return fmt.Errorf("receivables: credit memo %s: %w", *d.ReferenceInvoiceID, err)
+	}
+	if c.Kind != KindCreditMemo || c.Status != Posted {
+		return fmt.Errorf("receivables: %s names customer %s %s, which is not a posted credit memo", d.DocumentNumber, c.Kind, c.DocumentNumber)
+	}
+	// Posted documents name their entries; line 1 is the customer's open item (posting).
+	items := []ledger.ItemRef{{FiscalYear: *c.EntryYear, EntryID: *c.EntryID, LineNo: 1}, {FiscalYear: *d.EntryYear, EntryID: *d.EntryID, LineNo: 1}}
+	if _, err := e.Postings.ClearItems(ctx, d.LegalEntityID, *d.PostingDate, items); err != nil {
+		return fmt.Errorf("receivables: clear %s against %s: %w", d.DocumentNumber, c.DocumentNumber, err)
+	}
+	return nil
+}

@@ -68,7 +68,9 @@ func (e *Endpoints) CreateOutgoingEInvoice(ctx context.Context, req *gen.Outgoin
 }
 
 // renderable reads the customer document and refuses one the format does
-// not render: not found, not posted, not an invoice or credit memo, not
+// not render: not found, not posted, not an invoice, an additional tax
+// invoice (a debit memo naming the document it corrects, V307b) or a
+// credit memo, not
 // of a UAE company in AED, or a credit memo without its reason (an
 // invoice with one).
 func (e *Endpoints) renderable(ctx context.Context, req *gen.OutgoingEInvoiceRender) (Sale, *Reason, error) {
@@ -81,9 +83,10 @@ func (e *Endpoints) renderable(ctx context.Context, req *gen.OutgoingEInvoiceRen
 	case s.Status != salePosted:
 		return Sale{}, nil, problem.Conflict("einvoicing.document_not_posted", "Customer document "+s.Number+" is "+s.Status+
 			"; only a posted one is rendered as an e-invoice.")
-	case s.Kind != saleInvoice && s.Kind != saleCreditMemo:
+	case s.Kind != saleInvoice && s.Kind != saleCreditMemo && (s.Kind != saleDebitMemo || s.ReferenceNumber == nil || s.Tax == 0):
 		return Sale{}, nil, problem.Invalid("einvoicing.unsupported_document", "customer_invoice_id",
-			"a "+s.Kind+" is not rendered: PINT AE renders tax invoices and tax credit notes")
+			"a "+s.Kind+" is not rendered: PINT AE renders tax invoices, among them the additional tax invoice a debit memo naming the document it "+
+				"corrects and adding VAT is, and tax credit notes")
 	case s.Location != "AE" || s.LocalCurrency != accountingCurrency:
 		return Sale{}, nil, problem.Invalid("einvoicing.not_a_uae_company", "customer_invoice_id",
 			"the customer document's company is not a UAE company in AED, which PINT AE e-invoices are issued by")

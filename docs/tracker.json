@@ -6089,6 +6089,27 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A billing clerk cancels a posted credit memo request whose tax credit note was issued or reported under the company's memo rules (UAE 2026.14, Canada 2026.15, unsigned): the credit note is kept and an additional tax invoice naming it gives back its tax at its rate, cleared against it and rendered in the UAE as a tax invoice citing it; one never issued nor reported, or without tax, is reversed; Quebec, British Columbia, Saskatchewan and Manitoba taxes are left to a person",
+        "r": "V307b · POST /v1/credit-memo-requests/{id}:cancel (issued_to_customer; cancellation_document, cancellation_invoice_id, _number) · migrations 000601, 000602 · config.MemoTax (tax_settings.memos), packs ae/2026.14, ca/2026.15, TAX-PENDING-memos.md · internal/sales/credit_restore.go, memo_tax.go · receivables ClearLinked, ledger Postings.ClearItems and TaxItemReports, einvoicing Documents.Rendered and the 380 of a linked debit memo · TestCreditCancelledByTaxInvoice, TestCreditCancelIssuedOrReported, TestCreditCancelLeftToAPerson, TestClearLinked, TestRenderAdditionalTaxInvoice, TestMemoPacks · walkthrough step 182 (step_credit_memo_tax_invoice) · ADR-0067, ADR-0063, ADR-0061 As built V307b",
+        "src": "po:2026-12-23 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk gives a customer goodwill naming no invoice under the company's memo rules (UAE 2026.14, Canada 2026.15, unsigned): it bears no tax and posts to the goodwill expense account; a credit reducing an invoice's price is a tax credit note, in Canada with or without tax as the supplier chooses, in the UAE showing the date 14 days after its event it was due by",
+        "r": "V303b · credit_tax, event_date on POST /v1/credit-memo-requests; tax_document_deadline, tax_document_late · migrations 000603, 000604 · account determination goodwill_expense (6850 in ae/2026.14, ca/2026.15) · internal/sales memo_tax.go, credit_free.go, credit_post.go · TestGoodwillCreditUnderMemoRules, TestCreditTaxChoice, TestTaxDocumentDeadline, TestGoodwillAccountMissing · walkthrough step 183 (step_goodwill_without_tax) · ADR-0067 As built V303b",
+        "src": "po:2026-12-23 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk charges a price increase under the company's memo rules (unsigned): the debit names the invoice it corrects, takes the original supply's rate in the UAE and its own date's in Canada, is reported in the month it posts in, and in the UAE is issued as an additional tax invoice citing the invoice; a debit adding no VAT is no tax invoice",
+        "r": "V302b · original_supply_date, tax_rate_date, document_date, tax_reporting_period on credit memo requests · migrations 000605, 000606 · internal/sales memo_tax.go (debitDatesOf, taxesOn, debitLinked) · einvoicing renderable · TestDebitTaxDates, TestRenderAdditionalTaxInvoice · walkthrough step 184 (step_debit_memo_tax_invoice) · ADR-0067 As built V302b",
+        "src": "po:2026-12-23 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "later: credit memo request variants: approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",

@@ -41,11 +41,16 @@ type Postings struct {
 	// context, the one context whose postings name orders (T60e). nil: a
 	// line naming an order is an error, never posted unchecked.
 	CostObjects CostObjects
+	// Clearings holds a clearing ClearItems makes to the items' owners'
+	// rules, as a person's clearing is held (ClearingGuard): wired for
+	// receivables, the one context that clears its items (V307b). nil: a
+	// clearing is an error, never made unguarded.
+	Clearings ClearingGuard
 }
 
 func (p Postings) endpoints() *Endpoints {
 	return &Endpoints{LegalEntities: p.LegalEntities, Partners: p.Partners, Numbers: p.Numbers, TaxReturns: p.TaxReturns, Settings: p.Settings,
-		CostObjects: p.CostObjects}
+		CostObjects: p.CostObjects, Clearings: p.Clearings}
 }
 
 // PostingLine is a line to post, in minor units of the entry's currency,
@@ -578,6 +583,43 @@ func (Postings) IsCleared(ctx context.Context, fiscalYear int16, entryID uuid.UU
 	}
 	return cleared, nil
 }
+
+// ClearItems clears open items against each other for a context that
+// posted them (receivables' tax credit note and the additional tax
+// invoice that gives its tax back, V307b), on the date, as a person's
+// clearing does (createClearing): the items' owners may refuse it, the
+// items must be open items of the legal entity in one ledger and
+// transaction currency netting to zero per partner in every currency
+// (422 ledger.clearing_not_balanced), the clearing entry (AB) offsets
+// them, and it is audited.
+func (p Postings) ClearItems(ctx context.Context, legalEntity uuid.UUID, date time.Time, items []ItemRef) (Clearing, error) {
+	if p.Clearings == nil {
+		return Clearing{}, errors.New("ledger: clearing items without a clearing guard")
+	}
+	return p.endpoints().createClearing(ctx, legalEntity, date, items)
+}
+
+// Reported tells whether a tax return reports the entry's tax: one of its
+// tax items is claimed by a return prepared, approved or filed
+// (reported_in, set when a return is prepared and cleared when it is
+// withdrawn or rejected). Sales reads it to tell a tax credit note that
+// was reported (V307b).
+func (TaxItemReports) Reported(ctx context.Context, fiscalYear int16, entryID uuid.UUID) (bool, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return false, err
+	}
+	var reported bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM ledger.tax_item WHERE fiscal_year = $1 AND journal_entry_id = $2 AND reported_in IS NOT NULL)`,
+		fiscalYear, entryID).Scan(&reported)
+	if err != nil {
+		return reported, fmt.Errorf("ledger: is entry %s reported: %w", entryID, err)
+	}
+	return reported, nil
+}
+
+// TaxItemReports answers whether an entry's tax is reported (Reported).
+type TaxItemReports struct{}
 
 // determinationFallbacks are the keys that split off a key they shared
 // (ADR-0063 and ADR-0061 As built batch 92), each with the key it shared:

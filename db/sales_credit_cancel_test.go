@@ -152,3 +152,94 @@ func TestCreditMemoRequestCancellationRevert(t *testing.T) {
 		})
 	}
 }
+
+// creditCancelInvoiced cancels a posted request by an additional tax
+// invoice named by the id and number given (V307b).
+const creditCancelInvoiced = `UPDATE sales.credit_memo_request SET status = 'cancelled', cancellation_reason = 'x', cancellation_date = '2026-03-26',
+	reversal_entry_year = 2026, reversal_entry_id = gen_random_uuid(), cancellation_invoice_id = $2, cancellation_invoice_number = $3, version = version + 1,
+	updated_by = tenant_id WHERE id = $1`
+
+// TestCreditMemoRequestCancellationInvoice (V307b, migration 000601;
+// ADR-0067 As built V307b): a cancelled request may name the additional
+// tax invoice its cancellation posted, by id and number together; no
+// other request names one, and a cancelled request's never changes.
+func TestCreditMemoRequestCancellationInvoice(t *testing.T) {
+	need(t)
+	cases := []struct {
+		name string
+		run  func(tx pgx.Tx, s creditScene) error
+		want string // empty: allowed
+	}{
+		{"cancelled by a tax invoice", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.posted(step(creditCancelInvoiced, s.request, id(), "DD1"))...)
+		}, ""},
+		{"the invoice's id without its number", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.posted(step(creditCancelInvoiced, s.request, id(), nil))...)
+		}, "credit_memo_request_cancellation_invoice"},
+		{"the invoice's number without its id", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.posted(step(creditCancelInvoiced, s.request, nil, "DD1"))...)
+		}, "credit_memo_request_cancellation_invoice"},
+		{"a number of 41 characters", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.posted(step(creditCancelInvoiced, s.request, id(), strings.Repeat("9", 41)))...)
+		}, "cancellation_invoice_number_check"},
+		{"a posted request naming a tax invoice, by the tables' owner", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.posted(step(`SET LOCAL ROLE erp_owner`), step(`ALTER TABLE sales.credit_memo_request DISABLE TRIGGER USER`),
+				step(`UPDATE sales.credit_memo_request SET cancellation_invoice_id = gen_random_uuid(), cancellation_invoice_number = 'DD1' WHERE id = $1`, s.request))...)
+		}, "credit_memo_request_cancellation_invoice"},
+		{"a cancelled request's tax invoice changed", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.posted(step(creditCancelInvoiced, s.request, id(), "DD1"),
+				step(`UPDATE sales.credit_memo_request SET cancellation_invoice_number = 'DD2' WHERE id = $1`, s.request))...)
+		}, "only an open one changes"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newCreditScene()
+			err := asApp(t, s.tenant, func(tx pgx.Tx) error { return c.run(tx, s) })
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+}
+
+// TestCreditMemoRequestCancellationInvoiceRevert (V307b, migration
+// 000601's down): the revert is refused while a request names the tax
+// invoice its cancellation posted or a debit memo names a reference, what
+// the previous version cannot hold.
+func TestCreditMemoRequestCancellationInvoiceRevert(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000601_credit_cancel_tax_invoice").Down
+	for _, c := range []struct {
+		name  string
+		setup func(tx pgx.Tx) error
+	}{
+		{"a request cancelled by a tax invoice", func(tx pgx.Tx) error {
+			s := newCreditScene()
+			return all(tx, append([]stmt{step(`SELECT set_config('app.tenant_id', $1, true)`, s.tenant.String())},
+				s.posted(step(creditCancelInvoiced, s.request, id(), "DD1"))...)...)
+		}},
+		{"a debit memo naming a reference", func(tx pgx.Tx) error {
+			tenant := id()
+			return all(tx, step(`SET LOCAL session_replication_role = replica`), step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+				currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, source_document_id, source_document_number, reference_invoice_id)
+				VALUES ($1, $1, 'CI1', $1, $1, 'debit_memo', '2026-03-10', 'EUR', 100, 0, 100, 'draft', $1, $1, gen_random_uuid(), 'CR1', gen_random_uuid())`, tenant))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			tx, err := testDB.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			if err := c.setup(tx); err != nil {
+				t.Fatal(err)
+			}
+			failsWith(t, exec(tx, down), "000601 cannot be reverted")
+		})
+	}
+}

@@ -322,8 +322,9 @@ func TestCustomerInvoicePosting(t *testing.T) {
 
 // TestCustomerCreditMemoRules (T75d, migration 000276; ADR-0063 §7): the
 // document is an invoice or a credit memo; only a credit memo names the
-// invoice it credits, a document of the same tenant and never itself; one
-// naming none is allowed.
+// invoice it credits, and a debit memo another context entered from its
+// document the document it corrects (V307b, 000601), a document of the
+// same tenant and never itself; one naming none is allowed.
 func TestCustomerCreditMemoRules(t *testing.T) {
 	need(t)
 	const doc = `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
@@ -346,9 +347,15 @@ func TestCustomerCreditMemoRules(t *testing.T) {
 		{"an invoice naming an invoice", func(tx pgx.Tx, s scene) error {
 			return all(tx, invoice(s), step(doc, s.tenant, s.memo, "CI2", s.company, "invoice", &s.invoice))
 		}, "customer_invoice_reference_on_credit"},
-		{"a debit memo naming an invoice (T75j)", func(tx pgx.Tx, s scene) error {
+		{"a debit memo a person entered naming an invoice (T75j)", func(tx pgx.Tx, s scene) error {
 			return all(tx, invoice(s), step(doc, s.tenant, s.memo, "CI2", s.company, "debit_memo", &s.invoice))
 		}, "customer_invoice_reference_on_credit"},
+		{"a debit memo entered from a source document naming the document it corrects (V307b, 000601)", func(tx pgx.Tx, s scene) error {
+			return all(tx, invoice(s), step(`INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind,
+				invoice_date, currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, reference_invoice_id, source_document_id, source_document_number)
+				VALUES ($1, $2, 'CI2', $3, gen_random_uuid(), 'debit_memo', '2026-03-10', 'EUR', 100, 0, 100, 'draft', $1, $1, $4, gen_random_uuid(), 'CR1')`,
+				s.tenant, s.memo, s.company, s.invoice))
+		}, ""},
 		{"a credit memo naming no document of the tenant", func(tx pgx.Tx, s scene) error {
 			unknown := id()
 			return all(tx, step(doc, s.tenant, s.memo, "CI2", s.company, "credit_memo", &unknown))

@@ -30,6 +30,60 @@ type TaxSettings struct {
 	// law says; nil: the person receiving it decides, by naming an output
 	// tax code or not.
 	DownPayments *DownPaymentTax `yaml:"down_payments,omitempty" json:"down_payments,omitempty"`
+	// Memos are the country's rules for the tax of a sales credit or
+	// debit memo request (ADR-0067 As built V307b, V303b, V302b); nil:
+	// the requests post and are cancelled as V302, V303 and V307 built
+	// them, with no tax document of their own.
+	Memos *MemoTax `yaml:"memos,omitempty" json:"memos,omitempty"`
+}
+
+// MemoTax is a country's rules for the tax of the memos sales requests
+// post (ADR-0067 As built V307b, V303b, V302b): the product owner's
+// direction of 2026-12-23 for the UAE and Canada, to be confirmed by the
+// tax adviser, so a pack carrying it is not signed off.
+type MemoTax struct {
+	// PriceReduction is whether a credit that reduces the price of an
+	// identified supply always reduces its output tax (mandatory: a tax
+	// credit note) or the request chooses (optional: with or without tax).
+	PriceReduction string `yaml:"price_reduction" json:"price_reduction"`
+	// CreditNoteDays is the number of days after the event a tax credit
+	// note or additional tax invoice is to be issued by, a warning when
+	// later, never a refusal; 0: no day count is checked.
+	CreditNoteDays int `yaml:"credit_note_days,omitempty" json:"credit_note_days,omitempty"`
+	// IncreaseRateDate is the date whose rate a debit for an earlier
+	// supply takes: original_supply (the billing document's date) or
+	// paid_or_due (the debit's own date, the earlier of payment and due).
+	IncreaseRateDate string `yaml:"increase_rate_date" json:"increase_rate_date"`
+	// AdditionalDocument is what a debit that adds tax is issued as:
+	// tax_invoice (an additional tax invoice) or additional_invoice; never
+	// a debit note, which in Canada is the recipient's document. It is
+	// recorded for the documents' wording: e-invoicing renders a UAE
+	// company's linked debit as a tax invoice by its country, not by this.
+	AdditionalDocument string `yaml:"additional_document" json:"additional_document"`
+	// ManualReview are the jurisdictions (CA-QC, CA-BC) whose taxes these
+	// rules are not applied to: a request whose item's code levies one is
+	// refused for a person to handle by hand.
+	ManualReview []string `yaml:"manual_review,omitempty" json:"manual_review,omitempty"`
+	// Source is the direction the rules rest on.
+	Source string `yaml:"source" json:"source"`
+	// PendingSignOff marks rules the tax adviser has not confirmed yet.
+	PendingSignOff bool `yaml:"pending_sign_off,omitempty" json:"pending_sign_off,omitempty"`
+}
+
+// The values of MemoTax's fields.
+const (
+	PriceReductionMandatory = "mandatory"
+	PriceReductionOptional  = "optional"
+	RateDateOriginalSupply  = "original_supply"
+	RateDatePaidOrDue       = "paid_or_due"
+	AdditionalTaxInvoice    = "tax_invoice"
+	AdditionalInvoice       = "additional_invoice"
+)
+
+// ReviewedBy tells whether a jurisdiction is one whose taxes the rules
+// are not applied to automatically (MemoTax.ManualReview).
+func (m *MemoTax) ReviewedBy(jurisdiction string) bool {
+	return m != nil && slices.Contains(m.ManualReview, jurisdiction)
 }
 
 // DownPaymentTax is the country's rule for the output tax of a down
@@ -92,7 +146,32 @@ func (s TaxSettings) RateTypeOrAverage() string {
 
 // IsZero reports whether the settings are all defaults.
 func (s TaxSettings) IsZero() bool {
-	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil
+	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil && s.Memos == nil
+}
+
+// memoTax checks a country's memo rules: known values, a day count not
+// below zero, jurisdictions each once and a source.
+func (v *validator) memoTax(path string, m MemoTax) {
+	if m.PriceReduction != PriceReductionMandatory && m.PriceReduction != PriceReductionOptional {
+		v.err(path+".price_reduction", "price reduction %q must be mandatory or optional", m.PriceReduction)
+	}
+	if m.CreditNoteDays < 0 {
+		v.err(path+".credit_note_days", "the days a credit note is issued in are not below zero")
+	}
+	if m.IncreaseRateDate != RateDateOriginalSupply && m.IncreaseRateDate != RateDatePaidOrDue {
+		v.err(path+".increase_rate_date", "rate date %q must be original_supply or paid_or_due", m.IncreaseRateDate)
+	}
+	if m.AdditionalDocument != AdditionalTaxInvoice && m.AdditionalDocument != AdditionalInvoice {
+		v.err(path+".additional_document", "document %q must be tax_invoice or additional_invoice", m.AdditionalDocument)
+	}
+	for i, j := range m.ManualReview {
+		if strings.TrimSpace(j) == "" || slices.Index(m.ManualReview, j) != i {
+			v.err(path+".manual_review", "jurisdiction %q must be named, each once", j)
+		}
+	}
+	if strings.TrimSpace(m.Source) == "" {
+		v.err(path+".source", "the direction the memo rules rest on is required")
+	}
 }
 
 // Threshold is the tier's amount and whether a total equal to it is in the
@@ -117,6 +196,9 @@ func CheckTaxSettings(path string, s TaxSettings, decimals int) []Finding {
 func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
 	if s.DownPayments != nil && strings.TrimSpace(s.DownPayments.Source) == "" {
 		v.err(path+".down_payments.source", "the law the down payments' tax rests on is required")
+	}
+	if s.Memos != nil {
+		v.memoTax(path+".memos", *s.Memos)
 	}
 	if !slices.Contains(rateTypes, s.RateTypeOrAverage()) {
 		v.err(path+".rate_type", "rate type %q must be one of %v", s.RateType, rateTypes)

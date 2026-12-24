@@ -107,6 +107,7 @@ type Postings interface {
 	Release(ctx context.Context, owner uuid.UUID, items []ledger.ItemRef) error
 	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
 	IsCleared(ctx context.Context, fiscalYear int16, entryID uuid.UUID) (bool, error)
+	ClearItems(ctx context.Context, legalEntity uuid.UUID, date time.Time, items []ledger.ItemRef) (ledger.Clearing, error) // V307b
 }
 
 // Entries names journal entries by their document numbers and by their
@@ -314,8 +315,21 @@ func scanInvoice(row pgx.Row) (Invoice, error) {
 func load(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Invoice, error) {
 	lock := ""
 	if forUpdate {
-		lock = " FOR UPDATE OF i"
+		lock = lockUpdate
 	}
+	return loadLocked(ctx, tx, id, lock)
+}
+
+// The row locks an invoice is read under: lockUpdate to change it,
+// lockShare to act on it unchanged while nothing else changes it (an
+// e-invoice rendered of it, V307b).
+const (
+	lockUpdate = " FOR UPDATE OF i"
+	lockShare  = " FOR SHARE OF i"
+)
+
+// loadLocked is load under the row lock given ("" for none).
+func loadLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock string) (Invoice, error) {
 	v, err := scanInvoice(tx.QueryRow(ctx, invoiceSelect+` WHERE i.id = $1`+lock, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Invoice{}, problem.NotFoundOf("customer invoice")
@@ -336,6 +350,32 @@ func GetInvoice(ctx context.Context, id uuid.UUID) (Invoice, error) {
 	return get(ctx, tx, id, false)
 }
 
+// SharedInvoice is GetInvoice under a share lock held to the end of the
+// caller's transaction (ADR-0008): e-invoicing renders a document so,
+// and a cancellation that decides by whether one was rendered locks it
+// for update first (LockedInvoice), so the two run one after the other
+// (V307b). It is a function, as GetInvoice is, because its one caller,
+// the application's adapter for e-invoicing, reads receivables without
+// its endpoints; LockedInvoice is a method, as sales' port is.
+func SharedInvoice(ctx context.Context, id uuid.UUID) (Invoice, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return Invoice{}, err
+	}
+	return getLocked(ctx, tx, id, lockShare)
+}
+
+// LockedInvoice is GetInvoice under the row lock (ADR-0008), as sales
+// reads a credit memo before deciding how its request is cancelled
+// (V307b).
+func (e *Endpoints) LockedInvoice(ctx context.Context, id uuid.UUID) (Invoice, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return Invoice{}, err
+	}
+	return getLocked(ctx, tx, id, lockUpdate)
+}
+
 // Invoice is GetInvoice as another context reads it through a port of
 // its own: sales reads the tax a billed invoice's items bore to credit
 // it back (T85d).
@@ -346,11 +386,20 @@ func (e *Endpoints) Invoice(ctx context.Context, id uuid.UUID) (Invoice, error) 
 // get reads an invoice of a legal entity the caller may act in, forUpdate
 // under its row lock.
 func get(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Invoice, error) {
+	lock := ""
+	if forUpdate {
+		lock = lockUpdate
+	}
+	return getLocked(ctx, tx, id, lock)
+}
+
+// getLocked is get under the row lock given ("" for none).
+func getLocked(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock string) (Invoice, error) {
 	access, err := authz.Companies(ctx)
 	if err != nil {
 		return Invoice{}, fmt.Errorf("receivables: company access for customer invoice %s: %w", id, err)
 	}
-	v, err := load(ctx, tx, id, forUpdate)
+	v, err := loadLocked(ctx, tx, id, lock)
 	if err == nil && !access.Allows(v.LegalEntityID) {
 		return Invoice{}, problem.NotFoundOf("customer invoice")
 	}

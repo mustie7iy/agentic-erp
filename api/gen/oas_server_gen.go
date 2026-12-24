@@ -584,7 +584,29 @@ type Handler interface {
 	// then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written
 	// with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched. A
 	// debit memo request (V302) is cancelled the same way, its debit memo reversed and the charge taken
-	// back. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
+	// back. Under the company's memo rules (its country pack's `tax_settings.memos`: UAE 2026.14 and
+	// Canada 2026.15, unsigned; the product owner's direction of 2026-12-23, to be confirmed by the tax
+	// adviser; V307b) a credit memo that bore tax and was issued to the customer (a valid e-invoice was
+	// rendered for it, or `issued_to_customer` says it was given otherwise) or reported (a tax return
+	// prepared, approved or filed claims its tax) is never reversed or changed: an additional tax invoice
+	// gives its tax back instead, a customer debit memo (document type `DD`) naming the credit memo
+	// (`reference_invoice_id`), the request as its source, with the credit memo's items one for one and
+	// the tax each bore, at the credit's rate, dated and posted on `posting_date`, else the company's date
+	// today, so the tax is reported in the period of the cancellation; one before the credit memo posted
+	// is refused (422 `sales.cancellation_before_posting` naming `posting_date`); the ledger holds that
+	// tax to the codes' rates on its date, so a rate changed since the credit refuses it (422
+	// `ledger.output_tax_mismatch`). The tax invoice's open item and the credit memo's clear each other at
+	// once, so the credit is neither paid out nor cleared again; one whose amounts in the company's
+	// currency do not net (a foreign currency whose rate moved) is refused by the clearing (422
+	// `ledger.clearing_not_balanced`). The request shows `cancellation_document` `tax_invoice` and the
+	// document (`cancellation_invoice_id`, `cancellation_invoice_number`), and `reversal_journal_entry_id`
+	// names its entry. A credit memo never issued nor reported, or one that bore no tax, is reversed as
+	// above. Such a credit memo, issued or reported, one of whose items is taxed in a jurisdiction the
+	// rules leave to a person (Canada: Quebec's QST, the provincial sales taxes of British Columbia,
+	// Saskatchewan and Manitoba) is refused for a person to handle by hand (409
+	// `sales.memo_tax_manual_review`); never issued nor reported, it is reversed. The credit memo is read
+	// under its row lock before the decision, and an e-invoice being rendered of it meanwhile is waited
+	// for. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
 	// `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests/{id}:cancel
@@ -9628,8 +9650,15 @@ type Handler interface {
 	// `config.no_number_range` in a company without it): it debits the customer, its open item, and
 	// credits each item's revenue account and output tax, the tax calculated from each item's code, the
 	// billing item's or its own, at its rate on the memo's date, with the customer's payment term from
-	// that date; it gives back no tax an invoice bore. Posting takes the billing clerk's permission,
-	// `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+	// that date; it gives back no tax an invoice bore. Under the company's memo rules (V303b, V302b; the
+	// product owner's direction of 2026-12-23, to be confirmed by the tax adviser) a credit with
+	// `credit_tax` `without_tax` posts no tax; a tax document's due date is shown
+	// (`tax_document_deadline`, `tax_document_late`); and a debit memo request against a billing document
+	// names its invoice, takes its tax at `tax_rate_date` and records its tax dates, refused when dated
+	// before the supply it corrects (422 `sales.debit_before_supply` naming `posting_date`); a linked
+	// debit or a credit without tax taxed in a jurisdiction the rules leave to a person is refused (409
+	// `sales.memo_tax_manual_review`). Posting takes the billing clerk's permission, `sales.billing.post`;
+	// no permission of accounts receivable is needed. Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests/{id}:post
 	PostCreditMemoRequest(ctx context.Context, req OptCreditMemoRequestPost, params PostCreditMemoRequestParams) (PostCreditMemoRequestRes, error)

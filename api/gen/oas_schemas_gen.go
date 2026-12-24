@@ -43041,6 +43041,50 @@ type CreditMemoRequest struct {
 	ReversalJournalEntryYear OptInt32 `json:"reversal_journal_entry_year"`
 	// That entry's document number. Absent unless it is `cancelled`.
 	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
+	// The supplier's choice to credit the tax or not, where the company's memo rules leave it optional
+	// (V303b); absent: the default, with tax. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	CreditTax OptString `json:"credit_tax"`
+	// The date of the event the request answers, as created (V303b); absent: its request date.
+	EventDate OptDate `json:"event_date"`
+	// Under the company's memo rules with a day count (V303b, V302b: UAE 2026.14, 14 days), the date the
+	// request's tax document (its tax credit note, or a debit's additional tax invoice) was due by:
+	// `event_date`, else the request date, plus the days. Absent before posting, without such rules, and
+	// for a document that bore no tax.
+	TaxDocumentDeadline OptDate `json:"tax_document_deadline"`
+	// Whether the request posted after `tax_document_deadline`: a warning shown, never a refusal. Absent
+	// without a deadline.
+	TaxDocumentLate OptBool `json:"tax_document_late"`
+	// A debit memo request posted under the company's memo rules (V302b): the date of the supply it
+	// corrects, its billing document's posting date. Absent for a new supply naming no billing document,
+	// and otherwise.
+	OriginalSupplyDate OptDate `json:"original_supply_date"`
+	// A debit memo request posted under memo rules (V302b): the date its tax codes' rates were read on. A
+	// price increase on an earlier supply takes the original supply's date where the rules say so (UAE
+	// 2026.14) and its own document date otherwise (Canada 2026.15: the date the extra amount is paid or
+	// falls due, whichever is earlier, which is never after the debit's date); a new supply its own date.
+	// Its tax is the codes' at that rate, posted on `document_date`; the ledger holds it to the rate on
+	// that date, so a rate changed since the supply refuses the posting (422
+	// `ledger.output_tax_mismatch`).
+	TaxRateDate OptDate `json:"tax_rate_date"`
+	// A debit memo request posted under memo rules (V302b): its debit memo's date, the posting date.
+	DocumentDate OptDate `json:"document_date"`
+	// A debit memo request posted under memo rules (V302b): the month of its document date, whose tax
+	// return reports its tax, separate from the rate date.
+	TaxReportingPeriod OptString `json:"tax_reporting_period"`
+	// How the credit was taken back (V307b): `reversal`, its credit memo reversed
+	// (`reversal_journal_entry_id` the reversal's entry); `tax_invoice`, by the company's memo rules a tax
+	// credit note issued or reported is kept and an additional tax invoice (`cancellation_invoice_id`)
+	// gives its tax back (`reversal_journal_entry_id` that invoice's entry). Absent unless it is
+	// `cancelled`. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	CancellationDocument OptString `json:"cancellation_document"`
+	// The additional tax invoice that gave the credit's tax back (`GET /v1/customer-invoices/{id}`: a
+	// customer debit memo naming the credit memo in `reference_invoice_id`; V307b). Absent unless
+	// `cancellation_document` is `tax_invoice`.
+	CancellationInvoiceID OptUUID `json:"cancellation_invoice_id"`
+	// That document's number. Absent unless `cancellation_document` is `tax_invoice`.
+	CancellationInvoiceNumber OptString `json:"cancellation_invoice_number"`
 	// The request's currency (ISO 4217): the billing document's, or the one a request without a billing
 	// document named.
 	Currency string `json:"currency"`
@@ -43223,6 +43267,61 @@ func (s *CreditMemoRequest) GetReversalJournalEntryYear() OptInt32 {
 // GetReversalJournalEntryNumber returns the value of ReversalJournalEntryNumber.
 func (s *CreditMemoRequest) GetReversalJournalEntryNumber() OptString {
 	return s.ReversalJournalEntryNumber
+}
+
+// GetCreditTax returns the value of CreditTax.
+func (s *CreditMemoRequest) GetCreditTax() OptString {
+	return s.CreditTax
+}
+
+// GetEventDate returns the value of EventDate.
+func (s *CreditMemoRequest) GetEventDate() OptDate {
+	return s.EventDate
+}
+
+// GetTaxDocumentDeadline returns the value of TaxDocumentDeadline.
+func (s *CreditMemoRequest) GetTaxDocumentDeadline() OptDate {
+	return s.TaxDocumentDeadline
+}
+
+// GetTaxDocumentLate returns the value of TaxDocumentLate.
+func (s *CreditMemoRequest) GetTaxDocumentLate() OptBool {
+	return s.TaxDocumentLate
+}
+
+// GetOriginalSupplyDate returns the value of OriginalSupplyDate.
+func (s *CreditMemoRequest) GetOriginalSupplyDate() OptDate {
+	return s.OriginalSupplyDate
+}
+
+// GetTaxRateDate returns the value of TaxRateDate.
+func (s *CreditMemoRequest) GetTaxRateDate() OptDate {
+	return s.TaxRateDate
+}
+
+// GetDocumentDate returns the value of DocumentDate.
+func (s *CreditMemoRequest) GetDocumentDate() OptDate {
+	return s.DocumentDate
+}
+
+// GetTaxReportingPeriod returns the value of TaxReportingPeriod.
+func (s *CreditMemoRequest) GetTaxReportingPeriod() OptString {
+	return s.TaxReportingPeriod
+}
+
+// GetCancellationDocument returns the value of CancellationDocument.
+func (s *CreditMemoRequest) GetCancellationDocument() OptString {
+	return s.CancellationDocument
+}
+
+// GetCancellationInvoiceID returns the value of CancellationInvoiceID.
+func (s *CreditMemoRequest) GetCancellationInvoiceID() OptUUID {
+	return s.CancellationInvoiceID
+}
+
+// GetCancellationInvoiceNumber returns the value of CancellationInvoiceNumber.
+func (s *CreditMemoRequest) GetCancellationInvoiceNumber() OptString {
+	return s.CancellationInvoiceNumber
 }
 
 // GetCurrency returns the value of Currency.
@@ -43415,6 +43514,61 @@ func (s *CreditMemoRequest) SetReversalJournalEntryNumber(val OptString) {
 	s.ReversalJournalEntryNumber = val
 }
 
+// SetCreditTax sets the value of CreditTax.
+func (s *CreditMemoRequest) SetCreditTax(val OptString) {
+	s.CreditTax = val
+}
+
+// SetEventDate sets the value of EventDate.
+func (s *CreditMemoRequest) SetEventDate(val OptDate) {
+	s.EventDate = val
+}
+
+// SetTaxDocumentDeadline sets the value of TaxDocumentDeadline.
+func (s *CreditMemoRequest) SetTaxDocumentDeadline(val OptDate) {
+	s.TaxDocumentDeadline = val
+}
+
+// SetTaxDocumentLate sets the value of TaxDocumentLate.
+func (s *CreditMemoRequest) SetTaxDocumentLate(val OptBool) {
+	s.TaxDocumentLate = val
+}
+
+// SetOriginalSupplyDate sets the value of OriginalSupplyDate.
+func (s *CreditMemoRequest) SetOriginalSupplyDate(val OptDate) {
+	s.OriginalSupplyDate = val
+}
+
+// SetTaxRateDate sets the value of TaxRateDate.
+func (s *CreditMemoRequest) SetTaxRateDate(val OptDate) {
+	s.TaxRateDate = val
+}
+
+// SetDocumentDate sets the value of DocumentDate.
+func (s *CreditMemoRequest) SetDocumentDate(val OptDate) {
+	s.DocumentDate = val
+}
+
+// SetTaxReportingPeriod sets the value of TaxReportingPeriod.
+func (s *CreditMemoRequest) SetTaxReportingPeriod(val OptString) {
+	s.TaxReportingPeriod = val
+}
+
+// SetCancellationDocument sets the value of CancellationDocument.
+func (s *CreditMemoRequest) SetCancellationDocument(val OptString) {
+	s.CancellationDocument = val
+}
+
+// SetCancellationInvoiceID sets the value of CancellationInvoiceID.
+func (s *CreditMemoRequest) SetCancellationInvoiceID(val OptUUID) {
+	s.CancellationInvoiceID = val
+}
+
+// SetCancellationInvoiceNumber sets the value of CancellationInvoiceNumber.
+func (s *CreditMemoRequest) SetCancellationInvoiceNumber(val OptString) {
+	s.CancellationInvoiceNumber = val
+}
+
 // SetCurrency sets the value of Currency.
 func (s *CreditMemoRequest) SetCurrency(val string) {
 	s.Currency = val
@@ -43435,9 +43589,15 @@ func (s *CreditMemoRequest) SetItems(val []CreditMemoRequestItem) {
 type CreditMemoRequestCancel struct {
 	// Why the request is cancelled; never white space alone. The credit memo's reversal keeps it too.
 	Reason string `json:"reason"`
-	// The date the credit memo's reversal posts on: not before the credit memo posted, in an open period;
-	// absent: the credit memo's own posting date.
+	// The date the credit is taken back on, not before the credit memo posted, in an open period: the
+	// reversal's posting date (absent: the credit memo's own posting date), or the additional tax
+	// invoice's date and posting date (V307b; absent: the company's date today).
 	PostingDate OptDate `json:"posting_date"`
+	// The credit memo was given to the customer outside the ERP (V307b): under the company's memo rules
+	// (its country pack's `tax_settings.memos`), it counts as issued, as one whose e-invoice was rendered
+	// does, so a credit memo that bore tax is not reversed but given its tax back by an additional tax
+	// invoice. Absent: false. Without memo rules it changes nothing.
+	IssuedToCustomer OptBool `json:"issued_to_customer"`
 }
 
 // GetReason returns the value of Reason.
@@ -43450,6 +43610,11 @@ func (s *CreditMemoRequestCancel) GetPostingDate() OptDate {
 	return s.PostingDate
 }
 
+// GetIssuedToCustomer returns the value of IssuedToCustomer.
+func (s *CreditMemoRequestCancel) GetIssuedToCustomer() OptBool {
+	return s.IssuedToCustomer
+}
+
 // SetReason sets the value of Reason.
 func (s *CreditMemoRequestCancel) SetReason(val string) {
 	s.Reason = val
@@ -43458,6 +43623,11 @@ func (s *CreditMemoRequestCancel) SetReason(val string) {
 // SetPostingDate sets the value of PostingDate.
 func (s *CreditMemoRequestCancel) SetPostingDate(val OptDate) {
 	s.PostingDate = val
+}
+
+// SetIssuedToCustomer sets the value of IssuedToCustomer.
+func (s *CreditMemoRequestCancel) SetIssuedToCustomer(val OptBool) {
+	s.IssuedToCustomer = val
 }
 
 // Create a credit memo request against a posted billing document: either for a returns order's
@@ -43494,6 +43664,20 @@ type CreditMemoRequestCreate struct {
 	// Why the customer is credited. Required with `items`; optional with `returns_order_id`, the returns
 	// order carrying its own reason.
 	Reason OptString `json:"reason"`
+	// Whether the credit takes the tax the invoice bore (V303b): `with_tax`, the default, credits each
+	// billing item's share of it; `without_tax` credits the net amount alone, the credit memo's items
+	// naming no tax code. Only on a credit memo request against a billing document (422
+	// `sales.credit_memo_request_basis` without one) of a company whose memo rules (its country pack's
+	// `tax_settings.memos`) leave the tax of a price reduction to the supplier, as Canada 2026.15's do;
+	// elsewhere refused (422 `sales.credit_tax_not_optional`). The product owner's direction of
+	// 2026-12-23, to be confirmed by the tax adviser. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	CreditTax OptString `json:"credit_tax"`
+	// The date of the event the request answers: the price agreed lower or higher, the goodwill given
+	// (V303b). Not after the request's date (422 `sales.event_after_request`). Absent: the request date.
+	// Under memo rules with a day count (UAE 2026.14: 14 days) the tax credit note, or the additional tax
+	// invoice of a debit, is due within that many days of it (`tax_document_deadline`).
+	EventDate OptDate `json:"event_date"`
 	// The amounts credited of the billing document's items, each item at most once, or without a billing
 	// document the amounts credited with what each is for, numbered in this order from 1. Not with
 	// `returns_order_id`.
@@ -43535,6 +43719,16 @@ func (s *CreditMemoRequestCreate) GetReason() OptString {
 	return s.Reason
 }
 
+// GetCreditTax returns the value of CreditTax.
+func (s *CreditMemoRequestCreate) GetCreditTax() OptString {
+	return s.CreditTax
+}
+
+// GetEventDate returns the value of EventDate.
+func (s *CreditMemoRequestCreate) GetEventDate() OptDate {
+	return s.EventDate
+}
+
 // GetItems returns the value of Items.
 func (s *CreditMemoRequestCreate) GetItems() []CreditMemoRequestItemCreate {
 	return s.Items
@@ -43573,6 +43767,16 @@ func (s *CreditMemoRequestCreate) SetReturnsOrderID(val OptUUID) {
 // SetReason sets the value of Reason.
 func (s *CreditMemoRequestCreate) SetReason(val OptString) {
 	s.Reason = val
+}
+
+// SetCreditTax sets the value of CreditTax.
+func (s *CreditMemoRequestCreate) SetCreditTax(val OptString) {
+	s.CreditTax = val
+}
+
+// SetEventDate sets the value of EventDate.
+func (s *CreditMemoRequestCreate) SetEventDate(val OptDate) {
+	s.EventDate = val
 }
 
 // SetItems sets the value of Items.
@@ -43824,10 +44028,15 @@ type CreditMemoRequestItemCreate struct {
 	// (the billing item's is the credit's).
 	Description OptString `json:"description"`
 	// The revenue account the credit memo debits: one that can be posted in the company. Required without
-	// `billing_document_id`, refused with it.
+	// `billing_document_id`, refused with it; but under the company's memo rules (V303b) a credit memo
+	// request's item naming none takes the company's goodwill expense account (account determination key
+	// `goodwill_expense`).
 	AccountID OptUUID `json:"account_id"`
 	// The output tax code the credit memo's tax is calculated with; absent: untaxed. Only without
-	// `billing_document_id`.
+	// `billing_document_id`. Under the company's memo rules (V303b) a credit memo request without a
+	// billing document is a goodwill credit, which bears no tax: a tax code is refused (422
+	// `sales.goodwill_without_tax`), a credit that reduces the price of a supply naming its billing
+	// document instead.
 	TaxCode OptString `json:"tax_code"`
 	// The province or emirate (ISO 3166-2, `AE-DU`) the tax code levies, as a sales order item's. Only
 	// without `billing_document_id`.

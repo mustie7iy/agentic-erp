@@ -312,6 +312,61 @@ func TestRenderTaxCreditNote(t *testing.T) {
 	check(t, "credit note amounts", words(int64(d.TaxExclusive), int64(d.Tax), int64(d.Payable)), "10000 500 10500")
 }
 
+// TestRenderAdditionalTaxInvoice (V307b, V302b): a posted debit memo
+// another context entered from its document, naming the document it
+// corrects, renders as a tax invoice (380) citing it (IBT-025); once
+// rendered valid, Documents.Rendered says so, and of a document not
+// rendered it does not.
+func TestRenderAdditionalTaxInvoice(t *testing.T) {
+	s := uaeSetup(t, dubai)
+	invoice := s.posted(t, s.customer, "", "AED", s.item("1000.00", "AED", "S5@AE-DU"))
+	debit := s.posted(t, s.customer, `"kind": "debit_memo", `, "AED", s.item("100.00", "AED", "S5@AE-DU"))
+	untaxed := s.posted(t, s.customer, `"kind": "debit_memo", `, "AED", s.item("100.00", "AED", "Z0"))
+	// As sales' posting names them (V307b); the invoice's trigger, which
+	// keeps a posted document's source, is skipped here.
+	ctx := context.Background()
+	if err := pgx.BeginFunc(ctx, pgtest.Admin(t), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE receivables.customer_invoice SET source_document_id = gen_random_uuid(), source_document_number = 'CR100001',
+			reference_invoice_id = $3 WHERE id IN ($1, $2)`, debit, untaxed, invoice)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A linked debit adding no VAT is no tax invoice (V302b).
+	s.f.Problem(422, "einvoicing.unsupported_document", "POST", "/v1/outgoing-e-invoices", fmt.Sprintf(`{"customer_invoice_id": %q}`, untaxed), "")
+	rendered := func(id string) bool {
+		t.Helper()
+		var got bool
+		if err := apitest.InRequest(t, s.f.Tenant, s.f.Tenant.Human, func(ctx context.Context) error {
+			var err error
+			got, err = einvoicing.Documents{}.Rendered(ctx, uuid.MustParse(id))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	check(t, "rendered before", rendered(debit), false)
+	got := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q}`, debit))
+	check(t, "status, kind, type code", words(got["status"], got["kind"], got["type_code"]), "valid invoice 380")
+	d := s.content(t, got["id"].(string))
+	invoiceNumber, _ := s.f.Must(200, "GET", "/v1/customer-invoices/"+invoice, "", "")
+	check(t, "the corrected invoice", d.Reference, invoiceNumber["document_number"])
+	check(t, "amounts", words(int64(d.TaxExclusive), int64(d.Tax), int64(d.Payable)), "10000 500 10500")
+	check(t, "rendered after", rendered(debit), true)
+	check(t, "the invoice not rendered", rendered(invoice), false)
+	if _, err := (einvoicing.Documents{}).Rendered(context.Background(), uuid.New()); err == nil {
+		t.Error("outside a unit of work: got nil error, want an error")
+	}
+	apitest.EveryFailure(t, s.f.Tenant, s.f.Tenant.Human, "rendered", func(ctx context.Context) error {
+		_, err := einvoicing.Documents{}.Rendered(ctx, uuid.MustParse(debit))
+		return err
+	})
+}
+
 // TestRenderInvalidThenValid: a customer without TRN or address renders
 // an invalid e-invoice naming what is missing, with no XML; once the
 // customer's TRN and address are recorded, rendering again makes it

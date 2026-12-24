@@ -53,8 +53,8 @@ func TestUAEPack2026_13(t *testing.T) {
 		t.Errorf("the other codes: got %+v, want 2026.12's %+v", kept, prev.Tax.TaxCodes)
 	}
 	sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
-	if got := lib.Latest("AE"); got != next {
-		t.Errorf("Latest(AE): got %s, want %s", got.Dir(), next.Dir())
+	if got := lib.Latest("AE").Manifest.Version; got != "2026.14" { // 2026.14 (V307b) follows it: TestMemoPacks
+		t.Errorf("Latest(AE): got %s, want 2026.14", got)
 	}
 	o := Options{Company: "1000", On: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), FiscalYear: 2026}
 	doc, notes, err := Apply(companyIn(t, "AE", "AED"), next, lib, o)

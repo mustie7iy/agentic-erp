@@ -792,7 +792,8 @@ func (v *validator) customerReconciliation(ap string, co *Company, a *Account) {
 // account is a revenue (SAP SKE, cash discount received; its presence is
 // required by the payment terms, paymentTerms), the optional cash
 // discount granted account an expense (SAP SKT) and the optional supplier
-// rebate account a revenue, as cash discounts received are, the down payment
+// rebate account a revenue, as cash discounts received are, the goodwill
+// expense account an expense, required with memo rules (V303b), the down payment
 // account is an asset vendor reconciliation account (ADR-0037), the
 // contract asset and contract liability accounts are an asset and a
 // liability that reconcile nothing (ADR-0068 §9), and so are a lease's
@@ -826,6 +827,9 @@ func (v *validator) accountDetermination(p string, co *Company) {
 	}
 	if ad.SupplierRebate != "" {
 		check("supplier_rebate", ad.SupplierRebate, Revenue, false)
+	}
+	if ad.GoodwillExpense != "" || co.TaxSettings.Memos != nil {
+		check("goodwill_expense", ad.GoodwillExpense, Expense, false)
 	}
 	if ad.DownPayment != "" {
 		check("down_payment", ad.DownPayment, Asset, true)

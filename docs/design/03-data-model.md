@@ -5078,7 +5078,11 @@ credit memo names one, a document of the tenant and never itself
 `_reference_not_itself`). That the invoice named is a posted invoice of the
 same company, customer and currency is checked at entry, and that the
 posted credit memos naming it stay within its gross amount at posting,
-under that invoice's row lock (ADR-0063 §7). T75e's AR aging
+under that invoice's row lock (ADR-0063 §7). V307b (migration 000601)
+lets a debit memo another context entered from its document
+(`source_document_id`) name the document it corrects too, the
+additional tax invoice naming the credit memo it gives tax back to.
+T75e's AR aging
 (`GET /v1/receivables-aging`) keeps no table: it is computed on read from
 the ledger's customer open items (§3.7, `ledger.OpenItems.Receivable`)
 with the ledger's aging buckets (ADR-0063 §10); as at a past key date
@@ -6115,7 +6119,12 @@ erDiagram
     text status "open, approved, rejected, posted, cancelled"
     text rejection_reason "only when rejected"
     uuid customer_invoice_id "receivables: the credit memo, once posted (T85d)"
-    uuid reversal_entry_id "ledger: its credit memo's reversal, once cancelled (V307)"
+    uuid reversal_entry_id "ledger: the entry that took its credit back, once cancelled (V307)"
+    uuid cancellation_invoice_id "receivables: the additional tax invoice its cancellation posted (V307b)"
+    text credit_tax "with_tax or without_tax, where memo rules leave it optional (V303b)"
+    date event_date "the event it answers (V303b)"
+    date tax_document_deadline "once posted under memo rules with a day count (V303b)"
+    date tax_rate_date "a debit's rate date under memo rules (V302b)"
     int version
   }
   credit_memo_request_item { uuid request_id PK
@@ -6590,6 +6599,22 @@ erDiagram
   request for no returns order (`credit_memo_request_debit`); the item
   trigger counts credit memo requests alone against a billing item's
   amount and holds a debit memo request's items to nothing billed.
+  V307b (migrations 000601, 000602) adds `cancellation_invoice_id` and
+  `cancellation_invoice_number`, the additional tax invoice a
+  cancellation posted under the company's memo rules (ADR-0067 As built
+  V307b), by id and number together and on a cancelled request alone
+  (`credit_memo_request_cancellation_invoice`); `reversal_entry_*` then
+  name that invoice's entry. V303b (migrations 000603, 000604) adds
+  `credit_tax` (`with_tax`, `without_tax`; a credit memo request against a
+  billing document only, `credit_memo_request_credit_tax`), `event_date`
+  (not after the request date, `credit_memo_request_event_date`) and
+  `tax_document_deadline` (a posted or cancelled request's, never before
+  its event, `credit_memo_request_tax_document_deadline`), and the account
+  determination key `goodwill_expense`. V302b (migrations 000605, 000606)
+  adds `original_supply_date`, `tax_rate_date` and `tax_reporting_period`
+  (YYYY-MM), a posted debit memo request's under memo rules, the rate date
+  and period together and the original supply never after the rate date
+  (`credit_memo_request_tax_dates`).
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,

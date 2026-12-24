@@ -55,7 +55,10 @@ func signed(v Invoice, amount money.Minor) money.Minor {
 // reference only on a credit memo, never on an invoice or a debit memo (422 receivables.reference_not_allowed),
 // to a posted invoice of the same company and customer in the memo's
 // currency (422 receivables.invalid_reference_invoice), each naming the
-// request's field. An invoice of a company the caller may not act in is
+// request's field. A debit memo another context enters from its document
+// may name the posted invoice or credit memo it adds tax to (ADR-0063 As
+// built V307b: sales' additional tax invoice, linked to the original);
+// the API's request cannot, having no source. An invoice of a company the caller may not act in is
 // refused as one that does not exist: the memo's company is the caller's
 // (parties), so such an invoice is never the same company's.
 func documentKind(ctx context.Context, tx pgx.Tx, in Input) (string, error) {
@@ -69,7 +72,8 @@ func documentKind(ctx context.Context, tx pgx.Tx, in Input) (string, error) {
 	if in.ReferenceInvoiceID == nil {
 		return kind, nil
 	}
-	if kind != KindCreditMemo {
+	linked := kind == KindDebitMemo && in.Source != nil // ADR-0063 As built V307b
+	if kind != KindCreditMemo && !linked {
 		return "", problem.Invalid("receivables.reference_not_allowed", "reference_invoice_id",
 			"An invoice or a debit memo credits none; a credit memo names the invoice it credits.")
 	}
@@ -79,8 +83,8 @@ func documentKind(ctx context.Context, tx pgx.Tx, in Input) (string, error) {
 	case errors.As(err, &p) && p.Status == 404:
 	case err != nil:
 		return "", err
-	case ref.Kind == KindInvoice && ref.Status == Posted && ref.CustomerID == in.CustomerID && ref.LegalEntityID == in.LegalEntityID &&
-		ref.Currency == in.Currency:
+	case (ref.Kind == KindInvoice || linked && ref.Kind == KindCreditMemo) && ref.Status == Posted && ref.CustomerID == in.CustomerID &&
+		ref.LegalEntityID == in.LegalEntityID && ref.Currency == in.Currency:
 		return kind, nil
 	}
 	return "", problem.Invalid("receivables.invalid_reference_invoice", "reference_invoice_id",
@@ -111,7 +115,7 @@ func documentKind(ctx context.Context, tx pgx.Tx, in Input) (string, error) {
 // The amounts are in one currency (documentKind) and none is negative, so
 // the comparison subtracts and cannot overflow.
 func creditedInvoice(ctx context.Context, tx pgx.Tx, v Invoice) (*Invoice, error) {
-	if v.ReferenceInvoiceID == nil {
+	if v.Kind != KindCreditMemo || v.ReferenceInvoiceID == nil { // a linked debit memo credits nothing (V307b)
 		return nil, nil
 	}
 	ref, err := load(ctx, tx, *v.ReferenceInvoiceID, true)

@@ -47,7 +47,8 @@ func (einvoiceSales) Issued(ctx context.Context, company uuid.UUID, from, to tim
 }
 
 func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale, bool, error) {
-	v, err := receivables.GetInvoice(ctx, id)
+	// Under a share lock: a cancellation deciding by whether an e-invoice was rendered waits for this one (V307b).
+	v, err := receivables.SharedInvoice(ctx, id)
 	if err != nil {
 		if problem.From(err).Status == http.StatusNotFound {
 			return einvoicing.Sale{}, false, nil

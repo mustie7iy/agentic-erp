@@ -352,18 +352,25 @@ func (e *Endpoints) assignments(ctx context.Context, in Input, c checked) error 
 
 // givenTax sets the tax of each item whose tax its input gives
 // (ItemInput.Tax), in place of what its code gives. Only a credit memo
-// entered from a source document and naming the invoice it credits gives
-// a tax (sales' credit memo request, T85d): its items' taxes are shares
-// of the tax that invoice bore. The tax is zero or more, and zero on an
-// item without a tax code. Anything else is a caller's error, not a
+// or debit memo entered from a source document and naming the document it
+// corrects gives a tax: a credit memo request's credit (T85d), whose
+// items' taxes are shares of the tax that invoice bore, and the
+// additional tax invoice restoring a cancelled credit (V307b), which
+// gives back the tax the credit memo took off, at its rate. The tax is
+// zero or more, and zero on an item without a tax code; such a debit memo
+// gives every coded item's tax. Anything else is a caller's error, not a
 // client's: the API's request cannot give a tax.
 func givenTax(in Input, items []Item) error {
+	linked := in.Source != nil && in.Kind == KindDebitMemo && in.ReferenceInvoiceID != nil
 	for i, it := range in.Items {
 		if it.Tax == nil {
+			if linked && it.TaxCode != nil { // such a memo bears what it is given (given), never a tax left at zero unasked
+				return fmt.Errorf("receivables: item %d of a debit memo entered from a source document for the document it corrects gives no tax", i+1)
+			}
 			continue
 		}
-		if in.Source == nil || in.Kind != KindCreditMemo || in.ReferenceInvoiceID == nil {
-			return fmt.Errorf("receivables: item %d gives its tax, which only a credit memo entered from a source document for an invoice does", i+1)
+		if in.Source == nil || in.Kind == KindInvoice || in.Kind == "" || in.ReferenceInvoiceID == nil {
+			return fmt.Errorf("receivables: item %d gives its tax, which only a memo entered from a source document for the document it corrects does", i+1)
 		}
 		if *it.Tax < 0 || it.TaxCode == nil && *it.Tax != 0 {
 			return fmt.Errorf("receivables: item %d gives a tax of %d minor units, which its tax code cannot bear", i+1, *it.Tax)

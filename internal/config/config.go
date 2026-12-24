@@ -600,6 +600,11 @@ type AccountDetermination struct {
 	// and CashDiscount (ledger.Accounts.Determination).
 	CashDiscountGranted string `yaml:"cash_discount_granted,omitempty" json:"cash_discount_granted,omitempty"`
 	SupplierRebate      string `yaml:"supplier_rebate,omitempty" json:"supplier_rebate,omitempty"`
+	// GoodwillExpense takes a goodwill credit a customer is given without
+	// an invoice it reduces, under the company's memo rules
+	// (TaxSettings.Memos; ADR-0067 As built V303b): an expense, required
+	// with those rules, which post such a credit without tax to it.
+	GoodwillExpense string `yaml:"goodwill_expense,omitempty" json:"goodwill_expense,omitempty"`
 	// DownPayment is the alternative reconciliation account of down
 	// payments (SAP T074, special G/L A; ADR-0037): an asset that is a
 	// vendor reconciliation account. Once activated it stays
