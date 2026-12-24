@@ -35,7 +35,7 @@ ALTER TABLE inventory.nrv_run
   DROP COLUMN reversal_entry_number,
   ADD CONSTRAINT nrv_run_status_check CHECK (status IN ('computed')),
   ADD CONSTRAINT nrv_run_line_count_check CHECK (line_count >= 1);
--- 000562's key check, as 000563's down leaves it (NOT VALID).
+-- 000632's key check, as 000633's down leaves it (NOT VALID).
 ALTER TABLE ledger.account_determination DROP CONSTRAINT account_determination_key_check;
 ALTER TABLE ledger.account_determination ADD CONSTRAINT account_determination_key_check
   CHECK (key IN ('ap_reconciliation', 'ar_reconciliation', 'input_tax', 'output_tax', 'bank', 'gr_ir', 'price_difference',

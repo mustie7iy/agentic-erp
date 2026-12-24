@@ -28375,7 +28375,7 @@ step_credit_loss() {
   second=$(field .id)
   api 200 '"report of the run on \(.key_date): allowance \(.allowance.amount), \(.previous_allowance.amount) before, change \(.change.amount) \(.currency) (\(if .posted then "posted" else "not posted" end))", (.rows[] | "  \(.bucket) \(.days_from // "")-\(.days_to // "") \(.group_code // "-"): \(.customer_count) customers, base \(.base_amount.amount) at \(.rate_percent)% = \(.allowance.amount)")' \
     getCreditLossRunReport -p "id=$second"
-  expect "the report's movement" "$(field '"\(.previous_run_id == "'"$run"'") \(.posted) \((.allowance.amount | tonumber) - (.previous_allowance.amount | tonumber) == (.change.amount | tonumber))"')" "true false true"
+  expect "the report's movement" "$(field '"\(.previous_run_id == "'"$run"'") \(.posted) \((.allowance.amount | sub("\\."; "") | tonumber) - (.previous_allowance.amount | sub("\\."; "") | tonumber) == (.change.amount | sub("\\."; "") | tonumber))"')" "true false true"
   QUIET=1 api 200 '' getCreditLossRun -p "id=$second"
   api 200 '"run \(.status): change \(.posting.change.amount) \(.currency) from \(.posting.previous_allowance.amount), entry \(.posting.journal_entry_number // "none")"' \
     postCreditLossRun -p "id=$second" -if-match "$ETAG"
