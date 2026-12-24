@@ -84,7 +84,8 @@ func TestBillingToBillToAndPayer(t *testing.T) {
 	}
 	posted, _ := s.Must(200, "POST", posting(doc), "{}", `"1"`)
 	invoice, _ := s.Must(200, "GET", "/v1/customer-invoices/"+posted["customer_invoice_id"].(string), "", "")
-	fields(t, invoice, map[string]any{"customer_id": s.payer.String(), "customer_number": "BP70000013"})
+	fields(t, invoice, map[string]any{"customer_id": s.payer.String(), "customer_number": "BP70000013", "sold_to_id": s.customer.String(),
+		"sold_to_number": "BP70000001", "sold_to_name": "Northwind Traders"})
 	if got := s.openItemsOf(t, s.payer); got != "100.00 EUR" {
 		t.Errorf("the payer's open items: got %q, want the invoice's 100.00 EUR", got)
 	}
@@ -175,6 +176,17 @@ func TestCreditFollowsThePayer(t *testing.T) {
 	list, _ := s.Must(200, "GET", "/v1/credit-block-worklist?legal_entity_id="+s.DE.String(), "", "")
 	fields(t, items(t, list)[0], map[string]any{"customer_number": "BP70000001", "payer_id": s.payer.String(), "payer_number": "BP70000013",
 		"payer_name": "Northwind Holdings"})
+	for name, c := range map[string]struct {
+		payer uuid.UUID
+		want  int
+	}{"its payer": {s.payer, 1}, "the customer, paying none of its orders": {s.customer, 0}} {
+		t.Run("the worklist filtered by "+name, func(t *testing.T) {
+			got, _ := s.Must(200, "GET", "/v1/credit-block-worklist?legal_entity_id="+s.DE.String()+"&payer_id="+c.payer.String(), "", "")
+			if n := len(items(t, got)); n != c.want {
+				t.Errorf("orders: got %d, want %d", n, c.want)
+			}
+		})
+	}
 	s.Must(200, "POST", cancelling(blocked["id"].(string)), `{"reason": "Over the payer's limit"}`, `"2"`)
 	within := s.placed(t, s.customer, s.item(line{price: "40.00"}))
 	if within["credit_block"] != "none" {

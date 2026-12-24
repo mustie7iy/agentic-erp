@@ -49503,12 +49503,23 @@ type CustomerInvoice struct {
 	CompanyCode string `json:"company_code"`
 	// The company's name, as it is now.
 	CompanyName string `json:"company_name"`
-	// The customer (`GET /v1/business-partners/{id}`).
+	// The customer (`GET /v1/business-partners/{id}`), whose open item the document is: for one a billing
+	// document or a credit memo request posted, the payer of the sales order (V251 billing), the party
+	// sold to being `sold_to_id` when another.
 	CustomerID uuid.UUID `json:"customer_id"`
 	// The customer's business partner number.
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the source document sold to when another, the customer, pays it
+	// (`GET /v1/business-partners/{id}`; V251 billing): the ordering customer of a billing document posted
+	// to its order's payer. The reverse charge's registration, the e-invoice's buyer and the tax audit
+	// file's customer are this party's. Absent when the customer is the party sold to.
+	SoldToID OptUUID `json:"sold_to_id"`
+	// The sold-to party's business partner number; absent with `sold_to_id`.
+	SoldToNumber OptString `json:"sold_to_number"`
+	// The sold-to party's name, as it is now; absent with `sold_to_id`.
+	SoldToName OptString `json:"sold_to_name"`
 	// What the document is: `invoice`, `credit_memo`, which credits the customer what was invoiced (Cr
 	// customer when posted), or `debit_memo`, which charges the customer more (Dr customer when posted, as
 	// an invoice). Its amounts are never negative; the kind gives their direction. Open enumeration:
@@ -49652,6 +49663,21 @@ func (s *CustomerInvoice) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CustomerInvoice) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetSoldToID returns the value of SoldToID.
+func (s *CustomerInvoice) GetSoldToID() OptUUID {
+	return s.SoldToID
+}
+
+// GetSoldToNumber returns the value of SoldToNumber.
+func (s *CustomerInvoice) GetSoldToNumber() OptString {
+	return s.SoldToNumber
+}
+
+// GetSoldToName returns the value of SoldToName.
+func (s *CustomerInvoice) GetSoldToName() OptString {
+	return s.SoldToName
 }
 
 // GetKind returns the value of Kind.
@@ -49842,6 +49868,21 @@ func (s *CustomerInvoice) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CustomerInvoice) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetSoldToID sets the value of SoldToID.
+func (s *CustomerInvoice) SetSoldToID(val OptUUID) {
+	s.SoldToID = val
+}
+
+// SetSoldToNumber sets the value of SoldToNumber.
+func (s *CustomerInvoice) SetSoldToNumber(val OptString) {
+	s.SoldToNumber = val
+}
+
+// SetSoldToName sets the value of SoldToName.
+func (s *CustomerInvoice) SetSoldToName(val OptString) {
+	s.SoldToName = val
 }
 
 // SetKind sets the value of Kind.

@@ -41,14 +41,16 @@ type blockedOrder struct {
 }
 
 // blockedOrders reads a company's ($1) confirmed orders blocked for
-// credit, of one customer ($2) or all, by the partial index
+// credit, of one customer ($2) or all and of one payer ($3, whose limit
+// blocked them; V251 billing) or all, by the partial index
 // sales_order_credit_blocked. The id it keys its page by is the order's,
 // the only table with one.
 const blockedOrders = `SELECT o.id, o.document_number, o.version, o.order_date, o.customer_id, coalesce(o.payer_id, o.customer_id), o.currency,
 		c.exponent, o.credit_blocked_at,
 		o.credit_block_gross, o.credit_block_gross_local
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency
-	WHERE o.legal_entity_id = $1 AND o.status = 'confirmed' AND o.credit_block = 'blocked' AND ($2::uuid IS NULL OR o.customer_id = $2)`
+	WHERE o.legal_entity_id = $1 AND o.status = 'confirmed' AND o.credit_block = 'blocked' AND ($2::uuid IS NULL OR o.customer_id = $2)
+		AND ($3::uuid IS NULL OR coalesce(o.payer_id, o.customer_id) = $3)`
 
 // blockedSort is the worklist's order: by default the longest blocked
 // first.
@@ -121,13 +123,17 @@ func (e *Endpoints) worklistCompany(ctx context.Context, id uuid.UUID) (tenancy.
 // token of the next. The token is bound to the company, the customer
 // filter (the nil id for none) and the order.
 func (e *Endpoints) blockedPage(ctx context.Context, tx pgx.Tx, le tenancy.Entity, params gen.GetCreditBlockWorklistParams) ([]blockedOrder, string, error) {
-	customer := apitypes.Ptr[uuid.UUID](params.CustomerID)
-	ks, err := e.Pages.Keyset(blockedSort, fmt.Sprintf("getCreditBlockWorklist|%s|%s", le.ID, params.CustomerID.Or(uuid.Nil)),
+	customer, payer := apitypes.Ptr[uuid.UUID](params.CustomerID), apitypes.Ptr[uuid.UUID](params.PayerID)
+	bound := fmt.Sprintf("getCreditBlockWorklist|%s|%s", le.ID, params.CustomerID.Or(uuid.Nil))
+	if payer != nil { // a token of a list without the payer filter stays bound as before it
+		bound += "|" + payer.String()
+	}
+	ks, err := e.Pages.Keyset(blockedSort, bound,
 		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, "", fmt.Errorf("sales: page of the credit block worklist: %w", err)
 	}
-	query, args := ks.SQL(blockedOrders, []any{le.ID, customer})
+	query, args := ks.SQL(blockedOrders, []any{le.ID, customer, payer})
 	rows, _ := tx.Query(ctx, query, args...)
 	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (blockedOrder, error) {
 		var b blockedOrder

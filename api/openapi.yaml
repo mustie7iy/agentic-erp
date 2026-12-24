@@ -28126,7 +28126,7 @@ paths:
       tags:
         - sales
       summary: Get a company's credit block worklist
-      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the change or the outbound delivery's creation that blocked it valued it, or the latest change that kept it blocked (V063); absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound delivery's creation that blocked the order until its release or rejection, or until a change brings the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
+      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation, the change or the outbound delivery's creation that blocked it valued it, or the latest change that kept it blocked (V063); absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation, the change or the outbound delivery's creation that blocked the order until its release or rejection, or until a change brings the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from the new block. Filtered by customer and by payer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer and payer filters and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
       x-permission: sales.order.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -28145,6 +28145,13 @@ paths:
           in: query
           required: false
           description: Only the orders of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: payer_id
+          in: query
+          required: false
+          description: "Only the orders this business partner pays, whose credit limit blocked them (V251 billing): the orders naming it as payer, and its own orders naming no other."
           schema:
             type: string
             format: uuid
@@ -78080,9 +78087,12 @@ components:
             legal_entity_id: {type: string, format: uuid, description: "The company that issued the invoice.", readOnly: true}
             company_code: {type: string, description: "The company's code.", readOnly: true}
             company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
-            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`), whose open item the document is: for one a billing document or a credit memo request posted, the payer of the sales order (V251 billing), the party sold to being `sold_to_id` when another.", readOnly: true}
             customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
             customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            sold_to_id: {type: string, format: uuid, description: "The party the source document sold to when another, the customer, pays it (`GET /v1/business-partners/{id}`; V251 billing): the ordering customer of a billing document posted to its order's payer. The reverse charge's registration, the e-invoice's buyer and the tax audit file's customer are this party's. Absent when the customer is the party sold to.", readOnly: true}
+            sold_to_number: {type: string, description: "The sold-to party's business partner number; absent with `sold_to_id`.", readOnly: true}
+            sold_to_name: {type: string, description: "The sold-to party's name, as it is now; absent with `sold_to_id`.", readOnly: true}
             kind:
               type: string
               x-extensible-enum: [invoice, credit_memo, debit_memo]

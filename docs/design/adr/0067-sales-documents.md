@@ -4085,7 +4085,11 @@ used) sits on the payer". It closes V251's decision 7 above.
   reverses (a document posted before this slice reverses to its
   customer); a credit or debit memo request reads its billing document's
   bill-to party and payer (`bill_to`, `payer` on `CreditMemoRequest`) and
-  posts its memo to the payer. A request without a billing document
+  posts its memo to the customer and sold-to party of the document's
+  invoice (`againstInvoice`), which are the payer and the customer unless
+  an old server posted the document during the rolling deploy. Receivables'
+  own credit memos of an invoice (a payment difference's, V012) and a
+  dispute's credit memo (collections, T86d) keep its sold-to party too. A request without a billing document
   (V303) has no order: its payer is its customer. No order-related down
   payment exists to clear (down payments are receivables' own, ADR-0063).
 - Credit (ADR-0066): an order's credit check at confirmation, change,
@@ -4097,8 +4101,8 @@ used) sits on the payer". It closes V251's decision 7 above.
   pays for; the lifted order's SalesOrderChanged names its own customer.
   An order whose payer is its customer behaves as before.
 - Decided by default: the credit block worklist shows each order's payer
-  (`payer_id`, `payer_number`, `payer_name`) beside its customer, with no
-  payer filter; SalesOrderCreditBlocked adds `payer_id` (ids only, as
+  (`payer_id`, `payer_number`, `payer_name`) beside its customer and is
+  filtered by payer (`payer_id`, its page token bound to it); SalesOrderCreditBlocked adds `payer_id` (ids only, as
   SalesOrderChanged, decision 6 above); BillingDocumentChanged, Posted and
   Cancelled add `bill_to_id`, `bill_to_number`, `payer_id`,
   `payer_number` (numbers, never names: PO 2026-11-05), all optional.
@@ -4115,7 +4119,12 @@ used) sits on the payer". It closes V251's decision 7 above.
   and which party the tax invoice and e-invoice name as buyer (sold-to,
   bill-to or payer), when they differ. The bill-to party is not yet on
   the customer invoice or its e-invoice: its address is the billing
-  document's.
+  document's. A customer invoice shows its sold-to party (`sold_to_id`,
+  `sold_to_number`, `sold_to_name` on `CustomerInvoice`), its
+  `customer_id` being the payer. Bad debt relief (ADR-0049 As built batch
+  90) stays on the invoice's customer, the debtor that did not pay;
+  whether its notice goes to the party sold to is also the tax adviser's
+  question.
 - Migration 000674 (expand): `sales.billing_document.bill_to_id`,
   `payer_id`, both or neither (`billing_document_parties`), the order's
   when set (`billing_document_parties_of_order`, an insert trigger);
@@ -4130,5 +4139,6 @@ used) sits on the payer". It closes V251's decision 7 above.
 - Tests: sales' `TestBillingToBillToAndPayer`,
   `TestBillingOfAnOrderWithoutOtherParties`, `TestCreditFollowsThePayer`,
   `TestPayerPaymentLiftsTheBlock`; receivables' `TestInvoiceSoldTo`,
-  `TestReverseChargeToTheSoldToParty`. Walkthrough step 215
+  `TestReverseChargeToTheSoldToParty`, `TestDifferenceMemoKeepsTheSoldToParty`;
+  collections' `TestResolveKeepsTheSoldToParty`. Walkthrough step 215
   (`step_bill_to_payer`).

@@ -148,3 +148,39 @@ func companyIn(t *testing.T, e discountEnv, partner uuid.UUID) {
 	pgtest.Exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, 'SK14', $5, $5)`, e.Tenant.ID, partner, e.le, e.receivable, e.Tenant.Human.ID)
 }
+
+// TestDifferenceMemoKeepsTheSoldToParty (ADR-0067 As built V251 billing):
+// a payer's short payment of an invoice sold to another party, a price
+// reduced after it, credits the invoice by a memo to the payer that keeps
+// the party sold to, as the invoice it corrects does.
+func TestDifferenceMemoKeepsTheSoldToParty(t *testing.T) {
+	e := setupCredits(t)
+	payer := e.partner(t, "BP70000009", "Northwind Holdings", "active", "customer")
+	e.companyData(t, payer, "NT30")
+	h := endpoints(t)
+	code, posted := "A1", date(t, "2026-03-10")
+	var invoice receivables.Invoice
+	if err := apitest.Committed(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+		v, err := h.CreateInvoice(ctx, receivables.Input{LegalEntityID: e.DE, CustomerID: payer, SoldToID: &e.customer, InvoiceDate: date(t, "2026-03-10"),
+			Currency: "EUR", PostingDate: &posted, Source: &receivables.Source{ID: uuid.Must(uuid.NewV7()), Number: "BD100253"},
+			Items: []receivables.ItemInput{{AccountID: e.revenue, Net: receivables.Amount{Value: "100.00", Currency: "EUR"}, TaxCode: &code}}})
+		if err != nil {
+			return err
+		}
+		invoice, err = h.PostInvoice(ctx, v.ID, func(int32) error { return nil }, nil)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := e.Must(201, "POST", "/v1/incoming-payments", e.payment(payer, e.receipt(t, 10900, "2026-03-20").ID, "2026-03-21",
+		withResidual(itemRef(invoice.EntryID.String(), 1), "10.00", "price_cut", "Agreed by phone")), "")
+	memo, _ := items(t, got)[0]["credit_memo"].(map[string]any)
+	if memo == nil {
+		t.Fatalf("item 1: got %v, want its credit memo", items(t, got)[0])
+	}
+	var customer, soldTo uuid.UUID
+	pgtest.Scan(t, `SELECT customer_id, sold_to_id FROM receivables.customer_invoice WHERE id = $1`, []any{memo["customer_invoice_id"]}, &customer, &soldTo)
+	if customer != payer || soldTo != e.customer {
+		t.Errorf("the memo's customer and sold-to party: got %s and %s, want the payer %s and the customer %s", customer, soldTo, payer, e.customer)
+	}
+}

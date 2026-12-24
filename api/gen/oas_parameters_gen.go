@@ -38811,6 +38811,9 @@ type GetCreditBlockWorklistParams struct {
 	LegalEntityID uuid.UUID
 	// Only the orders of this customer (business partner id).
 	CustomerID OptUUID `json:",omitempty,omitzero"`
+	// Only the orders this business partner pays, whose credit limit blocked them (V251 billing): the
+	// orders naming it as payer, and its own orders naming no other.
+	PayerID OptUUID `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -38836,6 +38839,15 @@ func unpackGetCreditBlockWorklistParams(packed middleware.Parameters) (params Ge
 		}
 		if v, ok := packed[key]; ok {
 			params.CustomerID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "payer_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.PayerID = v.(OptUUID)
 		}
 	}
 	{
@@ -38943,6 +38955,47 @@ func decodeGetCreditBlockWorklistParams(args [0]string, argsEscaped bool, r *htt
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "customer_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: payer_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "payer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotPayerIDVal uuid.UUID
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToUUID(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotPayerIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.PayerID.SetTo(paramsDotPayerIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "payer_id",
 			In:   "query",
 			Err:  err,
 		}

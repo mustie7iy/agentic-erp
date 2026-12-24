@@ -5818,10 +5818,10 @@ type Invoker interface {
 	// delivery's creation that blocked the order until its release or rejection, or until a change brings
 	// the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it
 	// blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from
-	// the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound
-	// to the company, the customer filter and the order. A legal entity the caller cannot act in is 404;
-	// without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`.
-	// Sortable by: `blocked_at`.
+	// the new block. Filtered by customer and by payer. Paged by cursor in the worklist's order; a page
+	// token is bound to the company, the customer and payer filters and the order. A legal entity the
+	// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+	// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 	//
 	// GET /v1/credit-block-worklist
 	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
@@ -58567,10 +58567,10 @@ func (c *Client) sendGetCostCenter(ctx context.Context, params GetCostCenterPara
 // delivery's creation that blocked the order until its release or rejection, or until a change brings
 // the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it
 // blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from
-// the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound
-// to the company, the customer filter and the order. A legal entity the caller cannot act in is 404;
-// without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`.
-// Sortable by: `blocked_at`.
+// the new block. Filtered by customer and by payer. Paged by cursor in the worklist's order; a page
+// token is bound to the company, the customer and payer filters and the order. A legal entity the
+// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 //
 // GET /v1/credit-block-worklist
 func (c *Client) GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error) {
@@ -58645,6 +58645,23 @@ func (c *Client) sendGetCreditBlockWorklist(ctx context.Context, params GetCredi
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "payer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "payer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PayerID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
 			}
 			return nil

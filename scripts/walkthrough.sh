@@ -28450,8 +28450,9 @@ step_bill_to_payer() {
     "Northwind Logistics, Northwind Traders, Northwind Holdings"
   api 200 '"billing document \(.document_number): \(.status) as customer invoice \(.customer_invoice_number)"' postBillingDocument -p "id=$doc" -if-match "$ETAG"
   tag=$ETAG invoice=$(field .customer_invoice_id)
-  api 200 '"customer invoice \(.document_number) to \(.customer_number) \(.customer_name): gross \(.gross_amount.amount) \(.currency)"' getCustomerInvoice -p "id=$invoice"
-  expect "the invoice's customer, its open item's partner" "$(field '"\(.customer_name) \(.gross_amount.amount)"')" "Northwind Holdings 299.25"
+  api 200 '"customer invoice \(.document_number) to \(.customer_number) \(.customer_name), sold to \(.sold_to_name): gross \(.gross_amount.amount) \(.currency)"' getCustomerInvoice -p "id=$invoice"
+  expect "the invoice's customer, its open item's partner, and the party sold to" "$(field '"\(.customer_name) \(.gross_amount.amount), sold to \(.sold_to_name)"')" \
+    "Northwind Holdings 299.25, sold to Northwind Logistics"
   say "The open item is the payer's; the subsidiary's exposure is as it was:"
   api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
   expect "the payer's exposure: the open item" "$(field '"\(.open_items.amount) \(.open_order_count) \(.exposure.amount)"')" "299.25 0 299.25"

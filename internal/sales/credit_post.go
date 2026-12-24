@@ -182,14 +182,9 @@ func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoReque
 			Net: receivables.Amount{Value: it.Net.Plain(r.Exponent), Currency: r.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction,
 			ItemKey: it.ItemKey}
 	}
-	if b != nil && r.Kind == CreditRequest {
-		taxes, err := e.creditTax(ctx, tx, r, *b)
-		if err != nil {
+	if b != nil {
+		if err := e.againstInvoice(ctx, tx, r, *b, &in); err != nil {
 			return receivables.Invoice{}, err
-		}
-		in.ReferenceInvoiceID = b.InvoiceID
-		for i := range in.Items {
-			in.Items[i].Tax = &taxes[i]
 		}
 	}
 	memo := strings.ReplaceAll(in.Kind, "_", " ")
@@ -211,6 +206,32 @@ func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoReque
 // memo (V302).
 var memoKinds = map[string]string{CreditRequest: receivables.KindCreditMemo, DebitRequest: receivables.KindDebitMemo}
 
+// againstInvoice gives the memo of a request against a billing document
+// the parties of the invoice it corrects, its customer, whose open item it
+// is, and its sold-to party, rather than the document's stored payer, which
+// an invoice posted during a rolling deploy did not follow (ADR-0067 As
+// built V251 billing); a credit memo names the invoice and the share of its
+// tax each item gives back (creditTax).
+func (e *Endpoints) againstInvoice(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b BillingDocument, in *receivables.Input) error {
+	invoice, err := e.Invoices.Invoice(ctx, *b.InvoiceID) // a posted billing document names its invoice (billing_document_posted)
+	if err != nil {
+		return fmt.Errorf("sales: customer invoice of billing document %s: %w", b.DocumentNumber, err)
+	}
+	in.CustomerID, in.SoldToID = invoice.CustomerID, invoice.SoldToID
+	if r.Kind != CreditRequest {
+		return nil
+	}
+	taxes, err := creditTax(ctx, tx, r, b, invoice)
+	if err != nil {
+		return err
+	}
+	in.ReferenceInvoiceID = b.InvoiceID
+	for i := range in.Items {
+		in.Items[i].Tax = &taxes[i]
+	}
+	return nil
+}
+
 // creditTax is the tax each item of the request gives back, in item
 // order: of its billing item, the share of the tax the invoice's item
 // bore that the net amounts posted so far, this item's included, are of
@@ -220,11 +241,7 @@ var memoKinds = map[string]string{CreditRequest: receivables.KindCreditMemo, Deb
 // 2026-11-12: what was billed is what is credited). The invoice's items
 // are the billing document's one for one (T79b). The sales order's row
 // lock is held, under which the requests of its billing documents post.
-func (e *Endpoints) creditTax(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b BillingDocument) ([]money.Minor, error) {
-	invoice, err := e.Invoices.Invoice(ctx, *b.InvoiceID) // a posted billing document names its invoice (billing_document_posted)
-	if err != nil {
-		return nil, fmt.Errorf("sales: customer invoice of billing document %s: %w", b.DocumentNumber, err)
-	}
+func creditTax(ctx context.Context, tx pgx.Tx, r CreditMemoRequest, b BillingDocument, invoice receivables.Invoice) ([]money.Minor, error) {
 	earlier, err := creditedNets(ctx, tx, b.ID)
 	if err != nil {
 		return nil, err
