@@ -28406,7 +28406,8 @@ step_credit_loss() {
 # the payer's. Ruth bills it: the billing document is addressed to
 # Northwind Traders and posted to Northwind Holdings, whose open item it
 # is, the subsidiary owing nothing and its exposure unchanged. Cancelled,
-# its credit memo goes to the payer too, which then owes nothing again.
+# its credit memo goes to the payer too, the order its open order again
+# until Sally cancels it.
 step_bill_to_payer() {
   heading "Step 215 — Bill-to party and payer on billing: Northwind Logistics' order addressed to Northwind Traders and paid by Northwind Holdings; the open item and the credit exposure the payer's, the ordering customer's unchanged; the cancellation's credit memo the payer's"
   local sub=$NORTHWIND_LOGISTICS customer=$CUSTOMER holdings sales order doc invoice tag exposure before
@@ -28464,8 +28465,16 @@ step_bill_to_payer() {
   api 200 '"customer \(.kind) \(.document_number) to \(.customer_name): gross \(.gross_amount.amount) \(.currency)"' \
     getCustomerInvoice -p "id=$(field .cancellation.customer_invoice_id)"
   expect "the credit memo's customer" "$(field '"\(.kind) \(.customer_name)"')" "credit_memo Northwind Holdings"
+  say "The open item is cleared; the order, billable again, is the payer's open order once more:"
   api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
-  expect "the payer's exposure once cancelled" "$(field .exposure.amount)" "0.00"
+  expect "the payer's exposure once cancelled" "$(field '"\(.open_items.amount) \(.open_order_count) \(.open_orders.amount)"')" "0.00 1 299.25"
+  as sally
+  say "Sally cancels the order, which the project's order replaces; the payer then owes and has on order nothing:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): \(.status)"' cancelSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Replaced by the project order"}'
+  as ruth
+  api 200 "$exposure" getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$holdings"
+  expect "the payer's exposure once the order is cancelled" "$(field .exposure.amount)" "0.00"
   passed
 }
 
