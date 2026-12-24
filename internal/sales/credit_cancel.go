@@ -131,7 +131,8 @@ func (e *Endpoints) takeBack(ctx context.Context, r CreditMemoRequest, in Credit
 		return receivables.Invoice{}, CreditCancellation{}, err
 	}
 	// A posted request names its credit memo (credit_memo_request_posted), entered from the request. It is
-	// locked before deciding by whether it was issued: an e-invoice rendered of it meanwhile waits (Sale's share lock).
+	// locked before deciding by whether it was issued: an e-invoice rendered of it meanwhile waits (receivables.HoldInvoice's
+	// share lock, taken by einvoicing's stillPosted).
 	memo, err := e.Invoices.LockedInvoice(ctx, *r.InvoiceID)
 	if err != nil {
 		return receivables.Invoice{}, CreditCancellation{}, fmt.Errorf("sales: credit memo %s of credit memo request %s: %w", *r.InvoiceNumber, r.DocumentNumber, err)

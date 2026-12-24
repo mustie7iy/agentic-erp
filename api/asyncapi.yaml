@@ -5990,7 +5990,7 @@ components:
     CreditMemoRequestCancelled:
       name: CreditMemoRequestCancelled
       title: Credit memo request cancelled
-      summary: A posted credit memo request was cancelled and its credit memo reversed.
+      summary: A posted credit memo request was cancelled and its credit taken back.
       description: |
         Emitted when a posted credit memo request is cancelled (V307;
         ADR-0067, As built V307): its customer credit memo was reversed in
@@ -6001,8 +6001,9 @@ components:
         the customer by id and number, never by name, the billing document
         and the sales order when the request is against one (null on a
         request without one, V303), the returns order when the request is
-        for one, the credit memo, its journal entry and the reversal's entry by id and
-        number, and the date the reversal posted on. Under the company's
+        for one, the credit memo, its journal entry and the entry that took
+        the credit back by id and number, and the date that entry posted on.
+        Under the company's
         memo rules (V307b) a tax credit note issued or reported is kept and
         an additional tax invoice gives its tax back instead
         (`cancellation_document` `tax_invoice`, naming that document; its
@@ -8261,14 +8262,14 @@ components:
         net_amount: {$ref: '#/components/schemas/Money', description: "The request's net value, the credit memo's net amount, taken back."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's output tax, positive, taken back."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's gross amount, positive: what the customer's open items rose by."}
-        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer credit memo reversed: `receivables.customer_invoice.id`.'}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer credit memo taken back, by its reversal or an additional tax invoice naming it (V307b): `receivables.customer_invoice.id`.'}
         customer_invoice_number: {type: string, description: "The credit memo's document number."}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The journal entry the credit memo posted.'}
         journal_entry_year: {type: integer, description: "That entry's fiscal year."}
         journal_entry_number: {type: string, description: "That entry's document number."}
         reversal_journal_entry_id: {$ref: '#/components/schemas/Uuid', description: "The journal entry that took the credit back: the reversal's, or the additional tax invoice's (V307b)."}
-        reversal_journal_entry_year: {type: integer, description: "The reversal's fiscal year."}
-        reversal_journal_entry_number: {type: string, description: "The reversal's document number."}
+        reversal_journal_entry_year: {type: integer, description: "That entry's fiscal year."}
+        reversal_journal_entry_number: {type: string, description: "That entry's document number."}
         cancellation_document: {type: string, x-extensible-enum: [reversal, tax_invoice], description: "How the credit was taken back (V307b): `reversal`, the credit memo reversed (`reversal_journal_entry_id` the reversal); `tax_invoice`, by the company's memo rules a tax credit note issued or reported kept and an additional tax invoice giving its tax back (`reversal_journal_entry_id` that invoice's entry). Open enumeration: consumers must accept values not listed here."}
         cancellation_invoice_id: {type: [string, 'null'], format: uuid, description: 'The additional tax invoice, a customer debit memo naming the credit memo: `receivables.customer_invoice.id`; null for a reversal.'}
         cancellation_invoice_number: {type: [string, 'null'], description: "That document's number; null for a reversal."}

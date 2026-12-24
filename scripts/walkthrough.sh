@@ -26612,9 +26612,11 @@ step_goodwill_without_tax() {
 # issued as an additional tax invoice, a PINT AE 380 citing that invoice.
 step_debit_memo_tax_invoice() {
   heading "Step 218 — A UAE price increase charged at the original supply's rate as an additional tax invoice citing the invoice"
-  local customer doc request tag memo invoice supplied rendered day
+  local ae customer doc request tag memo invoice supplied rendered day
   day=$(ZONE=Asia/Dubai company_day) # the UAE company's date today, which the debit takes
   as ruth
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
   QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose" -p role=customer
   customer=$(field '.items[0].id')
   QUIET=1 api 200 '' listBillingDocuments -p "customer_id=$customer" -p status=posted
@@ -26645,6 +26647,10 @@ step_debit_memo_tax_invoice() {
   rendered=$(field .id)
   api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-debit.xml"
   grep -qF "<cbc:ID>$invoice</cbc:ID>" "$WORK/einvoice-debit.xml" || fail "the additional tax invoice's e-invoice does not cite $invoice"
+  say "Not transmitted yet, it is on the worklist of documents to transmit within 14 business days:"
+  api 200 '.items[] | select(.customer_invoice_id == "'"$memo"'") | "  \(.customer_invoice_number) \(.kind): issued \(.issue_date), deadline \(.deadline)"' \
+    listEInvoiceTransmissionDeadlines -p "legal_entity_id=$ae" -p "key_date=$day" -p page_size=100
+  expect "the additional tax invoice on the worklist" "$(field '[.items[] | select(.customer_invoice_id == "'"$memo"'") | .kind] | join(",")')" debit_memo
   passed
 }
 

@@ -10216,10 +10216,11 @@ func (UnimplementedHandler) ListDunningRuns(ctx context.Context, params ListDunn
 
 // ListEInvoiceTransmissionDeadlines implements listEInvoiceTransmissionDeadlines operation.
 //
-// The worklist of a UAE company's posted customer invoices and credit memos whose e-invoice is not yet
-// transmitted (ADR-0061 §9, As built E3; the mandate's 14 business days to issue and transmit an
-// e-invoice from the transaction date, coordinator plan default 9): every one issued from
-// `issued_from` through `key_date` whose e-invoice is not rendered, invalid, or rendered and not
+// The worklist of a UAE company's posted customer invoices, credit memos and additional tax invoices
+// (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As built V307b) whose
+// e-invoice is not yet transmitted (ADR-0061 §9, As built E3; the mandate's 14 business days to issue
+// and transmit an e-invoice from the transaction date, coordinator plan default 9): every one issued
+// from `issued_from` through `key_date` whose e-invoice is not rendered, invalid, or rendered and not
 // `completed` at the provider, each with its deadline, the 14th business day of the company's calendar
 // after its issue date (its weekend and holidays, ADR-0058 §3: in the UAE Saturday and Sunday unless
 // the calendar names others), and whether it is overdue on the key date (the deadline before it) with
@@ -12521,8 +12522,11 @@ func (UnimplementedHandler) PostCreditLossRun(ctx context.Context, params PostCr
 // names its invoice, takes its tax at `tax_rate_date` and records its tax dates, refused when dated
 // before the supply it corrects (422 `sales.debit_before_supply` naming `posting_date`); a linked
 // debit or a credit without tax taxed in a jurisdiction the rules leave to a person is refused (409
-// `sales.memo_tax_manual_review`). Posting takes the billing clerk's permission, `sales.billing.post`;
-// no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+// `sales.memo_tax_manual_review`). A request that chose whether its credit takes its tax
+// (`credit_tax`) is refused when the company's memo rules no longer leave that optional, a later pack
+// version having changed them since it was entered (409 `sales.credit_tax_not_optional`; reject it and
+// enter it again). Posting takes the billing clerk's permission, `sales.billing.post`; no permission
+// of accounts receivable is needed. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:post
 func (UnimplementedHandler) PostCreditMemoRequest(ctx context.Context, req OptCreditMemoRequestPost, params PostCreditMemoRequestParams) (r PostCreditMemoRequestRes, _ error) {

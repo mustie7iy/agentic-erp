@@ -148,8 +148,8 @@ type Buyer struct {
 // request's transaction: Sale a customer document of a company the
 // caller may act in (found false otherwise), Seller its company on the
 // day, Buyer its customer on the day (found false for none), Customers
-// customers' numbers and names by id, Issued a company's posted invoices
-// and credit memos dated in a period, and its received advances where
+// customers' numbers and names by id, Issued a company's posted invoices,
+// credit memos and additional tax invoices (V307b) dated in a period, and its received advances where
 // its rule issues them a tax invoice (the worklist of documents not
 // transmitted, As built E3, A005), Hold a customer invoice's or credit
 // memo's status held FOR SHARE to the end of the transaction

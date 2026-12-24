@@ -9,6 +9,24 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 END $$;
+-- check_credit_memo_request_change as 000668 made it.
+CREATE OR REPLACE FUNCTION sales.check_credit_memo_request_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'approved' AND NEW.status = 'posted' THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.status = 'posted' AND NEW.status = 'cancelled'
+      AND (NEW.posting_date, NEW.customer_invoice_id, NEW.customer_invoice_number, NEW.journal_entry_year, NEW.journal_entry_id)
+        IS NOT DISTINCT FROM (OLD.posting_date, OLD.customer_invoice_id, OLD.customer_invoice_number, OLD.journal_entry_year, OLD.journal_entry_id) THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.status <> 'open' OR NEW.status NOT IN ('approved', 'rejected') THEN
+    RAISE EXCEPTION 'credit memo request %: only an open one changes, by being approved or rejected, an approved one by being posted and a posted one by being cancelled', OLD.id
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'credit_memo_request_decided_once';
+  END IF;
+  RETURN NEW;
+END $$;
 REVOKE UPDATE (original_supply_date, tax_rate_date, tax_reporting_period) ON sales.credit_memo_request FROM erp_app;
 ALTER TABLE sales.credit_memo_request
   DROP CONSTRAINT credit_memo_request_tax_dates,

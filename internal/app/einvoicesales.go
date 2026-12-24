@@ -44,8 +44,8 @@ func (einvoiceFinality) Final(ctx context.Context, customerDocument uuid.UUID) (
 // names (the UAE pack's FTA registration, T61g).
 const uaeAuthority = "FTA"
 
-// Issued lists the company's posted invoices and credit memos dated in
-// the period (receivables' published IssuedInvoices) and, where its
+// Issued lists the company's posted invoices, credit memos and
+// additional tax invoices (V307b) dated in the period (receivables' published IssuedInvoices) and, where its
 // down payment rule issues a tax invoice for an advance, its advances
 // received in it (ReceivedAdvances; As built A005), by date.
 func (einvoiceSales) Issued(ctx context.Context, company uuid.UUID, from, to time.Time) ([]einvoicing.Issued, error) {

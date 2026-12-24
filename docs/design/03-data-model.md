@@ -6999,7 +6999,9 @@ erDiagram
   adds `original_supply_date`, `tax_rate_date` and `tax_reporting_period`
   (YYYY-MM), a posted debit memo request's under memo rules, the rate date
   and period together and the original supply never after the rate date
-  (`credit_memo_request_tax_dates`).
+  (`credit_memo_request_tax_dates`); a cancellation keeps these three and
+  `tax_document_deadline` as posted (`credit_memo_request_decided_once`,
+  000680).
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,

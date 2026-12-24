@@ -12,6 +12,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/sales"
 )
 
@@ -106,6 +107,66 @@ func TestCreditTaxChoice(t *testing.T) {
 		body := strings.Replace(byAmount(doc, "Goodwill", "1 5.00"), `"items"`, `"credit_tax": "without_tax", "items"`, 1)
 		m.Problem(422, "sales.credit_tax_not_optional", "POST", creditRequests, body, "")
 	})
+}
+
+// changedRules is the settings port reading company 2000's memo rules
+// changed by the function, as after a later pack version: the document is
+// read afresh and copied, so the stored one is left as it is.
+type changedRules struct {
+	sales.Settings
+	change func(co *config.Company)
+}
+
+func (c changedRules) Document(ctx context.Context) (*config.Config, int32, error) {
+	doc, v, err := c.Settings.Document(ctx)
+	if err != nil || doc == nil {
+		return doc, v, err
+	}
+	cp := *doc
+	cp.Companies = append([]config.Company(nil), doc.Companies...)
+	c.change(cp.Company("2000"))
+	return &cp, v, err
+}
+
+// TestCreditTaxChoiceNoLongerOptional (V303b): a request that chose to
+// credit without tax where the rules left it optional is refused at
+// posting (409 sales.credit_tax_not_optional) when the company's rules
+// no longer leave it optional, whether they make the tax mandatory or are
+// gone; nothing posts.
+func TestCreditTaxChoiceNoLongerOptional(t *testing.T) {
+	e := memoSetupWith(t, func(m *config.MemoTax) {
+		m.PriceReduction, m.CreditNoteDays, m.IncreaseRateDate, m.AdditionalDocument = config.PriceReductionOptional, 0, config.RateDatePaidOrDue, config.AdditionalInvoice
+	})
+	_, doc, _ := e.postedOrder(t, []string{e.item(line{quantity: "3", code: "A1"})}, "1 3 EA")
+	body := strings.Replace(byAmount(doc, "Goodwill", "1 5.00"), `"items"`, `"credit_tax": "without_tax", "items"`, 1)
+	for _, c := range []struct {
+		name   string
+		change func(co *config.Company)
+	}{
+		{"mandatory", func(co *config.Company) {
+			m := *co.TaxSettings.Memos
+			m.PriceReduction = config.PriceReductionMandatory
+			co.TaxSettings.Memos = &m
+		}},
+		{"no rules", func(co *config.Company) { co.TaxSettings.Memos = nil }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			id := uuid.MustParse(e.approvedRequest(t, body)["id"].(string))
+			h := endpoints(t, time.Now())
+			h.Settings = changedRules{h.Settings, c.change}
+			err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+				_, err := h.PostCreditMemoRequest(ctx, gen.OptCreditMemoRequestPost{}, gen.PostCreditMemoRequestParams{ID: id, IfMatch: `"2"`})
+				return err
+			})
+			if p := problem.From(err); p == nil || p.Status != 409 || p.Code != "sales.credit_tax_not_optional" {
+				t.Errorf("got %v, want 409 sales.credit_tax_not_optional", err)
+			}
+			got, _ := e.Must(200, "GET", creditRequests+"/"+id.String(), "", "")
+			if got["status"] != "approved" {
+				t.Errorf("status: got %v, want approved", got["status"])
+			}
+		})
+	}
 }
 
 // TestTaxDocumentDeadline (V303b): under memo rules counting 14 days a

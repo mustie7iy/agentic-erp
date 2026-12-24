@@ -30,7 +30,8 @@ func (s creditScene) memo(kind string, choice, event any) stmt {
 // event, not after its request date; posted, the date its tax document
 // was due by, never before the event; a posted debit memo request its
 // tax dates, the rate date and the period together, the original supply
-// never after the rate date; nothing else names them.
+// never after the rate date; nothing else names them, and a
+// cancellation keeps them and the deadline as posted.
 func TestMemoTaxRules(t *testing.T) {
 	need(t)
 	debit := func(s creditScene, more ...stmt) []stmt {
@@ -80,6 +81,25 @@ func TestMemoTaxRules(t *testing.T) {
 		{"a period of month 13", func(tx pgx.Tx, s creditScene) error {
 			return all(tx, debit(s, step(memoPost, s.request, nil, nil, "2026-03-26", "2026-13"))...)
 		}, "tax_reporting_period_check"},
+		{"a debit cancelled keeping its tax dates", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, debit(s, step(memoPost, s.request, nil, "2026-03-10", "2026-03-10", "2026-03"), step(`UPDATE sales.credit_memo_request SET status = 'cancelled', cancellation_reason = 'x', cancellation_date = '2026-03-27', reversal_entry_year = 2026,
+				reversal_entry_id = gen_random_uuid(), version = version + 1, updated_by = tenant_id WHERE id = $1`, s.request))...)
+		}, ""},
+		{"a debit cancelled with its rate date moved", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, debit(s, step(memoPost, s.request, nil, "2026-03-10", "2026-03-10", "2026-03"),
+				step(`UPDATE sales.credit_memo_request SET status = 'cancelled', cancellation_reason = 'x', cancellation_date = '2026-03-27', reversal_entry_year = 2026,
+				reversal_entry_id = gen_random_uuid(), version = version + 1, updated_by = tenant_id, tax_rate_date = '2026-03-26' WHERE id = $1`, s.request))...)
+		}, "only an open one changes"},
+		{"a debit cancelled with its period cleared", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, debit(s, step(memoPost, s.request, nil, nil, "2026-03-26", "2026-03"),
+				step(`UPDATE sales.credit_memo_request SET status = 'cancelled', cancellation_reason = 'x', cancellation_date = '2026-03-27', reversal_entry_year = 2026,
+				reversal_entry_id = gen_random_uuid(), version = version + 1, updated_by = tenant_id, tax_rate_date = NULL, tax_reporting_period = NULL WHERE id = $1`, s.request))...)
+		}, "only an open one changes"},
+		{"a credit cancelled with its deadline moved", func(tx pgx.Tx, s creditScene) error {
+			return all(tx, s.received(s.memo("credit_memo", nil, "2026-03-20"), s.amount(s.request, 1, 1, 60), step(creditDecision, s.request, "approved", nil),
+				step(memoPost, s.request, "2026-04-03", nil, nil, nil), step(`UPDATE sales.credit_memo_request SET status = 'cancelled', cancellation_reason = 'x', cancellation_date = '2026-03-27', reversal_entry_year = 2026,
+				reversal_entry_id = gen_random_uuid(), version = version + 1, updated_by = tenant_id, tax_document_deadline = '2026-04-10' WHERE id = $1`, s.request))...)
+		}, "only an open one changes"},
 		{"a credit's tax dates", func(tx pgx.Tx, s creditScene) error {
 			return all(tx, s.posted(step(`UPDATE sales.credit_memo_request SET tax_rate_date = '2026-03-26', tax_reporting_period = '2026-03' WHERE id = $1`,
 				s.request))...)

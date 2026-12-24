@@ -204,6 +204,9 @@ func (e *Endpoints) creditMemo(ctx context.Context, tx pgx.Tx, r CreditMemoReque
 			Net: receivables.Amount{Value: it.Net.Plain(r.Exponent), Currency: r.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction,
 			ItemKey: it.ItemKey}
 	}
+	if err := choiceStands(rules, r); err != nil {
+		return receivables.Invoice{}, err
+	}
 	if b != nil && r.Kind == CreditRequest {
 		taxes, err := e.creditTax(ctx, tx, r, *b)
 		if err != nil {

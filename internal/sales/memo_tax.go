@@ -322,6 +322,20 @@ func (e *Endpoints) debitLinked(ctx context.Context, rules *config.MemoTax, r Cr
 	return nil
 }
 
+// choiceStands refuses a posting of a request whose tax choice the
+// company's memo rules no longer leave optional, a later pack version
+// having changed them since the request was entered (409
+// sales.credit_tax_not_optional): the choice is read where the rules
+// allow it, at entry (requestRules) and at posting, never applied under
+// rules that forbid it (V303b).
+func choiceStands(rules *config.MemoTax, r CreditMemoRequest) error {
+	if r.CreditTax == nil || (rules != nil && rules.PriceReduction == config.PriceReductionOptional) {
+		return nil
+	}
+	return problem.Conflict("sales.credit_tax_not_optional", "Credit memo request "+r.DocumentNumber+" chose whether its credit takes its tax, which "+
+		"the company's memo rules no longer leave optional: reject it and enter it again.")
+}
+
 // reviewItems refuses a posting the memo rules decide (a linked debit, a
 // credit choosing its tax) whose request item is taxed in a jurisdiction
 // the rules leave to a person (manualReview), on the date its codes are

@@ -98,35 +98,25 @@ func TestInvoiceLocks(t *testing.T) {
 	e := setup(t)
 	h := endpoints(t)
 	v := e.linked(t, receivables.KindCreditMemo, nil)
-	for name, read := range map[string]func(ctx context.Context) (receivables.Invoice, error){
-		"for update": func(ctx context.Context) (receivables.Invoice, error) { return h.LockedInvoice(ctx, v.ID) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
-				got, err := read(ctx)
-				if err != nil {
-					return err
-				}
-				if got.ID != v.ID {
-					t.Errorf("read: got %s, want %s", got.ID, v.ID)
-				}
-				var n int
-				err = pgtest.Admin(t).QueryRow(context.Background(), `SELECT 1 FROM receivables.customer_invoice WHERE id = $1 FOR UPDATE NOWAIT`, v.ID).Scan(&n)
-				var pg *pgconn.PgError
-				if !errors.As(err, &pg) || pg.Code != "55P03" {
-					t.Errorf("another transaction's lock: got %v, want lock_not_available", err)
-				}
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-	for name, read := range map[string]func(ctx context.Context) (receivables.Invoice, error){
-		"for update": func(ctx context.Context) (receivables.Invoice, error) { return h.LockedInvoice(ctx, v.ID) },
-	} {
-		if _, err := read(context.Background()); err == nil {
-			t.Errorf("%s outside a unit of work: got nil error, want an error", name)
+	if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+		got, err := h.LockedInvoice(ctx, v.ID)
+		if err != nil {
+			return err
 		}
+		if got.ID != v.ID {
+			t.Errorf("read: got %s, want %s", got.ID, v.ID)
+		}
+		var n int
+		err = pgtest.Admin(t).QueryRow(context.Background(), `SELECT 1 FROM receivables.customer_invoice WHERE id = $1 FOR UPDATE NOWAIT`, v.ID).Scan(&n)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "55P03" {
+			t.Errorf("another transaction's lock: got %v, want lock_not_available", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.LockedInvoice(context.Background(), v.ID); err == nil {
+		t.Error("outside a unit of work: got nil error, want an error")
 	}
 }

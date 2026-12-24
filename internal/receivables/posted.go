@@ -26,11 +26,14 @@ type Issued struct {
 	Gross       money.Minor
 }
 
-// IssuedInvoices lists a company's posted customer invoices and credit
-// memos dated from through to, in the request's transaction, by date and
-// id: the documents the einvoicing context's worklist of e-invoices not
-// transmitted reads (ADR-0061 As built E3). A reversed document and a
-// debit memo are not listed. The caller applies company access.
+// IssuedInvoices lists a company's posted customer invoices, credit memos
+// and additional tax invoices (a debit memo naming the document it
+// corrects and bearing tax, which e-invoicing renders as a tax invoice:
+// ADR-0061 As built V307b) dated from through to, in the request's
+// transaction, by date and id: the documents the einvoicing context's
+// worklist of e-invoices not transmitted reads (ADR-0061 As built E3). A
+// reversed document and any other debit memo are not listed. The caller
+// applies company access.
 func IssuedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Time) ([]Issued, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -38,7 +41,8 @@ func IssuedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Ti
 	}
 	rows, _ := tx.Query(ctx, `SELECT i.id, i.document_number, i.kind, i.invoice_date, i.customer_id, i.currency, c.exponent, i.gross_amount
 		FROM receivables.customer_invoice i JOIN ref.currency c ON c.code = i.currency
-		WHERE i.legal_entity_id = $1 AND i.status = 'posted' AND i.kind IN ('invoice', 'credit_memo') AND i.invoice_date BETWEEN $2 AND $3
+		WHERE i.legal_entity_id = $1 AND i.status = 'posted' AND (i.kind IN ('invoice', 'credit_memo')
+			OR (i.kind = 'debit_memo' AND i.reference_invoice_id IS NOT NULL AND i.tax_amount <> 0)) AND i.invoice_date BETWEEN $2 AND $3
 		ORDER BY i.invoice_date, i.id`, legalEntity, from, to)
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Issued, error) {
 		var v Issued

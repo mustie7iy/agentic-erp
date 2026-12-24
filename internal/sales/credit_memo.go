@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
@@ -276,19 +277,8 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
-	le, _, err := e.LegalEntities.Entity(ctx, b.LegalEntityID) // a stored document's legal entity exists
+	le, day, err := e.billedDay(ctx, b, in)
 	if err != nil {
-		return CreditMemoRequest{}, fmt.Errorf("sales: company of billing document %s: %w", b.ID, err)
-	}
-	day, err := e.today(ctx, le.Code)
-	if err != nil {
-		return CreditMemoRequest{}, err
-	}
-	rules, _, err := e.memoRules(ctx, le.ID)
-	if err != nil {
-		return CreditMemoRequest{}, err
-	}
-	if err := requestRules(rules, in, day.Date); err != nil {
 		return CreditMemoRequest{}, err
 	}
 	number, err := e.number(ctx, le.ID, MemoRequestRange, day.Date)
@@ -305,6 +295,25 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 		return CreditMemoRequest{}, err
 	}
 	return r, recordCredit(ctx, "sales.credit_memo_request.create", r, le, names[b.CustomerID].Number, nil)
+}
+
+// billedDay is the company of a request against the billing document and
+// the company's date today, the request's date, once the company's memo
+// rules accept what the request names (requestRules).
+func (e *Endpoints) billedDay(ctx context.Context, b BillingDocument, in CreditInput) (tenancy.Entity, config.CompanyDay, error) {
+	le, _, err := e.LegalEntities.Entity(ctx, b.LegalEntityID) // a stored document's legal entity exists
+	if err != nil {
+		return tenancy.Entity{}, config.CompanyDay{}, fmt.Errorf("sales: company of billing document %s: %w", b.ID, err)
+	}
+	day, err := e.today(ctx, le.Code)
+	if err != nil {
+		return tenancy.Entity{}, config.CompanyDay{}, err
+	}
+	rules, _, err := e.memoRules(ctx, le.ID)
+	if err != nil {
+		return tenancy.Entity{}, config.CompanyDay{}, err
+	}
+	return le, day, requestRules(rules, in, day.Date)
 }
 
 // creditBasis refuses a request that names what only the other kind of

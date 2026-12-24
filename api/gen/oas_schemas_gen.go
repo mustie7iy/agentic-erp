@@ -45834,11 +45834,13 @@ type CreditMemoRequest struct {
 	JournalEntryNumber OptString `json:"journal_entry_number"`
 	// Why the posted request was cancelled (V307). Absent unless it is `cancelled`.
 	CancellationReason OptString `json:"cancellation_reason"`
-	// The date the reversal of its credit memo posted on: the date the credit is taken back. Absent unless
-	// it is `cancelled`.
+	// The date the credit is taken back: the date the reversal of its credit memo posted on, or, where
+	// memo rules gave the tax back by an additional tax invoice instead (V307b), that invoice's date.
+	// Absent unless it is `cancelled`.
 	CancellationDate OptDate `json:"cancellation_date"`
-	// The journal entry that reversed its credit memo's entry (`GET /v1/journal-entries/{id}`). Absent
-	// unless it is `cancelled`.
+	// The journal entry that took the credit back (`GET /v1/journal-entries/{id}`): the reversal of its
+	// credit memo's entry, or the additional tax invoice's entry where memo rules gave the tax back by one
+	// (V307b; `cancellation_document`). Absent unless it is `cancelled`.
 	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
 	// That entry's fiscal year. Absent unless it is `cancelled`.
 	ReversalJournalEntryYear OptInt32 `json:"reversal_journal_entry_year"`
@@ -45873,7 +45875,8 @@ type CreditMemoRequest struct {
 	// A debit memo request posted under memo rules (V302b): its debit memo's date, the posting date.
 	DocumentDate OptDate `json:"document_date"`
 	// A debit memo request posted under memo rules (V302b): the month of its document date, whose tax
-	// return reports its tax, separate from the rate date.
+	// return reports its tax (a company filing quarterly reports it in the return of the quarter holding
+	// that month), separate from the rate date.
 	TaxReportingPeriod OptString `json:"tax_reporting_period"`
 	// How the credit was taken back (V307b): `reversal`, its credit memo reversed
 	// (`reversal_journal_entry_id` the reversal's entry); `tax_invoice`, by the company's memo rules a tax
@@ -60784,13 +60787,14 @@ func (s *EInvoice) SetVersion(val int32) {
 // A posted customer document whose e-invoice is not yet transmitted, with its deadline.
 // Ref: #/components/schemas/EInvoiceDeadline
 type EInvoiceDeadline struct {
-	// The customer invoice or credit memo (`getCustomerInvoice`), or, of kind down_payment, the customer
-	// down payment (`getCustomerDownPayment`; ADR-0061 As built A005).
+	// The customer invoice, credit memo or additional tax invoice (`getCustomerInvoice`), or, of kind
+	// down_payment, the customer down payment (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID     uuid.UUID `json:"customer_invoice_id"`
 	CustomerInvoiceNumber string    `json:"customer_invoice_number"`
-	// Invoice, credit_memo, or down_payment: a customer's advance received, listed by its receipt's date
-	// where the company's down payment rule issues it a tax invoice (ADR-0061 As built A005). Open
-	// enumeration.
+	// Invoice, credit_memo, debit_memo: an additional tax invoice, a debit memo naming the document it
+	// corrects and bearing VAT (ADR-0061 As built V307b), or down_payment: a customer's advance received,
+	// listed by its receipt's date where the company's down payment rule issues it a tax invoice (ADR-0061
+	// As built A005). Open enumeration.
 	Kind string `json:"kind"`
 	// Its invoice date, the transaction date its deadline counts from.
 	IssueDate time.Time `json:"issue_date"`
