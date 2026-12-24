@@ -26367,30 +26367,51 @@ step_credit_memo_request_cancel() {
   passed
 }
 
-# step_credit_memo_request_goodwill is V303 (ADR-0067 As built V303): a
-# credit memo request without a billing document. Sally asks a goodwill
-# credit for Northwind that no billing item names, with its own
-# description, revenue account and GST code; Carla approves it and Ruth
-# posts it: the credit memo names no invoice and receivables calculates
-# its GST; the customer's open items gain the credit; a request mixing
-# the two kinds is refused naming the field; the request is cancelled as
-# one against a billing document is, and the customer owes again what
-# the credit took off.
+# step_credit_memo_request_goodwill is V303 and V303b (ADR-0067 As built
+# V303, V303b; the product owner's direction of 2026-12-23, to be
+# confirmed by the tax adviser): a credit memo request without a billing
+# document, a goodwill credit. Ada applies Canada pack 2026.17 to Maple,
+# unsigned, which brings its memo rules: a goodwill credit naming no
+# invoice has no GST effect. Its 6850 Goodwill and customer relations
+# meets Maple's own 6850 (Customer payment differences, T75f), which is
+# kept, so the goodwill expense key names it. Sally asks a goodwill credit
+# for Northwind that no billing item names; with a GST code it is refused,
+# without one and without an account it takes the goodwill expense
+# account. Carla approves it and Ruth posts it: the credit memo names no
+# invoice and bears no GST; a request mixing the two kinds is refused
+# naming the field; the request is cancelled as one against a billing
+# document is, and the customer owes again what the credit took off.
 step_credit_memo_request_goodwill() {
-  heading "Step 213 — A goodwill credit without a billing document: a credit memo naming no invoice, its GST calculated, cancelled as any request"
-  local customer=$CUSTOMER doc=$BILLING_DOCUMENT request tag memo open sales
+  heading "Step 213 — A goodwill credit without a billing document: Canada pack 2026.17 applied (unsigned); a credit memo naming no invoice, without GST, on the goodwill account, cancelled as any request"
+  local customer=$CUSTOMER doc=$BILLING_DOCUMENT request tag memo open cr item
   [ -n "$customer" ] && [ -n "$doc" ] || fail "step 47's customer and step 64's billing document are not there"
-  sales=$(account 4000)
+  as ada
+  say "Canada 2026.17 carries the memo rules the product owner directed on 2026-12-23 (packs/ca/TAX-PENDING-memos.md), unsigned"
+  say "until the tax adviser confirms them (production refuses it). Ada applies it to $CC:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | "  note \(.path): \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.17\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the memo rules in the proposal" "$(field '.proposed.companies[] | select(.code == "'"$CC"'") | .tax_settings.memos | "\(.price_reduction) \(.increase_rate_date) \(.additional_document) \(.manual_review | join(",")) \(.pending_sign_off)"')" \
+    "optional paid_or_due additional_invoice CA-QC,CA-BC,CA-SK,CA-MB true"
+  expect "Maple's own 6850 kept, named as the goodwill account" \
+    "$(field '"\([.notes[] | select(.path | endswith("chart_of_accounts[6850]"))] | length) \(.proposed.companies[] | select(.code == "'"$CC"'") | .account_determination.goodwill_expense)"')" "1 6850"
+  tax_setting_governed "$cr" "Canada pack 2026.17" "Memo rules as the product owner directed, unsigned"
   as ruth
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
   open=$(field '[.items[] | "\(.journal_entry_id) \(.line_no) \(.amount.amount)"] | sort | join(", ")')
   as sally
-  say "A delivery reached Northwind a week late. Sally asks a goodwill credit of CAD 20.00 that no billing item names:"
-  say "the request names the company, the customer, the currency and, per item, what it is for, its account and its GST code:"
+  say "A delivery reached Northwind a week late. Sally asks a goodwill credit of CAD 20.00 that no billing item names."
+  say "With a GST code it is refused: a credit reducing the price of a supply names its billing document:"
+  item='{"description": "Goodwill for the late delivery", "net_amount": {"amount": "20.00", "currency": "CAD"}'
+  refused 422 sales.goodwill_without_tax createCreditMemoRequest \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"reason\": \"Goodwill: delivery a week late\", \"items\": [${item}, \"tax_code\": \"GO5\"}]}"
+  expect "the field named" "$(field '.errors[0].field')" "items[0].tax_code"
+  say "The request names the company, the customer, the currency and, per item, what it is for; no account, so the goodwill one:"
   api 201 '"credit memo request \(.document_number): \(.status), \(.net_amount.amount) \(.net_amount.currency), billing document \(.billing_document_number // "none")", (.items[] | "  item \(.item_no) \(.description): \(.net_amount.amount) on \(.account_number) \(.tax_code // "-")")' createCreditMemoRequest \
-    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"reason\": \"Goodwill: delivery a week late\", \"items\": [{\"description\": \"Goodwill for the late delivery\", \"account_id\": \"$sales\", \"tax_code\": \"GO5\", \"net_amount\": {\"amount\": \"20.00\", \"currency\": \"CAD\"}}]}"
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"reason\": \"Goodwill: delivery a week late\", \"items\": [${item}}]}"
   request=$(field .id)
-  expect "no billing document, sales order or billed item" "$(field '"\(.billing_document_id // "-") \(.sales_order_id // "-") \(.items[0].billing_item_no // "-")"')" "- - -"
+  expect "no billing document, sales order or billed item; the goodwill account" \
+    "$(field '"\(.billing_document_id // "-") \(.sales_order_id // "-") \(.items[0].billing_item_no // "-") \(.items[0].account_number) \(.items[0].tax_code // "-")"')" "- - - 6850 -"
   say "A request against a billing document names none of the fields of a request without one:"
   refused 422 sales.credit_memo_request_basis createCreditMemoRequest \
     -body "{\"billing_document_id\": \"$doc\", \"customer_id\": \"$customer\", \"reason\": \"Goodwill\", \"items\": [{\"billing_item_no\": 1, \"net_amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}}]}"
@@ -26400,16 +26421,17 @@ step_credit_memo_request_goodwill() {
   QUIET=1 api 200 '' releaseCreditMemoRequest -p "id=$request" -if-match "$ETAG"
   tag=$ETAG
   as ruth
-  say "Ruth posts it: the credit memo names no invoice it credits, and receivables calculates the GST from the code, 5 percent:"
+  say "Ruth posts it: the credit memo names no invoice it credits and bears no GST:"
   api 200 '"credit memo request \(.document_number): \(.status) as \(.customer_invoice_number) on \(.posting_date)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
   tag=$ETAG memo=$(field .customer_invoice_id)
   api 200 '"customer credit memo \(.document_number): \(.status), net \(.net_amount.amount), GST \(.tax_amount.amount), gross \(.gross_amount.amount) \(.gross_amount.currency), invoice credited \(.reference_invoice_number // "none")"' getCustomerInvoice -p "id=$memo"
-  expect "the credit memo" "$(field '"\(.kind) \(.reference_invoice_id // "-") \(.tax_amount.amount) \(.gross_amount.amount)"')" "credit_memo - 1.00 21.00"
+  expect "the credit memo" "$(field '"\(.kind) \(.reference_invoice_id // "-") \(.tax_amount.amount) \(.gross_amount.amount)"')" "credit_memo - 0.00 20.00"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
-  expect "Northwind's open items gain the credit" "$(field '[.items[] | select(.amount.amount == "-21.00")] | length > 0')" true
-  say "The goodwill was given twice; Ruth cancels the request, which reverses its credit memo as any request's (V307):"
-  api 200 '"credit memo request \(.document_number): \(.status) on \(.cancellation_date), reversal entry \(.reversal_journal_entry_number)"' \
+  expect "Northwind's open items gain the credit" "$(field '[.items[] | select(.amount.amount == "-20.00")] | length > 0')" true
+  say "The goodwill was given twice; Ruth cancels the request: the memo bore no GST, so it is reversed as any request's (V307):"
+  api 200 '"credit memo request \(.document_number): \(.status) on \(.cancellation_date) by \(.cancellation_document), reversal entry \(.reversal_journal_entry_number)"' \
     cancelCreditMemoRequest -p "id=$request" -if-match "$tag" -body '{"reason": "Goodwill given twice"}'
+  expect "the request cancelled by a reversal" "$(field .cancellation_document)" reversal
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
   expect "the customer's open items, as before the credit" "$(field '[.items[] | "\(.journal_entry_id) \(.line_no) \(.amount.amount)"] | sort | join(", ")')" "$open"
   passed
@@ -26626,24 +26648,27 @@ step_debit_memo_tax_invoice() {
   passed
 }
 
-# step_debit_memo_request is V302 (ADR-0067 As built V302): a debit memo
-# request. A price on step 64's billing document was corrected upward
-# after billing; Sally asks Northwind to be charged the difference by a
-# credit memo request of the kind debit_memo, which nothing billed
-# limits; Carla approves it and Ruth posts it: a customer debit memo,
-# document type DD, naming no invoice, its GST calculated from the
-# billing item's code; Northwind owes the gross more and the billing
-# item's credited amount does not move. It is never paid out, and
-# cancelled the charge is taken back.
+# step_debit_memo_request is V302 and V302b (ADR-0067 As built V302,
+# V302b; Canada's memo rules, pack 2026.17 applied in step 213, the
+# product owner's direction of 2026-12-23, to be confirmed by the tax
+# adviser): a debit memo request. A price on step 64's billing document
+# was corrected upward after billing; Sally asks Northwind to be charged
+# the difference by a credit memo request of the kind debit_memo, which
+# nothing billed limits; Carla approves it and Ruth posts it: a customer
+# debit memo, document type DD, an additional invoice naming the invoice
+# it corrects, its GST at the rate of its own date (paid or due,
+# whichever is earlier), reported in its month; Northwind owes the gross
+# more and the billing item's credited amount does not move. It is never
+# paid out, and cancelled the charge is taken back.
 step_debit_memo_request() {
-  heading "Step 214 — A debit memo request: a price corrected upward after billing charged as a customer debit memo, its GST calculated"
-  local customer=$CUSTOMER doc=$BILLING_DOCUMENT request tag memo open credited
+  heading "Step 214 — A debit memo request under Canada's memo rules: a price corrected upward after billing charged as an additional invoice naming the invoice, its GST at the rate of its own date"
+  local customer=$CUSTOMER doc=$BILLING_DOCUMENT request tag memo open credited invoice supplied day
   [ -n "$customer" ] && [ -n "$doc" ] || fail "step 47's customer and step 64's billing document are not there"
   as ruth
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200
   open=$(field '[.items[] | "\(.journal_entry_id) \(.line_no) \(.amount.amount)"] | sort | join(", ")')
   QUIET=1 api 200 '' getBillingDocument -p "id=$doc"
-  credited=$(field '.items[0].credited_amount.amount')
+  credited=$(field '.items[0].credited_amount.amount') invoice=$(field .customer_invoice_id) supplied=$(field .posting_date)
   as sally
   say "Northwind agreed after delivery to a higher price for step 64's brackets. Sally asks for the difference, CAD 6.00,"
   say "by a debit memo request against the billing document's first item:"
@@ -26661,11 +26686,15 @@ step_debit_memo_request() {
   QUIET=1 api 200 '' releaseCreditMemoRequest -p "id=$request" -if-match "$ETAG"
   tag=$ETAG
   as ruth
-  say "Ruth posts it: a customer debit memo naming no invoice, its GST calculated from the billing item's code, 5 percent:"
-  api 200 '"\(.kind) request \(.document_number): \(.status) as \(.customer_invoice_number) on \(.posting_date)"' postCreditMemoRequest -p "id=$request" -if-match "$tag"
+  say "Ruth posts it: an additional invoice naming the invoice it corrects, its GST at the billing item's code's rate on its own"
+  say "date, 5 percent; the original supply's date is kept beside it, and its month's return reports it:"
+  api 200 '"\(.kind) request \(.document_number): \(.status) as \(.customer_invoice_number) on \(.posting_date): supplied \(.original_supply_date), rate of \(.tax_rate_date), reported in \(.tax_reporting_period)"' \
+    postCreditMemoRequest -p "id=$request" -if-match "$tag"
+  day=$(field .posting_date)
+  expect "the debit's tax dates" "$(field '"\(.original_supply_date) \(.tax_rate_date) \(.document_date) \(.tax_reporting_period)"')" "$supplied $day $day ${day:0:7}"
   tag=$ETAG memo=$(field .customer_invoice_id)
   api 200 '"customer \(.kind) \(.document_number): \(.status), net \(.net_amount.amount), GST \(.tax_amount.amount), gross \(.gross_amount.amount) \(.gross_amount.currency)"' getCustomerInvoice -p "id=$memo"
-  expect "the debit memo" "$(field '"\(.kind) \(.reference_invoice_id // "-") \(.tax_amount.amount) \(.gross_amount.amount)"')" "debit_memo - 0.30 6.30"
+  expect "the debit memo" "$(field '"\(.kind) \(.reference_invoice_id // "-") \(.tax_amount.amount) \(.gross_amount.amount)"')" "debit_memo $invoice 0.30 6.30"
   QUIET=1 api 200 '' getJournalEntry -p "id=$(field .journal_entry_id)"
   expect "its entry's document type" "$(field .document_type)" DD
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer" -p page_size=200

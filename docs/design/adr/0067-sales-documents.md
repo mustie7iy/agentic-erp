@@ -3926,9 +3926,11 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   `db/receivables_test.go`'s `TestCustomerMemoReversal`.
 - Tax: the reversal takes back the output tax the credit memo gave back,
   on the memo's own tax date, as every memo reversal does; no tax document
-  of its own is issued. Whether a cancelled tax credit note needs a
-  document of its own (for example a UAE tax credit note's cancellation,
-  or its e-invoice) is a question for the tax specialist, not built.
+  of its own is issued. The product owner answered on 2026-12-23 (to be
+  confirmed by the tax adviser) that a tax credit note issued or reported
+  is kept and an additional tax invoice gives its tax back: built as
+  V307b, under a company's memo rules (UAE 2026.18, Canada 2026.17). A
+  company whose pack version carries no memo rules is cancelled as here.
 - Tests: sales' `TestCreditMemoRequestCancelled`,
   `TestCreditMemoRequestCancelRefusals`, `TestCreditMemoRequestCancelInClosedPeriod`,
   `TestCancelledCreditFreesItsDocument`, `TestCreditMemoRequestCancelsRacing`,
@@ -3996,11 +3998,13 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   billed amounts and received quantities only of a billing request. The
   down is refused while a request without a billing document exists.
   Schema tests `db/sales_credit_free_test.go`.
-- Tax: nothing new; the credit memo's tax is the code's, as for a credit
-  memo a person enters. Whether a goodwill credit naming no invoice
-  may reduce output tax, and whether it needs a tax credit note naming
-  the supply it corrects, are questions for the tax specialist, not
-  built.
+- Tax: without memo rules the credit memo's tax is the code's, as for a
+  credit memo a person enters. The product owner answered on 2026-12-23
+  (to be confirmed by the tax adviser) that a goodwill credit naming no
+  invoice has no tax effect: built as V303b, under a company's memo rules
+  (UAE 2026.18, Canada 2026.17), where a tax code is refused and the
+  goodwill expense account is the default. Walkthrough step 213 runs under
+  Canada 2026.17's rules.
 - Tests: sales' `TestCreditMemoRequestWithoutBillingDocument`,
   `TestCreditMemoRequestKinds`, `TestCreditMemoRequestWithoutBillingDocumentFailures`.
   Walkthrough step 213 (`step_credit_memo_request_goodwill`).
@@ -4029,12 +4033,13 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   DD, T75j), naming no invoice, which receivables refuses on a debit memo;
   its tax is calculated from each item's code, the billing item's or its
   own, at its rate on the memo's date, and the customer's payment term
-  applies, as for a debit memo a person enters (T75j): the behaviour
-  already settled for a customer debit memo, applied unchanged. No new
-  tax rule is made here; whether an upward price correction instead
-  takes the rate of the supply it corrects (the original invoice's tax
-  date) is a question for the tax specialist. The customer's open item
-  is a debit.
+  applies, as for a debit memo a person enters (T75j), where the
+  company's pack version carries no memo rules. The product owner
+  answered on 2026-12-23 (to be confirmed by the tax adviser) which date
+  sets an upward correction's rate and that it is an additional (tax)
+  invoice naming the original: built as V302b, under a company's memo
+  rules (UAE 2026.18, Canada 2026.17). The customer's open item is a
+  debit.
 - Cancelling (V307) reverses the debit memo as it does a credit memo, the
   reversal's own rules unchanged; receivables names a debit memo entered
   from a sales request by that request in its refusal (`sourceOf`, the
@@ -4052,10 +4057,10 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   CreditMemoRequestPosted `.v2` (V303, not yet released) and on
   CreditMemoRequestCancelled, optional on the `.v1`s, which are published
   for credit memo requests against a billing document alone.
-- Tax: nothing new is decided. Questions for the tax specialist (UAE:
-  Musto), not built: the rate date of an upward correction (above);
-  whether a UAE debit memo needs a tax document of its own (a tax invoice
-  for the additional consideration) and its e-invoice.
+- Tax: nothing new is decided here; the product owner's answers of
+  2026-12-23 on the rate date of an upward correction and on a UAE debit
+  memo's tax invoice and e-invoice are built as V302b (unsigned).
+  Walkthrough step 214 runs under Canada 2026.17's rules.
 - Migration 000672 (expand): `kind`, `credit_memo` by default, with
   `credit_memo_request_kind` and `credit_memo_request_debit` NOT VALID,
   validated by 000673, and the item trigger counting credit memo requests
@@ -4366,8 +4371,11 @@ company's tax settings carry memo rules (`tax_settings.memos`, V307b).
   tests `TestMemoTaxRules`, `TestMemoTaxRevert`.
 - Tests: sales' `TestGoodwillCreditUnderMemoRules`, `TestCreditTaxChoice`,
   `TestTaxDocumentDeadline`, `TestGoodwillAccountMissing`; config's
-  `TestMemoTax`; countrypack's `TestMemoPacks`. Walkthrough step 217
-  (`step_goodwill_without_tax`).
+  `TestMemoTax`; countrypack's `TestMemoPacks`. Walkthrough steps 217
+  (`step_goodwill_without_tax`, UAE) and 213
+  (`step_credit_memo_request_goodwill`, Canada 2026.17 applied there; its
+  6850 meets the walkthrough company's own 6850, which is kept, with a
+  note, and named as the goodwill expense account).
 
 ### As built V302b: a debit memo's tax dates and the UAE additional tax invoice (migrations 000680, 000681; po:2026-12-23)
 
@@ -4412,8 +4420,9 @@ adviser; unsigned, as V303b.
   refused while a request names them (`TestMemoTaxRules`,
   `TestMemoTaxRevert`).
 - Tests: sales' `TestDebitTaxDates`; einvoicing's
-  `TestRenderAdditionalTaxInvoice`. Walkthrough step 218
-  (`step_debit_memo_tax_invoice`).
+  `TestRenderAdditionalTaxInvoice`. Walkthrough steps 218
+  (`step_debit_memo_tax_invoice`, UAE) and 214 (`step_debit_memo_request`,
+  Canada: the rate of the debit's own date, the invoice named).
 
 ### As built: no agent touches memos (po:2026-12-23)
 

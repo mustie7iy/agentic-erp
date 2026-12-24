@@ -2715,17 +2715,22 @@ func (UnimplementedHandler) CreateCreditLossRun(ctx context.Context, req *Credit
 // `description`, `account_id`, `tax_code` and `tax_jurisdiction`: each the other kind's is refused
 // naming the field (422 `sales.credit_memo_request_basis`), as is an item without `billing_item_no`
 // against a billing document or without `description` or `account_id` without one (422
-// `request.validation_failed`). No billed amount limits it: its approval does. Amounts are net: the
-// tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
-// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
-// and published as CreditMemoRequestChanged. With `kind` `debit_memo` the request is a debit memo
-// request (V302), which charges the customer more, for a price corrected upward after billing: by
-// amount with a reason, against a posted billing document's items or, as above, without one; never for
-// a returns order (422 `sales.credit_memo_request_basis` naming `returns_order_id`), and held to no
-// billed amount, its approval being its limit; a billing item's `credited_amount` and what its credit
-// memo requests may still ask for do not count it. A `kind` that is neither is refused (422
-// `sales.unknown_kind`). A retry with the same `Idempotency-Key` answers the request created.
-// Human-only (`x-agent: false`).
+// `request.validation_failed`). No billed amount limits it: its approval does. Under the company's
+// memo rules (its country pack's `tax_settings.memos`, V303b: UAE 2026.18 and Canada 2026.17,
+// unsigned; the product owner's direction of 2026-12-23, to be confirmed by the tax adviser) such a
+// goodwill credit bears no tax: an item naming a `tax_code` is refused (422
+// `sales.goodwill_without_tax` naming `items[i].tax_code`), and one naming no `account_id` takes the
+// company's goodwill expense account (account determination key `goodwill_expense`); without memo
+// rules `account_id` is required. Amounts are net: the tax is the customer credit memo's, calculated
+// when the request is posted. Nothing is posted, the customer's open items and credit exposure do not
+// change, and no revenue contract is touched. Audited and published as CreditMemoRequestChanged. With
+// `kind` `debit_memo` the request is a debit memo request (V302), which charges the customer more, for
+// a price corrected upward after billing: by amount with a reason, against a posted billing document's
+// items or, as above, without one; never for a returns order (422 `sales.credit_memo_request_basis`
+// naming `returns_order_id`), and held to no billed amount, its approval being its limit; a billing
+// item's `credited_amount` and what its credit memo requests may still ask for do not count it. A
+// `kind` that is neither is refused (422 `sales.unknown_kind`). A retry with the same
+// `Idempotency-Key` answers the request created. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests
 func (UnimplementedHandler) CreateCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (r CreateCreditMemoRequestRes, _ error) {
@@ -12498,17 +12503,18 @@ func (UnimplementedHandler) PostCreditLossRun(ctx context.Context, params PostCr
 // gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
 // `config.no_number_range`). Revenue contracts are not touched. A request without a billing document
 // (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its
-// items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax
-// calculated from each item's code at its rate on the credit memo's date as a credit memo a person
-// enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and
-// `receivables.account_not_postable` name the request's items when a code or account can no longer be
-// used); only its own row is locked, as it has no sales order. A posted request is cancelled by
-// `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302)
-// posts as a customer debit memo naming no invoice, document type `DD` (number range `journal_dd`; 422
-// `config.no_number_range` in a company without it): it debits the customer, its open item, and
-// credits each item's revenue account and output tax, the tax calculated from each item's code, the
-// billing item's or its own, at its rate on the memo's date, with the customer's payment term from
-// that date; it gives back no tax an invoice bore. Under the company's memo rules (V303b, V302b; the
+// items' own descriptions, accounts, tax codes and jurisdictions and their amounts (under memo rules
+// no tax code, so no tax: V303b), and its tax calculated from each item's code at its rate on the
+// credit memo's date as a credit memo a person enters is (no billed tax to share out; 422
+// `receivables.unknown_tax_code` and `receivables.account_not_postable` name the request's items when
+// a code or account can no longer be used); only its own row is locked, as it has no sales order. A
+// posted request is cancelled by `:cancel` (V307), which reverses its credit memo. A debit memo
+// request (`kind` `debit_memo`, V302) posts as a customer debit memo, naming no invoice without memo
+// rules, document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company
+// without it): it debits the customer, its open item, and credits each item's revenue account and
+// output tax, the tax calculated from each item's code, the billing item's or its own, at its rate on
+// the memo's date (under memo rules, on `tax_rate_date`), with the customer's payment term from that
+// date; it gives back no tax an invoice bore. Under the company's memo rules (V303b, V302b; the
 // product owner's direction of 2026-12-23, to be confirmed by the tax adviser) a credit with
 // `credit_tax` `without_tax` posts no tax; a tax document's due date is shown
 // (`tax_document_deadline`, `tax_document_late`); and a debit memo request against a billing document

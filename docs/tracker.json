@@ -6475,14 +6475,14 @@
        },
        {
         "s": "D",
-        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates; it is cancelled as any request is",
+        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates (where the company's pack carries no memo rules; under them V303b: no tax, the goodwill account); it is cancelled as any request is",
         "r": "V303 · POST /v1/credit-memo-requests without billing_document_id · migrations 000670, 000671 · internal/sales/credit_free.go · CreditMemoRequestChanged and CreditMemoRequestPosted .v2 · TestCreditMemoRequestWithoutBillingDocument, TestCreditMemoRequestKinds, TestCreditMemoRequestWithoutDocument · walkthrough step 213 (step_credit_memo_request_goodwill) · ADR-0067 As built V303",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
-        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates; it is never paid out and is cancelled as any request",
+        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates (where the company's pack carries no memo rules; under them V302b); it is never paid out and is cancelled as any request",
         "r": "V302 · kind on POST /v1/credit-memo-requests · migrations 000672, 000673 · internal/sales credit_memo.go, credit_post.go, credit_refund.go (409 sales.not_a_credit), receivables sourceOf · TestDebitMemoRequest, TestDebitMemoRequestKinds, TestDebitMemoRequestRules · walkthrough step 214 (step_debit_memo_request) · ADR-0067 As built V302",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
@@ -6497,14 +6497,14 @@
        {
         "s": "D",
         "t": "A billing clerk gives a customer goodwill naming no invoice under the company's memo rules (UAE 2026.18, Canada 2026.17, unsigned): it bears no tax and posts to the goodwill expense account; a credit reducing an invoice's price is a tax credit note, in Canada with or without tax as the supplier chooses, in the UAE showing the date 14 days after its event it was due by",
-        "r": "V303b · credit_tax, event_date on POST /v1/credit-memo-requests; tax_document_deadline, tax_document_late · migrations 000678, 000679 · account determination goodwill_expense (6850 in ae/2026.18, ca/2026.17) · internal/sales memo_tax.go, credit_free.go, credit_post.go · TestGoodwillCreditUnderMemoRules, TestCreditTaxChoice, TestTaxDocumentDeadline, TestGoodwillAccountMissing · walkthrough step 217 (step_goodwill_without_tax) · ADR-0067 As built V303b",
+        "r": "V303b · credit_tax, event_date on POST /v1/credit-memo-requests; tax_document_deadline, tax_document_late · migrations 000678, 000679 · account determination goodwill_expense (6850 in ae/2026.18, ca/2026.17) · internal/sales memo_tax.go, credit_free.go, credit_post.go · TestGoodwillCreditUnderMemoRules, TestCreditTaxChoice, TestTaxDocumentDeadline, TestGoodwillAccountMissing · walkthrough steps 217 (step_goodwill_without_tax, UAE) and 213 (step_credit_memo_request_goodwill, Canada) · ADR-0067 As built V303b",
         "src": "po:2026-12-23 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
         "t": "A billing clerk charges a price increase under the company's memo rules (unsigned): the debit names the invoice it corrects, takes the original supply's rate in the UAE and its own date's in Canada, is reported in the month it posts in, and in the UAE is issued as an additional tax invoice citing the invoice; a debit adding no VAT is no tax invoice",
-        "r": "V302b · original_supply_date, tax_rate_date, document_date, tax_reporting_period on credit memo requests · migrations 000680, 000681 · internal/sales memo_tax.go (debitDatesOf, taxesOn, debitLinked) · einvoicing renderable · TestDebitTaxDates, TestRenderAdditionalTaxInvoice · walkthrough step 218 (step_debit_memo_tax_invoice) · ADR-0067 As built V302b",
+        "r": "V302b · original_supply_date, tax_rate_date, document_date, tax_reporting_period on credit memo requests · migrations 000680, 000681 · internal/sales memo_tax.go (debitDatesOf, taxesOn, debitLinked) · einvoicing renderable · TestDebitTaxDates, TestRenderAdditionalTaxInvoice · walkthrough steps 218 (step_debit_memo_tax_invoice, UAE) and 214 (step_debit_memo_request, Canada) · ADR-0067 As built V302b",
         "src": "po:2026-12-23 · adr:ADR-0067",
         "c": []
        },
