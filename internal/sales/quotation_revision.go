@@ -194,13 +194,10 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 	if r.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return revised{}, errTooLarge()
 	}
-	if err := headersInRange(q.Headers, r.items); err != nil {
-		return revised{}, err
-	}
 	if r.tax, err = e.quotationTax(ctx, le, q.DocumentNumber, doc.date, q.Currency, r.items, r.net); err != nil { // the day its codes are checked on
 		return revised{}, err
 	}
-	return r, nil
+	return r, headersInRange(q.Headers, r.items)
 }
 
 // reviseItems checks the request's item changes, removals and additions

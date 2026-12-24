@@ -112,6 +112,9 @@ func TestOrderRepriced(t *testing.T) {
 			refusedAs(t, err, "sales.no_price", "reprice")
 			_, err = h.ChangeOrder(ctx, o.ID, never, sales.OrderChangeInput{Reprice: true, Items: []sales.ItemChangeInput{{ItemNo: 2, Quantity: ptr("5"), Unit: ptr("EA")}}})
 			refusedAs(t, err, "sales.no_price", "items[0].unit_price")
+			later := instant(t, "2026-03-30T00:00:00Z")
+			_, err = h.ChangeOrder(ctx, o.ID, never, sales.OrderChangeInput{Reprice: true, Items: []sales.ItemChangeInput{{ItemNo: 2, DateSet: true, Date: &later}}})
+			refusedAs(t, err, "sales.no_price", "reprice") // named for its date alone, priced again by the repricing
 			return nil
 		})
 		if err != nil {

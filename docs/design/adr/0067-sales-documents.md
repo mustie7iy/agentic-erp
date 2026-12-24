@@ -3637,9 +3637,10 @@ tax beside its net value, from the pricing procedure's tax condition
   own):** (1) the tax is the one the product already calculates for a
   sales order's value with its tax (`valuation.gross`, ADR-0066 As built
   T77b): the calculator's (`internal/tax`) over the items that carry an
-  output tax code, on the quotation's date, rounded as the company's tax
-  settings say, which is how receivables calculates an invoice's
-  (ADR-0063 §4); the quotation's date stands in for the invoice date as
+  output tax code, on the day its items are priced and their codes
+  checked (its pricing date, V275, else its date; fix below), rounded as
+  the company's tax settings say, which is how receivables calculates an
+  invoice's (ADR-0063 §4); that day stands in for the invoice date as
   the order's date does for the credit check, and the invoice calculates
   its tax again at its own date; (2) kept on the quotation as calculated
   when it was made and at each revision (a revision of the validity alone

@@ -9648,7 +9648,7 @@ step_catalog() {
 # net value; an input tax code and an unknown unit are refused naming the
 # item's own field; she records that Northwind accepted it, once. V244
 # (ADR-0067, As built V244): the quotation shows its GST, the output tax
-# its items' codes give on its date, and its value with it. T78a2
+# its items' codes give on the day they are priced, and its value with it. T78a2
 # (ADR-0067, As built T78a2): she revises a second, open quotation, an
 # item's quantity and its validity, kept as revision 2 with its values
 # before and after, and its GST calculated again; the accepted quotation
@@ -9669,7 +9669,7 @@ step_quotation() {
   say "quotation, valid until $until. An item names what is sold by a description and Maple's own item key (there is"
   say "no material master), with its quantity, its price, the revenue account its billing will credit and the"
   say "output tax code it will be billed with. Item amounts are net; the quotation shows the GST its items' codes"
-  say "give on its date, 5% of 1,737.53, 86.8765, so 86.88 (V244), and the invoice calculates it again on its own"
+  say "give on the day they are priced, 5% of 1,737.53, 86.8765, so 86.88 (V244), and the invoice calculates it again on its own"
   say "date (ADR-0067 §3). 2.5 hours at 95.01 are 237.525: 237.53, rounded half away from zero."
   item1="{\"item_key\": \"BRACKET-M8\", \"description\": \"Machined bracket M8\", \"quantity\": {\"value\": \"120\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"12.50\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
   item2="{\"description\": \"Installation on site\", \"quantity\": {\"value\": \"2.5\", \"unit\": \"H\"}, \"unit_price\": {\"amount\": \"95.01\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
