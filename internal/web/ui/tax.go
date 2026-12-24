@@ -121,6 +121,7 @@ type TaxRegistrationPage struct {
 	Periods     []TaxPeriodRow
 	PeriodsMore string
 	Returns     *TaxReturnList // nil: the person may not read returns
+	AuditFiles  string         // the registration's audit files; "" for a person who may not read them
 }
 
 // TaxBox is one box of a return as the API gives it: the country pack's

@@ -20,10 +20,10 @@ An operation without a screen is in one of four categories:
 | assets | 30 | 30 | 0 | 0 | 0 | 0 |
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 29 | 2 | 0 | 0 | 0 |
-| closing | 29 | 19 | 2 | 0 | 0 | 8 |
+| closing | 29 | 27 | 2 | 0 | 0 | 0 |
 | collections | 33 | 12 | 0 | 0 | 0 | 21 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
-| consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
+| consolidation | 14 | 13 | 1 | 0 | 0 | 0 |
 | controlling | 54 | 54 | 0 | 0 | 0 | 0 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 15 | 0 | 0 | 0 | 0 |
@@ -32,7 +32,7 @@ An operation without a screen is in one of four categories:
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
 | leases | 12 | 12 | 0 | 0 | 0 | 0 |
-| ledger | 80 | 77 | 1 | 0 | 0 | 2 |
+| ledger | 80 | 79 | 1 | 0 | 0 | 0 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 14 | 8 | 0 | 0 | 4 | 2 |
@@ -46,10 +46,10 @@ An operation without a screen is in one of four categories:
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 56 | 32 | 2 | 0 | 0 | 22 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
-| tax | 13 | 9 | 0 | 0 | 0 | 4 |
+| tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 826 | 671 | 20 | 5 | 17 | 113 |
+| **All** | 826 | 687 | 20 | 5 | 17 | 97 |
 
 ## agents
 
@@ -212,44 +212,44 @@ An operation without a screen is in one of four categories:
 
 ## closing
 
-### With a screen (19)
+### With a screen (27)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listAccrualProposals` | List accrual proposals | `GET /accruals` |
 | `getAccrualProposal` | Get an accrual proposal | `GET /accruals/{id}`, `POST /accruals/{id}/reject` |
 | `rejectAccrualProposal` | Reject an accrual proposal | `POST /accruals/{id}/reject` |
+| `getCloseCalendar` | Get a company's close calendar | `GET /closing/calendar` |
 | `listCloseTasks` | List close tasks | `GET /closing/tasks` |
 | `listPeriodCloses` | List period closes | `GET /closing`, `POST /closing/start` |
 | `createPeriodClose` | Open a period close | `POST /closing/start` |
-| `getPeriodClose` | Get a period close | `GET /closing/{id}`, `POST /closing/{id}/check`, `POST /closing/{id}/complete`, and 3 more |
+| `getPeriodClose` | Get a period close | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 6 more |
+| `updateCloseTask` | Assign a close task | `POST /closing/{id}/assign` |
 | `checkCloseTask` | Run a close task's check | `POST /closing/{id}/check` |
 | `completeCloseTask` | Complete a close task | `POST /closing/{id}/complete` |
 | `reopenCloseTask` | Reopen a close task | `POST /closing/{id}/reopen` |
-| `listPeriodCloseVariances` | List a period close's variances | `GET /closing/{id}/variances` |
+| `listPeriodCloseVariances` | List a period close's variances | `POST /closing/{id}/comments`, `GET /closing/{id}/variances` |
 | `signOffPeriodClose` | Sign off a period close | `POST /closing/{id}/sign-off` |
+| `listVarianceComments` | List variance comments | `GET /closing/{id}/comments` |
+| `createVarianceComment` | Write a variance comment | `POST /closing/{id}/comments` |
+| `getVarianceComment` | Get a variance comment | `GET /variance-comments/{id}`, `POST /variance-comments/{id}/accept`, `POST /variance-comments/{id}/reject` |
+| `acceptVarianceComment` | Accept a proposed variance comment | `POST /variance-comments/{id}/accept` |
+| `rejectVarianceComment` | Reject a proposed variance comment | `POST /variance-comments/{id}/reject` |
 | `listYearCloses` | List year closes | `GET /year-end`, `POST /year-end/start` |
 | `createYearClose` | Open a year close | `POST /year-end/start` |
-| `getYearClose` | Get a year close | `GET /year-end/{id}`, `POST /year-end/{id}/check`, `POST /year-end/{id}/complete`, and 2 more |
+| `getYearClose` | Get a year close | `GET /year-end/{id}`, `POST /year-end/{id}/assign`, `POST /year-end/{id}/check`, and 3 more |
+| `updateYearCloseTask` | Assign a year close task | `POST /year-end/{id}/assign` |
 | `checkYearCloseTask` | Run a year close task's check | `POST /year-end/{id}/check` |
 | `completeYearCloseTask` | Complete a year close task | `POST /year-end/{id}/complete` |
 | `reopenYearCloseTask` | Reopen a year close task | `POST /year-end/{id}/reopen` |
 | `signOffYearClose` | Sign off a year close | `POST /year-end/{id}/sign-off` |
 
-### Without a screen (10)
+### Without a screen (2)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `proposeAccrual` | Propose an accrual | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
-| `getCloseCalendar` | Get a company's close calendar | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateCloseTask` | Assign a close task | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `proposeVarianceComment` | Propose a variance comment | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
-| `listVarianceComments` | List variance comments | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createVarianceComment` | Write a variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getVarianceComment` | Get a variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `acceptVarianceComment` | Accept a proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `rejectVarianceComment` | Reject a proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateYearCloseTask` | Assign a year close task | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## collections
 
@@ -328,11 +328,12 @@ An operation without a screen is in one of four categories:
 
 ## consolidation
 
-### With a screen (11)
+### With a screen (13)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listConsolidationGroups` | List consolidation groups | `GET /consolidation`, `POST /consolidation/new` |
+| `listConsolidationGroups` | List consolidation groups | `GET /consolidation`, `GET /consolidation/asset-history`, `POST /consolidation/new` |
+| `getConsolidatedAssetHistorySheet` | Get a group's consolidated asset history sheet | `GET /consolidation/asset-history` |
 | `listConsolidationRuns` | List consolidation runs | `GET /consolidation`, `POST /consolidation/new` |
 | `createConsolidationRun` | Start a consolidation run | `POST /consolidation/new` |
 | `getConsolidationRun` | Get a consolidation run | `GET /consolidation/{id}`, `GET /consolidation/{id}/differences`, `POST /consolidation/{id}/differences/accept`, and 3 more |
@@ -343,14 +344,13 @@ An operation without a screen is in one of four categories:
 | `getConsolidatedStatement` | Get a consolidated statement of a run | `GET /consolidation/{id}/statements/{statement}` |
 | `discardConsolidationRun` | Discard a consolidation run | `POST /consolidation/{id}/discard` |
 | `finalizeConsolidationRun` | Finalize a consolidation run | `POST /consolidation/{id}/finalize` |
+| `listGroupAccounts` | List the group chart of accounts | `GET /consolidation/accounts` |
 
-### Without a screen (3)
+### Without a screen (1)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
 | `getConsolidationGroup` | Get a consolidation group | machine | Its list's screen shows it; reading one by its id serves API consumers. |
-| `getConsolidatedAssetHistorySheet` | Get a group's consolidated asset history sheet | undecided | No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet. |
-| `listGroupAccounts` | List the group chart of accounts | undecided | No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet. |
 
 ## controlling
 
@@ -492,12 +492,12 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 759 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 775 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 150 more |
-| `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 163 more |
+| `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 20 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
 | `updatePrincipal` | Update a principal | `POST /users/{id}/edit` |
@@ -634,11 +634,11 @@ An operation without a screen is in one of four categories:
 
 ## ledger
 
-### With a screen (77)
+### With a screen (79)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 76 more |
+| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 78 more |
 | `getAccount` | Get an account | `GET /accounts/{id}` |
 | `listBalanceCarryForwards` | List balance carry-forward runs | `GET /carry-forwards`, `POST /carry-forwards/run` |
 | `runBalanceCarryForward` | Carry a fiscal year's balances forward | `POST /carry-forwards/run` |
@@ -651,7 +651,7 @@ An operation without a screen is in one of four categories:
 | `createClearing` | Clear open items | `POST /clearings/new` |
 | `getClearing` | Get a clearing | `GET /clearings/{id}` |
 | `listCostCenterBalances` | List cost center balances | `GET /center-balances` |
-| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 47 more |
+| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 48 more |
 | `createCostCenter` | Request a new cost center | `POST /cost-centers/new` |
 | `getCostCenter` | Get a cost center | `GET /center-changes/{id}`, `GET /cost-centers/{id}`, `GET /cost-centers/{id}/edit`, and 7 more |
 | `updateCostCenter` | Update the texts of a cost center | `POST /cost-centers/{id}/edit` |
@@ -660,7 +660,9 @@ An operation without a screen is in one of four categories:
 | `moveCostCenter` | Request to move a cost center | `POST /cost-centers/{id}/move` |
 | `redateCostCenter` | Request a new validity of a cost center | `POST /cost-centers/{id}/redate` |
 | `listEntryTemplates` | List entry templates | `GET /templates` |
-| `getEntryTemplate` | Get an entry template | `GET /templates/{id}`, `POST /templates/{id}/park`, `POST /templates/{id}/retire` |
+| `createEntryTemplate` | Save an entry template | `POST /journal/new/template` |
+| `getEntryTemplate` | Get an entry template | `GET /templates/{id}`, `POST /templates/{id}/change`, `POST /templates/{id}/park`, and 1 more |
+| `updateEntryTemplate` | Change an entry template | `POST /templates/{id}/change` |
 | `parkFromEntryTemplate` | Park an entry from a template | `POST /templates/{id}/park` |
 | `retireEntryTemplate` | Retire an entry template | `POST /templates/{id}/retire` |
 | `listExchangeRates` | List exchange rates | `GET /exchange-rates` |
@@ -685,10 +687,10 @@ An operation without a screen is in one of four categories:
 | `postJournalEntry` | Post a journal entry | `POST /journal/new` |
 | `getJournalEntry` | Get a journal entry | `GET /journal/entries/{id}`, `POST /journal/entries/{id}/reverse` |
 | `reverseJournalEntry` | Reverse a journal entry | `POST /journal/entries/{id}/reverse` |
-| `listLedgerGroups` | List ledger groups | `GET /journal/new`, `POST /journal/new`, `POST /journal/new/file` |
+| `listLedgerGroups` | List ledger groups | `GET /journal/new`, `POST /journal/new`, `POST /journal/new/file`, and 1 more |
 | `listLedgerReconciliation` | Reconcile two ledgers | `GET /close/checks`, `GET /reports/ledger-reconciliation`, `GET /reports/ledger-reconciliation.csv` |
 | `listLedgerReconciliationEntries` | List the entries behind a ledger difference | `GET /reports/ledger-reconciliation/entries` |
-| `listLedgers` | List ledgers | `GET /accounts/{id}`, `GET /asset-history-sheet`, `GET /asset-impairments/new`, and 32 more |
+| `listLedgers` | List ledgers | `GET /accounts/{id}`, `GET /asset-history-sheet`, `GET /asset-impairments/new`, and 33 more |
 | `listOpenItems` | List open items | `GET /clearings/new`, `POST /clearings/new`, `GET /invoices/{id}/down-payments`, and 7 more |
 | `listParkedJournalEntries` | List parked journal entries | `GET /journal` |
 | `parkJournalEntry` | Park a manual journal entry | `POST /journal/new`, `POST /journal/new/file` |
@@ -697,7 +699,7 @@ An operation without a screen is in one of four categories:
 | `cancelParkedJournalEntry` | Cancel a parked journal entry | `POST /journal/parked/{id}/cancel` |
 | `postParkedJournalEntry` | Post a parked journal entry | `POST /journal/parked/{id}/post` |
 | `listProfitCenterBalances` | List profit center balances | `GET /center-balances/profit-centers` |
-| `listProfitCenters` | List profit centers | `GET /asset-transfers/new`, `POST /asset-transfers/new`, `GET /center-balances/profit-centers`, and 24 more |
+| `listProfitCenters` | List profit centers | `GET /asset-transfers/new`, `POST /asset-transfers/new`, `GET /center-balances/profit-centers`, and 25 more |
 | `createProfitCenter` | Request a new profit center | `POST /profit-centers/new` |
 | `getProfitCenter` | Get a profit center | `GET /center-changes/{id}`, `GET /profit-centers/{id}`, `GET /profit-centers/{id}/assign`, and 9 more |
 | `updateProfitCenter` | Update the texts of a profit center | `POST /profit-centers/{id}/edit` |
@@ -711,17 +713,15 @@ An operation without a screen is in one of four categories:
 | `previewRevaluation` | Preview a foreign-currency revaluation | `POST /close/revaluation/preview` |
 | `getRevaluationRun` | Get a revaluation run | `GET /close/revaluation/{id}`, `POST /close/revaluation/{id}/cancel` |
 | `cancelRevaluationRun` | Cancel a revaluation run | `POST /close/revaluation/{id}/cancel` |
-| `listSegments` | List segments | `POST /invoices/{id}/edit`, `POST /journal/new`, `POST /journal/new/file`, and 8 more |
+| `listSegments` | List segments | `POST /invoices/{id}/edit`, `POST /journal/new`, `POST /journal/new/file`, and 9 more |
 | `createSegment` | Create a segment | `POST /segments/new` |
 | `getSegment` | Get a segment | `GET /profit-centers/{id}`, `GET /segments/{id}`, `GET /segments/{id}/edit`, and 1 more |
 | `updateSegment` | Update a segment | `POST /segments/{id}/edit` |
 
-### Without a screen (3)
+### Without a screen (1)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `createEntryTemplate` | Save an entry template | undecided | No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them). |
-| `updateEntryTemplate` | Change an entry template | undecided | No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them). |
 | `getExchangeRate` | Get an exchange rate | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 
 ## materials
@@ -774,7 +774,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 53 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 55 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -1153,10 +1153,14 @@ An operation without a screen is in one of four categories:
 
 ## tax
 
-### With a screen (9)
+### With a screen (13)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listTaxAuditFiles` | List a registration's FTA VAT Audit Files | `GET /tax/registrations/{id}/audit-files`, `POST /tax/registrations/{id}/audit-files` |
+| `generateTaxAuditFile` | Generate an FTA VAT Audit File | `POST /tax/registrations/{id}/audit-files` |
+| `getTaxAuditFile` | Get an FTA VAT Audit File | `GET /tax/audit-files/{id}` |
+| `getTaxAuditFileContent` | Download an FTA VAT Audit File | `GET /tax/audit-files/{id}/content` |
 | `listTaxRegistrations` | List tax registrations | `GET /tax` |
 | `getTaxReturnDraft` | Compute a draft tax return | `GET /tax/registrations/{id}/draft`, `POST /tax/registrations/{id}/prepare` |
 | `listTaxReturnDraftItems` | List the tax items a draft return's box sums | `GET /tax/registrations/{id}/draft`, `POST /tax/registrations/{id}/prepare` |
@@ -1167,26 +1171,17 @@ An operation without a screen is in one of four categories:
 | `fileTaxReturn` | Record a tax return as filed | `POST /tax/returns/{id}/file` |
 | `withdrawTaxReturn` | Withdraw a tax return before it is filed | `POST /tax/returns/{id}/withdraw` |
 
-### Without a screen (4)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listTaxAuditFiles` | List a registration's FTA VAT Audit Files | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-| `generateTaxAuditFile` | Generate an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-| `getTaxAuditFile` | Get an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-| `getTaxAuditFileContent` | Download an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-
 ## tenancy
 
 ### With a screen (15)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 306 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 309 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 98 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 100 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

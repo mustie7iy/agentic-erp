@@ -181,6 +181,10 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The screens of lane scrclose (PO 2026-12-22), in their own test file.
+	for name, c := range scrcloseComponents() {
+		out[name] = c
+	}
 	// The screens of what batches 140 and 141 built (lane scr141).
 	for name, c := range scr141Components() {
 		out[name] = c

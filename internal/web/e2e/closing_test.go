@@ -27,7 +27,8 @@ func newCockpit(t *testing.T) cockpit {
 	t.Helper()
 	f := fixture.NewWith(t, nil, fixture.CloseCockpit, "tenancy.org.read", "closing.close.read", "closing.close.manage", "closing.close.sign_off", "closing.accrual.decide",
 		"closing.accrual.propose", "ledger.entry.read", "ledger.entry.park", "ledger.entry.post", "ledger.period.read", "ledger.period.manage",
-		"ledger.period.lock", "ledger.account.read", "agents.session.record", "payables.invoice.read", "payables.invoice.capture", "payables.invoice.post",
+		"ledger.period.lock", "ledger.account.read", "agents.session.record", "closing.variance.propose", "closing.variance.comment",
+		"payables.invoice.read", "payables.invoice.capture", "payables.invoice.post",
 		"partner.supplier.read")
 	s := cockpit{f: f}
 	var tag string
@@ -44,8 +45,8 @@ func (s cockpit) closePage() string   { return "/closing/" + s.march.String() }
 func (s cockpit) accrualPage() string { return "/accruals/" + s.accrual.String() }
 
 // checkCockpitPages checks the closes, the worklist, March's close with
-// its failed check, its variances, the accrual proposals and the
-// proposal, in the languages at a desktop's and a phone's width, with
+// its failed check, its variances and their comments, the accrual
+// proposals, the proposal and the calendar, in the languages at a desktop's and a phone's width, with
 // every check of TestPagesInTheBrowser and axe at zero.
 func checkCockpitPages(t *testing.T, s cockpit, langs []lang) {
 	t.Helper()
@@ -53,7 +54,8 @@ func checkCockpitPages(t *testing.T, s cockpit, langs []lang) {
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
 	paths := []string{"/closing?legal_entity_id=" + s.f.DE.String(), "/closing/tasks?assignee=all", s.closePage(), s.closePage() + "?task=AP_CUTOFF",
-		s.closePage() + "/variances", "/accruals?close_id=" + s.march.String(), s.accrualPage()}
+		s.closePage() + "/variances", s.closePage() + "/comments", "/accruals?close_id=" + s.march.String(), s.accrualPage(),
+		"/closing/calendar?legal_entity_id=" + s.f.DE.String() + "&fiscal_year=2026"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

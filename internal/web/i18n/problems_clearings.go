@@ -16,6 +16,7 @@ var ClearingProblems = map[string]Key{
 	"ledger.not_an_open_item":               ClearingProblemNotOpen,
 	"receivables.relieved_invoice_clearing": ClearingProblemRelieved,
 	"ledger.template_retired":               ClearingProblemTemplateRetired,
+	"ledger.template_name_taken":            EntryTemplateNameTaken,
 	"ledger.not_template_owner":             ClearingProblemNotOwner,
 	"request.version_mismatch":              ClearingProblemVersion,
 }

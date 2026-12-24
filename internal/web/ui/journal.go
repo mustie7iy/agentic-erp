@@ -408,6 +408,8 @@ type EntryForm struct {
 	Accounts     []Option     // the company's accounts, suggested by number
 	CanPost      bool         // a new entry may be posted at once
 	File         *LinesUpload // a new entry parked from a file: what is wrong with it; nil when not offered
+	TemplateName string       // a new entry's template name, saved with "Save as a template"
+	CanTemplate  bool         // a new entry may be saved as a template
 	Refusal      *Refusal
 	Back         string
 }

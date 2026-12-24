@@ -58,12 +58,9 @@ const (
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
-	uClose          = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
 	uCollections    = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks, a dispute case's change and dunning letters." + gapOfADR
-	uConsolidation  = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uCountPlan      = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch          = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
-	uTemplates      = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
 	uUnits          = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uPrivacy        = "No screen yet, and no tracker leaf plans one: blocking a business partner's personal data."
 	uExpenses       = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
@@ -80,7 +77,6 @@ const (
 	uReturns        = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture   = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection      = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit       = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uCustomerRefund = "No screen yet, and no tracker leaf plans one: paying a credit memo request's credit out (V306; credit memo requests have no screen, the credit memo's page pays it out)." + gapOfADR
 )
 
@@ -100,15 +96,7 @@ var unscreened = map[string]noScreen{
 	"proposeMemoRecord":              {catMachine, rProposal, ""},
 	// closing
 	"proposeAccrual":         {catMachine, rProposal, ""},
-	"getCloseCalendar":       {catUndecided, uClose, ""},
-	"updateCloseTask":        {catUndecided, uClose, ""},
 	"proposeVarianceComment": {catMachine, rProposal, ""},
-	"createVarianceComment":  {catUndecided, uClose, ""},
-	"listVarianceComments":   {catUndecided, uClose, ""},
-	"getVarianceComment":     {catUndecided, uClose, ""},
-	"acceptVarianceComment":  {catUndecided, uClose, ""},
-	"rejectVarianceComment":  {catUndecided, uClose, ""},
-	"updateYearCloseTask":    {catUndecided, uClose, ""},
 	// collections
 	"createCollectorAssignment": {catUndecided, uCollections, ""},
 	"listCollectorAssignments":  {catUndecided, uCollections, ""},
@@ -135,9 +123,7 @@ var unscreened = map[string]noScreen{
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling
 	// consolidation
-	"getConsolidationGroup":            {catMachine, rOneByID, ""},
-	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},
-	"listGroupAccounts":                {catUndecided, uConsolidation, ""},
+	"getConsolidationGroup": {catMachine, rOneByID, ""},
 	// credit
 	"getCreditLimit": {catMachine, rOneByID, ""},
 	// einvoicing
@@ -165,9 +151,7 @@ var unscreened = map[string]noScreen{
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	// ledger
-	"createEntryTemplate": {catUndecided, uTemplates, ""},
-	"updateEntryTemplate": {catUndecided, uTemplates, ""},
-	"getExchangeRate":     {catMachine, rOneByID, ""},
+	"getExchangeRate": {catMachine, rOneByID, ""},
 	// materials
 	"createUnitOfMeasure": {catUndecided, uUnits, ""},
 	"updateUnitOfMeasure": {catUndecided, uUnits, ""},
@@ -259,8 +243,4 @@ var unscreened = map[string]noScreen{
 	"captureSalesOrder":               {catUndecided, uOrderCapture, ""},
 	"getSalesPrice":                   {catMachine, rOneByID, ""},
 	// tax
-	"listTaxAuditFiles":      {catUndecided, uTaxAudit, ""},
-	"generateTaxAuditFile":   {catUndecided, uTaxAudit, ""},
-	"getTaxAuditFile":        {catUndecided, uTaxAudit, ""},
-	"getTaxAuditFileContent": {catUndecided, uTaxAudit, ""},
 }

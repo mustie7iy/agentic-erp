@@ -26,4 +26,7 @@ var ClosingProblems = map[string]Key{
 	"closing.accrual_not_open":     ClosingProblemAccrualNotOpen,
 	"ledger.not_entry_owner":       ClosingProblemNotOwner,
 	"request.version_mismatch":     ClosingProblemVersion,
+	"closing.assignee_invalid":     ClosingProblemAssignee,
+	"closing.comment_not_proposed": ClosingProblemNotProposed,
+	"closing.variance_row_unknown": ClosingProblemRowUnknown,
 }

@@ -172,6 +172,9 @@ func templateActions(tp TemplatePage) []templ.Component {
 	if tp.Park != nil {
 		out = append(out, ds.Card{Body: templateParkForm(*tp.Park)})
 	}
+	if tp.Change != nil {
+		out = append(out, ds.Card{Body: templateChangeForm(*tp.Change)})
+	}
 	if tp.Retire != nil {
 		out = append(out, ds.Card{Body: templateRetireForm(*tp.Retire)})
 	}

@@ -38,7 +38,7 @@ var (
 var (
 	yearEndDoneOf = map[string]string{ui.YearTaskComplete: "completed", ui.YearTaskCheck: "checked", ui.YearTaskReopen: "reopened"}
 	yearEndDone   = map[string]i18n.Key{"created": i18n.YearEndDoneCreated, "completed": i18n.YearEndDoneCompleted, "checked": i18n.YearEndDoneChecked,
-		"reopened": i18n.YearEndDoneReopened, "signed-off": i18n.YearEndDoneSignedOff}
+		"reopened": i18n.YearEndDoneReopened, "signed-off": i18n.YearEndDoneSignedOff, "assigned": i18n.ClosingDoneAssigned}
 )
 
 // yearTaskCode is a task's code as the contract's path parameter takes it.
@@ -57,6 +57,7 @@ func yearTaskFormID(code, verb string) string { return "task-" + code + "-" + ve
 type yearEndText struct {
 	form, text string
 	textErr    i18n.Key
+	assign     *yearAssigned // a task's assignment sent
 }
 
 // yearClose is a year close's page.
@@ -119,6 +120,9 @@ func (s *Server) showYearClose(w http.ResponseWriter, r *http.Request, p *person
 	}
 	locked := yearEndLocked(yc)
 	manage := m.may(permYearEndManage) && !locked
+	if manage {
+		yp.Assign = s.yearAssign(r.Context(), p, m, yc, tag, t.assign)
+	}
 	for _, task := range yc.Tasks {
 		tv := yearEndTask(task)
 		for _, verb := range yearTaskVerbs(task, manage) {

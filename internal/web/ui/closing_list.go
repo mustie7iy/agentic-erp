@@ -20,7 +20,8 @@ func Closes(s Shell, l CloseList) templ.Component {
 func closesPage(l CloseList) ds.ListPage {
 	p := ds.ListPage{
 		Header: ds.PageHeader{Title: ds.M(i18n.ClosingTitle), Sub: ds.M(i18n.ClosingLead), Tabs: statusTabs(i18n.ClosingStatusNav, l.Tabs),
-			Actions: ds.Button{Label: ds.M(i18n.ClosingTasksTitle), Icon: "clipboard-task", Href: ClosingTasksPath}},
+			Actions: ds.Group(ds.Button{Label: ds.M(i18n.ClosingTasksTitle), Icon: "clipboard-task", Href: ClosingTasksPath},
+				ds.Button{Label: ds.M(i18n.ClosingCalendarTitle), Icon: "calendar", Href: ClosingCalendarPath})},
 		Filters: closeFilters(l.Filters),
 	}
 	var notices []templ.Component

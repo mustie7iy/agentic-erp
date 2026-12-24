@@ -106,7 +106,8 @@ func TestRoundTripsOfAnExchangeRate(t *testing.T) {
 // a round trip: a new entry parked with lines typed (refused first for
 // an amount that is no number) and one with a file's lines (refused
 // first without a file), a parked entry's lines replaced by a file's, a
-// parked entry posted (a button) and another cancelled with its reason,
+// parked entry posted (a button) and another cancelled with its reason, a
+// new entry saved as a template (refused first without its name),
 // the approval request of one above the limit withdrawn with its reason,
 // and a posted entry reversed (refused first for a date that is none).
 func TestRoundTripsOfTheJournal(t *testing.T) {
@@ -131,6 +132,26 @@ func TestRoundTripsOfTheJournal(t *testing.T) {
 		wrong: typed, field: "line_amount", right: map[string]string{"line_amount#1": "40.00"},
 		read: count("Stationery"), want: "parked=1", done: "The entry is parked.",
 		list: "/journal", shown: []string{"Stationery", "40.00"}})
+
+	templates := func(t *testing.T) string {
+		t.Helper()
+		n := 0
+		for _, et := range apiItems(t, j.stack, j.accountant, "/v1/entry-templates?page_size=100") {
+			if et["name"] == "Stationery, monthly" {
+				n++
+			}
+		}
+		return fmt.Sprintf("templates=%d", n)
+	}
+	saved := map[string]string{"header_text": "Stationery", "line_account#1": "520000", "line_amount#1": "25.00", "line_account#2": "100000",
+		"line_amount#2": "-25.00", "template_name": ""}
+	for k, val := range header {
+		saved[k] = val
+	}
+	roundTrip(t, v, trip{route: "POST /journal/new/template", page: newEntry, form: "entry-form", press: "entry-template-button",
+		wrong: saved, field: "template_name", right: map[string]string{"template_name": "Stationery, monthly"},
+		read: templates, want: "templates=1", done: "The template is saved.",
+		shown: []string{"Stationery, monthly", "25.00"}, list: "/templates", listed: []string{"Stationery, monthly"}})
 
 	lines := upload{name: "lines.csv", contentType: "text/csv", content: []byte("account,amount,line_text\n520000,30.00,Paper\n530000,20.00,Toner\n100000,-50.00,\n")}
 	fromFile := map[string]string{"header_text": "Parked from a file"}
@@ -207,8 +228,9 @@ func TestRoundTripsOfTheJournal(t *testing.T) {
 
 // TestRoundTripsOfClearings: open items cleared (boxes ticked, refused
 // first for a date that is none, the boxes kept), an entry parked from
-// a template (refused first without its posting date) and a template
-// retired (a button).
+// a template (refused first without its posting date), a template
+// retired (a button) and another changed (refused first without its
+// name).
 func TestRoundTripsOfClearings(t *testing.T) {
 	endToEnd(t)
 	s := newClearings(t)
@@ -247,4 +269,14 @@ func TestRoundTripsOfClearings(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /templates/{id}/retire", page: rent, form: "template-retire",
 		read: retired, want: "status=retired", done: "The template is retired.",
 		list: "/templates?" + url.Values{"status": {"retired"}}.Encode(), shown: []string{"Monthly rent"}})
+
+	changed := func(t *testing.T) string {
+		t.Helper()
+		return apiFields(t, s.stack, s.ten.Human, "/v1/entry-templates/"+s.insurance.String(), "name", "reference")
+	}
+	roundTrip(t, v, trip{route: "POST /templates/{id}/change", page: insurance, form: "template-change",
+		wrong: map[string]string{"template_name": "", "reference": "INS"}, field: "template_name",
+		right: map[string]string{"template_name": "Insurance, each quarter"},
+		read:  changed, want: "name=Insurance, each quarter reference=INS", done: "The template is changed.",
+		shown: []string{"Insurance, each quarter", "INS"}, list: "/templates", listed: []string{"Insurance, each quarter"}})
 }
