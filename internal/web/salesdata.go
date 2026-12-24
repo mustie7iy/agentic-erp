@@ -93,7 +93,7 @@ func (s *Server) showSalesData(w http.ResponseWriter, r *http.Request, p *person
 		Key: uuid.NewString(), PriceGroup: t.group, Partial: t.partial, CompanyError: t.companyErr, GroupError: t.groupErr, PartialE: t.partialErr,
 		Nothing: t.nothing, Refusal: refused}
 	if d, ok := existing[t.company]; ok {
-		f.SalesDataID, f.Company, f.ETag = d.ID.String(), codeName(d.CompanyCode, d.CompanyName), etag.Format(d.Version)
+		f.SalesDataID, f.Company, f.CompanyID, f.ETag = d.ID.String(), codeName(d.CompanyCode, d.CompanyName), d.LegalEntityID.String(), etag.Format(d.Version)
 		f.WasPriceGroup, f.WasPartial = d.PriceGroup.Or(""), d.PartialDelivery
 		if fresh {
 			f.PriceGroup, f.Partial = f.WasPriceGroup, f.WasPartial

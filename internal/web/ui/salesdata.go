@@ -54,7 +54,7 @@ type SalesDataForm struct {
 	Barred, None                       bool
 	Number, CustomerPath               string
 	Action, CSRF, ETag, Key            string
-	SalesDataID, Company               string
+	SalesDataID, Company, CompanyID    string
 	Companies                          []Option
 	PriceGroup, WasPriceGroup          string
 	Partial, WasPartial                string
@@ -90,7 +90,9 @@ func salesDataPage(f SalesDataForm) templ.Component {
 	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}
 	if f.SalesDataID != "" {
 		company = ds.Field{ID: "sales-data-company", Label: ds.M(i18n.InvoiceCompany), Value: f.Company, ReadOnly: true}
-		hidden = append(sentHidden(f.ETag, f.Key), ds.Hidden{Name: FieldSalesDataID, Value: f.SalesDataID},
+		// The company goes back with the change, so a refused change is
+		// shown again as the change of the same company's sales data.
+		hidden = append(sentHidden(f.ETag, f.Key), ds.Hidden{Name: FieldCompany, Value: f.CompanyID}, ds.Hidden{Name: FieldSalesDataID, Value: f.SalesDataID},
 			ds.Hidden{Name: FieldWasPriceGroup, Value: f.WasPriceGroup}, ds.Hidden{Name: FieldWasPartial, Value: f.WasPartial})
 	}
 	partial := make([]ds.Option, 0, len(PartialDeliveries))

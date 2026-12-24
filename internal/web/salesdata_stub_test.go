@@ -72,6 +72,20 @@ func TestSalesDataStubbed(t *testing.T) {
 	if !strings.Contains(r.body, `value="WHOLESALE"`) {
 		t.Error("an unknown group: got the group typed dropped")
 	}
+	stillChange := func(t *testing.T, name string, r response) {
+		t.Helper()
+		again := formValues(r.page(t).form(setUp))
+		if got := again.Get(ui.FieldSalesDataID); got != data.ID.String() {
+			t.Errorf("%s: got sales data %q in the form shown again, want the change of %s", name, got, data.ID)
+		}
+		if got := again.Get(ui.FieldIfMatch); got != `"4"` {
+			t.Errorf("%s: got If-Match %q in the form shown again, want the version read", name, got)
+		}
+		if got := again.Get(ui.FieldCompany); got != first.String() {
+			t.Errorf("%s: got company %q in the form shown again, want the changed one %s", name, got, first)
+		}
+	}
+	stillChange(t, "an unknown group", r)
 	st.routes[route] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "unavailable", b.do(http.MethodPost, setUp, v), http.StatusServiceUnavailable)
 	for name, tc := range map[string]struct {
@@ -93,6 +107,7 @@ func TestSalesDataStubbed(t *testing.T) {
 			r := b.do(http.MethodPost, setUp, sent)
 			status(t, name, r, http.StatusUnprocessableEntity)
 			holds(t, name, r.page(t).mainText(), tc.want)
+			stillChange(t, name, r)
 		})
 	}
 
