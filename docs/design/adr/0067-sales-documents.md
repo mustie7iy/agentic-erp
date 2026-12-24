@@ -3579,6 +3579,12 @@ person may change per item (from memory, for the specialist).
   T53l1) still dates an open order's receipt from the order's requested
   delivery date, one flow per order: splitting it by the items' own days
   is remainder (listed for the product owner); (9) no web screen (January).
+- **Fixes after the batch 145 review (review:batch145):** (a) a
+  repricing (V275) prices again an item the same change names for its
+  date alone, as it prices one the change does not name: the item's
+  change is marked (`ItemChangeInput.repriced`, set by `orderRepriced`)
+  rather than skipped as no pricing; its refusal names `reprice`
+  (`TestOrderRepriced`, items named for their date alone).
 
 ### V244 Output tax shown on a quotation (migration 000657)
 

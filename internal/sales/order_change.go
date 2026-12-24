@@ -56,6 +56,9 @@ type ItemChangeInput struct {
 	PriceUnit      int32
 	DateSet        bool
 	Date           *time.Time
+	// repriced marks a change of the item's date alone that a repricing
+	// (V275) prices again too (orderRepriced).
+	repriced bool
 }
 
 // ItemChange is what a change did to one item of an order: its quantity
@@ -450,9 +453,10 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 // request's place, the order's item and what the item is checked and
 // priced from.
 type itemPlan struct {
-	i     int
-	item  OrderItem
-	input ItemInput
+	i        int
+	item     OrderItem
+	input    ItemInput
+	repriced bool // a change of its date alone that a repricing prices again
 }
 
 // changeItems checks the request's item changes, removals and additions
@@ -476,7 +480,7 @@ type itemPlan struct {
 func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, on time.Time, in OrderChangeInput) ([]OrderItem, []ItemChange, error) {
 	named := len(in.Items)
 	if in.Reprice {
-		in.Items = append(slices.Clone(in.Items), orderRepriced(o, in)...)
+		in.Items = orderRepriced(o, in)
 	}
 	if len(in.Items) == 0 && len(in.NewItems) == 0 && len(in.Removed) == 0 {
 		return o.Items, nil, nil
@@ -492,7 +496,7 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 	items := append([]OrderItem(nil), o.Items...)
 	var changes []ItemChange
 	for _, plan := range plans {
-		after, err := pricedAgain(ctx, check, check.doc.headers, plan.item.Item, plan, plan.i >= named)
+		after, err := pricedAgain(ctx, check, check.doc.headers, plan.item.Item, plan, plan.i >= named || plan.repriced)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -550,7 +554,7 @@ func planItems(o Order, in []ItemChangeInput) ([]itemPlan, error) {
 			return nil, problem.Invalid("sales.order_item_billed", field, fmt.Sprintf(
 				"Item %d of sales order %s has %s %s billed, so its quantity and price stay; cancel its billing documents first.", ch.ItemNo, o.DocumentNumber, it.Billed, it.Unit))
 		}
-		plans = append(plans, itemPlan{i: i, item: it, input: changedInput(it.Item, ch, o.Currency, o.Exponent)})
+		plans = append(plans, itemPlan{i: i, item: it, input: changedInput(it.Item, ch, o.Currency, o.Exponent), repriced: ch.repriced})
 	}
 	return plans, nil
 }

@@ -57,9 +57,10 @@ func noItemDates(field string, items []ItemInput) error {
 }
 
 // datesOnly reports whether the change of an item gives its requested
-// delivery date and nothing else, which leaves its pricing alone.
+// delivery date and nothing else, which leaves its pricing alone unless a
+// repricing prices it again (repriced).
 func (ch ItemChangeInput) datesOnly() bool {
-	return ch.DateSet && ch.Quantity == nil && ch.Unit == nil && ch.UnitPrice == nil && ch.PriceUnit == 0
+	return ch.DateSet && !ch.repriced && ch.Quantity == nil && ch.Unit == nil && ch.UnitPrice == nil && ch.PriceUnit == 0
 }
 
 // redateItems sets the requested delivery dates the request's item

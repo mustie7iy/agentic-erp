@@ -118,6 +118,32 @@ func TestOrderRepriced(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("items named for their date alone", func(t *testing.T) {
+		h := endpoints(t, instant(t, "2026-03-10T15:00:00Z"))
+		err := e.inRequest(t, func(ctx context.Context) error {
+			o, err := h.MakeOrder(ctx, sales.OrderInput{LegalEntityID: &e.DE, CustomerID: &e.customer, Currency: ptr("EUR"), Items: items})
+			if err != nil {
+				return err
+			}
+			h.Now = func() time.Time { return instant(t, "2026-03-20T15:00:00Z") }
+			soon := instant(t, "2026-03-30T00:00:00Z")
+			o, err = h.ChangeOrder(ctx, o.ID, never, sales.OrderChangeInput{Reprice: true, Items: []sales.ItemChangeInput{
+				{ItemNo: 1, DateSet: true, Date: &soon}, {ItemNo: 2, DateSet: true, Date: &soon}}})
+			if err != nil {
+				return err
+			}
+			if got, want := priced(o), "2400 at 1200, 9000 at 9000, 11400 (2026-03-20)"; got != want {
+				t.Errorf("a repricing with items' dates: got %s, want %s, the item priced from the records priced again", got, want)
+			}
+			if got, want := fmt.Sprintf("%s %s", day(o.Items[0].Requested), day(o.Items[1].Requested)), "2026-03-30 2026-03-30"; got != want {
+				t.Errorf("items' dates: got %s, want %s", got, want)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // TestQuotationRepriced: a quotation's revision with Reprice prices its

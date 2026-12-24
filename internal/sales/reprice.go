@@ -3,6 +3,7 @@ package sales
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -55,10 +56,13 @@ func repricedItems(items []Item, named map[int32]bool, changeable func(Item) boo
 	return out
 }
 
-// orderRepriced are the item changes a repricing of the order adds: its
-// items priced from the records that stand (neither removed nor their
-// rest rejected) and of which nothing is billed, unless the request
-// changes, removes or rejects them.
+// orderRepriced is the request's item changes with those a repricing of
+// the order adds: its items priced from the records that stand (neither
+// removed nor their rest rejected) and of which nothing is billed, unless
+// the request changes, removes or rejects them. An item the request names
+// for its requested delivery date alone (V253) is priced again too: its
+// change is marked (repriced) rather than added, as a request names an
+// item once.
 func orderRepriced(o Order, in OrderChangeInput) []ItemChangeInput {
 	named := namedItems(in, true)
 	for _, r := range in.Rejected {
@@ -70,7 +74,12 @@ func orderRepriced(o Order, in OrderChangeInput) []ItemChangeInput {
 		items[i] = it.Item
 		standing[it.ItemNo] = it.RemovedInChange == nil && !it.rejectionStands() && money.ParseRat(it.Billed).Sign() == 0
 	}
-	return repricedItems(items, named, func(it Item) bool { return standing[it.ItemNo] })
+	changes := slices.Clone(in.Items)
+	for i, ch := range changes {
+		k := slices.IndexFunc(items, func(it Item) bool { return it.ItemNo == ch.ItemNo })
+		changes[i].repriced = ch.datesOnly() && k >= 0 && items[k].PriceSource == PriceList && standing[ch.ItemNo]
+	}
+	return append(changes, repricedItems(items, named, func(it Item) bool { return standing[it.ItemNo] })...)
 }
 
 // quotationRepriced are the item changes a repricing of the quotation
