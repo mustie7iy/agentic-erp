@@ -10918,6 +10918,20 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A person removes a screen from their own opened-last list (lane recentrm, stored part): updateMyPreferences takes recent_removed (at most five screen paths; the others keep their order; a path not in the list is no error; checked at If-Match, no version moved for it alone; audited with the field's name), the caller's own alone, and a later recordScreenVisit puts the screen back",
+      "r": "ADR-0085 As built (recentrm) · api/openapi.yaml (updateMyPreferences, WorkspacePreferencesUpdate.recent_removed) · internal/identity/preferences.go (removeRecent) · internal/identity/preferences_test.go · scripts/walkthrough.sh (step 206, step_workspace_preferences)",
+      "src": "po:2026-12-25 · adr:ADR-0085",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The side bar's remove button on each screen opened last (lane recentrm, screen part): a dismiss icon button named after the screen, drawn on the row's hover and on keyboard focus (always on touch), one POST form with the CSRF token that comes back to the page's screen, no confirmation, the heading gone with the last screen; none for the page's own screen or in the rail",
+      "r": "ADR-0085 As built (recentrm, screen part) · internal/web/ui/ds/shell.templ (recentForm) · internal/web/preferences.go (removeRecent) · internal/web/static/css/erpds.css (.erp-sidenav-remove) · internal/web/e2e/shellnav_test.go (TestRecentRemovedInTheBrowser) · internal/web/e2e/roundtrips_preferences_test.go",
+      "src": "po:2026-12-25 · adr:ADR-0085",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085), split from the fonts' leaf: the upstream file is not on the machine",
       "r": "ADR-0085 As built (dsfound), As built (fonts) · internal/web/ui/ds/fluent-icons.LICENSE",

@@ -1404,6 +1404,7 @@
   "nav.search.all": "All screens",
   "nav.pinned": "Pinned",
   "nav.recent": "Opened last",
+  "nav.recent.remove": "Remove %s from opened last",
   "nav.pin": "Pin this screen to the side bar",
   "nav.unpin": "Unpin this screen from the side bar",
   "nav.sidebar": "Side bar colour",

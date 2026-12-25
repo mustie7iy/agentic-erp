@@ -79,7 +79,7 @@ func endpointCalls(f *fixture) map[string]func(ctx context.Context) error {
 			return err
 		},
 		"update my preferences": func(ctx context.Context) error {
-			_, err := e.UpdateMyPreferences(ctx, &gen.WorkspacePreferencesUpdate{Pinned: []gen.ScreenPath{"/journal"}},
+			_, err := e.UpdateMyPreferences(ctx, &gen.WorkspacePreferencesUpdate{Pinned: []gen.ScreenPath{"/journal"}, RecentRemoved: []gen.ScreenPath{"/journal"}},
 				gen.UpdateMyPreferencesParams{IfMatch: "*"})
 			return err
 		},

@@ -1206,5 +1206,20 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 /* The person's preferences (lane shellnav): the header's pin, and the
    account menu's side bar colours above the sign-out. */
 #erp-quick, #erp-pin, #erp-colours, .erp-shell-pin { display: contents; }
+/* A screen opened last and the button that removes it from them (lane
+   recentrm): over the row's end, drawn when the row is pointed at or the
+   button has the keyboard's focus, and always where nothing can hover.
+   The rail has no room for it. */
+.erp-sidenav-recent { margin: 0; }
+.erp-sidenav-recent > div { position: relative; }
+.erp-sidenav-recent > div > a:not(.erp-sidenav-close) { padding-inline-end: calc(var(--control-xs) + var(--space-12)); }
+.erp-sidenav-remove { position: absolute; inset-block: 0; inset-inline-end: var(--space-8); margin-block: auto; display: grid; place-items: center; inline-size: var(--control-xs); block-size: var(--control-xs); padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--shell-text-secondary); cursor: pointer; opacity: 0; }
+.erp-sidenav-recent > div:hover > .erp-sidenav-remove, .erp-sidenav-remove:focus-visible { opacity: 1; }
+.erp-sidenav-remove:hover { background: var(--shell-hover); color: var(--shell-text); }
+@media (hover: none) { .erp-sidenav-remove { opacity: 1; } }
+@media (min-width: 900px) {
+  [data-nav="rail"] .erp-sidenav-remove { display: none; }
+  [data-nav="rail"] .erp-sidenav-recent > div > a:not(.erp-sidenav-close) { padding-inline-end: var(--space-12); }
+}
 .erp-shell-colours { display: grid; margin-block: 0 var(--space-4); margin-inline: 0; padding-block-end: var(--space-4); border-block-end: 1px solid var(--border-subtle); }
 .erp-shell-colours > p { margin: 0; padding: var(--space-4) var(--space-8); color: var(--text-secondary); }

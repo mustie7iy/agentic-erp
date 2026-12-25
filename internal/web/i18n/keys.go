@@ -1450,6 +1450,7 @@ const (
 	NavAllScreens        Key = "nav.search.all"
 	NavPinned            Key = "nav.pinned"
 	NavRecent            Key = "nav.recent"
+	NavRecentRemove      Key = "nav.recent.remove" // a remove button's name: the screen's name
 	NavPin               Key = "nav.pin"
 	NavUnpin             Key = "nav.unpin"
 	NavSidebar           Key = "nav.sidebar"

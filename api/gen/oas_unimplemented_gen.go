@@ -7890,12 +7890,12 @@ func (UnimplementedHandler) GetMrpRun(ctx context.Context, params GetMrpRunParam
 //
 // The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned
 // at the top of its side bar, in the caller's order, the screens opened last (newest first, at most
-// five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them
-// has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation
-// reads or changes another principal's. Paths are the workspace's screens' paths, which the API does
-// not interpret: a client shows a path only where the caller's own navigation offers its screen, so a
-// preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is
-// held by everyone).
+// five, as `recordScreenVisit` keeps them, less those the caller removed with `updateMyPreferences`)
+// and the side bar's colour. A caller who never changed them has the defaults, version 0: nothing
+// pinned, `indigo`. They are the caller's alone: no operation reads or changes another principal's.
+// Paths are the workspace's screens' paths, which the API does not interpret: a client shows a path
+// only where the caller's own navigation offers its screen, so a preference never widens what anyone
+// sees. Every principal may read its own (`identity.self.read` is held by everyone).
 //
 // GET /v1/me/preferences
 func (UnimplementedHandler) GetMyPreferences(ctx context.Context) (r GetMyPreferencesRes, _ error) {
@@ -16369,11 +16369,14 @@ func (UnimplementedHandler) UpdateMemoRecord(ctx context.Context, req *MemoRecor
 // UpdateMyPreferences implements updateMyPreferences operation.
 //
 // Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged;
-// `pinned` is replaced as a whole, in the order given. If-Match names the version read (`"0"` for a
-// caller who never changed them); the recent screens are not changed here and move no version.
-// Recorded in the audit trail (the fields changed, not their values). Agents are refused
-// (`x-agent: false`); people, and services, change their own alone. Every principal may change its own
-// (`identity.self.read` is held by everyone).
+// `pinned` is replaced as a whole, in the order given; `recent_removed` takes the screens it names out
+// of the caller's recent screens, the others keeping their order, and a screen that is not among them
+// is no error. A removed screen is among them again once the caller opens it (`recordScreenVisit`).
+// If-Match names the version read (`"0"` for a caller who never changed them); the version is that of
+// the pinned screens and the colour, so a change of the recent screens alone is checked against it and
+// does not move it. Recorded in the audit trail (the fields changed, not their values). Agents are
+// refused (`x-agent: false`); people, and services, change their own alone. Every principal may change
+// its own (`identity.self.read` is held by everyone).
 //
 // PATCH /v1/me/preferences
 func (UnimplementedHandler) UpdateMyPreferences(ctx context.Context, req *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (r UpdateMyPreferencesRes, _ error) {

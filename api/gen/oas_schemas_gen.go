@@ -168537,7 +168537,8 @@ func (*WithdrawTaxReturnUnprocessableEntity) withdrawTaxReturnRes() {}
 type WorkspacePreferences struct {
 	// The screens pinned at the top of the side bar, in the caller's order, at most twelve.
 	Pinned []ScreenPath `json:"pinned"`
-	// The screens opened last, newest first, at most five (recordScreenVisit).
+	// The screens opened last, newest first, at most five (recordScreenVisit), less those removed since
+	// (updateMyPreferences, `recent_removed`).
 	Recent []ScreenPath `json:"recent"`
 	// The side bar's colour, one of the design system's three: indigo (the default), stone or graphite.
 	// Open enumeration: clients must accept and preserve values not listed here; values may be added
@@ -168620,6 +168621,10 @@ func (*WorkspacePreferencesHeaders) getMyPreferencesRes() {}
 type WorkspacePreferencesUpdate struct {
 	// The pinned screens, replacing those pinned, in this order; empty unpins every one.
 	Pinned []ScreenPath `json:"pinned"`
+	// Screens to take out of the screens opened last (`recent`); one that is not among them is ignored.
+	// Not a field of the preferences: it names what to remove, so a visit recorded meanwhile is kept. A
+	// screen removed returns when the caller opens it again (recordScreenVisit). Moves no version.
+	RecentRemoved []ScreenPath `json:"recent_removed"`
 	// The side bar's colour; another value is refused with 422 `request.invalid_value`. Open enumeration:
 	// clients must accept and preserve values not listed here; values may be added within /v1.
 	Sidebar OptString `json:"sidebar"`
@@ -168630,6 +168635,11 @@ func (s *WorkspacePreferencesUpdate) GetPinned() []ScreenPath {
 	return s.Pinned
 }
 
+// GetRecentRemoved returns the value of RecentRemoved.
+func (s *WorkspacePreferencesUpdate) GetRecentRemoved() []ScreenPath {
+	return s.RecentRemoved
+}
+
 // GetSidebar returns the value of Sidebar.
 func (s *WorkspacePreferencesUpdate) GetSidebar() OptString {
 	return s.Sidebar
@@ -168638,6 +168648,11 @@ func (s *WorkspacePreferencesUpdate) GetSidebar() OptString {
 // SetPinned sets the value of Pinned.
 func (s *WorkspacePreferencesUpdate) SetPinned(val []ScreenPath) {
 	s.Pinned = val
+}
+
+// SetRecentRemoved sets the value of RecentRemoved.
+func (s *WorkspacePreferencesUpdate) SetRecentRemoved(val []ScreenPath) {
+	s.RecentRemoved = val
 }
 
 // SetSidebar sets the value of Sidebar.

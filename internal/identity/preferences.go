@@ -77,7 +77,10 @@ func (e *Endpoints) GetMyPreferences(ctx context.Context) (gen.GetMyPreferencesR
 // screens (replaced as a whole) and the side bar's colour, at the version
 // If-Match names, audited. The first change creates the row from the
 // defaults at version 0; two first changes at once leave one, the other
-// answered 412 as a stale version is.
+// answered 412 as a stale version is. Screens named in recent_removed
+// leave the recent screens (lane recentrm, product owner 2026-12-25):
+// checked against the same version, which is the pins' and the colour's
+// and so does not move for them alone, and audited as a change is.
 func (e *Endpoints) UpdateMyPreferences(ctx context.Context, req *gen.WorkspacePreferencesUpdate,
 	params gen.UpdateMyPreferencesParams) (gen.UpdateMyPreferencesRes, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -95,8 +98,16 @@ func (e *Endpoints) UpdateMyPreferences(ctx context.Context, req *gen.WorkspaceP
 	if err != nil {
 		return nil, err
 	}
-	if err := savePreferences(ctx, tx, p, &prefs); err != nil {
-		return nil, err
+	if len(changed) > 0 {
+		if err := savePreferences(ctx, tx, p, &prefs); err != nil {
+			return nil, err
+		}
+	}
+	if req.RecentRemoved != nil {
+		if err := removeRecent(ctx, tx, p, &prefs, fromScreenPaths(req.RecentRemoved)); err != nil {
+			return nil, err
+		}
+		changed = append(changed, "recent_removed")
 	}
 	// audit.Record fails only outside a request's unit of work (no
 	// buffer), as grants.go returns it.
@@ -109,8 +120,9 @@ func (e *Endpoints) UpdateMyPreferences(ctx context.Context, req *gen.WorkspaceP
 // first; the contract's list is open, the stored one is not.
 var Sidebars = []string{DefaultSidebar, "stone", "graphite"}
 
-// applyPreferences applies the merge patch: absent fields stay as they
-// are. changed names the fields given.
+// applyPreferences applies the merge patch's stored fields, those the
+// version covers: absent fields stay as they are. changed names the
+// fields given.
 func applyPreferences(prefs *Preferences, req *gen.WorkspacePreferencesUpdate) ([]string, error) {
 	changed := []string{}
 	if req.Pinned != nil {
@@ -144,6 +156,21 @@ func savePreferences(ctx context.Context, tx pgx.Tx, p reqctx.Principal, prefs *
 		return etag.Check(etag.Format(0), 1)
 	}
 	prefs.Version++
+	return nil
+}
+
+// removeRecent takes paths out of the caller's recent screens, the others
+// keeping their order, in one statement, so a visit recorded at the same
+// time is neither lost nor undone. A path that is not among them, or a
+// caller who has opened no screen yet, changes nothing: removing twice is
+// removing once. The time of the last visit stays as it is.
+func removeRecent(ctx context.Context, tx pgx.Tx, p reqctx.Principal, prefs *Preferences, paths []string) error {
+	err := tx.QueryRow(ctx, `UPDATE identity.recent_screen
+		SET paths = ARRAY(SELECT u.path FROM unnest(paths) WITH ORDINALITY AS u(path, position) WHERE u.path <> ALL($3::text[]) ORDER BY u.position)
+		WHERE tenant_id = $1 AND principal_id = $2 RETURNING paths`, p.TenantID, p.ID, paths).Scan(&prefs.Recent)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("identity: remove recent screens of %s: %w", p.ID, err)
+	}
 	return nil
 }
 

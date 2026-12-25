@@ -345,7 +345,9 @@ distinct screen paths, in the person's order), the side bar's colour
 (`indigo`, `stone` or `graphite`) and a version, one row a person from
 their first change (none: the defaults at version 0); `recent_screen`
 holds the five screens opened last, newest first, one row a person, its
-paths and time alone changed. Both are keyed by `(tenant_id,
+paths and time alone changed (a visit puts a path first; the person
+removes paths with `updateMyPreferences`' `recent_removed`, lane recentrm,
+which leaves the time as it is). Both are keyed by `(tenant_id,
 principal_id)` with row-level security, never deleted by the application,
 and read and written only for the caller.
 

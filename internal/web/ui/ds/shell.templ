@@ -221,7 +221,7 @@ templ slotFor(id string) {
 // the colour for the script.
 templ preferencesFragment(s Shell) {
 	<div { templ.Attributes{"id": QuickID, "data-erp-sidebar-value": s.sidebarValue()}... }>
-		@quickRows(s.Pinned, s.Recent)
+		@quickRows(s)
 	</div>
 	<div { templ.Attributes{"id": PinID, "hx-swap-oob": "true"}... }>
 		@s.pin()
@@ -233,24 +233,51 @@ templ preferencesFragment(s Shell) {
 
 // quickRows are the person's pinned screens and those opened last, above
 // the modules, each block under a heading of its own: plain links (the
-// page's own row is marked in its module, not here).
-templ quickRows(pinned, recent []NavRow) {
-	if len(pinned) > 0 {
+// page's own row is marked in its module, not here). A screen opened
+// last has a button that removes it from them (recentForm).
+templ quickRows(s Shell) {
+	if len(s.Pinned) > 0 {
 		<p>
 			@T(i18n.NavPinned)
 		</p>
-		for _, r := range pinned {
+		for _, r := range s.Pinned {
 			@navLink(r, "")
 		}
 	}
-	if len(recent) > 0 {
+	if len(s.Recent) > 0 {
 		<p>
 			@T(i18n.NavRecent)
 		</p>
-		for _, r := range recent {
-			@navLink(r, "")
+		if s.removable() {
+			@recentForm(s)
+		} else {
+			for _, r := range s.Recent {
+				@navLink(r, "")
+			}
 		}
 	}
+}
+
+// recentForm is the screens opened last, each with the button that
+// removes it from them (lane recentrm): one form, a POST with the CSRF
+// token that comes back to the page's screen, its buttons each naming
+// their screen. The page's own screen has none: the page it comes back
+// to is a visit of it, which would put it back at once.
+templ recentForm(s Shell) {
+	<form { templ.Attributes{"class": "erp-sidenav-recent", "method": "post", "action": s.Prefs.RecentAction}... }>
+		<input { Hidden{Name: CSRFField, Value: s.CSRF}.attrs()... }/>
+		<input { Hidden{Name: ReturnField, Value: s.Prefs.Path}.attrs()... }/>
+		for i, r := range s.Recent {
+			<div>
+				@navLink(r, "")
+				if r.Path != s.Prefs.Path {
+					<button { removeAttrs(ctx, i, r)... }>
+						@Glyph{Name: "dismiss", Small: true}
+					</button>
+				}
+			</div>
+		}
+	</form>
 }
 
 // pinForm is the header's switch that pins the page's screen to the side
