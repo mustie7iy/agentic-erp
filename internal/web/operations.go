@@ -487,5 +487,6 @@ var Screens = func() map[string][]Operation {
 	// And the screens of batch 145's write-downs, credit losses and mass
 	// changes (lane scr147).
 	maps.Copy(screens, writeDownScreens)
+	maps.Copy(screens, creditLossScreens)
 	return screens
 }()

@@ -1408,9 +1408,9 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "V020 screens: the provision matrix set and changed, its proposed rates read beside it, and the credit loss runs computed, listed, read with their customers and report, posted and reversed, in the receivables workspace (createCreditLossMatrix, getCreditLossMatrix, updateCreditLossMatrix, getCreditLossRateProposal, listCreditLossRuns, createCreditLossRun, getCreditLossRun, listCreditLossRunCustomers, postCreditLossRun, reverseCreditLossRun, getCreditLossRunReport)",
-        "r": "V020 · ADR-0063 As built V020 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "r": "V020 · ADR-0063 As built V020 · ADR-0052 §2 · lane scr147: internal/web/creditlosses.go, creditlosses_matrix.go, creditlosses_run.go, ui/creditlosses.go, creditlosses_views.go, creditlosses_run.go · /credit-losses (listed, computed), /credit-losses/{id} (movement and rows from the report, customers, posted, reversed with a reason), /credit-loss-matrix (a company's rates; set up at /new, buckets and rates changed at /edit, groups' customers kept as they are), /credit-loss-proposal (rates from write-offs, taken into the form) · nav row under Customer invoices · TestCreditLossRunsStubbed, TestCreditLossMatrixStubbed, TestCreditLossesRefused, TestCreditLossRunAsReader, ui TestCreditLossPaths · e2e TestCreditLossesInTheBrowser, TestCreditLossesInPseudoLocalesInTheBrowser, TestRoundTripsOfCreditLosses",
         "src": "po:2026-12-22 · adr:ADR-0063",
         "c": []
        },

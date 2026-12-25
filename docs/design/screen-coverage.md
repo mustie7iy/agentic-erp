@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
-| receivables | 43 | 32 | 0 | 0 | 11 | 0 |
+| receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 57 | 53 | 2 | 0 | 1 | 1 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 750 | 20 | 5 | 28 | 49 |
+| **All** | 852 | 761 | 20 | 5 | 17 | 49 |
 
 ## agents
 
@@ -492,11 +492,11 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 854 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 865 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 171 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 174 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -992,13 +992,24 @@ An operation without a screen is in one of four categories:
 
 ## receivables
 
-### With a screen (32)
+### With a screen (43)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listBadDebtReliefs` | List bad debt reliefs | `GET /bad-debt-reliefs` |
 | `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | `POST /customer-invoices/{id}/bad-debt-relief` |
 | `getBadDebtRelief` | Get a bad debt relief | `GET /bad-debt-reliefs/{id}` |
+| `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | `POST /credit-loss-matrix/new` |
+| `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | `GET /credit-loss-matrix`, `GET /credit-loss-matrix/edit`, `POST /credit-loss-matrix/edit` |
+| `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | `POST /credit-loss-matrix/edit` |
+| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | `GET /credit-loss-proposal` |
+| `listCreditLossRuns` | List expected credit loss runs | `GET /credit-losses`, `POST /credit-losses/new` |
+| `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | `POST /credit-losses/new` |
+| `getCreditLossRun` | Get an expected credit loss run | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |
+| `listCreditLossRunCustomers` | List an expected credit loss run's customers and their lines | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |
+| `getCreditLossRunReport` | Read an expected credit loss run's report | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |
+| `postCreditLossRun` | Post an expected credit loss run | `POST /credit-losses/{id}/post` |
+| `reverseCreditLossRun` | Reverse an expected credit loss run | `POST /credit-losses/{id}/reverse` |
 | `getCustomerAccountStatement` | Read a customer's account statement over a period | `GET /receivables/statement` |
 | `listCustomerDownPayments` | List customer down payments | `GET /customer-down-payments` |
 | `createCustomerDownPayment` | Request a down payment from a customer | `POST /customer-down-payments/new` |
@@ -1028,22 +1039,6 @@ An operation without a screen is in one of four categories:
 | `resetIncomingPayment` | Undo an incoming payment applied to the wrong items | `POST /receipts/{id}/reset` |
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
-
-### Without a screen (11)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `listCreditLossRuns` | List expected credit loss runs | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossRun` | Get an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `listCreditLossRunCustomers` | List an expected credit loss run's customers and their lines | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossRunReport` | Read an expected credit loss run's report | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `postCreditLossRun` | Post an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `reverseCreditLossRun` | Reverse an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
 
 ## records
 
@@ -1203,7 +1198,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 343 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 347 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

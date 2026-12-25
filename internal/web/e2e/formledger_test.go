@@ -411,6 +411,11 @@ var formLedger = map[string]evidence{
 	"POST /net-realizable-values/new":                             {accepted: "TestRoundTripsOfWriteDowns", refused: "TestRoundTripsOfWriteDowns", trip: true},
 	"POST /write-downs/new":                                       {accepted: "TestRoundTripsOfWriteDowns", refused: "TestRoundTripsOfWriteDowns", trip: true},
 	"POST /write-downs/{id}/post":                                 {accepted: "TestRoundTripsOfWriteDowns", trip: true},
+	"POST /credit-loss-matrix/new":                                {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-loss-matrix/edit":                               {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-losses/new":                                     {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-losses/{id}/post":                               {accepted: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-losses/{id}/reverse":                            {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
@@ -423,6 +428,7 @@ var waived = map[string]waiver{
 	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
 	"POST /allocation-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
 	"POST /write-downs/{id}/post":                                 {refused: "a button: nothing typed"},
+	"POST /credit-losses/{id}/post":                               {refused: "a button: nothing typed"},
 	"POST /bank/statements/{id}/rules":                            {refused: "a button: nothing typed"},
 	"POST /change-requests/{id}/activate":                         {refused: "a button: nothing typed"},
 	"POST /change-requests/{id}/simulate":                         {refused: "a button: nothing typed"},

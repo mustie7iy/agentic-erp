@@ -291,8 +291,16 @@ func checkWriteDownCase(t *testing.T, c writeDownCase) {
 		perms = writeDownPerms
 	}
 	ws, b, token := newWriteDownStub(t, perms...)
+	checkCase(t, ws.st, b, token, c)
+}
+
+// checkCase sends the case's request with the stub answering otherwise
+// on the routes it names: a form with the token and a fresh key unless it
+// names one.
+func checkCase(t *testing.T, st *stubbed, b *browser, token string, c writeDownCase) {
+	t.Helper()
 	for route, h := range c.routes {
-		ws.st.routes[route] = h
+		st.routes[route] = h
 	}
 	var r response
 	if c.method == http.MethodGet {
