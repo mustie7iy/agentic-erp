@@ -207,6 +207,9 @@ func components() map[string]templ.Component {
 	// The screens of batch 145's write-downs, credit losses and mass
 	// changes (lane scr147).
 	maps.Copy(out, scr147Components())
+	// The bill-to party and payer of sales documents, and a dunning run's
+	// letters, e-mails and addresses (lane scrdun).
+	maps.Copy(out, orderPartyComponents())
 	return out
 }
 

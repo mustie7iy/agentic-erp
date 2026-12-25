@@ -12363,6 +12363,15 @@ const (
 	PartnerChangeBarred      Key = "partnerchange.barred"
 	PartnerChangeRefused     Key = "partnerchange.refused"
 
+	// The bill-to party and the payer of a sales order and its documents (V251, lane scrdun).
+	SalesOrderBillTo     Key = "salesorder.bill_to"
+	SalesOrderPayer      Key = "salesorder.payer"
+	OrderEntryBillToHint Key = "orderentry.bill_to.hint"
+	OrderEntryPayerHint  Key = "orderentry.payer.hint"
+	ArInvoiceSoldTo      Key = "arinvoice.sold_to"
+	OrderEntryPartyNot   Key = "orderentry.party.not_one"
+	OrderEntryPartyFix   Key = "orderentry.party.fix"
+
 	// Withdrawn rejections, delivery blocks and billing by order on the order's page (lane scrsales).
 	SalesOrderDeliveryBlock  Key = "salesorder.delivery_block"
 	SalesOrderItemByOrder    Key = "salesorder.item.by_order"

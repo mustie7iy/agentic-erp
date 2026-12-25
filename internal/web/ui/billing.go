@@ -96,6 +96,10 @@ type BillingPage struct {
 	Why                                               i18n.Key
 	Done                                              i18n.Key
 	Refusal                                           *Refusal
+	// BillTo is the party the document is addressed to, Payer the party
+	// that pays it and whose open item its invoice is (V251), each by
+	// number and name; "" where the API names none.
+	BillTo, Payer string
 }
 
 // BillingLinks are the pages a billing document leads to: its order, its
@@ -168,6 +172,7 @@ type BillingOrderView struct {
 	Date                            time.Time
 	Amount                          Money
 	Items                           []BillingOrderItem
+	BillTo, Payer                   string // the order's bill-to party and payer (V251), which its billing documents take
 }
 
 // BillingOrderItem is an item of the order a form bills.

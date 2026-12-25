@@ -281,6 +281,7 @@ func (s *Server) showOrderEntryEdit(w http.ResponseWriter, r *http.Request, p *p
 	net := moneyOf(so.NetAmount)
 	f.Edit, f.Done, f.Number, f.Back, f.Net, f.Customer = true, done, so.DocumentNumber, ui.SalesOrderPath(id), &net,
 		so.CustomerNumber+" "+so.CustomerName
+	f.BillTo, f.Payer = orderParty(so.BillTo), orderParty(so.Payer)
 	f.Suggest = ui.OrderEntrySuggestionsFor(so.LegalEntityID.String())
 	items := orderEntryItems(so)
 	for i, l := range f.Lines {

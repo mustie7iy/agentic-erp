@@ -88,7 +88,7 @@ func (s *Server) billingOrder(w http.ResponseWriter, r *http.Request, p *person,
 	}
 	o := got.Response
 	view := &ui.BillingOrderView{Number: o.DocumentNumber, Customer: codeName(o.CustomerNumber, o.CustomerName), Company: codeName(o.CompanyCode, o.CompanyName),
-		Path: ui.SalesOrderPath(o.ID.String()), Date: o.OrderDate, Amount: moneyOf(o.NetAmount)}
+		Path: ui.SalesOrderPath(o.ID.String()), Date: o.OrderDate, Amount: moneyOf(o.NetAmount), BillTo: orderParty(o.BillTo), Payer: orderParty(o.Payer)}
 	for _, it := range o.Items {
 		view.Items = append(view.Items, ui.BillingOrderItem{No: it.ItemNo, Description: it.Description, Unit: it.Quantity.Unit, Ordered: it.Quantity.Value,
 			Delivered: it.DeliveredQuantity.Value, Billed: it.BilledQuantity.Value})
