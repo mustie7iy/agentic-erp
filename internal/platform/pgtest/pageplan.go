@@ -91,8 +91,15 @@ func ReadsAPage(tb testing.TB, ctx context.Context, tx interface {
 	if err != nil {
 		return err
 	}
-	if got := RowsRead(tb, ctx, tx, schema, table) - before; got > size+2 {
+	got := RowsRead(tb, ctx, tx, schema, table) - before
+	if got > size+2 {
 		tb.Errorf("rows of %s.%s read for a page of %d: got %d, want at most %d", schema, table, size, got, size+2)
+	}
+	// Fewer than the page means table names nothing the list reads (a
+	// partitioned table's parent, a pattern that matches no table), so
+	// nothing was measured.
+	if got < size {
+		tb.Errorf("rows of %s.%s read for a page of %d: got %d, want at least %d (the statistics count the page)", schema, table, size, got, size)
 	}
 	if n != size {
 		tb.Errorf("items on the page: got %d, want %d", n, size)

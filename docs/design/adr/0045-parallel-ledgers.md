@@ -220,8 +220,11 @@ plain page right whatever the estimate. The tests measure each list as
 planned for its arguments, every call (PlanPerCall), after six runs, and
 `TestJournalEntryLedgerPageIndexes` forces the generic plan a cached
 statement would take.
-As built (keyset): the other keyset listings were checked for the same
-class, each with a test that puts a company's 1,000 rows beside another
+As built (keyset): seven other keyset listings, chosen by the
+coordinator among the largest per-company tables (customer and supplier
+invoices, sales orders, billing documents, bank statements, material
+documents and open items), were checked for the same class, each but
+open items with a test that puts a company's 1,000 rows beside another
 tenant's 49,000 (pgtest's `CopyRows`, which copies an entered row with
 new keys, and `ReadsAPage`, which counts the rows a page reads). The
 planner folds the tenant setting and multiplies the tenant's and the
@@ -248,9 +251,11 @@ supplier invoices by invoice date (a company's 1,000 read for a page:
 `supplier_invoice_without_order` holds only invoices without an order),
 a company's bank statements without the house bank (1,000 read:
 `bank_statement_by_date` leads with the bank), and open items (no
-journal line index is ordered by posting date). A page without a company
-condition reads the tenant's rows of every company in the listings whose
-page indexes lead with the company.
+journal line index serves a page by posting date). A page without a
+company condition reads the tenant's rows of every company in the
+listings whose page indexes lead with the company. The other keyset
+listings (purchase orders, incoming payments, quotations and the rest)
+are not measured here.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so
