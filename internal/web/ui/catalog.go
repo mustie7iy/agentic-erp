@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"net/url"
 	"time"
 
@@ -104,16 +105,24 @@ func catalogPage(l CatalogList) ds.ListPage {
 
 // catalogTable is a page of catalog items.
 func catalogTable(l CatalogList) ds.Table {
-	t := ds.Table{Caption: ds.M(i18n.CatalogTitle),
+	rows := make([]ds.Row, 0, len(l.Rows))
+	for _, r := range l.Rows {
+		rows = append(rows, ds.Row{Href: r.Path, Cells: catalogCells(r)})
+	}
+	return ds.Table{Caption: ds.M(i18n.CatalogTitle), Rows: rows, Pagination: ds.Pagination{Next: l.More},
 		Columns: columns([]i18n.Key{i18n.CatalogKey, i18n.CatalogDescription, i18n.ContractSupplier, i18n.CatalogPrice, i18n.CatalogPer, i18n.CatalogUnit,
 			i18n.CatalogContract, i18n.CatalogMaterial, i18n.CatalogStatus}, i18n.CatalogPrice, i18n.CatalogPer),
-		Empty:      ds.Empty{Icon: "book-open", Title: ds.M(i18n.CatalogEmpty), Body: ds.M(i18n.CatalogEmptyBody)},
-		Pagination: ds.Pagination{Next: l.More}}
-	for _, r := range l.Rows {
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Key), ds.Data(r.Description), party(r.Supplier), money(r.Price),
-			number(r.Per), ds.Code(r.Unit), codeOrNone(r.Contract), catalogMaterial(r.Material), labelTag(r.Status, catalogTone(r.Status))}})
-	}
-	return t
+		Empty: ds.Empty{Icon: "book-open", Title: ds.M(i18n.CatalogEmpty), Body: ds.M(i18n.CatalogEmptyBody)}}
+}
+
+// catalogMapTones are the tones of a mapping's outcomes: mapped done,
+// not mappable to look at; any other neutral.
+var catalogMapTones = map[i18n.Key]string{i18n.CatalogMapMapped: ds.Success, i18n.CatalogMapNotMappable: ds.Warning}
+
+// catalogCells are an item's cells in the list, in its columns' order.
+func catalogCells(r CatalogRow) []templ.Component {
+	return []templ.Component{ds.Code(r.Key), ds.Data(r.Description), party(r.Supplier), money(r.Price), number(r.Per), ds.Code(r.Unit),
+		codeOrNone(r.Contract), catalogMaterial(r.Material), labelTag(r.Status, catalogTone(r.Status))}
 }
 
 // catalogMaterial says whether an item names a material of the master.
@@ -313,13 +322,7 @@ func catalogMappedPage(mp CatalogMapping) ds.DocumentPage {
 		Columns: columns([]i18n.Key{i18n.CatalogKey, i18n.CatalogMapOutcome, i18n.CatalogMaterial, i18n.CatalogMapReason, i18n.CatalogMapItems}, i18n.CatalogMapItems),
 		Empty:   ds.Empty{Title: ds.M(i18n.CatalogMapNone)}}
 	for _, k := range mp.Keys {
-		tone := ds.Neutral
-		switch k.Outcome.Key {
-		case i18n.CatalogMapMapped:
-			tone = ds.Success
-		case i18n.CatalogMapNotMappable:
-			tone = ds.Warning
-		}
+		tone := cmp.Or(catalogMapTones[k.Outcome.Key], ds.Neutral)
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(k.Key), labelTag(k.Outcome, tone), codeOrNone(k.Material), ds.Excerpt(k.Reason),
 			number(k.Items)}})
 	}

@@ -275,7 +275,10 @@ func TestScrpurViews(t *testing.T) {
 			if err := tc.c.Render(ctx, &b); err != nil {
 				t.Fatal(err)
 			}
-			main := b.String()[strings.Index(b.String(), "<main"):]
+			_, main, found := strings.Cut(b.String(), "<main")
+			if !found {
+				t.Fatal("got no main landmark, want the screen in one")
+			}
 			for _, want := range tc.want {
 				if !strings.Contains(main, want) {
 					t.Errorf("got no %q, want it", want)

@@ -293,15 +293,23 @@ func (s *Server) newExpense(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
+	s.showExpenseForm(w, r, p, m, http.StatusOK, s.expFresh(r, m, permWriteExpenses), nil)
+}
+
+// expFresh is a report's form, fresh, for a person who holds the
+// permission its send needs: its company the only one or the one the
+// address names, in that company's currency. Nothing is read for another
+// person, whose page says they may not.
+func (s *Server) expFresh(r *http.Request, m me, permission string) expTyped {
 	t := expTyped{values: map[string]string{}, key: uuid.NewString()}
-	if m.may(permWriteExpenses) {
+	if m.may(permission) {
 		ctx := r.Context()
 		t.values[ui.FieldCompany] = datedCompany(r.URL.Query().Get(ui.FieldCompany), companyOptions(s.companies(ctx, m), ""))
 		if e, known := s.entities(ctx, m)[uuidOr(t.values[ui.FieldCompany])]; known {
 			t.values[ui.FieldExpCurrency] = e.LocalCurrency
 		}
 	}
-	s.showExpenseForm(w, r, p, m, http.StatusOK, t, nil)
+	return t
 }
 
 // showExpenseForm renders the form with status, what was typed and the

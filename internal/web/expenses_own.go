@@ -122,15 +122,7 @@ func (s *Server) newMyExpense(w http.ResponseWriter, r *http.Request, p *person)
 	if !ok {
 		return
 	}
-	t := expTyped{values: map[string]string{}, key: uuid.NewString()}
-	if m.may(permSubmitExpenses) {
-		ctx := r.Context()
-		t.values[ui.FieldCompany] = datedCompany(r.URL.Query().Get(ui.FieldCompany), companyOptions(s.companies(ctx, m), ""))
-		if e, known := s.entities(ctx, m)[uuidOr(t.values[ui.FieldCompany])]; known {
-			t.values[ui.FieldExpCurrency] = e.LocalCurrency
-		}
-	}
-	s.showMyExpenseForm(w, r, p, m, http.StatusOK, t, nil)
+	s.showMyExpenseForm(w, r, p, m, http.StatusOK, s.expFresh(r, m, permSubmitExpenses), nil)
 }
 
 // showMyExpenseForm renders the form with status, what was typed and the

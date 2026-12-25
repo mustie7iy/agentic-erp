@@ -251,7 +251,7 @@ func stockOrderFormPage(f StockOrderForm) templ.Component {
 	for _, l := range f.Lines {
 		sections = append(sections, stockOrderLineSection(l))
 	}
-	var notice templ.Component = journalNotice("", "", f.Refusal)
+	notice := journalNotice("", "", f.Refusal)
 	if f.LinesError != "" {
 		notice = ds.Message{ID: "stockorder-lines-error", Tone: ds.Danger, Title: ds.M(f.LinesError)}
 	}
