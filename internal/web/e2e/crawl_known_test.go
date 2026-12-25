@@ -18,6 +18,7 @@ var knownFindings = []finding{
 	{"GET /analytics/documents", "everyone", "orphan", "linked from a row of the explorer's answer; the crawl asks no query"},
 	{"GET /asset-acquisitions/new", "everyone", "orphan", "linked from a fixed asset's page; the crawl's tenant has no asset (no asset class)"},
 	{"GET /asset-impairments/new", "everyone", "orphan", "linked from a fixed asset's page; the crawl's tenant has no asset (no asset class)"},
+	{"GET /credit-loss-matrix/new", "everyone", "orphan", "offered for a company without a provision matrix; each of the crawl's tenant's companies has one"},
 	{"GET /receipts/new", "everyone", "orphan", "linked from an unapplied receipt's row; the crawl's tenant has none"},
 	{"GET /receivables/aging.csv", "everyone", "orphan", "offered with an aging that has items; the crawl's tenant has no open receivable"},
 	{"GET /reports/gr-ir.csv", "everyone", "orphan", "offered with a report that has rows; the crawl's tenant's is empty"},
