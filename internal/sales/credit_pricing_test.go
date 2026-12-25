@@ -306,6 +306,38 @@ func TestRepricingRevaluesCredit(t *testing.T) {
 	})
 }
 
+// codesFrom knows no tax code before a day: a configuration changed since
+// the order was made.
+type codesFrom struct {
+	sales.Accounts
+	from time.Time
+}
+
+func (c codesFrom) TaxCode(ctx context.Context, le uuid.UUID, code string, date time.Time) (ledger.TaxCode, bool, error) {
+	if date.Before(c.from) {
+		return ledger.TaxCode{}, false, nil
+	}
+	return c.Accounts.TaxCode(ctx, le, code, date)
+}
+
+// TestRepricingAnOrderNotValuedBefore: a repricing of a confirmed order
+// whose tax code has since lost its rate on the former pricing date is
+// refused naming that day: the increase is not guessed.
+func TestRepricingAnOrderNotValuedBefore(t *testing.T) {
+	p := setupPricingDates(t, 20000)
+	o := p.confirmed(t, "2026-03-10", p.entered("A1"))
+	p.h.Accounts = codesFrom{Accounts: p.h.Accounts, from: instant(t, "2026-03-15T00:00:00Z")}
+	p.on(t, "2026-03-20")
+	err := p.inRequest(t, func(ctx context.Context) error {
+		_, err := p.h.ChangeOrder(ctx, o.ID, unchecked, sales.OrderChangeInput{Reprice: true})
+		return err
+	})
+	refusal(t, err, 422, "sales.unknown_tax_code")
+	if err == nil || !strings.Contains(err.Error(), "on the order's pricing date 2026-03-10") {
+		t.Errorf("got %v, want the refusal to name the former pricing date 2026-03-10", err)
+	}
+}
+
 // TestRepricingABilledOrder: the increase a repricing checks is that of
 // what is open of the order, its part of the exposure: the tax of a billed
 // item, the customer's open item, moves with the day too and is no part of
