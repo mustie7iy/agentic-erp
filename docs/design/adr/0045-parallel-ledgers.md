@@ -281,6 +281,21 @@ take the sort without it (a company's 200 to 5,000 invoices beside
 26,000 to 49,800 of another tenant's, pages of 20 to 100, both sorts,
 all walked), so the payables test stays as its regression, not as proof
 that first-rows planning is needed.
+Open items get no page index: one index cannot serve their page. The
+listing (`ListOpenItems`, `openItemSelect`) pages journal lines of the
+leading ledger on supplier and customer reconciliation accounts that no
+clearing item names, ordered by posting date and an id computed from the
+entry and line number (md5 of the two). An index of `journal_line` on
+(tenant, company, posting date) would walk every line of the company,
+most of them on other accounts or cleared, and test each against
+`gl_account`, `ledger` and `clearing_item`, so a page reads far more
+than a page whenever open items are few; a partial index cannot say
+"open" because openness lives in other tables, and the id is an
+expression, across fiscal-year partitions. Serving the page needs a
+change of data or query shape (an open flag or clearing state kept on
+the line by clearing and reset, or the id order replaced by the line's
+key), which is not this fix step's to make; it is left for the
+coordinator.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so
