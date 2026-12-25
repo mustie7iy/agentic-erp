@@ -43,7 +43,6 @@ const (
 	lLossAllowance = "V020 screens: the provision matrix"
 	lContacts      = "V231 screens: a customer's contact persons"
 	lMemoRequests  = "V302 screens: credit and debit memo requests"
-	lWriteDown     = "V373 screens: net realisable values"
 	lMassChange    = "V342 screens: a mass change of materials"
 )
 
@@ -62,7 +61,6 @@ const (
 	rLossAllowance   = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
 	rMemoRequests    = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
-	rWriteDown       = "Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting."
 	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
 
 	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
@@ -203,11 +201,4 @@ var unscreened = map[string]noScreen{
 	"cancelCreditMemoRequest":   {catLater, rMemoRequests, lMemoRequests},
 	// tax
 	// inventory: the write-down to net realisable value (V373)
-	"loadNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
-	"listNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
-	"createNetRealizableValueRun":    {catLater, rWriteDown, lWriteDown},
-	"listNetRealizableValueRuns":     {catLater, rWriteDown, lWriteDown},
-	"getNetRealizableValueRun":       {catLater, rWriteDown, lWriteDown},
-	"listNetRealizableValueRunLines": {catLater, rWriteDown, lWriteDown},
-	"postNetRealizableValueRun":      {catLater, rWriteDown, lWriteDown},
 }

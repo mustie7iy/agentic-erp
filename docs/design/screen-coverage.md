@@ -30,7 +30,7 @@ An operation without a screen is in one of four categories:
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 34 | 34 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
-| inventory | 47 | 24 | 0 | 0 | 7 | 16 |
+| inventory | 47 | 31 | 0 | 0 | 0 | 16 |
 | leases | 12 | 12 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 79 | 1 | 0 | 0 | 0 |
 | materials | 15 | 9 | 1 | 0 | 2 | 3 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 743 | 20 | 5 | 35 | 49 |
+| **All** | 852 | 750 | 20 | 5 | 28 | 49 |
 
 ## agents
 
@@ -492,7 +492,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 847 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 854 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -563,7 +563,7 @@ An operation without a screen is in one of four categories:
 
 ## inventory
 
-### With a screen (24)
+### With a screen (31)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -578,9 +578,16 @@ An operation without a screen is in one of four categories:
 | `listMaterialRevaluations` | List material revaluations | `GET /valuations/{id}`, `POST /valuations/{id}/class`, `POST /valuations/{id}/price` |
 | `listMaterialValuations` | List material valuations | `GET /materials/{id}`, `GET /valuations` |
 | `createMaterialValuation` | Value a material in a plant | `POST /valuations/new` |
-| `getMaterialValuation` | Get a material valuation | `GET /valuations/{id}`, `POST /valuations/{id}/class`, `POST /valuations/{id}/price` |
+| `getMaterialValuation` | Get a material valuation | `GET /net-realizable-values/new`, `POST /net-realizable-values/new`, `GET /valuations/{id}`, and 2 more |
 | `updateMaterialValuation` | Change a material valuation's class | `POST /valuations/{id}/class` |
 | `changeMaterialPrice` | Change a material's price | `POST /valuations/{id}/price` |
+| `listNetRealizableValueRuns` | List write-down runs | `GET /write-downs`, `POST /write-downs/new` |
+| `createNetRealizableValueRun` | Compute a write-down run | `POST /write-downs/new` |
+| `getNetRealizableValueRun` | Get a write-down run | `GET /write-downs/{id}`, `POST /write-downs/{id}/post` |
+| `listNetRealizableValueRunLines` | List a write-down run's lines | `GET /write-downs/{id}`, `POST /write-downs/{id}/post` |
+| `postNetRealizableValueRun` | Post a write-down run | `POST /write-downs/{id}/post` |
+| `listNetRealizableValues` | List net realisable values | `GET /net-realizable-values` |
+| `loadNetRealizableValues` | Enter or load net realisable values | `POST /net-realizable-values/new` |
 | `listPhysicalInventoryDocuments` | List physical inventory count documents | `GET /counts` |
 | `createPhysicalInventoryDocument` | Create a physical inventory count document | `POST /counts/new` |
 | `getPhysicalInventoryDocument` | Get a physical inventory count document | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 5 more |
@@ -592,7 +599,7 @@ An operation without a screen is in one of four categories:
 | `getSerialNumber` | Get a serial number with its history | `GET /stock/serial-numbers/{id}` |
 | `listStock` | List stock by location | `GET /materials/{id}`, `GET /outbound-deliveries/new`, `POST /outbound-deliveries/new`, and 11 more |
 
-### Without a screen (23)
+### Without a screen (16)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -612,13 +619,6 @@ An operation without a screen is in one of four categories:
 | `getCycleCountMaterial` | Get a material's cycle counting indicator | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
 | `updateCycleCountMaterial` | Change a material's cycle counting indicator | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
 | `removeCycleCountMaterial` | Take a material's cycle counting indicator off | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
-| `listNetRealizableValueRuns` | List write-down runs | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `createNetRealizableValueRun` | Compute a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `getNetRealizableValueRun` | Get a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `listNetRealizableValueRunLines` | List a write-down run's lines | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `postNetRealizableValueRun` | Post a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `listNetRealizableValues` | List net realisable values | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `loadNetRealizableValues` | Enter or load net realisable values | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
 
 ## leases
 
@@ -1203,7 +1203,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 340 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 343 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
