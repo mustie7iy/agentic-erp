@@ -927,14 +927,30 @@ statement of tax law and cites no regulation.
   (`sales.Endpoints.OpenOrders`, behind `GET /v1/credit-exposure` and
   every check's exposure). The same order therefore has the same value
   whatever day it is checked on. Nothing is stored and nothing migrated:
-  the value is calculated at each check, as before.
+  the value is calculated at each check, as before. An order repriced
+  before T77g is valued on its stored pricing date from now on. A
+  repricing checks the tax codes of the items it prices again only, so
+  such an order could hold an item with an entered price, or a billed
+  one, whose code has no rate on that day; its valuation, and with it
+  its payer's exposure and checks, would then be refused (422
+  `sales.unknown_tax_code`, naming the order and the item) until the
+  code has a rate on that day in the company's configuration. Repricing
+  (V275) merged days before T77g, in a product not yet in use, so no
+  such order is expected; from T77g a repricing of a confirmed order
+  that would make one is refused.
 - **A repricing values the order again.** A change with `reprice` that
   moves a confirmed order's pricing date moves the day its tax is valued
   on, so `valued` treats it as a change of the order's value though its
   net value may stay: an order not blocked is checked on the increase of
-  its value with its tax, the order as it was on its former pricing date
-  against the order as the change leaves it on the new one (no increase:
-  no check, and no credit check in the change's audit record); an order
+  what is open of it with its tax, the order as it was on its former
+  pricing date against the order as the change leaves it on the new one
+  (no increase: no check, and no credit check in the change's audit
+  record). `increaseCheck` takes the increase from the open parts
+  (`openPart`) from T77g, for every change: the day moves for a billed
+  item too, whose value is the customer's open item and not the
+  order's, so the whole order's difference would no longer be what the
+  exposure moves by (review round 1); the value a block records stays
+  the whole order's. An order
   blocked for credit is checked again whole, lifted within the limit. A
   tax code of an item that is no output tax code of the company with a
   rate on the new day refuses the repricing of a confirmed order (422
@@ -971,11 +987,15 @@ statement of tax law and cites no regulation.
   after the order's date, the exposure, a repricing, a later change on a
   day with another rate, a repricing that moves no price and blocks the
   order, the block's recorded value, a payment's check on a later day)
-  and `TestRepricingRevaluesCredit` (a value that falls takes no check, a
-  blocked order that now fits is lifted, a code without a rate on the
-  new day refuses the repricing). The database error paths of the
-  statements are those of the existing failure tests: the step adds no
-  statement.
+  and `TestRepricingRevaluesCredit` (a value that falls takes no check,
+  nor does a net value that rises under a lower rate; the delivery check
+  of the repriced order; a released order kept or blocked again; a
+  blocked order that now fits is lifted; a code without a rate on the new
+  day refuses the repricing), `TestRepricingABilledOrder` (the increase
+  is the open part's, both ways) and `TestRepricedOrderRateDate` (the
+  exchange rate stays the order date's). The database error paths are
+  those of the existing failure tests, which fail each statement of a
+  change in turn: the step adds no statement of a new kind.
 - **For the tax adviser:** is the pricing date an acceptable day to
   estimate an open order's output tax on for credit control, given that
   the invoice calculates its tax on its own tax date?

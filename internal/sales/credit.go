@@ -483,28 +483,41 @@ func companyExponent(ctx context.Context, tx pgx.Tx, le tenancy.Entity, c *check
 
 // increaseCheck checks a change that raises a confirmed order's value
 // against its customer's credit limit (ADR-0066; ADR-0067, As built
-// T78d): the increase of the order's gross value in the company's
-// currency, the items after the change valued as the items before it
-// are, each with its tax on the pricing date the order has then (to is
-// the order as the change prices it: a repricing moves the day, T77g),
-// with the customer's exposure, which holds the order's open part
-// before the change already. An increase that is not within the limit
-// blocks the order again; a customer without a limit is never blocked.
+// T78d): the increase, in the company's currency, of what is open of the
+// order (openPart), which is its part of the customer's exposure, the
+// items after the change valued as the items before it are, each with
+// its tax on the pricing date the order has then (to is the order as the
+// change prices it: a repricing moves the day, T77g, of the billed items
+// too, whose value is the customer's open item and no longer the
+// order's), with the customer's exposure, which holds the order's open
+// part before the change already. An increase that is not within the
+// limit blocks the order again; a customer without a limit is never
+// blocked. The value a block records is the whole order's after the
+// change.
 func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o, to Order, after []OrderItem, le tenancy.Entity) (checked, error) {
 	v, err := e.valuation(ctx, le)
 	if err != nil {
 		return checked{}, err
 	}
 	c := checked{block: NoBlock, occasion: onChange}
-	var inCompany [2]money.Minor // before and after the change
-	// A removed item is out of the order's value (T78e).
-	for i, lines := range []openOrder{linesOf(o, standing(o.Items)), linesOf(to, standing(after))} {
-		if c.gross, inCompany[i], err = v.value(ctx, lines); err != nil {
+	if c.gross, c.local, err = v.value(ctx, linesOf(to, standing(after))); err != nil { // a removed item is out of the order's value (T78e)
+		return checked{}, err
+	}
+	var open [2]money.Minor // what is open of the order before and after the change
+	for i, s := range []struct {
+		o     Order
+		items []OrderItem
+	}{{o, o.Items}, {to, after}} {
+		part, err := openPart(ctx, tx, s.o, standing(s.items))
+		if err != nil {
+			return checked{}, err
+		}
+		if _, open[i], err = v.value(ctx, linesOf(s.o, part)); err != nil {
 			return checked{}, err
 		}
 	}
-	c.local, c.amount = inCompany[1], inCompany[1]-inCompany[0] // two amounts in range, neither negative
-	if c.amount > 0 {                                           // a change that does not raise the value in the company's currency takes no room
+	c.amount = open[1] - open[0] // two amounts in range
+	if c.amount > 0 {            // a change that does not raise the open value in the company's currency takes no room
 		if err := e.askCredit(ctx, o, le, &c); err != nil {
 			return checked{}, err
 		}
