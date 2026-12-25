@@ -66,7 +66,9 @@ The database is the foundation, so changes to it are the most controlled.
 **Every migration**
 
 - Is a numbered pair `NNNNNN_name.up.sql` / `.down.sql` in `db/migrations/`,
-  immutable once merged (fix forward with a new migration).
+  immutable once merged (fix forward with a new migration). One recorded
+  exception: 000665, amended by the product owner's decision of 2026-12-25
+  (ADR-0082 As built V329), and no other.
 - Keeps the conventions of 03-data-model §3.1, checked by `TestDesignRules`:
   `tenant_id` leads every key, RLS on every table, no cross-context foreign
   keys, no floating-point money, no DELETE grant to the application.

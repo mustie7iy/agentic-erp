@@ -6,6 +6,11 @@
 -- it reads the session's tenant only and this guard reads every tenant's.
 -- standard_unit_fixed refuses deleting a standard unit; it is set aside
 -- for the two rows alone.
+-- A tenant's own CM or MM the up adopted or deleted (product owner,
+-- 2026-12-25; ADR-0082 As built V329, "The exception") is not made
+-- again: the up kept nothing of it, and where a row still names the code
+-- the guard above refuses this down anyway. After it the tenant may make
+-- the unit anew (createUnitOfMeasure).
 -- The two rows are locked first (FOR UPDATE, which a row naming either
 -- waits for: materials.unit_known holds the unit FOR KEY SHARE), so a
 -- request already writing CM or MM commits before the guard reads, and
