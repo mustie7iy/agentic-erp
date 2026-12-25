@@ -256,6 +256,16 @@ company condition reads the tenant's rows of every company in the
 listings whose page indexes lead with the company. The other keyset
 listings (purchase orders, incoming payments, quotations and the rest)
 are not measured here.
+As built (keyset fix): the pages without a page index get one where one
+index on the table serves them. A company's supplier invoices by
+invoice date walk `supplier_invoice_page_date` (tenant, company,
+invoice date, id; 000674), forwards or backwards, as the listing orders
+by the date then id in one direction: a page of 50 reads 51 invoices
+where it read the company's 1,000 (`TestListReadsOnlyItsPageInASharedTable`
+in payables, both directions, fails without the index; db's
+`TestKeysetPageIndexes`). `supplier_invoice_without_order`, partial on
+the same columns, stays for the purchase-to-pay event log, which reads
+only invoices without an order.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so

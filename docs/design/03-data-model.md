@@ -3068,6 +3068,7 @@ of 000650 refuses rather than changes a report approved, rejected,
 withdrawn or waiting.
 
 The purchase-to-pay event log (T103a, ADR-0080) pages a company's supplier documents on no order by date and id through `supplier_invoice_without_order` (`tenant_id, legal_entity_id, invoice_date, id` where `purchase_order_id` is null; migration 000341).
+A company's page of supplier invoices by invoice date (`GET /v1/supplier-invoices`) walks `supplier_invoice_page_date` (`tenant_id, legal_entity_id, invoice_date, id`; migration 000674, ADR-0045 As built keyset fix), in either direction; by document number it walks the unique key (`tenant_id, legal_entity_id, document_number`).
 
 ## 3.10 Payments (`payments`)
 
