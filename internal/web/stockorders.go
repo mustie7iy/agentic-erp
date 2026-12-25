@@ -212,13 +212,22 @@ func stockOrderBatches(r *http.Request) ([]gen.StockTransportGoodsMovementItemsI
 		}
 		t := ui.StockOrderBatch{Batch: strings.TrimSpace(batches[i]), Serials: strings.TrimSpace(serials[i])}
 		typed[int32(no)] = t
-		numbers := strings.FieldsFunc(t.Serials, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' || c == '\r' })
+		numbers := serialNumbers(t.Serials)
 		if t.Batch == "" && len(numbers) == 0 {
 			continue
 		}
 		items = append(items, gen.StockTransportGoodsMovementItemsItem{ItemNo: int32(no), BatchNumber: optional(t.Batch), SerialNumbers: numbers})
 	}
 	return items, typed
+}
+
+// serialNumbers are the serial numbers typed, separated by commas,
+// spaces or lines; nil when there are none, so that none are sent.
+func serialNumbers(typed string) []string {
+	if out := strings.FieldsFunc(typed, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' || c == '\r' }); len(out) > 0 {
+		return out
+	}
+	return nil
 }
 
 // stockOrderDecide cancels the order or posts its goods issue or receipt

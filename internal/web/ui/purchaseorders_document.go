@@ -76,6 +76,7 @@ type POAction struct{ Verb, Action, CSRF, ETag, Key string }
 type POLinks struct {
 	Edit, Match, Document, Changes, NewChange, Receive, Return, Invoices, Receipts string
 	Clearings                                                                      string // a closed order's GR/IR clearings (lane scrpur)
+	Issue                                                                          string // an intercompany order's goods issue (lane scrpur)
 }
 
 // POSection is a page of one of an order's lists: whether it is shown
@@ -215,7 +216,7 @@ func poLinks(l POLinks) templ.Component {
 		path  string
 	}{{i18n.POFormEdit, "edit", l.Edit}, {i18n.POMatchTitle, "scales", l.Match}, {i18n.POReceive, "box", l.Receive}, {i18n.POReturn, "", l.Return},
 		{i18n.POInvoicesTitle, "receipt", l.Invoices}, {i18n.POChangeNav, "history", l.Changes}, {i18n.POEditNew, "", l.NewChange},
-		{i18n.PODocument, "arrow-download", l.Document}, {i18n.POClearingsTitle, "", l.Clearings}} {
+		{i18n.PODocument, "arrow-download", l.Document}, {i18n.POClearingsTitle, "", l.Clearings}, {i18n.POIssueLink, "", l.Issue}} {
 		if b.path != "" {
 			out = append(out, ds.Button{Label: ds.M(b.label), Icon: b.icon, Href: b.path})
 		}

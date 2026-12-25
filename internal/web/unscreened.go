@@ -144,7 +144,6 @@ var unscreened = map[string]noScreen{
 	"getBankFile":              {catMachine, rOneByID, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
 	// procurement
-	"postIntercompanyGoodsIssue": {catUndecided, uIntercompany, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},

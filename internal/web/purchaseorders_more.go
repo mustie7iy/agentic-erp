@@ -65,10 +65,14 @@ const (
 // order that is not an intercompany one, for a person who may release
 // orders, each item's indicator (set, or taken off where it was set by
 // hand; none where its receipts completed it); on a closed order valued
-// through GR/IR, the way to its clearings.
+// through GR/IR, the way to its clearings; on an intercompany order
+// released or issued, the way to its goods issue (purchaseorders_issue.go).
 func poMore(pp *ui.POPage, po gen.PurchaseOrder, m me, p *person, tag string) {
 	if po.Status == "closed" && po.Valuation.Or("") == poValuedGRIR {
 		pp.Links.Clearings = ui.PurchaseOrderClearingsPath(po.ID.String())
+	}
+	if po.SupplyingPlantID.Set && (po.Status == "released" || po.IssueDocumentID.Set) {
+		pp.Links.Issue = ui.PurchaseOrderIssuePath(po.ID.String())
 	}
 	for i, it := range po.Items {
 		pp.Items[i].ByHand = it.DeliveryCompletedByHand.Or(false)

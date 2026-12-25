@@ -56,6 +56,15 @@ func scrpurComponents() map[string]templ.Component {
 	for name, c := range stockOrderComponents() {
 		out[name] = c
 	}
+	issueRefused := refusal()
+	ip := POIssuePage{Order: "/purchasing/orders/7", Number: "4500000001", Plant: "P300 Boston", Status: Label{Key: i18n.POStatusReleased}, Intercompany: true,
+		Lines: []POIssueLine{{No: 1, Description: "Paper", Quantity: "10", Unit: "EA", Location: "S9", Batch: "B-7", Serials: "S1",
+			LocationError: i18n.MovementLocationUnknown}},
+		Form: &POIssueForm{Action: PurchaseOrderIssuePath("7"), CSRF: "c", ETag: `"3"`, Key: "k", Locations: []Option{{Value: "S300", Text: "S300 Main"}}}, Refusal: &issueRefused}
+	out["POIssue form"] = POIssue(signedIn(), ip)
+	ip.Form, ip.Refusal, ip.Done, ip.Document, ip.DocumentPath, ip.Date = nil, nil, true, "4900000009", "/stock-movements/1", &day
+	out["POIssue posted"] = POIssue(signedIn(), ip)
+	out["POIssue none"] = POIssue(signedIn(), POIssuePage{Order: "/purchasing/orders/7", Number: "4500000001"})
 	return out
 }
 
@@ -196,6 +205,10 @@ func TestScrpurViews(t *testing.T) {
 		"catalog mapped": {c["CatalogMapped"], []string{"Mapped", "No such material", "Not mappable", "ordered in BOX", "CHAIR-01 Chair",
 			`href="/purchasing/catalog"`}, nil},
 		"catalog mapped none": {c["CatalogMapped none"], []string{"Every active item of the company already names a material."}, nil},
+		"intercompany issue form": {c["POIssue form"], []string{`action="/purchasing/orders/7/intercompany-goods-issue"`, `name="if_match"`, `name="issue_location"`,
+			`value="S9"`, `value="B-7"`, "S300 Main", "Item 1 (Paper): storage location", "Not posted"}, nil},
+		"intercompany issue posted": {c["POIssue posted"], []string{"4900000009", `href="/stock-movements/1"`, "The goods issue is posted"}, []string{"po-issue-button"}},
+		"intercompany issue none":   {c["POIssue none"], []string{"This order has no intercompany goods issue"}, []string{"po-issue-button", "Supplying plant"}},
 		"stock orders": {c["StockOrders"], []string{"ST100001", "P100 Hamburg", "In transit", "Received", "held", `href="/next"`,
 			`href="/purchasing/stock-transport-orders/new"`}, nil},
 		"stock orders refused": {c["StockOrders refused"], []string{"Stock transport orders"}, []string{"No stock transport orders"}},

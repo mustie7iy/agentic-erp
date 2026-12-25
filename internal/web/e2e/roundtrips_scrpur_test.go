@@ -8,7 +8,9 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // The round trips of lane scrpur's Purchasing forms (PO 2026-12-22: a
@@ -325,4 +327,64 @@ func TestRoundTripsOfStockTransportOrders(t *testing.T) {
 		read: held, want: "cancelled P1>P2 " + number + " 1 EA, 0 in transit, issue=false receipt=false; received P1>P2 " + number +
 			" 12 EA, 0 in transit, issue=true receipt=true",
 		done: "The order is cancelled.", shown: []string{"Cancelled"}, list: list + "?status=cancelled", listed: []string{"P1", "P2"}})
+}
+
+// TestRoundTripsOfAnIntercompanyGoodsIssue: company 2000's released order
+// supplied by a plant of company 1000, its goods issue posted from the
+// order's page of it (refused first for a storage location the supplying
+// plant does not have) and read back through the API.
+func TestRoundTripsOfAnIntercompanyGoodsIssue(t *testing.T) {
+	endToEnd(t)
+	f := fixture.NewWith(t, nil, func(c *config.Config) {
+		fixture.Inventory(c)
+		fixture.GRIRAccounts(c)
+		us := c.Company("1000")
+		us.ChartOfAccounts = append(us.ChartOfAccounts, config.Account{Number: "585000", Name: "Cost of goods sold", Type: config.Expense})
+		for i := range us.AccountDetermination.Inventory {
+			us.AccountDetermination.Inventory[i].CostOfGoodsSold = "585000"
+		}
+	}, append([]string{"tenancy.org.read", "inventory.stock.read", "procurement.stock_transport.post", "procurement.order.read", "procurement.order.create",
+		"procurement.order.release", "partner.supplier.read"}, fixture.InventoryPermissions...)...)
+	p1, s1 := f.Plant(t, f.DE, "P1")
+	p3, s3 := f.Plant(t, f.US, "P3")
+	m, _ := f.Must(201, "POST", "/v1/materials", fmt.Sprintf(`{"legal_entity_id": %q, "description": "Widget", "base_unit": "EA", "material_type": "trading_good",
+		"material_group": "B", "confirm_duplicate": true, "plants": [{"plant_id": %q, "storage_location_ids": [%q]}, {"plant_id": %q, "storage_location_ids": [%q]}]}`,
+		f.DE, p1, s1, p3, s3), "")
+	f.Approve(t, m["pending_change_id"].(string))
+	material := m["id"].(string)
+	for plant, price := range map[fmt.Stringer]string{p1: `{"amount": "2.00", "currency": "EUR"}`, p3: `{"amount": "1.50", "currency": "USD"}`} {
+		f.Must(201, "POST", "/v1/material-valuations", fmt.Sprintf(`{"material_id": %q, "plant_id": %q, "valuation_class": "3000",
+			"price_control": "moving_average", "price": %s}`, material, plant, price), "")
+	}
+	// Company 1000's postings are converted into the group currency, EUR.
+	pgtest.Exec(t, `INSERT INTO ledger.exchange_rate (tenant_id, id, rate_type, from_currency, to_currency, valid_from, rate, source, created_by)
+		VALUES ($1, gen_random_uuid(), 'average', 'USD', 'EUR', '2026-01-01', 0.8, 'ECB', $2)`, f.Tenant.ID, f.Tenant.Human.ID)
+	f.Must(201, "POST", "/v1/material-documents", fmt.Sprintf(`{"movement_type": "561", "items": [{"material_id": %q, "plant_id": %q, "storage_location_id": %q,
+		"quantity": {"value": "20", "unit": "EA"}}]}`, material, p3, s3), "")
+	sister := f.NewSupplier(t, "IC-1000")
+	pgtest.Exec(t, `UPDATE partner.business_partner SET group_company_id = $2, version = version + 1 WHERE id = $1`, sister, f.US)
+	o, tag := f.Must(201, "POST", "/v1/purchase-orders", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "currency": "EUR", "order_date": "2026-11-02",
+		"supplying_plant_id": %q, "items": [{"material_id": %q, "description": "Widget", "quantity": {"value": "10", "unit": "EA"},
+		"unit_price": {"amount": "3.00", "currency": "EUR"}, "account_id": %q, "plant_id": %q, "storage_location_id": %q}]}`,
+		f.DE, sister, p3, material, f.Account(t, "2000", "520000"), p1, s1), "")
+	order := o["id"].(string)
+	f.Must(200, "POST", "/v1/purchase-orders/"+order+":release", "", tag)
+	s := stackFor(t, f.Tenant, f.Approver)
+	v := visiting(t, s)
+	issued := func(t *testing.T) string {
+		t.Helper()
+		code, got := apiRead(t, s, s.ten.Human, "/v1/purchase-orders/"+order)
+		if code != 200 {
+			t.Fatalf("the order: got %d %v", code, got)
+		}
+		return fmt.Sprintf("%v issued=%v", got["status"], got["issue_document_number"] != nil)
+	}
+	if got := issued(t); got != "released issued=false" {
+		t.Fatalf("before the issue: got %q, want the order released and not issued", got)
+	}
+	page := "/purchasing/orders/" + order + "/intercompany-goods-issue"
+	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/intercompany-goods-issue", page: page, form: "po-issue",
+		wrong: map[string]string{"issue_location": "NOPE"}, field: "issue_location", right: map[string]string{"issue_location": "P3S"},
+		read: issued, want: "released issued=true", done: "The goods issue is posted: the stock is in transit to the receiving company.",
+		shown: []string{"P3", "Widget"}, list: "/purchasing/orders", listed: []string{fmt.Sprint(o["document_number"])}})
 }

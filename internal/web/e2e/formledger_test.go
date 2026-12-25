@@ -312,6 +312,7 @@ var formLedger = map[string]evidence{
 	"POST /purchasing/rfqs/{id}/publish":                           {accepted: "TestRoundTripsOfRfqs", trip: true},
 	"POST /purchasing/rfqs/{id}/quotations/new":                    {accepted: "TestRoundTripsOfRfqs", refused: "TestRoundTripsOfRfqs", trip: true},
 	"POST /purchasing/rfqs/{id}/withdraw-award":                    {accepted: "TestRoundTripsOfAwardWithdrawals", refused: "TestRoundTripsOfAwardWithdrawals", trip: true},
+	"POST /purchasing/orders/{id}/intercompany-goods-issue":        {accepted: "TestRoundTripsOfAnIntercompanyGoodsIssue", refused: "TestRoundTripsOfAnIntercompanyGoodsIssue", trip: true},
 	"POST /purchasing/stock-transport-orders/new":                  {accepted: "TestRoundTripsOfStockTransportOrders", refused: "TestRoundTripsOfStockTransportOrders", trip: true},
 	"POST /purchasing/stock-transport-orders/{id}/cancel":          {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
 	"POST /purchasing/stock-transport-orders/{id}/goods-issue":     {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},

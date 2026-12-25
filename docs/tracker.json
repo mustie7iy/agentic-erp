@@ -10786,7 +10786,7 @@
      },
      {
       "s": "T",
-      "t": "Purchasing screens left for later (batch 118's plan): the catalog (list and item); a contract's renewal and update and the creation of a scheduling agreement's lines; GR/IR clearing; the withdrawal of a request for quotation's award; a down payment request from a purchase order; a drill from a spend figure to its invoices",
+      "t": "Purchasing screens left for later (batch 118's plan): a down payment request from a purchase order; a drill from a spend figure to its invoices. Built by lane scrpur (25 Dec 2026): the catalog (list and item); a contract's renewal, update and cancellation and the creation of a scheduling agreement's lines; GR/IR clearing; the withdrawal of a request for quotation's award",
       "r": "coordinator plan purchasing-screens (Later) · ADR-0085 As built (batch 118) · internal/web/ui/nav.go",
       "src": "po:2026-12-09",
       "c": []

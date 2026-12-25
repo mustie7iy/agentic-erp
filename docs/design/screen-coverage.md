@@ -40,7 +40,7 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 66 | 65 | 0 | 0 | 0 | 1 |
+| procurement | 66 | 66 | 0 | 0 | 0 | 0 |
 | receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 783 | 20 | 5 | 6 | 38 |
+| **All** | 852 | 784 | 20 | 5 | 6 | 37 |
 
 ## agents
 
@@ -492,7 +492,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 891 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 893 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -914,7 +914,7 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (65)
+### With a screen (66)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -944,7 +944,7 @@ An operation without a screen is in one of four categories:
 | `getGrIrClearing` | Get a GR/IR clearing | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listPurchaseOrders` | List purchase orders | `POST /down-payment-requests/new`, `GET /purchasing/orders` |
 | `createPurchaseOrder` | Create a purchase order | `POST /purchasing/orders/new` |
-| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 28 more |
+| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 30 more |
 | `updatePurchaseOrder` | Update a draft purchase order | `POST /purchasing/orders/{id}/edit` |
 | `listPurchaseOrderChanges` | List the changes of a purchase order | `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, `GET /purchasing/orders/{id}/changes`, and 3 more |
 | `createPurchaseOrderChange` | Draft a change of a released purchase order | `POST /purchasing/orders/{id}/changes/new` |
@@ -958,6 +958,7 @@ An operation without a screen is in one of four categories:
 | `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | `POST /purchasing/orders/{id}/items/{item}/delivery-completed` |
 | `cancelPurchaseOrder` | Cancel a purchase order | `POST /purchasing/orders/{id}/cancel` |
 | `closePurchaseOrder` | Close a purchase order | `POST /purchasing/orders/{id}/close` |
+| `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | `POST /purchasing/orders/{id}/intercompany-goods-issue` |
 | `releasePurchaseOrder` | Release a purchase order | `POST /purchasing/orders/{id}/release` |
 | `listRequisitions` | List requisitions | `GET /purchasing/requisitions` |
 | `createRequisition` | Create a requisition | `POST /purchasing/requisitions/new` |
@@ -983,12 +984,6 @@ An operation without a screen is in one of four categories:
 | `postStockTransportGoodsIssue` | Post the goods issue of a stock transport order | `POST /purchasing/stock-transport-orders/{id}/goods-issue` |
 | `postStockTransportGoodsReceipt` | Post the goods receipt of a stock transport order | `POST /purchasing/stock-transport-orders/{id}/goods-receipt` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
-
-### Without a screen (1)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 
 ## receivables
 
@@ -1206,7 +1201,7 @@ An operation without a screen is in one of four categories:
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
-| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 47 more |
+| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 49 more |
 | `createOrgUnit` | Create an org unit | `POST /org-units/new` |
 | `getOrgUnit` | Get an org unit | `GET /org-units/{id}`, `POST /org-units/{id}/activate`, `POST /org-units/{id}/block`, and 4 more |
 | `updateOrgUnit` | Update an org unit | `POST /org-units/{id}/edit` |
