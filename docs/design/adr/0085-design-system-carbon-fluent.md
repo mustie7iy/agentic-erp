@@ -2181,3 +2181,11 @@ Screen part (screens-only):
   page); the rail (the folded side bar) shows no button, for want of
   room; the removal comes back to the page's screen, as the pin and the
   colour do (from a document's page, to its list); no "remove all".
+
+Integration (batch 148): `updateMyPreferences`'s description said that
+services change their own preferences. They never could: the operation
+is `x-agent: false`, and the authorizer refuses every principal that is
+not a person for such an operation (403 `identity.agent_not_allowed`,
+`internal/platform/authz`), a service as an agent. The description now
+says what the code does; nothing but the text changed (oasdiff: no
+breaking change).

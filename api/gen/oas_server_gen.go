@@ -13897,9 +13897,9 @@ type Handler interface {
 	// is no error. A removed screen is among them again once the caller opens it (`recordScreenVisit`).
 	// If-Match names the version read (`"0"` for a caller who never changed them); the version is that of
 	// the pinned screens and the colour, so a change of the recent screens alone is checked against it and
-	// does not move it. Recorded in the audit trail (the fields changed, not their values). Agents are
-	// refused (`x-agent: false`); people, and services, change their own alone. Every principal may change
-	// its own (`identity.self.read` is held by everyone).
+	// does not move it. Recorded in the audit trail (the fields changed, not their values). Human-only
+	// (`x-agent: false`): an agent or a service is refused (403 `identity.agent_not_allowed`), and a
+	// person changes their own alone, whatever their roles (`identity.self.read` is held by everyone).
 	//
 	// PATCH /v1/me/preferences
 	UpdateMyPreferences(ctx context.Context, req *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (UpdateMyPreferencesRes, error)
