@@ -146409,10 +146409,11 @@ func (s *Server) handleRecordAgentToolCallRequest(args [1]string, argsEscaped bo
 //
 // Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen
 // opened before moves to the front rather than appearing twice. The web workspace calls it when a
-// person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is
-// activity, as a session's last use is: it moves no version and is not recorded in the audit trail.
-// The answer is the caller's preferences with the visit among the recent screens. Every person may
-// record their own (`identity.self.read` is held by everyone).
+// person opens a screen of their navigation; an agent or a service is refused (403
+// `identity.agent_not_allowed`, `x-agent: false`). A visit is activity, as a session's last use is: it
+// moves no version and is not recorded in the audit trail. The answer is the caller's preferences with
+// the visit among the recent screens. Every person may record their own (`identity.self.read` is held
+// by everyone).
 //
 // POST /v1/me/recent-screens
 func (s *Server) handleRecordScreenVisitRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
