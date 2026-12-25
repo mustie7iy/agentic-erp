@@ -224,7 +224,7 @@ func proposalNotice(p MatrixProposal, update bool) templ.Component {
 		if err := ds.M(i18n.ECLProposedFrom, p.Cohort).Render(ctx, w); err != nil || len(p.Missing) == 0 {
 			return err
 		}
-		if _, err := io.WriteString(w, " "); err != nil {
+		if err := ds.Raw(" ").Render(ctx, w); err != nil {
 			return err
 		}
 		names := make([]string, 0, len(p.Missing))
