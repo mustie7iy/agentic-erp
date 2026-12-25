@@ -21,7 +21,7 @@ An operation without a screen is in one of four categories:
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 29 | 2 | 0 | 0 | 0 |
 | closing | 29 | 27 | 2 | 0 | 0 | 0 |
-| collections | 33 | 27 | 0 | 0 | 0 | 6 |
+| collections | 33 | 33 | 0 | 0 | 0 | 0 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 13 | 1 | 0 | 0 | 0 |
 | controlling | 54 | 54 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 763 | 20 | 5 | 15 | 49 |
+| **All** | 852 | 769 | 20 | 5 | 15 | 43 |
 
 ## agents
 
@@ -253,7 +253,7 @@ An operation without a screen is in one of four categories:
 
 ## collections
 
-### With a screen (27)
+### With a screen (33)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -275,26 +275,21 @@ An operation without a screen is in one of four categories:
 | `createDunningBlock` | Block a customer or one of its open items from dunning | `POST /dunning-blocks/new` |
 | `getDunningBlock` | Get a dunning block | `GET /dunning-blocks/{id}`, `POST /dunning-blocks/{id}/release` |
 | `releaseDunningBlock` | Release a dunning block | `POST /dunning-blocks/{id}/release` |
+| `listDunningRecipients` | List dunning e-mail addresses | `GET /dunning-recipients`, `GET /dunning-recipients/{id}/change`, `POST /dunning-recipients/{id}/change` |
+| `createDunningRecipient` | Add a customer's dunning e-mail address | `POST /dunning-recipients/new` |
+| `updateDunningRecipient` | Change a customer's dunning e-mail address | `POST /dunning-recipients/{id}/change` |
 | `listDunningRuns` | List dunning runs | `GET /dunning`, `POST /dunning/new` |
 | `createDunningRun` | Start a dunning run | `POST /dunning/new` |
-| `getDunningRun` | Get a dunning run | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm` |
-| `listDunningNotices` | List a dunning run's notices | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm` |
+| `getDunningRun` | Get a dunning run | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm`, and 2 more |
+| `listDunningEmails` | List a dunning run's e-mails | `GET /dunning/{id}/emails` |
+| `listDunningNotices` | List a dunning run's notices | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm`, and 1 more |
+| `getDunningLetter` | Read a dunning notice written out as its letter | `GET /dunning/{id}/notices/{notice}/letter` |
 | `cancelDunningRun` | Cancel a confirmed dunning run | `POST /dunning/{id}/cancel` |
 | `confirmDunningRun` | Confirm a dunning run | `POST /dunning/{id}/confirm` |
+| `sendDunningRun` | E-mail a confirmed dunning run's notices | `POST /dunning/{id}/send` |
 | `listPromisesToPay` | List promises to pay | `GET /promises-to-pay` |
 | `createPromiseToPay` | Record a customer's promise to pay | `POST /promises-to-pay/new` |
 | `getPromiseToPay` | Get a promise to pay | `GET /promises-to-pay/{id}` |
-
-### Without a screen (6)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listDunningRecipients` | List dunning e-mail addresses | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createDunningRecipient` | Add a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateDunningRecipient` | Change a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listDunningEmails` | List a dunning run's e-mails | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getDunningLetter` | Read a dunning notice written out as its letter | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `sendDunningRun` | E-mail a confirmed dunning run's notices | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## configuration
 
@@ -492,7 +487,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 868 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 876 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -784,7 +779,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 67 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 68 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -1198,7 +1193,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 347 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 352 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

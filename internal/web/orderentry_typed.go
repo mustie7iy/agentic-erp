@@ -228,6 +228,7 @@ type orderEntryTyped struct {
 	refusal           *ui.Refusal
 	changed           bool
 	customer          uuid.UUID
+	billTo, payer     gen.OptUUID // unset when left empty: the API names the party (V251)
 	plant             gen.OptUUID
 	requested         gen.OptDate
 	sentNew, sentKept []int // the lines sent as new items and as changed ones, by index
@@ -398,7 +399,8 @@ func (t *orderEntryTyped) newItems() []gen.SalesItemCreate {
 // create is the new order as the API takes it.
 func (t *orderEntryTyped) create(company uuid.UUID) *gen.SalesOrderCreate {
 	body := &gen.SalesOrderCreate{LegalEntityID: gen.NewOptUUID(company), CustomerID: gen.NewOptUUID(t.customer),
-		Currency: gen.NewOptString(t.v[ui.FieldCurrency]), RequestedDeliveryDate: t.requested, PlantID: t.plant, Items: t.newItems()}
+		Currency: gen.NewOptString(t.v[ui.FieldCurrency]), RequestedDeliveryDate: t.requested, PlantID: t.plant, Items: t.newItems(),
+		BillToID: t.billTo, PayerID: t.payer}
 	if term := t.v[ui.FieldOrderEntryTerm]; term != "" {
 		body.PaymentTermCode = gen.NewOptString(term)
 	}
@@ -446,6 +448,13 @@ func (t *orderEntryTyped) changeOf(so gen.SalesOrder) *gen.SalesOrderChangeReque
 	return body
 }
 
+// partyNotOne is the field error's code of a bill-to party or payer the
+// customer's sales data do not name (createSalesOrder, V230), and
+// orderPartyProblems what the form says above itself of it.
+const partyNotOne = "not_a_party"
+
+var orderPartyProblems = map[string]i18n.Key{"request.validation_failed": i18n.OrderEntryPartyFix}
+
 // refuse records the API's refusal: said above the form by its code, and
 // beside each field its FieldErrors name, a header's on its field and a
 // line's under its line, in the code's words where the form has them: a
@@ -456,7 +465,14 @@ func (t *orderEntryTyped) refuse(prob gen.Problem, m me, edit bool) {
 	why := ui.FormSaid{Key: i18n.OrderEntryProblems[prob.Code], Code: prob.Code}
 	for _, fe := range prob.Errors {
 		for _, h := range ui.OrderEntryHeaderFields {
-			if fe.Field == h.API {
+			switch {
+			case fe.Field != h.API:
+			case fe.Code == partyNotOne:
+				// The API's own reason, in the field error's code: the
+				// problem's code says only that a field is not valid.
+				t.say(h.Name, ui.FormSaid{Key: i18n.OrderEntryPartyNot, Code: prob.Code})
+				t.refusal = explainIn(orderPartyProblems, i18n.OrderEntryRefusedTitle, prob, m)
+			default:
 				t.say(h.Name, why)
 			}
 		}

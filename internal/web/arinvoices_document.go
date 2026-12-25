@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"strings"
@@ -94,6 +95,9 @@ func arInvoicePage(inv gen.CustomerInvoice, m me) ui.ArInvoicePage {
 		Gross: moneyOf(inv.GrossAmount), Reference: inv.ReferenceInvoiceNumber.Or(""), Source: inv.SourceDocumentNumber.Or(""),
 		Entry: inv.JournalEntryNumber.Or(""), Reversal: inv.ReversalEntryNumber.Or(""), ReversalDate: optionalDay(inv.ReversalPostingDate),
 		ReversalReason: inv.ReversalReason.Or(""), CancellationReason: inv.CancellationReason.Or(""), Audit: auditLink(m, inv.ID), Statement: ui.ReceivablesStatementFor(inv.CustomerID.String(), inv.LegalEntityID.String())}
+	if soldTo, ok := inv.SoldToID.Get(); ok { // the customer pays for another party's order (V251)
+		ip.SoldTo = cmp.Or(codeName(inv.SoldToNumber.Or(""), inv.SoldToName.Or("")), soldTo.String())
+	}
 	for _, it := range inv.Items {
 		ip.Items = append(ip.Items, ui.ArInvoiceItem{No: it.ItemNo, Description: it.Description.Or(""), Account: codeName(it.AccountNumber, it.AccountName),
 			TaxCode: it.TaxCode.Or(""), Region: it.TaxJurisdiction.Or(""), CostCenter: it.CostCenterCode.Or(""), ProfitCenter: it.ProfitCenterCode.Or(""),

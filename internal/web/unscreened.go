@@ -44,11 +44,8 @@ const (
 	lMemoRequests = "V302 screens: credit and debit memo requests"
 )
 
-// The reasons, worded for the product owner. gapOfADR ends those of the
-// areas ADR-0052 §2 gave their screens in the step building their API.
+// The reasons, worded for the product owner.
 const (
-	gapOfADR = " ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision."
-
 	rAgentOwn        = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
 	rProposal        = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
 	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
@@ -59,7 +56,6 @@ const (
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
 	rMemoRequests    = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
 
-	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
 	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
@@ -88,13 +84,6 @@ var unscreened = map[string]noScreen{
 	// closing
 	"proposeAccrual":         {catMachine, rProposal, ""},
 	"proposeVarianceComment": {catMachine, rProposal, ""},
-	// collections
-	"getDunningLetter":       {catUndecided, uCollections, ""},
-	"sendDunningRun":         {catUndecided, uCollections, ""},
-	"listDunningEmails":      {catUndecided, uCollections, ""},
-	"listDunningRecipients":  {catUndecided, uCollections, ""},
-	"createDunningRecipient": {catUndecided, uCollections, ""},
-	"updateDunningRecipient": {catUndecided, uCollections, ""},
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling

@@ -80,7 +80,8 @@ func memoRequestsPage(c gen.CreditMemoRequest, m me) ui.MemoRequestsPage {
 		Customer: codeName(c.CustomerNumber, c.CustomerName), BillingDoc: c.BillingDocumentNumber.Or(""), Order: c.SalesOrderNumber.Or(""),
 		Returns: c.ReturnsOrderNumber.Or(""), Date: c.RequestDate, Reason: c.Reason.Or(""), Rejection: c.RejectionReason.Or(""),
 		Amount: moneyOf(c.NetAmount), Status: labelOf(memoRequestsStatuses, c.Status), Debit: c.Kind == memoRequestDebit, Memo: c.CustomerInvoiceNumber.Or(""),
-		EntryNumber: c.JournalEntryNumber.Or(""), Links: ui.MemoRequestsLinks{Audit: auditLink(m, c.ID)}}
+		EntryNumber: c.JournalEntryNumber.Or(""), Links: ui.MemoRequestsLinks{Audit: auditLink(m, c.ID)},
+		BillTo: optOrderParty(c.BillTo), Payer: optOrderParty(c.Payer)}
 	if day, ok := c.PostingDate.Get(); ok {
 		cp.Posting = &day
 	}
