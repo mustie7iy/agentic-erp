@@ -36,7 +36,7 @@ An operation without a screen is in one of four categories:
 | materials | 15 | 11 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 18 | 14 | 0 | 0 | 4 | 0 |
-| payables | 31 | 25 | 1 | 0 | 0 | 5 |
+| payables | 31 | 30 | 1 | 0 | 0 | 0 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 784 | 20 | 5 | 6 | 37 |
+| **All** | 852 | 789 | 20 | 5 | 6 | 32 |
 
 ## agents
 
@@ -492,12 +492,12 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 893 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 900 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 176 more |
-| `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 178 more |
+| `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 30 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
 | `updatePrincipal` | Update a principal | `POST /users/{id}/edit` |
@@ -658,7 +658,7 @@ An operation without a screen is in one of four categories:
 | `createClearing` | Clear open items | `POST /clearings/new` |
 | `getClearing` | Get a clearing | `GET /clearings/{id}` |
 | `listCostCenterBalances` | List cost center balances | `GET /center-balances` |
-| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 48 more |
+| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 49 more |
 | `createCostCenter` | Request a new cost center | `POST /cost-centers/new` |
 | `getCostCenter` | Get a cost center | `GET /center-changes/{id}`, `GET /cost-centers/{id}`, `GET /cost-centers/{id}/edit`, and 7 more |
 | `updateCostCenter` | Update the texts of a cost center | `POST /cost-centers/{id}/edit` |
@@ -784,7 +784,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 74 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 76 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -810,7 +810,7 @@ An operation without a screen is in one of four categories:
 
 ## payables
 
-### With a screen (25)
+### With a screen (30)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -818,11 +818,16 @@ An operation without a screen is in one of four categories:
 | `createDownPaymentRequest` | Request a down payment | `POST /down-payment-requests/new` |
 | `getDownPaymentRequest` | Get a down payment request | `GET /down-payment-requests/{id}`, `POST /down-payment-requests/{id}/cancel` |
 | `cancelDownPaymentRequest` | Cancel a down payment request | `POST /down-payment-requests/{id}/cancel` |
+| `listExpenseEmployees` | List expense employees | `GET /expense-employees`, `POST /expense-employees/{id}/remove` |
+| `createExpenseEmployee` | Name the person who is an employee | `POST /expense-employees/new` |
+| `removeExpenseEmployee` | Remove an expense employee | `POST /expense-employees/{id}/remove` |
 | `listExpenseReports` | List expense reports | `GET /expense-reports` |
 | `createExpenseReport` | Enter an employee's expense report | `POST /expense-reports/new` |
 | `getExpenseReport` | Get an expense report | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `postExpenseReport` | Post an expense report | `POST /expense-reports/{id}/post` |
 | `enterIntercompanySupplierInvoice` | Enter the receiving company's supplier invoice from an intercompany billing | `POST /intercompany-billings/{id}/enter` |
+| `listMyExpenseReports` | List my expense reports | `GET /my-expense-reports` |
+| `submitExpenseReport` | Submit my own expense report | `POST /my-expense-reports/new` |
 | `listSupplierInvoices` | List supplier invoices | `POST /e-invoices/{id}/link`, `GET /invoices`, `GET /purchasing/orders/{id}/match` |
 | `createSupplierInvoice` | Enter a supplier invoice | `POST /invoices/new` |
 | `getSupplierInvoice` | Get a supplier invoice | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 14 more |
@@ -840,16 +845,11 @@ An operation without a screen is in one of four categories:
 | `createUpload` | Start a direct upload | `POST /invoices/capture` |
 | `getUpload` | Get an upload | `POST /invoices/capture` |
 
-### Without a screen (6)
+### Without a screen (1)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listExpenseEmployees` | List expense employees | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
-| `createExpenseEmployee` | Name the person who is an employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
-| `removeExpenseEmployee` | Remove an expense employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 | `getMatchResult` | Get a match result | machine | Its list's screen shows it; reading one by its id serves API consumers. |
-| `listMyExpenseReports` | List my expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
-| `submitExpenseReport` | Submit my own expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 
 ## payments
 
@@ -1193,7 +1193,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 360 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 367 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

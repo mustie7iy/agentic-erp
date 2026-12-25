@@ -1089,7 +1089,7 @@ func TestNavFor(t *testing.T) {
 			}
 		})
 	}
-	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
+	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /my-expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
 		" /close /closing /accruals /year-end /closing/calendar" +
 		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +

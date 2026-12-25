@@ -61,7 +61,6 @@ const (
 	uCountPlan    = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch        = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
 	uUnits        = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
-	uExpenses     = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
 	uRecords      = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 )
@@ -134,12 +133,7 @@ var unscreened = map[string]noScreen{
 	"getContactPerson":    {catLater, rContacts, lContacts},
 	"updateContactPerson": {catLater, rContacts, lContacts},
 	// payables
-	"submitExpenseReport":   {catUndecided, uExpenses, ""},
-	"listMyExpenseReports":  {catUndecided, uExpenses, ""},
-	"createExpenseEmployee": {catUndecided, uExpenses, ""},
-	"listExpenseEmployees":  {catUndecided, uExpenses, ""},
-	"removeExpenseEmployee": {catUndecided, uExpenses, ""},
-	"getMatchResult":        {catMachine, rOneByID, ""},
+	"getMatchResult": {catMachine, rOneByID, ""},
 	// payments
 	"getBankFile":              {catMachine, rOneByID, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},

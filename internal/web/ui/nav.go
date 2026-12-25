@@ -116,6 +116,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: InvoicesPath, Label: i18n.InvoicesTitle, Icon: "receipt", Any: []string{"payables.invoice.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: DPRequestsPath, Under: InvoicesPath, Label: i18n.DPReqLink, Icon: "money-hand", Any: []string{"payables.invoice.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: ExpensesPath, Label: i18n.ExpLink, Icon: "receipt-money", Any: []string{"payables.expense.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: MyExpensesPath, Label: i18n.ExpOwnNav, Icon: "receipt", Any: []string{"payables.expense.submit"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: EInvoicesPath, Label: i18n.EInvNav, Icon: "mail-inbox",
 		Any: []string{"einvoicing.einvoice.read", "einvoicing.outgoing.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: OutgoingEInvoicesPath, Under: EInvoicesPath, Label: i18n.EInvOutgoingLink, Icon: "send",

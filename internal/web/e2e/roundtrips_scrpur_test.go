@@ -388,3 +388,51 @@ func TestRoundTripsOfAnIntercompanyGoodsIssue(t *testing.T) {
 		read: issued, want: "released issued=true", done: "The goods issue is posted: the stock is in transit to the receiving company.",
 		shown: []string{"P3", "Widget"}, list: "/purchasing/orders", listed: []string{fmt.Sprint(o["document_number"])}})
 }
+
+// TestRoundTripsOfTheEmployeesOwnExpenses: the person signed in named an
+// employee of company 2000 (refused first for a supplier that is none),
+// their own expense report submitted (refused first for an amount that
+// is none) and the assignment removed (a button), each read back through
+// the API.
+func TestRoundTripsOfTheEmployeesOwnExpenses(t *testing.T) {
+	endToEnd(t)
+	f := fixture.NewWith(t, nil, expenseTypes, append([]string{"tenancy.org.read", "payables.expense.read", "payables.expense.write",
+		"payables.expense.post", "payables.expense.submit", "payables.expense.employee.assign", "partner.supplier.read"}, fixture.InvoicePermissions...)...)
+	s := stackFor(t, f.Tenant, f.Approver)
+	v := visiting(t, s)
+	named := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, e := range apiItems(t, s, f.Tenant.Human, "/v1/expense-employees") {
+			out = append(out, fmt.Sprintf("%v %v mine=%v", e["status"], e["employee_number"], e["principal_id"] == f.Approver.ID.String()))
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /expense-employees/new", page: "/expense-employees/new", form: "expense-employee",
+		wrong: map[string]string{"legal_entity_id": f.DE.String(), "person": f.Approver.ID.String(), "employee": "NOPE"},
+		field: "employee", right: map[string]string{"employee": "BP90000001"},
+		read: named, want: "active BP90000001 mine=true", done: "The person is named the employee", shown: []string{"BP90000001"},
+		list: "/expense-employees?status=active", listed: []string{"BP90000001"}})
+	submitted := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s, f.Tenant.Human, "/v1/expense-reports?page_size=100") {
+			out = append(out, fmt.Sprintf("%v %v %v by the employee=%v", r["description"], r["status"], r["gross_amount"], r["submitted_by_employee"]))
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /my-expense-reports/new", page: "/my-expense-reports/new", form: "expense",
+		wrong: map[string]string{"legal_entity_id": f.DE.String(), "currency": "EUR", "description": "Train to Bonn", "exp_date": "2026-03-10",
+			"exp_type": "TRAVEL", "exp_amount": "lots"},
+		field: "exp_amount", right: map[string]string{"exp_amount": "450.00"},
+		read: submitted, want: "Train to Bonn submitted map[amount:450.00 currency:EUR] by the employee=true",
+		done: "The expense report is submitted and waits for its approval.", shown: []string{"Train to Bonn", "450.00"},
+		list: "/my-expense-reports?status=submitted", listed: []string{"450.00"}})
+	var assignment string
+	for _, e := range apiItems(t, s, f.Tenant.Human, "/v1/expense-employees") {
+		assignment = fmt.Sprint(e["id"])
+	}
+	roundTrip(t, v, trip{route: "POST /expense-employees/{id}/remove", page: "/expense-employees", form: "expense-employee-" + assignment,
+		read: named, want: "removed BP90000001 mine=true", done: "The assignment is removed.", shown: []string{"Removed"},
+		list: "/expense-employees?status=removed", listed: []string{"BP90000001"}})
+}

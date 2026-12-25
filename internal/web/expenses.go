@@ -95,6 +95,9 @@ func (s *Server) expenses(w http.ResponseWriter, r *http.Request, p *person) {
 	if m.may(permWriteExpenses) {
 		l.New = ui.NewExpensePath
 	}
+	if m.may(permReadExpenses) {
+		l.Employees = ui.ExpEmployeesPath // who is an employee (expenses_own.go)
+	}
 	params := gen.ListExpenseReportsParams{PageSize: gen.NewOptInt32(expensePageSize), OrderBy: gen.NewOptString("report_date desc")}
 	if l.Status != "" {
 		params.Status = gen.NewOptString(l.Status)
@@ -388,12 +391,31 @@ func refusedLines(prob gen.Problem, prefix string, put func(int, string)) {
 // expBody is the report the form asks for; nil when a field is wrong,
 // each saying why in t.
 func (s *Server) expBody(ctx context.Context, t *expTyped) *gen.ExpenseReportCreate {
-	v, body := t.values, &gen.ExpenseReportCreate{}
+	body := &gen.ExpenseReportCreate{}
+	var valid bool
+	body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(ctx, t)
+	if v := t.values; v[ui.FieldExpEmployee] == "" {
+		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: i18n.ExpEmployeeNeeded}
+	} else if id, why := s.typedSupplier(ctx, v[ui.FieldExpEmployee]); why != "" {
+		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: why}
+	} else {
+		body.EmployeeID = id
+	}
+	if !valid || len(t.errs) > 0 {
+		return nil
+	}
+	return body
+}
+
+// expParts are what an accountant's report and an employee's own share:
+// the company, the description and the lines in the currency typed;
+// valid is false when one of them is wrong, each saying why in t.
+func (s *Server) expParts(ctx context.Context, t *expTyped) (company uuid.UUID, description gen.OptString, lines []gen.ExpenseReportLineCreate, valid bool) {
+	v := t.values
 	company, err := uuid.Parse(v[ui.FieldCompany])
 	if err != nil {
 		t.errs[ui.FieldCompany] = ui.FormSaid{Key: i18n.ScrCompanyNeeded}
 	}
-	body.LegalEntityID = company
 	currency := strings.ToUpper(v[ui.FieldExpCurrency])
 	if !currencyCode.MatchString(currency) {
 		t.errs[ui.FieldExpCurrency] = ui.FormSaid{Key: i18n.ScrCurrencyInvalid}
@@ -402,29 +424,19 @@ func (s *Server) expBody(ctx context.Context, t *expTyped) *gen.ExpenseReportCre
 	case n > maxExpText:
 		t.errs[ui.FieldExpText] = ui.FormSaid{Key: i18n.ScrTooLong}
 	case n > 0:
-		body.Description = gen.NewOptString(v[ui.FieldExpText])
-	}
-	if v[ui.FieldExpEmployee] == "" {
-		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: i18n.ExpEmployeeNeeded}
-	} else if id, why := s.typedSupplier(ctx, v[ui.FieldExpEmployee]); why != "" {
-		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: why}
-	} else {
-		body.EmployeeID = id
+		description = gen.NewOptString(v[ui.FieldExpText])
 	}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	lineWrong := false
 	for i := range t.lines {
 		line, ok := s.expLineOf(ctx, loc, company, currency, &t.lines[i])
 		lineWrong = lineWrong || !ok
-		body.Lines = append(body.Lines, line)
+		lines = append(lines, line)
 	}
 	if len(t.lines) == 0 {
 		t.linesErr = i18n.ExpLinesNeeded
 	}
-	if len(t.errs) > 0 || t.linesErr != "" || lineWrong {
-		return nil
-	}
-	return body
+	return company, description, lines, len(t.errs) == 0 && t.linesErr == "" && !lineWrong
 }
 
 // expLineOf is a typed line as the API takes it; ok is false when a field

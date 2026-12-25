@@ -56,6 +56,9 @@ func scrpurComponents() map[string]templ.Component {
 	for name, c := range stockOrderComponents() {
 		out[name] = c
 	}
+	for name, c := range expOwnComponents() {
+		out[name] = c
+	}
 	issueRefused := refusal()
 	ip := POIssuePage{Order: "/purchasing/orders/7", Number: "4500000001", Plant: "P300 Boston", Status: Label{Key: i18n.POStatusReleased}, Intercompany: true,
 		Lines: []POIssueLine{{No: 1, Description: "Paper", Quantity: "10", Unit: "EA", Location: "S9", Batch: "B-7", Serials: "S1",
@@ -65,6 +68,35 @@ func scrpurComponents() map[string]templ.Component {
 	ip.Form, ip.Refusal, ip.Done, ip.Document, ip.DocumentPath, ip.Date = nil, nil, true, "4900000009", "/stock-movements/1", &day
 	out["POIssue posted"] = POIssue(signedIn(), ip)
 	out["POIssue none"] = POIssue(signedIn(), POIssuePage{Order: "/purchasing/orders/7", Number: "4500000001"})
+	return out
+}
+
+// expOwnComponents are the employee's own expense pages in each state.
+func expOwnComponents() map[string]templ.Component {
+	r := refusal()
+	l := ExpenseList{New: NewMyExpensePath, Rows: []ExpenseRow{{Number: "ER100001", Company: "2000 Acme", Description: "Trip", Date: day,
+		Status: Label{Key: i18n.ExpStatusSubmitted, Raw: "submitted"}}}}
+	out := map[string]templ.Component{"MyExpenses": MyExpenses(signedIn(), l, i18n.ExpOwnDone),
+		"MyExpenses refused":  MyExpenses(signedIn(), ExpenseList{Refusal: &r}, ""),
+		"Expenses employees":  Expenses(signedIn(), ExpenseList{New: NewExpensePath, Employees: ExpEmployeesPath}),
+		"Expenses employees2": Expenses(signedIn(), ExpenseList{Employees: ExpEmployeesPath})}
+	f := ExpenseForm{Own: true, CSRF: "c", Key: "k", Companies: []Option{{Value: "1", Text: "2000 Acme"}}, Values: map[string]string{FieldExpText: "Trip"},
+		Errors: map[string]FormSaid{FieldCompany: {Key: i18n.ScrCompanyNeeded}}, Lines: []ExpenseLine{{No: 1}}, CanAdd: true, Refusal: &r}
+	out["MyExpense form"] = NewExpense(signedIn(), f)
+	out["MyExpense barred"] = NewExpense(signedIn(), ExpenseForm{Own: true, Barred: true})
+	el := ExpEmployeeList{New: NewExpEmployeePath, More: "/next", Done: i18n.ExpEmployeeDoneNamed, Acted: &r, Rows: []ExpEmployeeRow{
+		{Company: "2000 Acme", Person: "Ada", Employee: PartyName{Number: "BP1", Name: "Ada Lovelace"}, Status: Label{Key: i18n.ExpEmployeeActive}, Since: day,
+			Remove: &ExpEmployeeAction{ID: "7", Action: "/expense-employees/7/remove", CSRF: "c", ETag: `"2"`, Key: "k"}},
+		{Company: "2000 Acme", Person: "Ben", Inactive: true, Status: Label{Key: i18n.ExpEmployeeRemoved}, Since: day, Removed: &day, RemovedBy: "Cy"}}}
+	out["ExpEmployees"] = ExpEmployees(signedIn(), el)
+	out["ExpEmployees refused"] = ExpEmployees(signedIn(), ExpEmployeeList{Refusal: &r})
+	ef := ExpEmployeeForm{CSRF: "c", Key: "k", Companies: []Option{{Value: "1", Text: "2000 Acme"}}, People: []Option{{Value: "p1", Text: "Ada"}},
+		Employees: []Option{{Value: "BP1", Text: "BP1 Ada Lovelace"}}, Values: map[string]string{FieldExpPerson: "p1", FieldExpEmployee: "BPX"},
+		Errors: map[string]FormSaid{FieldExpEmployee: {Key: i18n.ExpEmployeeNeeded}}, Refusal: &r}
+	out["ExpEmployee form"] = NewExpEmployee(signedIn(), ef)
+	ef.Errors = nil
+	out["ExpEmployee form clean"] = NewExpEmployee(signedIn(), ef)
+	out["ExpEmployee barred"] = NewExpEmployee(signedIn(), ExpEmployeeForm{Barred: true})
 	return out
 }
 
@@ -207,8 +239,22 @@ func TestScrpurViews(t *testing.T) {
 		"catalog mapped none": {c["CatalogMapped none"], []string{"Every active item of the company already names a material."}, nil},
 		"intercompany issue form": {c["POIssue form"], []string{`action="/purchasing/orders/7/intercompany-goods-issue"`, `name="if_match"`, `name="issue_location"`,
 			`value="S9"`, `value="B-7"`, "S300 Main", "Item 1 (Paper): storage location", "Not posted"}, nil},
-		"intercompany issue posted": {c["POIssue posted"], []string{"4900000009", `href="/stock-movements/1"`, "The goods issue is posted"}, []string{"po-issue-button"}},
-		"intercompany issue none":   {c["POIssue none"], []string{"This order has no intercompany goods issue"}, []string{"po-issue-button", "Supplying plant"}},
+		"intercompany issue posted":     {c["POIssue posted"], []string{"4900000009", `href="/stock-movements/1"`, "The goods issue is posted"}, []string{"po-issue-button"}},
+		"intercompany issue none":       {c["POIssue none"], []string{"This order has no intercompany goods issue"}, []string{"po-issue-button", "Supplying plant"}},
+		"my expenses":                   {c["MyExpenses"], []string{"My expense reports", "ER100001", "The expense report is submitted", `href="/my-expense-reports/new"`}, nil},
+		"my expenses refused":           {c["MyExpenses refused"], []string{"My expense reports"}, []string{"The expense report is submitted"}},
+		"expenses with employees":       {c["Expenses employees"], []string{`href="/expense-employees"`, `href="/expense-reports/new"`}, nil},
+		"expenses with employees alone": {c["Expenses employees2"], []string{`href="/expense-employees"`}, []string{`href="/expense-reports/new"`}},
+		"my expense form": {c["MyExpense form"], []string{`action="/my-expense-reports/new"`, "Submit the report", `href="/my-expense-reports"`, `value="Trip"`},
+			[]string{`name="employee"`}},
+		"my expense barred": {c["MyExpense barred"], []string{"You may not submit expense reports"}, []string{`action="/my-expense-reports/new"`}},
+		"expense employees": {c["ExpEmployees"], []string{"Ada", "BP1", "May not submit", "Cy", `action="/expense-employees/7/remove"`, `name="if_match"`,
+			`href="/next"`, `href="/expense-employees/new"`, "The person is named the employee"}, nil},
+		"expense employees refused": {c["ExpEmployees refused"], []string{"Expense employees"}, []string{"The person is named the employee"}},
+		"expense employee form": {c["ExpEmployee form"], []string{`action="/expense-employees/new"`, `name="person"`, "Ada", `value="BPX"`, "BP1 Ada Lovelace",
+			"expense-employee-errors"}, nil},
+		"expense employee form clean": {c["ExpEmployee form clean"], []string{`action="/expense-employees/new"`}, []string{"expense-employee-errors"}},
+		"expense employee barred":     {c["ExpEmployee barred"], []string{"You may not name expense employees"}, []string{`action="/expense-employees/new"`}},
 		"stock orders": {c["StockOrders"], []string{"ST100001", "P100 Hamburg", "In transit", "Received", "held", `href="/next"`,
 			`href="/purchasing/stock-transport-orders/new"`}, nil},
 		"stock orders refused": {c["StockOrders refused"], []string{"Stock transport orders"}, []string{"No stock transport orders"}},
