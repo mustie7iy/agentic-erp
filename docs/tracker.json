@@ -6679,9 +6679,16 @@
      },
      {
       "s": "D",
-      "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code refuses the migration",
+      "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code is adopted or refuses the migration (the leaf below)",
       "r": "V329 · ADR-0082 As built V329 · db/migrations/000665 · TestStandardUnitsOfLength, TestStandardUnitsOfLengthDownRefused, TestStandardUnitsOfLengthRevert, TestMigratedMeasures, TestUnitsOfMeasure · walkthrough step 122 (the box's dimensions in centimetres)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A tenant's own CM or MM adopted by migration 000665 (V329, amended in place as the one recorded exception to merged migrations never changing): one of dimension length and six decimals is deleted and its rows name the standard unit, whatever its name, external code or retirement; one that differs refuses the migration, naming each tenant, code and difference; a removed one is deleted; the down does not make it again",
+      "r": "V329 · ADR-0082 As built V329 (A tenant's own CM or MM) · 06-engineering-process §6.4 · db/migrations/000665 · TestStandardUnitsOfLengthAdopted, TestStandardUnitsOfLengthAdoptedInUse, TestStandardUnitsOfLengthUpRefused, TestStandardUnitsOfLengthUpAsMigrator, TestStandardUnitsOfLengthAdoptedByTheMigrator",
+      "src": "po:2026-12-25 · adr:ADR-0082",
       "c": []
      },
      {

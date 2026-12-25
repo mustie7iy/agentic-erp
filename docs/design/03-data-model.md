@@ -92,7 +92,7 @@ references; `_at` for instants, `_date` for dates; `is_` for booleans;
 |---|---|---|
 | `currency` | `code` (ISO 4217) | Name, minor-unit exponent |
 | `country` | `code` (ISO 3166-1 alpha-2) | Name, IBAN length if any |
-| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336); CM and MM of length since V329 (migration 000665: refused while a tenant has its own of either code; its down refused while a row names either, `standard_units_of_length_down`) |
+| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336); CM and MM of length since V329 (migration 000665: a tenant's own of either code is adopted, its row deleted, when of dimension length and six decimals, and refuses the migration when it differs, `standard_units_of_length_adopt`, PO 2026-12-25; its down refused while a row names either, `standard_units_of_length_down`) |
 | `permission` | `code` | Platform permission catalog; `is_approval` marks permissions agents may never hold |
 
 ## 3.3 Tenancy and organization (`tenancy`)
