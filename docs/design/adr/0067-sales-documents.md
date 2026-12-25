@@ -4377,6 +4377,15 @@ company's tax settings carry memo rules (`tax_settings.memos`, V307b).
   (`step_credit_memo_request_goodwill`, Canada 2026.17 applied there; its
   6850 meets the walkthrough company's own 6850, which is kept, with a
   note, and named as the goodwill expense account).
+- **Maple's own 6850 (product owner, 2026-12-25).** "Maple's own account
+  6850 is kept, with its note, as the goodwill account against the
+  Canadian pack's 6850." So the walkthrough company keeps its 6850
+  Customer payment differences (T75f) under its own name when Canada
+  2026.17 is applied, the proposal's note on `chart_of_accounts[6850]`
+  says so, and `goodwill_expense` names that account: its goodwill
+  credits and its payment differences post to one account. This is kept
+  by the product owner's decision, not a default awaiting one; nothing
+  was changed for it.
 
 ### As built V302b: a debit memo's tax dates and the UAE additional tax invoice (migrations 000680, 000681; po:2026-12-23)
 
