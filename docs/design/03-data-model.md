@@ -3227,7 +3227,10 @@ Bank statements (ADR-0047, T49c, 000120) are imported per house bank from
 the bank's camt.053 or MT940 file: `payments.bank_statement` once per
 house bank and statement key (`bank_statement_key_once`) and once per file
 hash and position (`bank_statement_file_once`), so the same file again is
-the first import; its lines (`bank_statement_line`, signed minor units,
+the first import; a house bank's statements are paged by closing date
+through `bank_statement_by_date`, a company's without the bank through
+`bank_statement_page_company` (`tenant_id, legal_entity_id, closing_date,
+id`; migration 000675, ADR-0045 As built keyset fix); its lines (`bank_statement_line`, signed minor units,
 the transactions in `details`) and the lines' matches
 (`statement_match`, T49e, 000123: one live match per line, made by a rule
 (naming it), a person or an agent, `open` with candidates for a person or

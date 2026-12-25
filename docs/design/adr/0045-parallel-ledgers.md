@@ -266,6 +266,12 @@ in payables, both directions, fails without the index; db's
 `TestKeysetPageIndexes`). `supplier_invoice_without_order`, partial on
 the same columns, stays for the purchase-to-pay event log, which reads
 only invoices without an order.
+A company's bank statements without the house bank walk
+`bank_statement_page_company` (tenant, company, closing date, id;
+000675), forwards or backwards, where `bank_statement_by_date` leads
+with the bank: 51 statements read where the company's 1,000 were
+(`TestListReadsOnlyItsPageInASharedTable` in payments, the company's
+page in both directions, fails without the index).
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so
