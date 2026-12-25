@@ -50,6 +50,50 @@ func scrpurComponents() map[string]templ.Component {
 	out["POClearings none refused"] = POClearings(signedIn(), cp)
 	cp.Unread, cp.Refusal = &r, nil
 	out["POClearings unread"] = POClearings(signedIn(), cp)
+	for name, c := range catalogComponents() {
+		out[name] = c
+	}
+	return out
+}
+
+// catalogComponents are the purchasing catalog's screens in each state.
+func catalogComponents() map[string]templ.Component {
+	r := refusal()
+	eur := func(amount string) Money { return Money{Amount: amount, Currency: "EUR"} }
+	l := CatalogList{Tabs: []StatusTab{{Label: i18n.CatalogStatusActive, Path: CatalogPath, Current: true}, {Label: i18n.CatalogStatusRetired, Path: CatalogPath + "?status=retired"}},
+		Text: "chair", Company: "1", Companies: []Option{{Value: "1", Text: "2000 Acme GmbH", Selected: true}}, More: "/next", New: NewCatalogItemPath,
+		Map: &CatalogMapForm{Action: CatalogMapPath, CSRF: "c", Key: "k", Company: "1"}, MapRefusal: &r,
+		Rows: []CatalogRow{{Path: CatalogItemPath("7"), Key: "CHAIR-01", Description: "Office chair", Supplier: "BP1 Tyrell", Unit: "EA", Price: eur("129.00"), Per: 1,
+			Contract: "4600000001", Material: true, Status: Label{Key: i18n.CatalogStatusActive}},
+			{Path: CatalogItemPath("8"), Key: "DESK-02", Description: "Desk", Supplier: "BP1 Tyrell", Unit: "EA", Price: eur("310.00"), Per: 100, Status: Label{Raw: "held"}}}}
+	out := map[string]templ.Component{"Catalog": Catalog(signedIn(), l)}
+	l.Rows, l.Map, l.New, l.MapRefusal, l.More, l.Companies = nil, nil, "", nil, "", nil
+	out["Catalog empty"] = Catalog(signedIn(), l)
+	l.Refusal = &r
+	out["Catalog refused"] = Catalog(signedIn(), l)
+	l.Refusal, l.Invalid = nil, true
+	out["Catalog invalid"] = Catalog(signedIn(), l)
+	l.Invalid, l.NoCompany = false, true
+	out["Catalog no company"] = Catalog(signedIn(), l)
+	ip := CatalogItemPage{Key: "CHAIR-01", Description: "Office chair", Company: "Acme GmbH", Supplier: "BP1 Tyrell", SupplierPath: "/suppliers/1", Unit: "EA",
+		Contract: "4600000001", ContractPath: "/purchasing/contracts/1", ContractItem: 2, Per: 1, Back: CatalogPath, Status: Label{Key: i18n.CatalogStatusActive},
+		Price: eur("129.00"), PriceDate: day, Material: true, Prices: []CatalogPriceRow{{To: &day, Price: eur("119.00")}, {From: &day, Price: eur("129.00")}},
+		AddPrice: &CatalogPriceForm{Action: CatalogItemPath("7") + "/" + CatalogPrices, CSRF: "c", ETag: `"3"`, Key: "k", From: "soon", Amount: "x", Currency: "EUR",
+			FromError: i18n.ActionDateInvalid, AmountError: i18n.EntryAmountInvalid},
+		Retire: &CatalogAction{Action: CatalogItemPath("7") + "/" + CatalogRetire, CSRF: "c", ETag: `"3"`, Key: "k"}, Done: i18n.CatalogDonePriced, Refusal: &r}
+	out["CatalogItem"] = CatalogItem(signedIn(), ip)
+	ip.Contract, ip.Prices, ip.AddPrice, ip.Retire, ip.Material, ip.Status, ip.Done, ip.Refusal = "", nil, nil, nil, false, Label{Key: i18n.CatalogStatusRetired}, "", nil
+	out["CatalogItem retired"] = CatalogItem(signedIn(), ip)
+	f := CatalogForm{Companies: []Option{{Value: "1", Text: "2000 Acme GmbH"}}, Suppliers: []Option{{Value: "BP1", Text: "BP1 Tyrell"}},
+		Values: map[string]string{FieldItemKey: "CHAIR-01", FieldItemPrice: "x"}, Errors: map[string]i18n.Key{FieldItemPrice: i18n.EntryAmountInvalid,
+			FieldCompany: i18n.ContractCompanyNeeded}, CSRF: "c", Key: "k", Refusal: &r}
+	out["NewCatalogItem"] = NewCatalogItem(signedIn(), f)
+	out["NewCatalogItem barred"] = NewCatalogItem(signedIn(), CatalogForm{Barred: true})
+	out["CatalogMapped"] = CatalogMapped(signedIn(), CatalogMapping{Company: "2000 Acme GmbH", Back: CatalogPath, Mapped: 2, NoMaterial: 1, NotMappable: 3,
+		Keys: []CatalogKeyRow{{Key: "CHAIR-01", Material: "CHAIR-01 Chair", Outcome: Label{Key: i18n.CatalogMapMapped}, Items: 2},
+			{Key: "DESK-02", Outcome: Label{Key: i18n.CatalogMapNoMaterial}, Items: 1},
+			{Key: "LAMP-03", Material: "LAMP-03", Reason: "ordered in BOX", Outcome: Label{Key: i18n.CatalogMapNotMappable}, Items: 3}}})
+	out["CatalogMapped none"] = CatalogMapped(signedIn(), CatalogMapping{Company: "2000 Acme GmbH", Back: CatalogPath})
 	return out
 }
 
@@ -101,6 +145,20 @@ func TestScrpurViews(t *testing.T) {
 			"5000000007", "Agreed", "Rejected", "Withdrawn", `href="/approvals/9"`, `href="/next"`, "Propose the clearing", "Give the reason."}, []string{`name="if_match"`}},
 		"no clearings":     {c["POClearings none refused"], []string{"No clearing was proposed for this order."}, []string{"<form"}},
 		"clearings unread": {c["POClearings unread"], []string{"GR/IR clearings"}, []string{"No clearing was proposed"}},
+		"catalog": {c["Catalog"], []string{`action="/purchasing/catalog/map-materials"`, "CHAIR-01", "4600000001", "Named", "Free text", "held", `href="/next"`,
+			`href="/purchasing/catalog/new"`, `name="text"`, `value="chair"`}, nil},
+		"catalog empty":      {c["Catalog empty"], []string{"No catalog items"}, []string{"catalog-map"}},
+		"catalog refused":    {c["Catalog refused"], []string{"Purchasing catalog"}, []string{"No catalog items"}},
+		"catalog invalid":    {c["Catalog invalid"], []string{"The catalog could not be shown"}, []string{"No catalog items"}},
+		"catalog no company": {c["Catalog no company"], []string{"No company to show"}, []string{"No catalog items"}},
+		"catalog item": {c["CatalogItem"], []string{`action="/purchasing/catalog/7/prices"`, `action="/purchasing/catalog/7/retire"`, `name="if_match"`, `name="currency"`,
+			"The new price is saved.", "119.00", `href="/purchasing/contracts/1"`, `href="/suppliers/1"`, "item 2", "Named"}, nil},
+		"catalog item retired": {c["CatalogItem retired"], []string{"Retired", "its contract item prices it", "Free text"}, []string{"<form action=\"/purchasing/catalog"}},
+		"catalog form":         {c["NewCatalogItem"], []string{`action="/purchasing/catalog/new"`, `list="catalog-suppliers"`, "CHAIR-01", "BP1 Tyrell"}, nil},
+		"catalog form barred":  {c["NewCatalogItem barred"], []string{"You may not manage the catalog"}, []string{"catalog-form"}},
+		"catalog mapped": {c["CatalogMapped"], []string{"Mapped", "No such material", "Not mappable", "ordered in BOX", "CHAIR-01 Chair",
+			`href="/purchasing/catalog"`}, nil},
+		"catalog mapped none": {c["CatalogMapped none"], []string{"Every active item of the company already names a material."}, nil},
 		"withdraw": {c["Rfq award to withdraw"], []string{`action="/purchasing/rfqs/1/withdraw-award"`, "Withdraw the award", "Give the reason.",
 			"Awards withdrawn", "5100000009", "Cannot deliver after all", "lease"}, nil},
 	} {

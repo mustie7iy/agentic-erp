@@ -40,7 +40,7 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 66 | 53 | 0 | 0 | 2 | 11 |
+| procurement | 66 | 59 | 0 | 0 | 0 | 7 |
 | receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 771 | 20 | 5 | 8 | 48 |
+| **All** | 852 | 777 | 20 | 5 | 6 | 44 |
 
 ## agents
 
@@ -492,7 +492,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 877 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 884 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -784,7 +784,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 72 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 74 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -914,10 +914,16 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (53)
+### With a screen (59)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listCatalogItems` | Search a company's catalog | `GET /purchasing/catalog`, `POST /purchasing/catalog/map-materials` |
+| `createCatalogItem` | Load a catalog item | `POST /purchasing/catalog/new` |
+| `getCatalogItem` | Get a catalog item | `GET /purchasing/catalog/{id}`, `POST /purchasing/catalog/{id}/prices`, `POST /purchasing/catalog/{id}/retire` |
+| `addCatalogItemPrice` | Add a price to a catalog item from a day | `POST /purchasing/catalog/{id}/prices` |
+| `retireCatalogItem` | Retire a catalog item | `POST /purchasing/catalog/{id}/retire` |
+| `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | `POST /purchasing/catalog/map-materials` |
 | `listContracts` | List contracts | `GET /purchasing/contracts`, `POST /purchasing/orders/new`, `POST /purchasing/orders/{id}/edit` |
 | `createContract` | Create a contract | `POST /purchasing/contracts/new` |
 | `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/cancel`, and 9 more |
@@ -972,16 +978,10 @@ An operation without a screen is in one of four categories:
 | `withdrawRfqAward` | Withdraw the award of a request for quotation | `POST /purchasing/rfqs/{id}/withdraw-award` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (13)
+### Without a screen (7)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCatalogItems` | Search a company's catalog | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `createCatalogItem` | Load a catalog item | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `getCatalogItem` | Get a catalog item | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `addCatalogItemPrice` | Add a price to a catalog item from a day | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `retireCatalogItem` | Retire a catalog item | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
 | `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `listStockTransportOrders` | List stock transport orders | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
 | `createStockTransportOrder` | Order stock from one plant to another of the company | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
@@ -1198,7 +1198,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 352 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 359 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

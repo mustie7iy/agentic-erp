@@ -200,3 +200,60 @@ func TestRoundTripsOfOrderItemsAndClearings(t *testing.T) {
 		done: "The clearing is proposed and waits for its approval.", shown: []string{"Delivered short; the supplier will not invoice", "(48.00)", "590000"},
 		list: clearings})
 }
+
+// TestRoundTripsOfTheCatalog: a new catalog item (refused first for a
+// price that is no amount), a new price of it from a day on (refused
+// first for a day that is no date), the mapping of the company's keys
+// onto materials (a button, answered with the API's report), and the
+// item's retirement (a button), each read back through the API.
+func TestRoundTripsOfTheCatalog(t *testing.T) {
+	endToEnd(t)
+	f := fixture.New(t, "tenancy.org.read", "partner.supplier.read", "procurement.catalog.read", "procurement.catalog.manage")
+	lamp, _ := f.Must(201, "POST", "/v1/catalog-items", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "item_key": "LAMP-03", "description": "Desk lamp",
+		"unit": "EA", "unit_price": {"amount": "45.00", "currency": "EUR"}}`, f.DE, f.Supplier), "")
+	bp, _ := f.Must(200, "GET", "/v1/business-partners/"+f.Supplier.String(), "", "")
+	supplier, _ := bp["number"].(string) // a partner has its number
+	s := stackFor(t, f.Tenant, f.Approver)
+	v := visiting(t, s)
+	held := func(status string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			var out []string
+			for _, it := range apiItems(t, s, s.ten.Human, "/v1/catalog-items?legal_entity_id="+f.DE.String()+"&status="+status) {
+				price, _ := it["unit_price"].(map[string]any) // an item has its price
+				prices, _ := it["prices"].([]any)             // and its prices over time
+				last, _ := prices[len(prices)-1].(map[string]any)
+				lastPrice, _ := last["unit_price"].(map[string]any)
+				out = append(out, fmt.Sprintf("%v %v %v %v/%v %v, %d price(s), the last %v from %v, material=%v", it["item_key"], it["description"], it["status"],
+					price["amount"], it["price_unit"], it["unit"], len(prices), lastPrice["amount"], last["valid_from"], it["material_id"] != nil))
+			}
+			return strings.Join(out, "; ")
+		}
+	}
+	list := "/purchasing/catalog?legal_entity_id=" + f.DE.String()
+	roundTrip(t, v, trip{route: "POST /purchasing/catalog/new", page: "/purchasing/catalog/new?legal_entity_id=" + f.DE.String(), form: "catalog-form",
+		wrong: map[string]string{"supplier": supplier, "item_key": "CHAIR-01", "item_description": "Office chair", "item_unit": "EA", "item_price": "cheap",
+			"currency": "EUR"},
+		field: "item_price", right: map[string]string{"item_price": "129.00"}, read: held("active"),
+		want: "CHAIR-01 Office chair active 129.00/1 EA, 1 price(s), the last 129.00 from <nil>, material=false; " +
+			"LAMP-03 Desk lamp active 45.00/1 EA, 1 price(s), the last 45.00 from <nil>, material=false",
+		done: "The item is in the catalog.", shown: []string{"CHAIR-01", "Office chair", "129.00"}, list: list})
+
+	item := "/purchasing/catalog/" + lamp["id"].(string)
+	from := daysFromNow(30)
+	roundTrip(t, v, trip{route: "POST /purchasing/catalog/{id}/prices", page: item, form: "catalog-price",
+		wrong: map[string]string{"valid_from": "next month", "item_price": "49.50"}, field: "valid_from", right: map[string]string{"valid_from": from},
+		read: held("active"),
+		want: "CHAIR-01 Office chair active 129.00/1 EA, 1 price(s), the last 129.00 from <nil>, material=false; " +
+			"LAMP-03 Desk lamp active 45.00/1 EA, 2 price(s), the last 49.50 from " + from + ", material=false",
+		done: "The new price is saved.", shown: []string{"49.50", from}, list: list, listed: []string{"LAMP-03", "45.00"}})
+
+	roundTrip(t, v, trip{route: "POST /purchasing/catalog/map-materials", page: list, form: "catalog-map", answered: true, read: held("active"),
+		want: "CHAIR-01 Office chair active 129.00/1 EA, 1 price(s), the last 129.00 from <nil>, material=false; " +
+			"LAMP-03 Desk lamp active 45.00/1 EA, 2 price(s), the last 49.50 from " + from + ", material=false",
+		done: "The mapping ran.", shown: []string{"CHAIR-01", "LAMP-03", "No such material"}, list: list, listed: []string{"Free text"}})
+
+	roundTrip(t, v, trip{route: "POST /purchasing/catalog/{id}/retire", page: item, form: "catalog-retire", read: held("retired"),
+		want: "LAMP-03 Desk lamp retired 45.00/1 EA, 2 price(s), the last 49.50 from " + from + ", material=false",
+		done: "The item is retired.", shown: []string{"Retired"}, list: list + "&status=retired", listed: []string{"LAMP-03"}})
+}
