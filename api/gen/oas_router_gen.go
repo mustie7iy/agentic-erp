@@ -41367,7 +41367,7 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 								return r, true
 							case "POST":
 								r.name = CreateOutgoingEInvoiceOperation
-								r.summary = "Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice"
+								r.summary = "Render a posted customer invoice, credit memo or additional tax invoice, or a received customer down payment, as a PINT AE e-invoice"
 								r.operationID = "createOutgoingEInvoice"
 								r.operationGroup = ""
 								r.pathPattern = "/v1/outgoing-e-invoices"

@@ -14,8 +14,9 @@ import (
 
 // TestSourceReadsOpenOrders: what is not yet delivered of a confirmed
 // order's item is a fact of open_orders, valued as billing values the
-// part delivered (30.00 less a third: 20.00), dated the order's requested
-// delivery date, else its order date, and past due when that day is
+// part delivered (30.00 less a third: 20.00), dated the item's own
+// requested delivery date (V253: s2's bolt), else its order's, else its
+// order date (s1), and past due when that day is
 // before the company's date at the facts' as_of, in its own time zone;
 // an item delivered in full and an item removed from its order are none.
 // Only the confirmed orders and the company's date are read; a due date
@@ -52,7 +53,7 @@ func TestSourceReadsOpenOrders(t *testing.T) {
 		got = append(got, strings.Join([]string{l.ID, d["company"], d["due_date"], d["fiscal_year"], d["fiscal_month"], d["past_due"], d["customer"],
 			d["customer_name"], d["item_key"], d["currency"], l.Amount.Plain(2), l.Currency}, " "))
 	}
-	want := []string{"s1 1000 2026-03-03 2026 3 true BP2 Beta BRACKET USD 20.00 USD", "s2 1000 2026-04-15 2026 4 false BP2 Beta BOLT USD 8.00 USD"}
+	want := []string{"s1 1000 2026-03-03 2026 3 true BP2 Beta BRACKET USD 20.00 USD", "s2 1000 2026-04-20 2026 4 false BP2 Beta BOLT USD 8.00 USD"}
 	if !slices.Equal(got, want) {
 		t.Errorf("open orders:\n got %q\nwant %q", got, want)
 	}
@@ -137,7 +138,7 @@ func TestSourceOpenOrderErrors(t *testing.T) {
 		"a quantity":           {"/v1/sales-orders", `"value":"3"`, `"value":"x"`, `open sales order s1: quantity "x"`},
 		"a delivered quantity": {"/v1/sales-orders", `"value":"1"`, `"value":"x"`, `open sales order s1: delivered quantity "x"`},
 		"a net amount":         {"/v1/sales-orders", "30.00", "x", "open sales order s1"},
-		"a due date":           {"/v1/sales-orders", "2026-04-15", "2026-13-01", `open sales order s2: invalid date "2026-13-01"`},
+		"a due date":           {"/v1/sales-orders", "2026-04-20", "2026-13-01", `open sales order s2: invalid date "2026-13-01"`},
 		"a part not in range": {"/v1/sales-orders", `"value":"1"},"item_key":"BRACKET","net_amount":{"amount":"30.00","currency":"USD"},"quantity":{"unit":"EA","value":"3"`,
 			`"value":"-1"},"item_key":"BRACKET","net_amount":{"amount":"30.00","currency":"USD"},"quantity":{"unit":"EA","value":"0"`, "the whole must be positive"},
 		"a time zone": {"/v1/legal-entities/le/today", "UTC", "Mars/Olympus", "time zone"},

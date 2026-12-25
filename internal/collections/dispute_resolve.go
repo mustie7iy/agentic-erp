@@ -295,7 +295,8 @@ func (e *Endpoints) invoiceOf(ctx context.Context, it CaseItem, sources map[ledg
 }
 
 // creditMemo enters and posts the customer credit memo of an item: the
-// case's company and customer, the invoice's currency, named, dated and
+// case's company and customer, the invoice's sold-to party (ADR-0067 As
+// built V251 billing) and currency, named, dated and
 // posted on date, its items the invoice's in proportion to the accepted
 // part of its gross amount (receivables.CreditedItems), and the case's
 // item as its source, by the case's id and the item's number. It keeps
@@ -304,7 +305,7 @@ func (e *Endpoints) creditMemo(ctx context.Context, c Case, it CaseItem, inv rec
 	date time.Time) (receivables.Invoice, error) {
 	lead := fmt.Sprintf("Item %d's credit memo, crediting %s %s of customer invoice %s, cannot be posted: ", it.ItemNo,
 		accepted.Plain(inv.Exponent), inv.Currency, inv.DocumentNumber)
-	in := receivables.Input{LegalEntityID: c.LegalEntityID, CustomerID: c.CustomerID, Kind: receivables.KindCreditMemo, ReferenceInvoiceID: &inv.ID,
+	in := receivables.Input{LegalEntityID: c.LegalEntityID, CustomerID: c.CustomerID, SoldToID: inv.SoldToID, Kind: receivables.KindCreditMemo, ReferenceInvoiceID: &inv.ID,
 		InvoiceDate: date, PostingDate: &date, Currency: inv.Currency, Items: receivables.CreditedItems(inv, accepted),
 		Source: &receivables.Source{ID: it.ID, Number: fmt.Sprintf("%s/%d", c.ID, it.ItemNo)}} // 36 + 1 + 2 characters, within 40
 	draft, err := e.Invoices.CreateInvoice(ctx, in)

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
@@ -70,11 +71,15 @@ type CreditItem struct {
 // credits, nil for a request by amount. Kind is CreditRequest or
 // DebitRequest (V302), which charges what its items name instead.
 type CreditMemoRequest struct {
-	ID                    uuid.UUID
-	DocumentNumber        string
-	Kind                  string
-	LegalEntityID         uuid.UUID
-	CustomerID            uuid.UUID
+	ID             uuid.UUID
+	DocumentNumber string
+	Kind           string
+	LegalEntityID  uuid.UUID
+	CustomerID     uuid.UUID
+	// BillTo and Payer are the billing document's (V251 billing): the
+	// party it was addressed to and the payer whose open item its credit
+	// or debit memo corrects; the customer for a request without one.
+	BillTo, Payer         uuid.UUID
 	BillingDocumentID     *uuid.UUID
 	BillingDocumentNumber *string
 	OrderID               *uuid.UUID
@@ -97,8 +102,25 @@ type CreditMemoRequest struct {
 	InvoiceNumber *string
 	EntryYear     *int16
 	EntryID       *uuid.UUID
+	// CreditTax is the supplier's choice to credit the tax or not
+	// (CreditWithTax, CreditWithoutTax) where the company's memo rules
+	// leave it optional (V303b), nil for the default; EventDate the date of
+	// the event the request answers, nil for its request date; and
+	// TaxDocumentDeadline, once posted under memo rules with a day count,
+	// the date its tax document was due by (V303b).
+	CreditTax           *string
+	EventDate           *time.Time
+	TaxDocumentDeadline *time.Time
+	// OriginalSupplyDate, TaxRateDate and TaxReportingPeriod are a debit
+	// memo request's tax dates once posted under memo rules (V302b,
+	// debitDates): the original supply's date (nil for a new supply), the
+	// date its rates were read on and the month whose return reports it.
+	OriginalSupplyDate *time.Time
+	TaxRateDate        *time.Time
+	TaxReportingPeriod *string
 	// Cancellation is how a posted request was cancelled, its credit memo
-	// reversed (V307); nil unless it is cancelled.
+	// reversed (V307) or kept with an additional tax invoice (V307b); nil
+	// unless it is cancelled.
 	Cancellation *CreditCancellation
 	Version      int32
 	CreatedAt    time.Time
@@ -134,14 +156,24 @@ type CreditInput struct {
 	LegalEntityID     *uuid.UUID
 	CustomerID        *uuid.UUID
 	Currency          *string
+	// CreditTax and EventDate are the request's tax choice and event date
+	// (V303b), nil when not given.
+	CreditTax *string
+	EventDate *time.Time
 }
 
 // requestSelect reads a request with its currency, its own or its billing
 // document's, which nothing changes, by subqueries and a lateral one, so
 // the keyset's bare id stays the request's (as returnsSelect does), and
 // each item with what its billing item billed and what the sales order's
-// item names, or what an item without one names itself (V303).
-const requestSelect = `SELECT r.id, r.document_number, r.kind, r.legal_entity_id, r.customer_id, r.billing_document_id,
+// item names, or what an item without one names itself (V303); and the
+// billing document's bill-to party and payer, the customer for a request
+// without one (V251 billing).
+const requestSelect = `SELECT r.id, r.document_number, r.kind, r.legal_entity_id, r.customer_id,
+		coalesce((SELECT coalesce(b.bill_to_id, b.customer_id) FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id),
+			r.customer_id),
+		coalesce((SELECT coalesce(b.payer_id, b.customer_id) FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id),
+			r.customer_id), r.billing_document_id,
 		(SELECT b.document_number FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id), r.sales_order_id,
 		(SELECT o.document_number FROM sales.sales_order o WHERE o.tenant_id = r.tenant_id AND o.id = r.sales_order_id), r.returns_order_id,
 		(SELECT x.document_number FROM sales.returns_order x WHERE x.tenant_id = r.tenant_id AND x.id = r.returns_order_id),
@@ -159,8 +191,9 @@ const requestSelect = `SELECT r.id, r.document_number, r.kind, r.legal_entity_id
 		r.posting_date, r.customer_invoice_id, r.customer_invoice_number, r.journal_entry_year, r.journal_entry_id,
 		CASE WHEN r.status = 'cancelled' THEN json_build_object('reason', r.cancellation_reason,
 			'cancellation_date', to_char(r.cancellation_date, 'YYYY-MM-DD"T00:00:00Z"'), 'journal_entry_year', r.reversal_entry_year,
-			'journal_entry_id', r.reversal_entry_id) END,
-		r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
+			'journal_entry_id', r.reversal_entry_id, 'document', CASE WHEN r.cancellation_invoice_id IS NULL THEN 'reversal' ELSE 'tax_invoice' END,
+			'invoice_id', r.cancellation_invoice_id, 'invoice_number', r.cancellation_invoice_number) END,
+		r.credit_tax, r.event_date, r.tax_document_deadline, r.original_supply_date, r.tax_rate_date, r.tax_reporting_period, r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
 	FROM sales.credit_memo_request r,
 		LATERAL (SELECT c.code, c.exponent FROM ref.currency c WHERE c.code = coalesce(r.currency,
 			(SELECT b.currency FROM sales.billing_document b WHERE b.tenant_id = r.tenant_id AND b.id = r.billing_document_id))) cur`
@@ -173,9 +206,10 @@ func (r CreditMemoRequest) v1() bool { return r.BillingDocumentID != nil && r.Ki
 
 // columns are where a row of requestSelect is scanned to, in its order.
 func (r *CreditMemoRequest) columns() []any {
-	return []any{&r.ID, &r.DocumentNumber, &r.Kind, &r.LegalEntityID, &r.CustomerID, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
+	return []any{&r.ID, &r.DocumentNumber, &r.Kind, &r.LegalEntityID, &r.CustomerID, &r.BillTo, &r.Payer, &r.BillingDocumentID, &r.BillingDocumentNumber, &r.OrderID,
 		&r.OrderNumber, &r.ReturnsOrderID, &r.ReturnsOrderNumber, &r.RequestDate, &r.Reason, &r.Status, &r.RejectionReason, &r.Currency,
-		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Cancellation, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}
+		&r.Exponent, &r.Net, &r.Items, &r.PostingDate, &r.InvoiceID, &r.InvoiceNumber, &r.EntryYear, &r.EntryID, &r.Cancellation, &r.CreditTax, &r.EventDate,
+		&r.TaxDocumentDeadline, &r.OriginalSupplyDate, &r.TaxRateDate, &r.TaxReportingPeriod, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy}
 }
 
 func scanCredit(row pgx.Row) (CreditMemoRequest, error) {
@@ -253,11 +287,7 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
-	le, _, err := e.LegalEntities.Entity(ctx, b.LegalEntityID) // a stored document's legal entity exists
-	if err != nil {
-		return CreditMemoRequest{}, fmt.Errorf("sales: company of billing document %s: %w", b.ID, err)
-	}
-	day, err := e.today(ctx, le.Code)
+	le, day, err := e.billedDay(ctx, b, in)
 	if err != nil {
 		return CreditMemoRequest{}, err
 	}
@@ -275,6 +305,25 @@ func (e *Endpoints) RequestCredit(ctx context.Context, in CreditInput) (CreditMe
 		return CreditMemoRequest{}, err
 	}
 	return r, recordCredit(ctx, "sales.credit_memo_request.create", r, le, names[b.CustomerID].Number, nil)
+}
+
+// billedDay is the company of a request against the billing document and
+// the company's date today, the request's date, once the company's memo
+// rules accept what the request names (requestRules).
+func (e *Endpoints) billedDay(ctx context.Context, b BillingDocument, in CreditInput) (tenancy.Entity, config.CompanyDay, error) {
+	le, _, err := e.LegalEntities.Entity(ctx, b.LegalEntityID) // a stored document's legal entity exists
+	if err != nil {
+		return tenancy.Entity{}, config.CompanyDay{}, fmt.Errorf("sales: company of billing document %s: %w", b.ID, err)
+	}
+	day, err := e.today(ctx, le.Code)
+	if err != nil {
+		return tenancy.Entity{}, config.CompanyDay{}, err
+	}
+	rules, _, err := e.memoRules(ctx, le.ID)
+	if err != nil {
+		return tenancy.Entity{}, config.CompanyDay{}, err
+	}
+	return le, day, requestRules(rules, in, day.Date)
 }
 
 // creditBasis refuses a request that names what only the other kind of
@@ -544,9 +593,10 @@ type creditHead struct {
 func insertCredit(ctx context.Context, tx pgx.Tx, p reqctx.Principal, h creditHead, in CreditInput, lines []creditLine) (CreditMemoRequest, error) {
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.credit_memo_request (tenant_id, id, document_number, legal_entity_id, customer_id, billing_document_id,
-			sales_order_id, returns_order_id, currency, request_date, reason, status, kind, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)`,
-		p.TenantID, id, h.number, h.legalEntity, h.customer, h.billing, h.order, in.ReturnsOrderID, h.currency, h.date, in.Reason, Open, in.Kind, p.ID); err != nil {
+			sales_order_id, returns_order_id, currency, request_date, reason, status, kind, credit_tax, event_date, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16)`,
+		p.TenantID, id, h.number, h.legalEntity, h.customer, h.billing, h.order, in.ReturnsOrderID, h.currency, h.date, in.Reason, Open, in.Kind, in.CreditTax,
+		in.EventDate, p.ID); err != nil {
 		return CreditMemoRequest{}, fmt.Errorf("sales: insert credit memo request %s: %w", id, err)
 	}
 	n := len(lines)

@@ -86,7 +86,8 @@ func TestWalkthrough(t *testing.T) {
 		"refused: 409 tenancy.legal_hold: The tenant has 1 active legal hold; it is not offboarded while any legal hold stands.",
 		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed.",
 		"Step 194 — Delivery blocks on sales orders", "change 1: Prepayment received, delivery block PREPAY > none",
-		"Step 195 — Partial delivery rules per customer", "partial delivery complete_item, complete true"} {
+		"Step 195 — Partial delivery rules per customer", "partial delivery complete_item, complete true",
+		"Step 215 — A requested delivery date per order item", "item 2 5 on the order's day"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}

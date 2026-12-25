@@ -5901,10 +5901,10 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "V251 billing: a billing document addressed to its order's bill-to party and its open item posted to the order's payer (receivables, credit exposure and dunning follow the payer)",
-        "r": "V251 · ADR-0067 As built V251, decision 7",
-        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "r": "V251 · ADR-0067 As built V251 billing · 03-data-model §3.29 · migrations 000682, 000683 (sales.billing_document bill_to_id, payer_id, billing_document_parties, billing_document_parties_of_order; receivables.customer_invoice sold_to_id, customer_invoice_sold_to; sales_order_by_payer) · BillingDocument.bill_to, payer; CreditMemoRequest.bill_to, payer; CreditBlockedSalesOrder.payer_id, payer_number, payer_name; getCreditBlockWorklist payer_id; CustomerInvoice.sold_to_id, sold_to_number, sold_to_name; BillingDocumentChanged/Posted/Cancelled bill_to_id, bill_to_number, payer_id, payer_number; SalesOrderCreditBlocked.payer_id · TestBillingToBillToAndPayer, TestBillingOfAnOrderWithoutOtherParties, TestCreditFollowsThePayer, TestPayerPaymentLiftsTheBlock, TestInvoiceSoldTo, TestReverseChargeToTheSoldToParty, TestDifferenceMemoKeepsTheSoldToParty, TestResolveKeepsTheSoldToParty, TestBillingPartyRules, TestBillingPartiesBackfilled, TestBillingPartiesDownRefused · walkthrough step_bill_to_payer (step 219)",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-24 · design:03 §3.29",
         "c": []
        },
        {
@@ -5985,8 +5985,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V244: a sales representative and the customer see a quotation's output tax and its value with it, the tax its items' output tax codes give on the day they are priced (its pricing date, else its date) as a sales order's value with its tax is calculated for the customer's credit, kept as calculated when it was made and at each revision, the customer's answer leaving it",
+        "r": "V244 · migration 000675 · internal/sales/quotation_tax.go (quotationTax), credit.go (openOrder.Kind), quotations.go, quotation_revision.go, quotation_api.go · Quotation.tax_amount, gross_amount · TestQuotationTaxShown, TestQuotationTaxBeforeV244, TestQuotationTaxTooLarge, TestQuotationTaxOnThePricingDate, TestSalesQuotationTaxRules, TestSalesQuotationTaxRevert · ADR-0067 As built V244 (tax per item and per code, and in QuotationChanged, not built) · scripts/walkthrough.sh step_quotation",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation, an order item's reference to the quotation item it was copied from (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown per item and per tax code on it, in QuotationChanged and before and after in a quotation's revisions, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation, an order item's reference to the quotation item it was copied from (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -6069,8 +6076,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V253: a sales representative asks for a delivery date per sales order item, the order's date or later, when the order is created or an item added, and changes or clears it by a change of the order, kept as the item's date before and after; an item without one takes the order's, and each item's availability check, schedule lines, later line's delivery and planning demand go by its own day",
+        "r": "V253 · migration 000674 · internal/sales/item_dates.go, orders.go, items.go, order_items.go, order_change.go, leadtime.go, availability.go, schedule.go, deliveries.go, shipments.go, demand.go · internal/demandagent/forecast.go, internal/analytics/sales.go, internal/analytics/extract/openorders.go · requested_delivery_date on SalesItemCreate, SalesOrderItem, SalesOrderItemChange · SalesOrderChangeItem.requested_delivery_date_changed, _before, _after, change redated · 422 sales.invalid_requested_delivery_date on createSalesOrder, changeSalesOrder, createQuotation, changeQuotation · TestItemRequestedDates, TestItemRequestedDatesRefused, TestItemRequestedDatesDatabaseFailures, TestItemsCheckedOnTheirOwnDays, TestSalesOrderItemRequestedDeliveryRules, TestSalesOrderItemRequestedDeliveryRevert · ADR-0067 As built V253 (several requested dates in one item and the liquidity forecast by item not built) · scripts/walkthrough.sh step_order_item_dates · planned_receipts.go (receiptDays), reprice.go (orderRepriced) · TestPlannedReceiptsByItemDay, TestOrderRepriced (items named for their date alone)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, several requested days per item (V253 built one per item), incompletion checks, approval, the order confirmation as a document, custom fields (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -6468,16 +6482,37 @@
        },
        {
         "s": "D",
-        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates; it is cancelled as any request is",
+        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates (where the company's pack carries no memo rules; under them V303b: no tax, the goodwill account); it is cancelled as any request is",
         "r": "V303 · POST /v1/credit-memo-requests without billing_document_id · migrations 000670, 000671 · internal/sales/credit_free.go · CreditMemoRequestChanged and CreditMemoRequestPosted .v2 · TestCreditMemoRequestWithoutBillingDocument, TestCreditMemoRequestKinds, TestCreditMemoRequestWithoutDocument · walkthrough step 213 (step_credit_memo_request_goodwill) · ADR-0067 As built V303",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
         "c": []
        },
        {
         "s": "D",
-        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates; it is never paid out and is cancelled as any request",
+        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates (where the company's pack carries no memo rules; under them V302b); it is never paid out and is cancelled as any request",
         "r": "V302 · kind on POST /v1/credit-memo-requests · migrations 000672, 000673 · internal/sales credit_memo.go, credit_post.go, credit_refund.go (409 sales.not_a_credit), receivables sourceOf · TestDebitMemoRequest, TestDebitMemoRequestKinds, TestDebitMemoRequestRules · walkthrough step 214 (step_debit_memo_request) · ADR-0067 As built V302",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk cancels a posted credit memo request whose tax credit note was issued or reported under the company's memo rules (UAE 2026.18, Canada 2026.17, unsigned): the credit note is kept and an additional tax invoice naming it gives back its tax at its rate, cleared against it and rendered in the UAE as a tax invoice citing it; one never issued nor reported, or without tax, is reversed; Quebec, British Columbia, Saskatchewan and Manitoba taxes are left to a person",
+        "r": "V307b · POST /v1/credit-memo-requests/{id}:cancel (issued_to_customer; cancellation_document, cancellation_invoice_id, _number) · migrations 000676, 000677 · config.MemoTax (tax_settings.memos), packs ae/2026.18, ca/2026.17, TAX-PENDING-memos.md · internal/sales/credit_restore.go, memo_tax.go · receivables ClearLinked, ledger Postings.ClearItems and TaxItemReports, einvoicing Documents.Rendered and the 380 of a linked debit memo · TestCreditCancelledByTaxInvoice, TestCreditCancelIssuedOrReported, TestCreditCancelLeftToAPerson, TestClearLinked, TestRenderAdditionalTaxInvoice, TestMemoPacks · walkthrough step 216 (step_credit_memo_tax_invoice) · ADR-0067, ADR-0063, ADR-0061 As built V307b",
+        "src": "po:2026-12-23 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk gives a customer goodwill naming no invoice under the company's memo rules (UAE 2026.18, Canada 2026.17, unsigned): it bears no tax and posts to the goodwill expense account; a credit reducing an invoice's price is a tax credit note, in Canada with or without tax as the supplier chooses, in the UAE showing the date 14 days after its event it was due by",
+        "r": "V303b · credit_tax, event_date on POST /v1/credit-memo-requests; tax_document_deadline, tax_document_late · migrations 000678, 000679 · account determination goodwill_expense (6850 in ae/2026.18, ca/2026.17) · internal/sales memo_tax.go, credit_free.go, credit_post.go · TestGoodwillCreditUnderMemoRules, TestCreditTaxChoice, TestTaxDocumentDeadline, TestGoodwillAccountMissing · walkthrough steps 217 (step_goodwill_without_tax, UAE) and 213 (step_credit_memo_request_goodwill, Canada) · ADR-0067 As built V303b",
+        "src": "po:2026-12-23 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk charges a price increase under the company's memo rules (unsigned): the debit names the invoice it corrects, takes the original supply's rate in the UAE and its own date's in Canada, is reported in the month it posts in, and in the UAE is issued as an additional tax invoice citing the invoice; a debit adding no VAT is no tax invoice",
+        "r": "V302b · original_supply_date, tax_rate_date, document_date, tax_reporting_period on credit memo requests · migrations 000680, 000681 · internal/sales memo_tax.go (debitDatesOf, taxesOn, debitLinked) · einvoicing renderable · TestDebitTaxDates, TestRenderAdditionalTaxInvoice · walkthrough steps 218 (step_debit_memo_tax_invoice, UAE) and 214 (step_debit_memo_request, Canada) · ADR-0067 As built V302b",
+        "src": "po:2026-12-23 · adr:ADR-0067",
         "c": []
        },
        {

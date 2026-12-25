@@ -5270,7 +5270,11 @@ credit memo names one, a document of the tenant and never itself
 `_reference_not_itself`). That the invoice named is a posted invoice of the
 same company, customer and currency is checked at entry, and that the
 posted credit memos naming it stay within its gross amount at posting,
-under that invoice's row lock (ADR-0063 §7). T75e's AR aging
+under that invoice's row lock (ADR-0063 §7). V307b (migration 000676)
+lets a debit memo another context entered from its document
+(`source_document_id`) name the document it corrects too, the
+additional tax invoice naming the credit memo it gives tax back to.
+T75e's AR aging
 (`GET /v1/receivables-aging`) keeps no table: it is computed on read from
 the ledger's customer open items (§3.7, `ledger.OpenItems.Receivable`)
 with the ledger's aging buckets (ADR-0063 §10); as at a past key date
@@ -5376,7 +5380,12 @@ erDiagram
   the date of supply a source document gave, never after its invoice
   date and only on an invoice entered from a source document
   (`customer_invoice_tax_date`); null: the invoice date is its tax
-  date. The application does not update it. `gross_amount = net_amount + tax_amount`
+  date. The application does not update it. Its `sold_to_id` (V251
+  billing, migrations 000682 and 000683) is the party a source document
+  sold to when another, its `customer_id`, pays it: never the customer
+  itself and only on an invoice from a source document
+  (`customer_invoice_sold_to`); null: the customer is the party sold to.
+  The application does not update it. `gross_amount = net_amount + tax_amount`
   (`customer_invoice_totals`). The number is unique per company
   (`customer_invoice_number_once`). The kind is `invoice` alone
   (`customer_invoice_kind_check`), which T75d widens (`credit_memo`) and
@@ -6180,6 +6189,8 @@ erDiagram
     date valid_until "not before quotation_date"
     char currency
     bigint net_amount "sum of the items'"
+    bigint tax_amount "the items' output tax, not negative; none before V244"
+    int tax_revision "the revision it was calculated at; shown while it is revision's"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
     jsonb header_conditions "list, as entered (V266)"
@@ -6269,6 +6280,7 @@ erDiagram
     uuid rejection_withdrawn_by "with rejection_withdrawn_in_change"
     text rejection_withdrawn_by_name "with rejection_withdrawn_in_change"
     text rejection_withdrawal_reason "with rejection_withdrawn_in_change"
+    date requested_delivery_date "optional, its own, on order_date or later (V253)"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -6397,7 +6409,12 @@ erDiagram
     text status "open, approved, rejected, posted, cancelled"
     text rejection_reason "only when rejected"
     uuid customer_invoice_id "receivables: the credit memo, once posted (T85d)"
-    uuid reversal_entry_id "ledger: its credit memo's reversal, once cancelled (V307)"
+    uuid reversal_entry_id "ledger: the entry that took its credit back, once cancelled (V307)"
+    uuid cancellation_invoice_id "receivables: the additional tax invoice its cancellation posted (V307b)"
+    text credit_tax "with_tax or without_tax, where memo rules leave it optional (V303b)"
+    date event_date "the event it answers (V303b)"
+    date tax_document_deadline "once posted under memo rules with a day count (V303b)"
+    date tax_rate_date "a debit's rate date under memo rules (V302b)"
     int version
   }
   credit_memo_request_item { uuid request_id PK
@@ -6445,7 +6462,16 @@ erDiagram
   moves `revision` (1 as made, `quotation_revision_positive`) by one to a
   revision kept in `sales.quotation_revision`. The application may update
   `status`, `valid_until`, `net_amount`, `revision`, `version` and
-  `updated_by` alone and delete nothing.
+  `updated_by` alone and delete nothing. V244 (migration 000675; ADR-0067
+  As built V244) adds `tax_amount`, the output tax of its items as
+  calculated when it was made or last revised (`quotation_tax_not_negative`;
+  none for a quotation made before V244 and not revised since), with
+  `tax_revision`, the revision it was calculated at, set with it and not
+  after `revision` (`quotation_tax_revision`): it is shown only while that
+  is the quotation's revision, so a revision the previous version writes
+  during a rolling release hides it rather than shows it beside another
+  net value. The customer's answer leaves both as they are, a revision may
+  calculate the tax again, and the application may update both.
   The list reads a company's quotations by date and a customer's
   (`quotation_by_date`, `quotation_by_customer`).
 - `sales.quotation_item`: a description, and an item key when it has
@@ -6696,6 +6722,16 @@ erDiagram
   `conditions_before` (`sales_order_item_rejection_withdrawn_figures`);
   without it, as the previous version keeps an entry, both leave the
   conditions as they are.
+  V253 (migration 000674; ADR-0067 As built V253) adds
+  `requested_delivery_date`, the day the item itself is asked to be
+  delivered on, null for an item that takes its order's: its order's
+  `order_date` or later when written and when changed
+  (`sales_order_item_requested_delivery`, a trigger), and changed only in
+  the transaction that keeps the order's next change, of an order not
+  cancelled (`sales_order_item_requested_delivery_changed`), for the
+  tables' owner too; the application may update it. The availability
+  check, the schedule lines, what a delivery takes of a later line and the
+  planning run's demand read the item's own date, else the order's.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6723,7 +6759,11 @@ erDiagram
   `delivery_block_before`, `delivery_block_code_after`,
   `delivery_block_after`): each side a code with its description or
   neither, named only by a change that changed the block, and then to
-  another block or none (`sales_order_change_delivery_block`).
+  another block or none (`sales_order_change_delivery_block`). V253
+  (migration 000674) adds to an entry of `items` the item's own requested
+  delivery date before and after (`requested_delivery_date_changed`,
+  `_before`, `_after`), and the kind `redated`, a change of that date
+  alone, whose values before and after are the same.
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.quotation_revision` (T78a2, migration 000551): a revision of an
@@ -6793,7 +6833,16 @@ erDiagram
   application. The list reads a company's
   documents by date, a customer's and an order's
   (`billing_document_by_date`, `billing_document_by_customer`,
-  `billing_document_by_order`).
+  `billing_document_by_order`). V251 billing (migrations 000682 and 000683;
+  ADR-0067 As built V251 billing) adds `bill_to_id` and `payer_id`, the
+  order's bill-to party and payer when the document was created, both or
+  neither (`billing_document_parties`; neither on a row written before,
+  read as the customer), and an insert naming them must name its order's
+  (`billing_document_parties_of_order`, a trigger); the application does
+  not update them. The credit exposure reads a company's confirmed
+  orders by payer (`sales_order_by_payer` on `sales.sales_order`:
+  `tenant_id, legal_entity_id, coalesce(payer_id, customer_id)` where
+  `status = 'confirmed'`).
 - `sales.billing_document_item`: a quantity and an amount above zero
   (`billing_document_item_quantity_positive`,
   `billing_document_item_net_positive`) of an item of the document's own
@@ -6953,6 +7002,24 @@ erDiagram
   request for no returns order (`credit_memo_request_debit`); the item
   trigger counts credit memo requests alone against a billing item's
   amount and holds a debit memo request's items to nothing billed.
+  V307b (migrations 000676, 000677) adds `cancellation_invoice_id` and
+  `cancellation_invoice_number`, the additional tax invoice a
+  cancellation posted under the company's memo rules (ADR-0067 As built
+  V307b), by id and number together and on a cancelled request alone
+  (`credit_memo_request_cancellation_invoice`); `reversal_entry_*` then
+  name that invoice's entry. V303b (migrations 000678, 000679) adds
+  `credit_tax` (`with_tax`, `without_tax`; a credit memo request against a
+  billing document only, `credit_memo_request_credit_tax`), `event_date`
+  (not after the request date, `credit_memo_request_event_date`) and
+  `tax_document_deadline` (a posted or cancelled request's, never before
+  its event, `credit_memo_request_tax_document_deadline`), and the account
+  determination key `goodwill_expense`. V302b (migrations 000680, 000681)
+  adds `original_supply_date`, `tax_rate_date` and `tax_reporting_period`
+  (YYYY-MM), a posted debit memo request's under memo rules, the rate date
+  and period together and the original supply never after the rate date
+  (`credit_memo_request_tax_dates`); a cancellation keeps these three and
+  `tax_document_deadline` as posted (`credit_memo_request_decided_once`,
+  000680).
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,

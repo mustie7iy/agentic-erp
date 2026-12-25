@@ -447,7 +447,7 @@ An operation without a screen is in one of four categories:
 | `retryEInvoice` | Enter a held e-invoice again | `POST /e-invoices/{id}/retry` |
 | `fetchEInvoices` | Fetch e-invoices from the provider now | `POST /e-invoices/fetch` |
 | `listOutgoingEInvoices` | List outgoing e-invoices | `GET /customer-invoices/{id}`, `POST /customer-invoices/{id}/bad-debt-relief`, `POST /customer-invoices/{id}/cancel`, and 7 more |
-| `createOutgoingEInvoice` | Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
+| `createOutgoingEInvoice` | Render a posted customer invoice, credit memo or additional tax invoice, or a received customer down payment, as a PINT AE e-invoice | `POST /customer-invoices/{id}/e-invoice` |
 | `getOutgoingEInvoice` | Get an outgoing e-invoice | `GET /outgoing-e-invoices/{id}`, `POST /outgoing-e-invoices/{id}/retry-tax-data`, `POST /outgoing-e-invoices/{id}/withdraw-tax-data` |
 | `getOutgoingEInvoiceContent` | Download an outgoing e-invoice's XML | `GET /customer-invoices/{id}/e-invoice/content` |
 | `retryOutgoingEInvoiceTaxData` | Send a failed tax data document of a transmitted e-invoice again | `POST /outgoing-e-invoices/{id}/retry-tax-data` |

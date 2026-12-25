@@ -18,7 +18,7 @@ import (
 )
 
 // creditRefs reads what the credit memo requests name by id: their
-// companies, their customers, their items' accounts and, for the posted
+// companies, their customers, bill-to parties and payers, their items' accounts and, for the posted
 // ones, their credit memos' journal entries by number, and for the
 // cancelled ones their reversals' entries too.
 func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest) (references, error) {
@@ -29,7 +29,7 @@ func (e *Endpoints) creditRefs(ctx context.Context, requests []CreditMemoRequest
 		for j, it := range r.Items {
 			items[j] = Item{AccountID: it.AccountID}
 		}
-		docs[i] = named{legalEntity: r.LegalEntityID, customer: r.CustomerID, items: items}
+		docs[i] = named{legalEntity: r.LegalEntityID, customer: r.CustomerID, items: items, parties: []uuid.UUID{r.BillTo, r.Payer}}
 		if r.EntryID != nil {
 			entries = append(entries, *r.EntryID)
 		}
@@ -55,21 +55,34 @@ func creditAPI(r CreditMemoRequest, refs references) gen.CreditMemoRequest {
 	out := gen.CreditMemoRequest{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(r.UpdatedBy), DocumentNumber: r.DocumentNumber, Kind: r.Kind, LegalEntityID: r.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: r.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
+		BillTo: gen.NewOptSalesOrderParty(orderParty(r.BillTo, refs)), Payer: gen.NewOptSalesOrderParty(orderParty(r.Payer, refs)),
 		BillingDocumentID: apitypes.OptUUID(r.BillingDocumentID), BillingDocumentNumber: apitypes.OptString(r.BillingDocumentNumber),
 		SalesOrderID: apitypes.OptUUID(r.OrderID), SalesOrderNumber: apitypes.OptString(r.OrderNumber), ReturnsOrderID: apitypes.OptUUID(r.ReturnsOrderID), ReturnsOrderNumber: apitypes.OptString(r.ReturnsOrderNumber),
 		RequestDate: r.RequestDate, Reason: apitypes.OptString(r.Reason), Status: r.Status, RejectionReason: apitypes.OptString(r.RejectionReason),
 		Currency: r.Currency, NetAmount: amount(r.Net), PostingDate: apitypes.OptDate(r.PostingDate), CustomerInvoiceID: apitypes.OptUUID(r.InvoiceID),
 		CustomerInvoiceNumber: apitypes.OptString(r.InvoiceNumber), JournalEntryID: apitypes.OptUUID(r.EntryID), Items: make([]gen.CreditMemoRequestItem, len(r.Items))}
+	out.CreditTax, out.EventDate, out.TaxDocumentDeadline = apitypes.OptString(r.CreditTax), apitypes.OptDate(r.EventDate), apitypes.OptDate(r.TaxDocumentDeadline)
+	if r.TaxDocumentDeadline != nil {
+		out.TaxDocumentLate.SetTo(r.late())
+	}
+	if r.TaxRateDate != nil { // a debit posted under memo rules (V302b): its document date is its posting date
+		out.OriginalSupplyDate, out.TaxRateDate, out.TaxReportingPeriod = apitypes.OptDate(r.OriginalSupplyDate), apitypes.OptDate(r.TaxRateDate),
+			apitypes.OptString(r.TaxReportingPeriod)
+		out.DocumentDate.SetTo(*r.PostingDate)
+	}
 	if r.EntryID != nil { // posted: its credit memo's entry's year and number are known with it
 		out.JournalEntryYear.SetTo(int32(*r.EntryYear))
 		out.JournalEntryNumber.SetTo(refs.entries[*r.EntryID])
 	}
-	if c := r.Cancellation; c != nil { // cancelled: its reversal's entry is known with it
+	if c := r.Cancellation; c != nil { // cancelled: the entry that took the credit back is known with it
 		out.CancellationReason.SetTo(c.Reason)
 		out.CancellationDate.SetTo(c.Date)
 		out.ReversalJournalEntryID.SetTo(c.EntryID)
 		out.ReversalJournalEntryYear.SetTo(int32(c.EntryYear))
 		out.ReversalJournalEntryNumber.SetTo(refs.entries[c.EntryID])
+		out.CancellationDocument.SetTo(c.Document)
+		out.CancellationInvoiceID = apitypes.OptUUID(c.InvoiceID)
+		out.CancellationInvoiceNumber = apitypes.OptString(c.InvoiceNumber)
 	}
 	for i, it := range r.Items {
 		account := refs.accounts[it.AccountID]
@@ -101,7 +114,8 @@ func (e *Endpoints) creditAnswer(ctx context.Context, r CreditMemoRequest) (gen.
 func (e *Endpoints) CreateCreditMemoRequest(ctx context.Context, req *gen.CreditMemoRequestCreate, _ gen.CreateCreditMemoRequestParams) (gen.CreateCreditMemoRequestRes, error) {
 	in := CreditInput{Kind: req.Kind.Or(CreditRequest), BillingDocumentID: apitypes.Ptr[uuid.UUID](req.BillingDocumentID), ReturnsOrderID: apitypes.Ptr[uuid.UUID](req.ReturnsOrderID),
 		Reason: apitypes.Ptr[string](req.Reason), Items: make([]CreditAmount, len(req.Items)), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
-		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency)}
+		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency), CreditTax: apitypes.Ptr[string](req.CreditTax),
+		EventDate: apitypes.Ptr[time.Time](req.EventDate)}
 	for i, it := range req.Items {
 		in.Items[i] = CreditAmount{BillingItemNo: apitypes.Ptr[int32](it.BillingItemNo), Value: it.NetAmount.Amount, Currency: it.NetAmount.Currency,
 			Description: apitypes.Ptr[string](it.Description), AccountID: apitypes.Ptr[uuid.UUID](it.AccountID), TaxCode: apitypes.Ptr[string](it.TaxCode),

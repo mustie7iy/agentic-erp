@@ -184,7 +184,7 @@ func (e *Endpoints) creditedInvoice(ctx context.Context, tx pgx.Tx, app ledger.R
 }
 
 // differenceMemo enters the credit memo of item i's payment difference:
-// the invoice's company, customer and currency, dated the application's
+// the invoice's company, customer, sold-to party and currency, dated the application's
 // posting date, crediting the invoice's items by the difference with
 // their descriptions and tax (CreditedItems), each item's net on the
 // reason's account, the payment its source. A refusal names the item's
@@ -196,7 +196,7 @@ func (e *Endpoints) differenceMemo(ctx context.Context, app ledger.ReceiptApplic
 	for k := range items {
 		items[k].AccountID = account
 	}
-	draft, err := e.CreateInvoice(ctx, Input{LegalEntityID: app.LegalEntityID, CustomerID: inv.CustomerID, Kind: KindCreditMemo, ReferenceInvoiceID: &inv.ID,
+	draft, err := e.CreateInvoice(ctx, Input{LegalEntityID: app.LegalEntityID, CustomerID: inv.CustomerID, SoldToID: inv.SoldToID, Kind: KindCreditMemo, ReferenceInvoiceID: &inv.ID,
 		InvoiceDate: date, PostingDate: &date, Currency: inv.Currency, Items: items,
 		Source: &Source{ID: source.id(i), Number: source.number(i)}})
 	if err != nil {
