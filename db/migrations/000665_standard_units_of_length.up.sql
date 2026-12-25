@@ -30,8 +30,11 @@
 -- refuses the code), so the amended file does there what the first did.
 --
 -- No audit record is written: the trail is the application's hash chain
--- (audit.Write; no migration writes one), and each adoption is a NOTICE
--- in the migration's log, naming the tenant and the unit.
+-- (audit.Write; no migration writes one). Each row deleted is a WARNING
+-- naming the tenant and the unit, which PostgreSQL's own log keeps
+-- (log_min_messages is warning unless the server lowers it); the migrator
+-- shows no message of the server's but an error's, so what the operator
+-- does about a refusal is in the error's message, not in a hint.
 --
 -- Expand only (06 §6.4): two rows the previous version reads as it reads
 -- any unit of the list.
@@ -44,7 +47,7 @@
 -- tenant's CM or MM holds that row FOR SHARE (unit_known), so the delete
 -- waits for it to commit; one arriving after the delete waits for this
 -- transaction and then fails once on the unit gone, and names the
--- standard unit when sent again. Both wait at most 5 s.
+-- standard unit when sent again. The migration's own waits end after 5 s.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL row_security = off; -- the guard reads every tenant's units: a role held to row-level security fails here, not on zero rows (06 §6.4)
 LOCK TABLE materials.unit_of_measure IN SHARE ROW EXCLUSIVE MODE;
@@ -60,16 +63,15 @@ BEGIN
     FROM materials.unit_of_measure t
     WHERE t.code IN ('CM', 'MM') AND t.removed_at IS NULL AND (t.dimension IS DISTINCT FROM 'length' OR t.decimals <> 6);
   IF differing IS NOT NULL THEN
-    RAISE EXCEPTION 'a tenant''s own unit differs from the standard unit of its code and is not adopted: %; 000665 is not applied', differing
-      USING ERRCODE = 'unique_violation', CONSTRAINT = 'standard_units_of_length_adopt',
-        HINT = 'Settle each with its tenant and run the migration again: a unit no row names is removed by the tenant (removeUnitOfMeasure) '
-          'and this migration then deletes it; a unit in use cannot be recoded, so its documents keep it and the migration waits '
-          'for the product owner''s decision (ADR-0082 As built V329).';
+    RAISE EXCEPTION 'a tenant''s own unit differs from the standard unit of its code and is not adopted: %; 000665 is not applied. '
+      'Settle each with its tenant and migrate again: a unit no row names is removed by the tenant (removeUnitOfMeasure) and is then '
+      'deleted here; one in use is not recoded and waits for the product owner''s decision (ADR-0082 As built V329)', differing
+      USING ERRCODE = 'unique_violation', CONSTRAINT = 'standard_units_of_length_adopt';
   END IF;
   FOR u IN SELECT t.tenant_id, t.code, t.removed_at IS NOT NULL AS removed FROM materials.unit_of_measure t
     WHERE t.code IN ('CM', 'MM') ORDER BY t.tenant_id, t.code
   LOOP
-    RAISE NOTICE '000665: tenant %''s own unit % (%) gives way to the standard unit', u.tenant_id, u.code,
+    RAISE WARNING '000665: tenant %''s own unit % (%) gives way to the standard unit', u.tenant_id, u.code,
       CASE WHEN u.removed THEN 'removed' ELSE 'identical, adopted' END;
   END LOOP;
 END $$;

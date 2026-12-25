@@ -6263,8 +6263,9 @@ warning (S1a3 above), and a request had to convert them to metres.
     unit of its code and is not adopted: tenant … 's unit CM (of
     dimension count, not length and of 2 decimals, not 6); 000665 is not
     applied", listing every such unit of every tenant in one message,
-    with a hint of what the operator does: settle each with its tenant
-    and run again. A unit no row names is removed by the tenant
+    which goes on to say what the operator does (in the message, not a
+    hint: the migrator shows an error's message alone): settle each with
+    its tenant and migrate again. A unit no row names is removed by the tenant
     (`removeUnitOfMeasure`), and the migration then deletes it; one in
     use cannot be recoded (a unit's code, dimension and decimals stay as
     created), so its documents keep it and the migration waits for the
@@ -6281,7 +6282,11 @@ warning (S1a3 above), and a request had to convert them to metres.
   - **No audit record (ADR-0011, decided by existing practice).** The
     audit trail is the application's hash chain (`audit.Write`); no
     migration writes to it, and this one does not. Each row deleted is a
-    `NOTICE` in the migration's log, naming the tenant and the unit.
+    `WARNING` naming the tenant and the unit, which PostgreSQL's own log
+    keeps (`log_min_messages` is `warning` unless the server lowers it).
+    The migrator itself shows no server message but an error's, so the
+    record is the database server's log, not the application's; the
+    unit's earlier audit records (its creation) stay in the chain.
   - **The exception, and why no later migration can do this.** 06 §6.4
     keeps a merged migration as it is (fix forward). A database holding a
     tenant's CM or MM stops *at* 000665, so no later migration runs to
@@ -6316,8 +6321,9 @@ warning (S1a3 above), and a request had to convert them to metres.
   fails once on the unit gone, and names the standard unit when sent
   again. The down locks the two rows `FOR UPDATE` before its guard, so a
   request naming either (which holds it `FOR KEY SHARE`) commits first
-  and is seen, and one after fails on the unit gone. Both wait at most
-  5 s (`lock_timeout`). The up reads with row-level security off, as the
+  and is seen, and one after fails on the unit gone. Each migration's
+  own waits end after 5 s (`lock_timeout`); a request waits as its
+  session is set. The up reads with row-level security off, as the
   down does, so a migrating role held to it fails rather than adopting
   or refusing from no rows.
 - **Contract.** No change: units are named by code, read from

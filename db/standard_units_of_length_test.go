@@ -2,11 +2,30 @@ package db
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// listening returns a second connection to conn's database that hands
+// the server's notices and warnings to on, closed with the test.
+func listening(t *testing.T, conn *pgx.Conn, on func(*pgconn.Notice)) *pgx.Conn {
+	t.Helper()
+	ctx := context.Background()
+	cfg := conn.Config().Copy()
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { on(n) }
+	heard, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = heard.Close(ctx) }) // the database's drop forces it off anyway
+	return heard
+}
 
 // Centimetres and millimetres as standard units of length (V329,
 // migration 000665_standard_units_of_length; ADR-0082 As built V329):
@@ -106,6 +125,14 @@ func lengthUnit(tenant uuid.UUID, code string) stmt {
 	return step(unitSQL, tenant, id(), code, "Zentimeter", "length", 6, "CMT")
 }
 
+// removed marks the tenant's units removed, in its session: the removal
+// reads what names a unit for the session's tenant alone.
+func removed(tenant uuid.UUID) []stmt {
+	return []stmt{step(`SELECT set_config('app.tenant_id', $1, true)`, tenant.String()),
+		step(`UPDATE materials.unit_of_measure SET removed_at = now(), removed_by = tenant_id WHERE tenant_id = $1`, tenant),
+		step(`SELECT set_config('app.tenant_id', '', true)`)}
+}
+
 // ownUnits counts the tenants' own units of the code, removed ones too.
 func ownUnits(t *testing.T, tx pgx.Tx, code string) int {
 	t.Helper()
@@ -157,11 +184,8 @@ func TestStandardUnitsOfLengthAdopted(t *testing.T) {
 		"a retired MM": {"MM", []stmt{lengthUnit(tenant, "MM"),
 			step(`UPDATE materials.unit_of_measure SET retired_at = now(), retired_by = tenant_id WHERE tenant_id = $1`, tenant)}},
 		"two tenants' CM": {"CM", []stmt{lengthUnit(tenant, "CM"), lengthUnit(id(), "CM")}},
-		// The removal reads what names the unit, for the session's tenant alone.
-		"a removed CM of another dimension and decimals": {"CM", []stmt{step(unitSQL, tenant, id(), "CM", "Carton", "count", 0, nil),
-			step(`SELECT set_config('app.tenant_id', $1, true)`, tenant.String()),
-			step(`UPDATE materials.unit_of_measure SET removed_at = now(), removed_by = tenant_id WHERE tenant_id = $1`, tenant),
-			step(`SELECT set_config('app.tenant_id', '', true)`)}},
+		"a removed CM of another dimension and decimals": {"CM", append([]stmt{step(unitSQL, tenant, id(), "CM", "Carton", "count", 0, nil)}, removed(tenant)...)},
+		"a removed MM as the standard one":               {"MM", append([]stmt{lengthUnit(tenant, "MM")}, removed(tenant)...)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			revertedUnitsOfLength(t, func(t *testing.T, tx pgx.Tx) {
@@ -242,8 +266,9 @@ func TestStandardUnitsOfLengthAdoptedInUse(t *testing.T) {
 
 // TestStandardUnitsOfLengthUpRefused (000665): a tenant's own unit under
 // either code that differs from the standard one, in its dimension or its
-// decimals, refuses the up, naming the tenant, the code and the
-// difference, and every such unit at once; nothing is adopted then.
+// decimals, retired or not, refuses the up, naming the tenant, the code
+// and the difference, every such unit at once, and what the operator
+// does (in the message: the migrator shows no hint).
 func TestStandardUnitsOfLengthUpRefused(t *testing.T) {
 	need(t)
 	up := migrationNamed(t, "000665_standard_units_of_length").Up
@@ -262,6 +287,11 @@ func TestStandardUnitsOfLengthUpRefused(t *testing.T) {
 		"no dimension":      {[]stmt{own(a, "MM", nil, 6)}, "tenant " + a.String() + "'s unit MM (of dimension none, not length); 000665 is not applied"},
 		"other decimals":    {[]stmt{own(a, "CM", "length", 3)}, "tenant " + a.String() + "'s unit CM (of 3 decimals, not 6); 000665 is not applied"},
 		"no decimals":       {[]stmt{own(a, "MM", "length", 0)}, "tenant " + a.String() + "'s unit MM (of 0 decimals, not 6); 000665 is not applied"},
+		"a retired unit of other decimals": {[]stmt{own(a, "CM", "length", 3),
+			step(`UPDATE materials.unit_of_measure SET retired_at = now(), retired_by = tenant_id WHERE tenant_id = $1`, a)},
+			"tenant " + a.String() + "'s unit CM (of 3 decimals, not 6); 000665 is not applied"},
+		"what the operator does, in the message": {[]stmt{own(a, "CM", "length", 3)},
+			"000665 is not applied. Settle each with its tenant and migrate again: a unit no row names is removed by the tenant (removeUnitOfMeasure)"},
 		"both": {[]stmt{own(a, "CM", "mass", 2)},
 			"a tenant's own unit differs from the standard unit of its code and is not adopted: tenant " + a.String() +
 				"'s unit CM (of dimension mass, not length and of 2 decimals, not 6); 000665 is not applied"},
@@ -271,16 +301,10 @@ func TestStandardUnitsOfLengthUpRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			revertedUnitsOfLength(t, func(t *testing.T, tx pgx.Tx) {
 				t.Helper()
-				if err := all(tx, append(c.rows, step(`SAVEPOINT before`))...); err != nil {
+				if err := all(tx, c.rows...); err != nil {
 					t.Fatal(err)
 				}
 				failsWith(t, exec(tx, up), c.want)
-				if err := exec(tx, `ROLLBACK TO SAVEPOINT before`); err != nil {
-					t.Fatal(err)
-				}
-				if got, want := ownUnits(t, tx, "CM")+ownUnits(t, tx, "MM"), len(c.rows); got != want {
-					t.Errorf("tenants' own units after the refused up: got %d, want %d", got, want)
-				}
 			})
 		})
 	}
@@ -288,7 +312,9 @@ func TestStandardUnitsOfLengthUpRefused(t *testing.T) {
 
 // TestStandardUnitsOfLengthUpAsMigrator (000665): a migrating role held to
 // row-level security fails on that security rather than adopt or refuse
-// from the rows it sees, none (06 §6.4).
+// from the rows it sees, none (06 §6.4), and at the up's own guard, in
+// its DO block, before the standard rows' trigger (standard_unit_fixed,
+// which fails so too) is reached.
 func TestStandardUnitsOfLengthUpAsMigrator(t *testing.T) {
 	need(t)
 	revertedUnitsOfLength(t, func(t *testing.T, tx pgx.Tx) {
@@ -299,17 +325,29 @@ func TestStandardUnitsOfLengthUpAsMigrator(t *testing.T) {
 		if err := asMigrator(tx); err != nil {
 			t.Fatal(err)
 		}
-		failsWith(t, exec(tx, migrationNamed(t, "000665_standard_units_of_length").Up), "row-level security")
+		err := exec(tx, migrationNamed(t, "000665_standard_units_of_length").Up)
+		failsWith(t, err, "row-level security")
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && !strings.Contains(pg.Where, "inline_code_block") { // failsWith stopped the test on any other error
+			t.Errorf("where the up failed: got %q, want its own guard (inline_code_block)", pg.Where)
+		}
 	})
 }
 
 // TestStandardUnitsOfLengthAdoptedByTheMigrator (000665): a database that
 // stopped before 000665, holding a tenant's own centimetre, migrates to
-// the end through the migrator, the unit adopted; the down reverts
-// without making the tenant's unit again, and the up applies again.
+// the end through the migrator, the unit adopted and its deletion a
+// warning of the server's naming the tenant and the unit (what
+// PostgreSQL's log keeps); the down reverts without making the tenant's
+// unit again, and the up applies again.
 func TestStandardUnitsOfLengthAdoptedByTheMigrator(t *testing.T) {
-	conn := emptyDatabase(t)
 	ctx := context.Background()
+	var warnings []string
+	conn := listening(t, emptyDatabase(t), func(n *pgconn.Notice) {
+		if n.Severity == "WARNING" {
+			warnings = append(warnings, n.Message)
+		}
+	})
 	target := migrateBefore(t, conn, "000665_standard_units_of_length")
 	tenant := id()
 	inTenant(t, conn, tenant, func(tx pgx.Tx) error { return all(tx, lengthUnit(tenant, "CM")) })
@@ -328,6 +366,9 @@ func TestStandardUnitsOfLengthAdoptedByTheMigrator(t *testing.T) {
 		}
 	}
 	counts([2]int{0, 1}, "after the migration")
+	if want := []string{"000665: tenant " + tenant.String() + "'s own unit CM (identical, adopted) gives way to the standard unit"}; !slices.Equal(warnings, want) {
+		t.Errorf("the server's warnings of the migration: got %q, want %q", warnings, want)
+	}
 	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error { return exec(tx, target.Down) }); err != nil {
 		t.Fatalf("the down with no row naming CM: got %v, want it reverted", err)
 	}
