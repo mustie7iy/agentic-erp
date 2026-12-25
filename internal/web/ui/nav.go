@@ -151,6 +151,8 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: ContractsPath, Label: i18n.ContractNav, Icon: "signature", Any: []string{"procurement.contract.read"}},
 	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: CatalogPath, Label: i18n.CatalogNav, Icon: "book-open", Any: []string{"procurement.catalog.read"}},
 	{Module: i18n.ModulePurchasing, Group: navReceiving, Path: GoodsReceiptsPath, Label: i18n.GRNav, Icon: "vehicle-truck-profile", Any: []string{"procurement.receipt.read"}},
+	{Module: i18n.ModulePurchasing, Group: navReceiving, Path: StockOrdersPath, Label: i18n.StockOrderNav, Icon: "arrow-swap",
+		Any: []string{"procurement.stock_transport.read"}},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: SpendPath, Label: i18n.SpendNav, Icon: "data-pie", Any: []string{"analytics.query.run"}, All: spendReads},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: DeliveryPerformancePath, Under: PurchaseOrdersPath, Label: i18n.SpendNavDelivery, Icon: "data-trending", Any: []string{"procurement.order.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesMaster, Path: CustomersPath, Label: i18n.CustomerNav, Icon: "people", Any: []string{"partner.supplier.read"}},

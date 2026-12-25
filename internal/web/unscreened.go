@@ -63,7 +63,6 @@ const (
 	uUnits        = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uExpenses     = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
-	uSTO          = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uRecords      = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 )
 
@@ -145,13 +144,7 @@ var unscreened = map[string]noScreen{
 	"getBankFile":              {catMachine, rOneByID, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
 	// procurement
-	"postIntercompanyGoodsIssue":     {catUndecided, uIntercompany, ""},
-	"listStockTransportOrders":       {catUndecided, uSTO, ""},
-	"createStockTransportOrder":      {catUndecided, uSTO, ""},
-	"getStockTransportOrder":         {catUndecided, uSTO, ""},
-	"cancelStockTransportOrder":      {catUndecided, uSTO, ""},
-	"postStockTransportGoodsIssue":   {catUndecided, uSTO, ""},
-	"postStockTransportGoodsReceipt": {catUndecided, uSTO, ""},
+	"postIntercompanyGoodsIssue": {catUndecided, uIntercompany, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},

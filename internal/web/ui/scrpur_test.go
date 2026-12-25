@@ -53,6 +53,43 @@ func scrpurComponents() map[string]templ.Component {
 	for name, c := range catalogComponents() {
 		out[name] = c
 	}
+	for name, c := range stockOrderComponents() {
+		out[name] = c
+	}
+	return out
+}
+
+// stockOrderComponents are the stock transport orders' screens in each
+// state.
+func stockOrderComponents() map[string]templ.Component {
+	r := refusal()
+	l := StockOrderList{Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: StockOrdersPath, Current: true}}, New: NewStockOrderPath, More: "/next",
+		Companies: []Option{{Value: "1", Text: "2000 Acme GmbH"}},
+		Rows: []StockOrderRow{{Path: StockOrderPath("7"), Number: "ST100001", Company: "2000", From: "P100 Hamburg", To: "P200 Berlin", Date: day, Items: 2,
+			Status: Label{Key: i18n.StockOrderStatusOpen}}, {Path: StockOrderPath("8"), Number: "ST100002", Status: Label{Key: i18n.StockOrderStatusInTransit}, Date: day},
+			{Path: StockOrderPath("9"), Number: "ST100003", Status: Label{Key: i18n.StockOrderStatusReceived}, Date: day},
+			{Path: StockOrderPath("10"), Number: "ST100004", Status: Label{Raw: "held"}, Date: day}}}
+	out := map[string]templ.Component{"StockOrders": StockOrders(signedIn(), l)}
+	out["StockOrders refused"] = StockOrders(signedIn(), StockOrderList{Refusal: &r})
+	action := func(verb string) StockOrderAction {
+		return StockOrderAction{Verb: verb, Action: StockOrderPath("7") + "/" + verb, CSRF: "c", ETag: `"3"`, Key: "k-" + verb}
+	}
+	op := StockOrderPage{Number: "ST100001", Company: "2000", From: "P100 Hamburg", To: "P200 Berlin", Status: Label{Key: i18n.StockOrderStatusOpen}, Date: day,
+		Items: []StockOrderItem{{No: 1, Material: "MA1", Description: "Bracket", From: "P100S Main", To: "P200S Other", Quantity: "2", Unit: "BOX", Base: "20",
+			BaseUnit: "EA", InTransit: "0", InTransitUnit: "EA", Typed: StockOrderBatch{Batch: "B-7", Serials: "S1, S2"}}},
+		Actions: []StockOrderAction{action(StockOrderIssue), action(StockOrderCancel)}, Done: i18n.StockOrderDoneCreated, Refusal: &r}
+	out["StockOrder open"] = StockOrder(signedIn(), op)
+	op.Actions, op.Issue, op.IssuePath, op.IssueDate, op.Done, op.Refusal = []StockOrderAction{action(StockOrderReceipt)}, "4900000001", "/stock-movements/1", &day, "", nil
+	op.Receipt, op.ReceiptDate = "5000000001", &day
+	out["StockOrder in transit"] = StockOrder(signedIn(), op)
+	f := StockOrderForm{From: "P100", To: "P9", ToError: i18n.MovementPlantUnknown, Plants: []Option{{Value: "P100", Text: "P100 Hamburg"}},
+		Locations: []Option{{Value: "P100S", Text: "P100S Main"}}, Materials: []Option{{Value: "MA1", Text: "MA1 Bracket"}}, CSRF: "c", Key: "k", Refusal: &r,
+		Lines: []StockOrderLine{{No: 1, Values: map[string]string{FieldStockMaterial: "MA1", FieldStockQuantity: "x"},
+			Errors: map[string]i18n.Key{FieldStockQuantity: i18n.EntryQuantityInvalid}}, {No: 2}}}
+	out["NewStockOrder"] = NewStockOrder(signedIn(), f)
+	f.LinesError = i18n.MovementLinesNeeded
+	out["NewStockOrder no lines"] = NewStockOrder(signedIn(), f)
+	out["NewStockOrder barred"] = NewStockOrder(signedIn(), StockOrderForm{Barred: true})
 	return out
 }
 
@@ -159,6 +196,18 @@ func TestScrpurViews(t *testing.T) {
 		"catalog mapped": {c["CatalogMapped"], []string{"Mapped", "No such material", "Not mappable", "ordered in BOX", "CHAIR-01 Chair",
 			`href="/purchasing/catalog"`}, nil},
 		"catalog mapped none": {c["CatalogMapped none"], []string{"Every active item of the company already names a material."}, nil},
+		"stock orders": {c["StockOrders"], []string{"ST100001", "P100 Hamburg", "In transit", "Received", "held", `href="/next"`,
+			`href="/purchasing/stock-transport-orders/new"`}, nil},
+		"stock orders refused": {c["StockOrders refused"], []string{"Stock transport orders"}, []string{"No stock transport orders"}},
+		"stock order open": {c["StockOrder open"], []string{`action="/purchasing/stock-transport-orders/7/goods-issue"`,
+			`action="/purchasing/stock-transport-orders/7/cancel"`, `name="if_match"`, `name="item_no"`, `value="B-7"`, "S1, S2", "Item 1 (MA1): batch",
+			"The order is created."}, []string{"goods-receipt"}},
+		"stock order in transit": {c["StockOrder in transit"], []string{`action="/purchasing/stock-transport-orders/7/goods-receipt"`, `href="/stock-movements/1"`,
+			"5000000001"}, []string{"stockorder-cancel"}},
+		"stock order form": {c["NewStockOrder"], []string{`action="/purchasing/stock-transport-orders/new"`, `list="stockorder-plants"`, "Item 2", "MA1 Bracket",
+			`value="P9"`}, nil},
+		"stock order form no lines": {c["NewStockOrder no lines"], []string{"stockorder-lines-error"}, nil},
+		"stock order form barred":   {c["NewStockOrder barred"], []string{"You may not create stock transport orders"}, []string{"stockorder-form"}},
 		"withdraw": {c["Rfq award to withdraw"], []string{`action="/purchasing/rfqs/1/withdraw-award"`, "Withdraw the award", "Give the reason.",
 			"Awards withdrawn", "5100000009", "Cannot deliver after all", "lease"}, nil},
 	} {

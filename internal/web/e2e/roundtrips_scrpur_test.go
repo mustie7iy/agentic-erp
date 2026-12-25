@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
@@ -256,4 +257,72 @@ func TestRoundTripsOfTheCatalog(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /purchasing/catalog/{id}/retire", page: item, form: "catalog-retire", read: held("retired"),
 		want: "LAMP-03 Desk lamp retired 45.00/1 EA, 2 price(s), the last 49.50 from " + from + ", material=false",
 		done: "The item is retired.", shown: []string{"Retired"}, list: list + "&status=retired", listed: []string{"LAMP-03"}})
+}
+
+// TestRoundTripsOfStockTransportOrders: a new stock transport order
+// between two plants of company 2000 (refused first for a quantity that
+// is no number), its goods issue and its goods receipt (buttons: the
+// material is managed in neither batches nor serial numbers), and a
+// second order cancelled (a button), each read back through the API.
+func TestRoundTripsOfStockTransportOrders(t *testing.T) {
+	endToEnd(t)
+	f := fixture.NewWith(t, nil, fixture.Inventory, append([]string{"tenancy.org.read", "inventory.stock.read", "procurement.stock_transport.read",
+		"procurement.stock_transport.write", "procurement.stock_transport.post"}, fixture.InventoryPermissions...)...)
+	p1, s1 := f.Plant(t, f.DE, "P1")
+	p2, s2 := f.Plant(t, f.DE, "P2")
+	m, _ := f.Must(201, "POST", "/v1/materials", fmt.Sprintf(`{"legal_entity_id": %q, "description": "Bracket", "base_unit": "EA", "material_type": "trading_good",
+		"material_group": "B", "confirm_duplicate": true, "plants": [{"plant_id": %q, "storage_location_ids": [%q]}, {"plant_id": %q, "storage_location_ids": [%q]}]}`,
+		f.DE, p1, s1, p2, s2), "")
+	f.Approve(t, m["pending_change_id"].(string))
+	material, number := m["id"].(string), m["number"].(string)
+	for _, plant := range []fmt.Stringer{p1, p2} {
+		f.Must(201, "POST", "/v1/material-valuations", fmt.Sprintf(`{"material_id": %q, "plant_id": %q, "valuation_class": "3000", "price_control": "moving_average",
+			"price": {"amount": "5.00", "currency": "EUR"}}`, material, plant), "")
+	}
+	f.Must(201, "POST", "/v1/material-documents", fmt.Sprintf(`{"movement_type": "561", "items": [{"material_id": %q, "plant_id": %q, "storage_location_id": %q,
+		"quantity": {"value": "50", "unit": "EA"}}]}`, material, p1, s1), "")
+	spare, _ := f.Must(201, "POST", "/v1/stock-transport-orders", fmt.Sprintf(`{"supplying_plant_id": %q, "receiving_plant_id": %q, "items": [{"material_id": %q,
+		"quantity": {"value": "1", "unit": "EA"}, "supplying_storage_location_id": %q, "receiving_storage_location_id": %q}]}`, p1, p2, material, s1, s2), "")
+	s := stackFor(t, f.Tenant, f.Approver)
+	v := visiting(t, s)
+	held := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, o := range apiItems(t, s, s.ten.Human, "/v1/stock-transport-orders") {
+			items, _ := o["items"].([]any) // an order has its items
+			it, _ := items[0].(map[string]any)
+			q, _ := it["quantity"].(map[string]any)
+			transit, _ := it["in_transit_quantity"].(map[string]any)
+			out = append(out, fmt.Sprintf("%v %v>%v %v %v %v, %v in transit, issue=%v receipt=%v", o["status"], o["supplying_plant_code"], o["receiving_plant_code"],
+				it["material_number"], q["value"], q["unit"], transit["value"], o["issue_document_number"] != nil, o["receipt_document_number"] != nil))
+		}
+		sort.Strings(out)
+		return strings.Join(out, "; ")
+	}
+	const list = "/purchasing/stock-transport-orders"
+	first := "open P1>P2 " + number + " 1 EA, 0 in transit, issue=false receipt=false; "
+	roundTrip(t, v, trip{route: "POST /purchasing/stock-transport-orders/new", page: list + "/new", form: "stockorder-form",
+		wrong: map[string]string{"supplying_plant": "P1", "receiving_plant": "P2", "item_material#1": number, "item_quantity#1": "a few",
+			"item_from_location#1": "P1S", "item_to_location#1": "P2S"},
+		field: "item_quantity", right: map[string]string{"item_quantity#1": "12"}, read: held,
+		want: first + "open P1>P2 " + number + " 12 EA, 0 in transit, issue=false receipt=false",
+		done: "The order is created.", shown: []string{number, "Bracket", "P1S", "P2S"}, list: list + "?status=open", listed: []string{"P1", "P2"}})
+
+	var order string
+	for _, o := range apiItems(t, s, s.ten.Human, "/v1/stock-transport-orders") {
+		if o["id"] != spare["id"] {
+			order = fmt.Sprint(o["id"])
+		}
+	}
+	roundTrip(t, v, trip{route: "POST /purchasing/stock-transport-orders/{id}/goods-issue", page: list + "/" + order, form: "stockorder-goods-issue",
+		read: held, want: "in_transit P1>P2 " + number + " 12 EA, 12 in transit, issue=true receipt=false; " + strings.TrimSuffix(first, "; "),
+		done: "The goods issue is posted: the stock is in transit.", shown: []string{"In transit", "Post the goods receipt"},
+		list: list + "?status=in_transit", listed: []string{"P1", "P2"}})
+	roundTrip(t, v, trip{route: "POST /purchasing/stock-transport-orders/{id}/goods-receipt", page: list + "/" + order, form: "stockorder-goods-receipt",
+		read: held, want: first + "received P1>P2 " + number + " 12 EA, 0 in transit, issue=true receipt=true",
+		done: "The goods receipt is posted: the order is received.", shown: []string{"Received"}, list: list + "?status=received", listed: []string{"P1", "P2"}})
+	roundTrip(t, v, trip{route: "POST /purchasing/stock-transport-orders/{id}/cancel", page: list + "/" + fmt.Sprint(spare["id"]), form: "stockorder-cancel",
+		read: held, want: "cancelled P1>P2 " + number + " 1 EA, 0 in transit, issue=false receipt=false; received P1>P2 " + number +
+			" 12 EA, 0 in transit, issue=true receipt=true",
+		done: "The order is cancelled.", shown: []string{"Cancelled"}, list: list + "?status=cancelled", listed: []string{"P1", "P2"}})
 }
