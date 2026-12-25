@@ -137,18 +137,24 @@
 # average), inside go test's 45. Measure it again from a runner's log once
 # notYet is empty, or sooner when an e2e part passes some 1800 s for its
 # three runs on a usual runner, and replace the projection with that.
+# Refreshed 2026-12-25 (keyset): on GitHub three race runs of
+# internal/payments took 2335 s and of internal/receivables 2059 s as one
+# part each, near go test's 2700 s. Each is now that time divided by
+# three, plus well under a second for the plan tests this step adds
+# (payments' company page, two subtests), rounded up: 779 and 687, whose
+# three runs exceed SPLIT, so each is split by test function.
 3954 internal/web/e2e
 1069 internal/web
 789 internal/inventory
+779 internal/payments
+687 internal/receivables
 611 internal/ledger
 513 internal/procurement
 474 internal/sales
 460 internal/assets
-447 internal/payments
 411 internal/cash
 404 internal/controlling
 390 internal/payables
-376 internal/receivables
 350 internal/analytics/store
 338 internal/shipping
 284 internal/workflows
