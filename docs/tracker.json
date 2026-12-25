@@ -2619,6 +2619,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "Page indexes of the keyset listings the shared-table check found without one: a company's supplier invoices by invoice date and its bank statements without the house bank; a company's plain supplier invoice page planned for its first rows; open items reported (no single index serves them)",
+        "r": "keyset · 000684 supplier_invoice_page_date · 000685 bank_statement_page_company · companyPageServed · TestListReadsOnlyItsPageInASharedTable (payables, payments) · db TestKeysetPageIndexes · ADR-0045 As built keyset fix",
+        "src": "adr:ADR-0045",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "Contract step of the ledger page indexes: drop the page indexes without the ledger (journal_entry_page_posting and _number, 000055; journal_entry_page_period, 000186) in a release after the one shipping 000477-000479, once a check finds no read of the journal by company and posting date, document number or period that does not name the ledger; closes the case ADR-0045 As built finfix leaves, statistics that put a company at about one entry, where the shallower ledger-less index wins and a page reads about the page again per other ledger",
         "r": "ADR-0045 As built finfix · TestListReadsOnlyItsLedgersPage · 06 §6.4",

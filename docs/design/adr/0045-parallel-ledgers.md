@@ -220,6 +220,82 @@ plain page right whatever the estimate. The tests measure each list as
 planned for its arguments, every call (PlanPerCall), after six runs, and
 `TestJournalEntryLedgerPageIndexes` forces the generic plan a cached
 statement would take.
+As built (keyset): seven other keyset listings, chosen by the
+coordinator among the largest per-company tables (customer and supplier
+invoices, sales orders, billing documents, bank statements, material
+documents and open items), were checked for the same class, each but
+open items with a test that puts a company's 1,000 rows beside another
+tenant's 49,000 (pgtest's `CopyRows`, which copies an entered row with
+new keys, and `ReadsAPage`, which counts the rows a page reads). The
+planner folds the tenant setting and multiplies the tenant's and the
+company's frequencies, so it estimates the company at about 20 rows,
+below a page; but the other indexes of these unpartitioned tables that
+lead with the company are no shallower than their page indexes (the
+journal's ledger-less index was a level shallower than its ledger page
+index), so the walk still costs least and none needed first-rows
+planning. The closest is supplier invoices by document number: a bare
+select of the company's invoices costs the walk of the unique key and a
+sort of `supplier_invoice_by_status` within 1% of each other and took
+the sort, while the listing's query, whose joins follow the page, walks.
+Customer invoices, sales orders and billing documents (each sort, both
+directions), supplier invoices by document number, a house bank's
+statements and the tenant's material documents (estimated from the
+tenant alone, which the statistics know) each read about a page
+(`TestListReadsOnlyItsPageInASharedTable` in receivables, payables,
+payments and inventory, `TestListsReadOnlyTheirPageInASharedTable` in
+sales). Three pages have no index to walk, so first-rows planning cannot
+help them; they read and sort every row their filters select, which is
+not this class and is left for the coordinator, no index added here:
+supplier invoices by invoice date (a company's 1,000 read for a page:
+`supplier_invoice_by_status` needs the status,
+`supplier_invoice_without_order` holds only invoices without an order),
+a company's bank statements without the house bank (1,000 read:
+`bank_statement_by_date` leads with the bank), and open items (no
+journal line index serves a page by posting date). A page without a
+company condition reads the tenant's rows of every company in the
+listings whose page indexes lead with the company. The other keyset
+listings (purchase orders, incoming payments, quotations and the rest)
+are not measured here.
+As built (keyset fix): the pages without a page index get one where one
+index on the table serves them. A company's supplier invoices by
+invoice date walk `supplier_invoice_page_date` (tenant, company,
+invoice date, id; 000684), forwards or backwards, as the listing orders
+by the date then id in one direction: a page of 50 reads 51 invoices
+where it read the company's 1,000 (`TestListReadsOnlyItsPageInASharedTable`
+in payables, both directions, fails without the index; db's
+`TestKeysetPageIndexes`). `supplier_invoice_without_order`, partial on
+the same columns, stays for the purchase-to-pay event log, which reads
+only invoices without an order.
+A company's bank statements without the house bank walk
+`bank_statement_page_company` (tenant, company, closing date, id;
+000685), forwards or backwards, where `bank_statement_by_date` leads
+with the bank: 51 statements read where the company's 1,000 were
+(`TestListReadsOnlyItsPageInASharedTable` in payments, the company's
+page in both directions, fails without the index).
+A company's page of supplier invoices with no other filter, by either
+sort, is planned for its first rows (`FirstRowsSQL`, guarded by
+`companyPageServed` as the journal's by `pageIndexServes`; a filtered
+page keeps `SQL`), because a bare select of it was within 1% of taking
+the sort. This is belt and braces: no test made the listing's own query
+take the sort without it (a company's 200 to 5,000 invoices beside
+26,000 to 49,800 of another tenant's, pages of 20 to 100, both sorts,
+all walked), so the payables test stays as its regression, not as proof
+that first-rows planning is needed.
+Open items get no page index: one index cannot serve their page. The
+listing (`ListOpenItems`, `openItemSelect`) pages journal lines of the
+leading ledger on supplier and customer reconciliation accounts that no
+clearing item names, ordered by posting date and an id computed from the
+entry and line number (md5 of the two). An index of `journal_line` on
+(tenant, company, posting date) would walk every line of the company,
+most of them on other accounts or cleared, and test each against
+`gl_account`, `ledger` and `clearing_item`, so a page reads far more
+than a page whenever open items are few; a partial index cannot say
+"open" because openness lives in other tables, and the id is an
+expression, across fiscal-year partitions. Serving the page needs a
+change of data or query shape (an open flag or clearing state kept on
+the line by clearing and reset, or the id order replaced by the line's
+key), which is not this fix step's to make; it is left for the
+coordinator.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so
