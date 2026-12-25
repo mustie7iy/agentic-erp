@@ -90,7 +90,7 @@ func itemInputs(items []gen.SalesItemCreate) []ItemInput {
 	for i, it := range items {
 		out[i] = ItemInput{ItemKey: apitypes.Ptr[string](it.ItemKey), MaterialID: apitypes.Ptr[uuid.UUID](it.MaterialID), Description: it.Description.Value, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit,
 			PriceUnit: it.PriceUnit.Or(0), AccountID: it.AccountID, TaxCode: apitypes.Ptr[string](it.TaxCode), TaxJurisdiction: apitypes.Ptr[string](it.TaxJurisdiction),
-			BillingBasis: it.BillingBasis.Or("")}
+			BillingBasis: it.BillingBasis.Or(""), Requested: apitypes.Ptr[time.Time](it.RequestedDeliveryDate)}
 		if p, ok := it.UnitPrice.Get(); ok {
 			out[i].UnitPrice = &Amount{Value: p.Amount, Currency: p.Currency}
 		}
@@ -199,6 +199,10 @@ func quotationAPI(q Quotation, refs references) gen.Quotation {
 		HeaderConditions: headersAPI(q.Headers, q.Items, q.Currency, q.Exponent)}
 	for i, it := range q.Items {
 		out.Items[i] = itemAPI(it, q.Currency, q.Exponent, refs)
+	}
+	if q.Tax != nil { // the value with its tax was calculated within an amount's range (quotationTax)
+		out.TaxAmount = gen.NewOptMoney(apitypes.Money(*q.Tax, q.Currency, q.Exponent))
+		out.GrossAmount = gen.NewOptMoney(apitypes.Money(q.Net+*q.Tax, q.Currency, q.Exponent))
 	}
 	return out
 }

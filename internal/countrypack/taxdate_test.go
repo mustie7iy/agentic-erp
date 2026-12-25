@@ -21,8 +21,9 @@ import (
 // the sign-off (packs/<cc>/TAX-PENDING-V294.md); every file but pack.yaml
 // and tax.yaml is the previous version's byte for byte, and so is the
 // rest of tax.yaml's content; no earlier version of either country has a
-// rule. Each is its country's latest by number and, applied to a company,
-// gives a document that validates with the rule.
+// rule, and every later one keeps it (2026.18 and 2026.17, the memo
+// rules). Applied to a company, each gives a document that validates with
+// the rule.
 func TestTaxDatePacks(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -47,8 +48,12 @@ func TestTaxDatePacks(t *testing.T) {
 				t.Errorf("sign-off: got %+v, want none: the rule waits for the tax adviser", next.Manifest.SignOff)
 			}
 			for _, p := range lib.All() {
-				if p.Manifest.Country == c.country && p != next && p.Tax.Settings.TaxDate != nil {
-					t.Errorf("%s's tax date rule: got %+v, want none", p.Dir(), p.Tax.Settings.TaxDate)
+				if p.Manifest.Country != c.country || p == next {
+					continue
+				}
+				later := CompareVersions(p.Manifest.Version, next.Manifest.Version) > 0
+				if got := p.Tax.Settings.TaxDate; later != (got != nil) || later && !reflect.DeepEqual(*got, *next.Tax.Settings.TaxDate) {
+					t.Errorf("%s's tax date rule: got %+v, want %s's kept by a later version, none in an earlier one", p.Dir(), got, next.Dir())
 				}
 			}
 			r := next.Tax.Settings.TaxDate
@@ -72,9 +77,6 @@ func TestTaxDatePacks(t *testing.T) {
 				t.Errorf("tax codes: got %+v, want %s's", next.Tax.TaxCodes, c.prev)
 			}
 			sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
-			if got := lib.Latest(c.country); got != next {
-				t.Errorf("Latest(%s): got %s, want %s", c.country, got.Dir(), next.Dir())
-			}
 			doc, _, err := Apply(companyIn(t, c.country, c.currency), next, lib,
 				Options{Company: "1000", On: time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC), FiscalYear: 2026})
 			if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/receivables"
@@ -59,9 +60,10 @@ const itemBillings = `, 'billings', coalesce((SELECT json_agg(json_build_object(
 // dated the billing date, its tax date the document's (V294: the billing
 // date unless the company's rule gave an earlier date of supply), carries
 // the order's payment term and names the billing document as its source;
-// receivables calculates the output tax and posts Dr the customer's
+// receivables calculates the output tax and posts Dr the payer's
 // reconciliation account, Cr each item's account, Cr output tax, so the
-// invoice's debit line is the customer's open item. Revenue is recognized
+// invoice's debit line is the payer's open item (V251 billing): the
+// order's payer, the customer itself unless the order names another. Revenue is recognized
 // as billed. The posting date is the one given, else the company's date
 // today in its time zone, as for a customer invoice a person posts.
 //
@@ -95,9 +97,9 @@ func (e *Endpoints) PostBilling(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: company of billing document %s: %w", id, err)
 	}
-	names, err := e.Partners.Names(ctx, []uuid.UUID{b.CustomerID})
+	names, err := e.Partners.Names(ctx, b.partyIDs())
 	if err != nil {
-		return BillingDocument{}, fmt.Errorf("sales: customer of billing document %s: %w", id, err)
+		return BillingDocument{}, fmt.Errorf("sales: customer and parties of billing document %s: %w", id, err)
 	}
 	v, err := e.invoice(ctx, b, postingDate)
 	if err != nil {
@@ -117,12 +119,15 @@ func (e *Endpoints) PostBilling(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return BillingDocument{}, fmt.Errorf("sales: read billing document %s: %w", id, err)
 	}
-	return posted, recordBillingPosted(ctx, posted, v, le, names[b.CustomerID].Number, entries[*v.EntryID])
+	return posted, recordBillingPosted(ctx, posted, v, le, names, entries[*v.EntryID])
 }
 
 // invoice enters the billing document as a customer invoice in
-// receivables and posts it (ADR-0067 §9): the document's company,
-// customer and currency, the billing date as invoice date, its tax date
+// receivables and posts it (ADR-0067 §9): the document's company, its
+// payer as the invoice's customer, whose open item it is, with the
+// document's customer as the party sold to when the payer is another
+// (V251 billing: the invoice's tax checks, e-invoice buyer and revenue
+// characteristic stay the customer's, as they were), its currency, the billing date as invoice date, its tax date
 // (V294) as the invoice's, the order's
 // payment term, an item per item of the document with its description,
 // account, amount, tax code and tax jurisdiction, and the document as its
@@ -133,8 +138,8 @@ func (e *Endpoints) PostBilling(ctx context.Context, id uuid.UUID, ifMatch func(
 // one else can have read it, it being of this transaction. It is returned
 // posted, with its entry.
 func (e *Endpoints) invoice(ctx context.Context, b BillingDocument, postingDate *time.Time) (receivables.Invoice, error) {
-	in := receivables.Input{LegalEntityID: b.LegalEntityID, CustomerID: b.CustomerID, InvoiceDate: b.BillingDate, PostingDate: postingDate,
-		Currency: b.Currency, PaymentTermCode: &b.PaymentTermCode, Items: make([]receivables.ItemInput, len(b.Items)),
+	in := receivables.Input{LegalEntityID: b.LegalEntityID, CustomerID: b.Payer, SoldToID: &b.CustomerID, InvoiceDate: b.BillingDate,
+		PostingDate: postingDate, Currency: b.Currency, PaymentTermCode: &b.PaymentTermCode, Items: make([]receivables.ItemInput, len(b.Items)),
 		Source: &receivables.Source{ID: b.ID, Number: b.DocumentNumber}, TaxDate: &b.TaxDate}
 	for i, it := range b.Items {
 		in.Items[i] = receivables.ItemInput{Description: &it.Description, AccountID: it.AccountID,
@@ -233,19 +238,21 @@ func itemField(field string) string {
 
 // recordBillingPosted adds the audit record of a billing document's
 // posting and publishes BillingDocumentPosted in the same transaction
-// (ADR-0007, ADR-0011). The event names the customer by id and number,
-// never by name (product owner, 2026-11-05), and carries the totals, not
-// the items: the document's net value and the tax and gross of the
-// customer invoice it posted as, with the invoice and its journal entry.
-func recordBillingPosted(ctx context.Context, b BillingDocument, v receivables.Invoice, le tenancy.Entity, customerNumber, entryNumber string) error {
+// (ADR-0007, ADR-0011). The event names the customer, the bill-to party
+// and the payer by id and number, never by name (product owner,
+// 2026-11-05), and carries the totals, not the items: the document's net
+// value and the tax and gross of the customer invoice it posted as, with
+// the invoice and its journal entry.
+func recordBillingPosted(ctx context.Context, b BillingDocument, v receivables.Invoice, le tenancy.Entity, names map[uuid.UUID]partner.Named,
+	entryNumber string) error {
 	amount := func(m money.Minor) any { return money.EventAmount(m, b.Currency, b.Exponent) }
 	billed, on := b.BillingDate.Format(time.DateOnly), b.PostingDate.Format(time.DateOnly)
-	payload := map[string]any{"billing_document_id": b.ID, "document_number": b.DocumentNumber, "legal_entity_id": b.LegalEntityID,
-		"legal_entity_code": le.Code, "customer_id": b.CustomerID, "customer_number": customerNumber, "sales_order_id": b.OrderID,
+	payload := b.parties(names, map[string]any{"billing_document_id": b.ID, "document_number": b.DocumentNumber, "legal_entity_id": b.LegalEntityID,
+		"legal_entity_code": le.Code, "sales_order_id": b.OrderID,
 		"sales_order_number": b.OrderNumber, "billing_date": billed, "posting_date": on, "net_amount": amount(b.Net), "tax_amount": amount(v.Tax),
 		"gross_amount": amount(v.Gross), "customer_invoice_id": v.ID, "customer_invoice_number": v.DocumentNumber, "journal_entry_id": v.EntryID,
-		"journal_entry_year": v.EntryYear, "journal_entry_number": entryNumber, "status": b.Status, "status_before": Created, "version": b.Version}
-	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "sales_order_id": b.OrderID,
+		"journal_entry_year": v.EntryYear, "journal_entry_number": entryNumber, "status": b.Status, "status_before": Created, "version": b.Version})
+	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "payer_id": b.Payer, "sales_order_id": b.OrderID,
 		"sales_order_number": b.OrderNumber, "status": b.Status, "status_before": Created, "posting_date": on, "net_amount": amount(b.Net),
 		"gross_amount": amount(v.Gross), "customer_invoice_id": v.ID, "customer_invoice_number": v.DocumentNumber, "journal_entry_id": v.EntryID,
 		"journal_entry_number": entryNumber}

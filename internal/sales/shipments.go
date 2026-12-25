@@ -188,7 +188,7 @@ func openItems(o Order, nos []int32, day *time.Time) []ItemQuantity {
 		if it.RemovedInChange != nil || !slices.Contains(nos, it.ItemNo) {
 			continue
 		}
-		if open := it.openOn(o.DeliveryDate, day); open.Sign() > 0 {
+		if open := it.openOn(o.requestedOf(it), day); open.Sign() > 0 {
 			out = append(out, ItemQuantity{ItemNo: it.ItemNo, Quantity: money.PlainQuantity(open), Unit: it.Unit})
 		}
 	}

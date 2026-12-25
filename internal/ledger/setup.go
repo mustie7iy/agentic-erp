@@ -459,12 +459,12 @@ func determination(co config.Company) (keys, numbers []string) {
 		"cash_discount", "down_payment", "retained_earnings", "contract_asset", "contract_liability", "right_of_use_asset", "lease_liability",
 		"lease_interest", "right_of_use_depreciation", "right_of_use_accumulated_depreciation", "payment_difference_expense",
 		"payment_difference_revenue", "cash_discount_granted", "supplier_rebate", "customer_down_payment", "lease_modification_gain",
-		"lease_modification_loss"}
+		"lease_modification_loss", "goodwill_expense"}
 	numbers = []string{ad.APReconciliation, ad.InputTax,
 		ad.Bank, ad.FXGain, ad.FXLoss, ad.GRIR, ad.PriceDifference, ad.CashDiscount, ad.DownPayment, co.YearEnd.RetainedEarningsAccount,
 		ad.ContractAsset, ad.ContractLiability, ad.RightOfUseAsset, ad.LeaseLiability, ad.LeaseInterest, ad.RightOfUseDepreciation,
 		ad.RightOfUseAccumulatedDepreciation, ad.PaymentDifferenceExpense, ad.PaymentDifferenceRevenue, ad.CashDiscountGranted, ad.SupplierRebate,
-		ad.CustomerDownPayment, ad.LeaseModificationGain, ad.LeaseModificationLoss}
+		ad.CustomerDownPayment, ad.LeaseModificationGain, ad.LeaseModificationLoss, ad.GoodwillExpense}
 	for _, inv := range ad.Inventory {
 		for _, a := range inv.Accounts() {
 			keys, numbers = append(keys, config.InventoryKey(a[0], inv.ValuationClass)), append(numbers, a[1])

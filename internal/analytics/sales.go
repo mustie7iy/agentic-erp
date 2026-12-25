@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -49,6 +50,8 @@ type salesItem struct {
 	Quantity        struct{ Value string }
 	Delivered       struct{ Value string } `json:"delivered_quantity"`
 	RemovedInChange *int32                 `json:"removed_in_change"`
+	// RequestedDeliveryDate is the item's own day (V253), "" for its order's.
+	RequestedDeliveryDate string `json:"requested_delivery_date"`
 }
 
 // addSales adds the legal entity's confirmed sales orders' items and its
@@ -123,8 +126,8 @@ func (b *factBuilder) addSalesDocument(le legalEntity, kind, date string, d sale
 // full, of the value of what is not yet delivered of it: its net value
 // less the share of its delivered quantity, the share a billing document
 // bills (money.Remainder), in the order's currency, never converted. An
-// item is due on its order's requested delivery date, else on its order
-// date, and past due, the order backlog, when that day is before the
+// item is due on its own requested delivery date (V253), else its
+// order's, else on its order date, and past due, the order backlog, when that day is before the
 // company's date at the facts' as_of.
 
 const openOrders = "open_orders"
@@ -155,10 +158,6 @@ func (s Source) addOpenOrders(ctx context.Context, b *factBuilder, le legalEntit
 // reaches, so it does not advance DataThrough, as a plan's period does
 // not.
 func (b *factBuilder) addOpenOrder(le legalEntity, today string, d salesDocument) error {
-	due := d.OrderDate
-	if d.RequestedDeliveryDate != "" {
-		due = d.RequestedDeliveryDate
-	}
 	c := b.vendors[d.CustomerID]
 	for _, it := range d.Items {
 		if it.RemovedInChange != nil {
@@ -171,6 +170,7 @@ func (b *factBuilder) addOpenOrder(le legalEntity, today string, d salesDocument
 		if !ok {
 			continue // delivered in full: nothing of it is open
 		}
+		due := cmp.Or(it.RequestedDeliveryDate, d.RequestedDeliveryDate, d.OrderDate)
 		dims := map[string]string{"company": le.Code, "currency": it.Net.Currency, "customer": c.Number, "customer_name": c.Name,
 			"item_key": it.ItemKey, "due_date": due, "past_due": strconv.FormatBool(due < today)}
 		if err := b.fiscalDims(dims, due); err != nil {

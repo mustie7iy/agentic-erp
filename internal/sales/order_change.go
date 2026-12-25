@@ -29,7 +29,8 @@ import (
 // undelivered rest is rejected; from V275 whether its items priced from
 // the price records are priced again on the company's date today
 // (Reprice); from V259 the delivery block when DeliveryBlockSet
-// (DeliveryBlockCode nil removes it).
+// (DeliveryBlockCode nil removes it); from V253 items' own requested
+// delivery dates (ItemChangeInput.DateSet).
 type OrderChangeInput struct {
 	Reason            *string
 	DeliveryDateSet   bool
@@ -45,13 +46,19 @@ type OrderChangeInput struct {
 }
 
 // ItemChangeInput is a change of one item of a sales order: its new
-// quantity (Quantity and Unit, nil when it stays) and its new unit price
-// per PriceUnit (nil when it stays; PriceUnit 0: per 1).
+// quantity (Quantity and Unit, nil when it stays), its new unit price
+// per PriceUnit (nil when it stays; PriceUnit 0: per 1) and, when DateSet,
+// its own requested delivery date (V253; Date nil clears it).
 type ItemChangeInput struct {
 	ItemNo         int32
 	Quantity, Unit *string
 	UnitPrice      *Amount
 	PriceUnit      int32
+	DateSet        bool
+	Date           *time.Time
+	// repriced marks a change of the item's date alone that a repricing
+	// (V275) prices again too (orderRepriced).
+	repriced bool
 }
 
 // ItemChange is what a change did to one item of an order: its quantity
@@ -61,7 +68,9 @@ type ItemChangeInput struct {
 // before: a quantity and a net value of zero) or ItemRemoved (nothing
 // after), or ItemRejected (T78f: what was delivered after, rejected for
 // ReasonCode, described as ReasonText); a change kept before T78e has
-// none and is ItemChanged.
+// none and is ItemChanged. DateChanged says whether it set, changed or
+// cleared the item's own requested delivery date (V253), with the date
+// before and after (nil for none); ItemRedated when nothing else changed.
 type ItemChange struct {
 	ItemNo          int32       `json:"item_no"`
 	Kind            string      `json:"change,omitempty"`
@@ -76,6 +85,9 @@ type ItemChange struct {
 	NetAfter        money.Minor `json:"net_amount_after"`
 	ReasonCode      string      `json:"rejection_reason_code,omitempty"`
 	ReasonText      string      `json:"rejection_reason,omitempty"`
+	DateChanged     bool        `json:"requested_delivery_date_changed,omitempty"`
+	RequestedBefore *time.Time  `json:"requested_delivery_date_before,omitempty"`
+	RequestedAfter  *time.Time  `json:"requested_delivery_date_after,omitempty"`
 	// ConditionsBefore are an ItemRejected item's conditions as priced,
 	// which a withdrawal of the rejection gives back (T78g); none for any
 	// other kind and for a rejection kept before the rejected rest kept
@@ -138,13 +150,14 @@ func scanChange(row pgx.Row) (OrderChange, error) {
 }
 
 // deliveryDateFrom refuses a requested delivery date before the order's
-// date (422 sales.invalid_requested_delivery_date): delivery is asked for
-// on the order's date or later (sales_order_requested_delivery).
-func deliveryDateFrom(given *time.Time, orderDate time.Time) error {
+// date (422 sales.invalid_requested_delivery_date naming field): delivery
+// is asked for on the order's date or later (sales_order_requested_delivery,
+// and an item's own, sales_order_item_requested_delivery, V253).
+func deliveryDateFrom(field string, given *time.Time, orderDate time.Time) error {
 	if given == nil || !given.Before(orderDate) {
 		return nil
 	}
-	return problem.Invalid("sales.invalid_requested_delivery_date", "requested_delivery_date",
+	return problem.Invalid("sales.invalid_requested_delivery_date", field,
 		"The requested delivery date is the order's date, "+orderDate.Format(time.DateOnly)+", or later.")
 }
 
@@ -293,32 +306,34 @@ func changeDetail(o Order, c changed, no int32, reason *string, promises []promi
 }
 
 // recheck checks the availability of a confirmed order's items the
-// change adds or changes the quantity of again (S2j), for the requested
-// delivery date the change leaves the order with (S2j2); a change of that
-// date checks again the items it is judged for as well (rechecked); a
-// draft's change checks nothing.
+// change adds or changes the quantity of again (S2j), each for the
+// requested delivery date the change leaves it with, its own or the
+// order's (S2j2, V253); a change of an item's date checks it again when
+// the date is judged for it as well (rechecked); a draft's change checks
+// nothing.
 func (e *Endpoints) recheck(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c changed) ([]promise, error) {
 	if o.Status != Confirmed {
 		return nil, nil
 	}
-	dated := !clock.SameDay(c.delivery, o.DeliveryDate)
+	dated := dateMoved(o, c)
 	o.DeliveryDate = c.delivery
 	return e.availability(ctx, tx, o, le, c.items, rechecked(c.changes, dated))
 }
 
 // rechecked selects the items a change of a confirmed order checks for
 // availability again: those it adds or changes the quantity of
-// (quantityChanged), and, when it changes the requested delivery date
-// (dated), those of a material with a lead time at the plant that the
-// date is judged against (judged): the only items whose confirmation the
+// (quantityChanged), and, of those whose requested delivery date it
+// changes (dated: their own or, for an item without one, the order's;
+// V253), those of a material with a lead time at the plant that the date
+// is judged against (judged): the only items whose confirmation the
 // existing rules make depend on the date (S2j2, S2j3; ADR-0082 As built,
 // a recheck on a changed requested date). An item of a material without
 // one is confirmed from the stock alone whatever the date, so it keeps
 // what it has: confirming it again as stock arrives is back-order
 // processing, Later.
-func rechecked(changes []ItemChange, dated bool) func(OrderItem, bool) bool {
+func rechecked(changes []ItemChange, dated func(OrderItem) bool) func(OrderItem, bool) bool {
 	changed := quantityChanged(changes)
-	return func(it OrderItem, judged bool) bool { return changed(it) || dated && judged }
+	return func(it OrderItem, judged bool) bool { return changed(it) || judged && dated(it) }
 }
 
 // quantityChanged reports whether a change added the item or changed its
@@ -350,7 +365,7 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 		c.pricing = repricedOn(day.Date, o.OrderDate, o.PricingDate)
 	}
 	if in.DeliveryDateSet {
-		if err := deliveryDateFrom(in.DeliveryDate, o.OrderDate); err != nil {
+		if err := deliveryDateFrom("requested_delivery_date", in.DeliveryDate, o.OrderDate); err != nil {
 			return changed{}, err
 		}
 		c.delivery = in.DeliveryDate
@@ -363,6 +378,9 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 		return changed{}, err
 	}
 	if c.items, c.changes, err = e.rejectItems(ctx, o, c.items, c.changes, in); err != nil {
+		return changed{}, err
+	}
+	if c.items, c.changes, err = redateItems(o, c.items, c.changes, in.Items); err != nil {
 		return changed{}, err
 	}
 	if c.block, err = e.changedBlock(ctx, o, in); err != nil {
@@ -435,9 +453,10 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 // request's place, the order's item and what the item is checked and
 // priced from.
 type itemPlan struct {
-	i     int
-	item  OrderItem
-	input ItemInput
+	i        int
+	item     OrderItem
+	input    ItemInput
+	repriced bool // a change of its date alone that a repricing prices again
 }
 
 // changeItems checks the request's item changes, removals and additions
@@ -461,14 +480,14 @@ type itemPlan struct {
 func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, on time.Time, in OrderChangeInput) ([]OrderItem, []ItemChange, error) {
 	named := len(in.Items)
 	if in.Reprice {
-		in.Items = append(slices.Clone(in.Items), orderRepriced(o, in)...)
+		in.Items = orderRepriced(o, in)
 	}
 	if len(in.Items) == 0 && len(in.NewItems) == 0 && len(in.Removed) == 0 {
 		return o.Items, nil, nil
 	}
 	plans, err := planItems(o, in.Items)
-	if err != nil {
-		return nil, nil, err
+	if err != nil || len(plans) == 0 && len(in.NewItems) == 0 && len(in.Removed) == 0 {
+		return o.Items, nil, err // dates alone (V253) price nothing, and read nothing to price with
 	}
 	check, err := e.changeCheck(ctx, tx, o, le, on, in.NewItems)
 	if err != nil {
@@ -477,7 +496,7 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 	items := append([]OrderItem(nil), o.Items...)
 	var changes []ItemChange
 	for _, plan := range plans {
-		after, err := pricedAgain(ctx, check, check.doc.headers, plan.item.Item, plan, plan.i >= named)
+		after, err := pricedAgain(ctx, check, check.doc.headers, plan.item.Item, plan, plan.i >= named || plan.repriced)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -506,38 +525,57 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 }
 
 // planItems matches the request's item changes to the order's items and
-// refuses what no pricing could take: an unknown or repeated item, a
-// quantity in another unit, a removed item or one whose rest is rejected,
-// an item of which something is billed.
+// refuses what no change could take: an unknown or repeated item, a
+// removed item or one whose rest is rejected (itemChangeable), and of a
+// change that prices the item again, a quantity in another unit or an
+// item of which something is billed. A change of an item's requested
+// delivery date alone (V253) is no pricing: redateItems makes it.
 func planItems(o Order, in []ItemChangeInput) ([]itemPlan, error) {
 	byNo := make(map[int32]OrderItem, len(o.Items))
 	for _, it := range o.Items {
 		byNo[it.ItemNo] = it
 	}
 	named := make(map[int32]bool, len(in))
-	plans := make([]itemPlan, len(in))
+	var plans []itemPlan
 	for i, ch := range in {
 		field := fmt.Sprintf("items[%d]", i)
 		it, ok := byNo[ch.ItemNo]
+		if err := itemChangeable(o, it, ok, named[ch.ItemNo], ch.ItemNo, field); err != nil {
+			return nil, err
+		}
+		named[ch.ItemNo] = true
+		if ch.datesOnly() {
+			continue
+		}
 		switch {
-		case !ok:
-			return nil, problem.Invalid("sales.unknown_order_item", field+".item_no", fmt.Sprintf("Sales order %s has no item %d.", o.DocumentNumber, ch.ItemNo))
-		case named[ch.ItemNo]:
-			return nil, problem.Invalid("sales.item_repeated", field+".item_no", fmt.Sprintf("A change names an item once; item %d is named more than once.", ch.ItemNo))
 		case ch.Unit != nil && *ch.Unit != it.Unit:
 			return nil, problem.Invalid("sales.unit_mismatch", field+".quantity.unit", fmt.Sprintf("Item %d is ordered in %s.", ch.ItemNo, it.Unit))
-		case it.RemovedInChange != nil:
-			return nil, itemRemoved(field+".item_no", o, it)
-		case it.rejectionStands():
-			return nil, itemRejected(field+".item_no", o, it)
 		case money.ParseRat(it.Billed).Sign() != 0:
 			return nil, problem.Invalid("sales.order_item_billed", field, fmt.Sprintf(
 				"Item %d of sales order %s has %s %s billed, so its quantity and price stay; cancel its billing documents first.", ch.ItemNo, o.DocumentNumber, it.Billed, it.Unit))
 		}
-		named[ch.ItemNo] = true
-		plans[i] = itemPlan{i: i, item: it, input: changedInput(it.Item, ch, o.Currency, o.Exponent)}
+		plans = append(plans, itemPlan{i: i, item: it, input: changedInput(it.Item, ch, o.Currency, o.Exponent), repriced: ch.repriced})
 	}
 	return plans, nil
+}
+
+// itemChangeable refuses a change of item no, the order's it when found:
+// one the order lacks (422 sales.unknown_order_item), one the request
+// names again (sales.item_repeated), both naming field's item_no, one
+// removed (sales.order_item_removed) or whose rest is rejected
+// (sales.order_item_rejected).
+func itemChangeable(o Order, it OrderItem, found, repeated bool, no int32, field string) error {
+	switch {
+	case !found:
+		return problem.Invalid("sales.unknown_order_item", field+".item_no", fmt.Sprintf("Sales order %s has no item %d.", o.DocumentNumber, no))
+	case repeated:
+		return problem.Invalid("sales.item_repeated", field+".item_no", fmt.Sprintf("A change names an item once; item %d is named more than once.", no))
+	case it.RemovedInChange != nil:
+		return itemRemoved(field+".item_no", o, it)
+	case it.rejectionStands():
+		return itemRejected(field+".item_no", o, it)
+	}
+	return nil
 }
 
 // changedInput is the item as it is to be checked and priced again: what
@@ -608,6 +646,9 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 		return 0, fmt.Errorf("sales: keep change %d of sales order %s: %w", no, o.ID, err)
 	}
 	if err := updateItems(ctx, tx, o, c); err != nil {
+		return 0, err
+	}
+	if err := writeItemDates(ctx, tx, o, c); err != nil {
 		return 0, err
 	}
 	if err := writeRejected(ctx, tx, o, c, no); err != nil {

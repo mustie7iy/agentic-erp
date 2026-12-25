@@ -62,13 +62,14 @@ func validPages() map[string][]string {
 		"/v1/contracts":    {`{"items": []}`},
 		"/v1/cost-centers": {`{"items": []}`},
 		// s1 asks for no date, its bracket delivered in part and its other
-		// item in full; s2 is due on 15 April, a bolt not delivered and an
-		// item removed from it (T78e).
+		// item in full; s2 is asked for on 15 April, its bolt not delivered
+		// for 20 April, its own day (V253), and an item removed from it (T78e).
 		"/v1/sales-orders": {items(map[string]any{"id": "s1", "customer_id": "p2", "order_date": "2026-03-03", "items": []any{
 			map[string]any{"item_key": "BRACKET", "net_amount": map[string]any{"amount": "30.00", "currency": "USD"}, "quantity": qty("3"), "delivered_quantity": qty("1")},
 			map[string]any{"net_amount": map[string]any{"amount": "12.50", "currency": "USD"}, "quantity": qty("2.5"), "delivered_quantity": qty("2.5")}}},
 			map[string]any{"id": "s2", "customer_id": "p2", "order_date": "2026-03-05", "requested_delivery_date": "2026-04-15", "items": []any{
-				map[string]any{"item_key": "BOLT", "net_amount": map[string]any{"amount": "8.00", "currency": "USD"}, "quantity": qty("4"), "delivered_quantity": qty("0")},
+				map[string]any{"item_key": "BOLT", "net_amount": map[string]any{"amount": "8.00", "currency": "USD"}, "quantity": qty("4"), "delivered_quantity": qty("0"),
+					"requested_delivery_date": "2026-04-20"},
 				map[string]any{"item_key": "REMOVED", "net_amount": map[string]any{"amount": "99.00", "currency": "USD"}, "quantity": qty("1"),
 					"delivered_quantity": qty("0"), "removed_in_change": 1}}})},
 		"/v1/legal-entities/le/today": {`{"date": "2026-03-10", "time_zone": "UTC"}`},

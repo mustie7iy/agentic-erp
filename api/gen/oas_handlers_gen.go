@@ -6723,27 +6723,28 @@ func (s *Server) handleCancelAssetRequest(args [1]string, argsEscaped bool, w ht
 // is created, numbered from the company's `billing_document` number range of its date's fiscal year. A
 // created document posted nothing, so its cancellation posts nothing either. For a posted one,
 // accounts receivable enters and posts a customer credit memo in the same transaction (`kind`
-// `credit_memo`, document type `DG`) naming the document's customer invoice (`reference_invoice_id`)
-// and the cancellation as its source, with the invoice's items one for one: each item's account,
-// amount and the output tax the invoice's item bore, so receivables, revenue and output tax move back
-// by exactly the invoice's net, tax and gross. Its credit line is the customer's open credit item; it
-// is not cleared against the invoice, which stays open until it is cleared (`createClearing`) or paid.
-// Either way the document becomes `cancelled`, names its `cancellation`, and what it billed of the
-// order's items is billable again: each order item's `billed_quantity` falls by the document's
-// quantity and the order's `version` moves, and a later billing document bills the delivered
-// quantities at the order's prices as the cumulative rule says over the documents not cancelled.
-// `cancellation_date` is the cancellation's date and, for a posted document, the credit memo's date,
-// which is its tax date, and posting date, in an open period (409 `ledger.period_not_open`); absent:
-// today, the company's date in its time zone; it is not before the billing date, nor before the
-// posting date of a posted one (422 `sales.invalid_cancellation_date`). The document's row and then
-// its order's are read under a lock: of two requests to cancel one document one does and the other
-// meets another version (412). A cancelled document is refused (409 `sales.invalid_status`), as is one
-// a returns order or a credit memo request that is not rejected names (409
-// `sales.billing_document_referenced`): those are settled first. What accounts receivable or the
-// ledger refuses leaves the document as it was and is answered with their code, the document's number
-// leading the detail and the document's own fields named, as `postBillingDocument` answers. Audited,
-// and published as BillingDocumentCancelled, beside the credit memo's own events. A retry with the
-// same `Idempotency-Key` answers the cancelled document. Human-only (`x-agent: false`).
+// `credit_memo`, document type `DG`), to the customer the invoice was posted to (the document's payer,
+// V251 billing), naming the document's customer invoice (`reference_invoice_id`) and the cancellation
+// as its source, with the invoice's items one for one: each item's account, amount and the output tax
+// the invoice's item bore, so receivables, revenue and output tax move back by exactly the invoice's
+// net, tax and gross. Its credit line is the customer's open credit item; it is not cleared against
+// the invoice, which stays open until it is cleared (`createClearing`) or paid. Either way the
+// document becomes `cancelled`, names its `cancellation`, and what it billed of the order's items is
+// billable again: each order item's `billed_quantity` falls by the document's quantity and the order's
+// `version` moves, and a later billing document bills the delivered quantities at the order's prices
+// as the cumulative rule says over the documents not cancelled. `cancellation_date` is the
+// cancellation's date and, for a posted document, the credit memo's date, which is its tax date, and
+// posting date, in an open period (409 `ledger.period_not_open`); absent: today, the company's date in
+// its time zone; it is not before the billing date, nor before the posting date of a posted one (422
+// `sales.invalid_cancellation_date`). The document's row and then its order's are read under a lock:
+// of two requests to cancel one document one does and the other meets another version (412). A
+// cancelled document is refused (409 `sales.invalid_status`), as is one a returns order or a credit
+// memo request that is not rejected names (409 `sales.billing_document_referenced`): those are settled
+// first. What accounts receivable or the ledger refuses leaves the document as it was and is answered
+// with their code, the document's number leading the detail and the document's own fields named, as
+// `postBillingDocument` answers. Audited, and published as BillingDocumentCancelled, beside the credit
+// memo's own events. A retry with the same `Idempotency-Key` answers the cancelled document.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/billing-documents/{id}:cancel
 func (s *Server) handleCancelBillingDocumentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -7179,7 +7180,29 @@ func (s *Server) handleCancelContractRequest(args [1]string, argsEscaped bool, w
 // then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written
 // with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched. A
 // debit memo request (V302) is cancelled the same way, its debit memo reversed and the charge taken
-// back. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
+// back. Under the company's memo rules (its country pack's `tax_settings.memos`: UAE 2026.18 and
+// Canada 2026.17, unsigned; the product owner's direction of 2026-12-23, to be confirmed by the tax
+// adviser; V307b) a credit memo that bore tax and was issued to the customer (a valid e-invoice was
+// rendered for it, or `issued_to_customer` says it was given otherwise) or reported (a tax return
+// prepared, approved or filed claims its tax) is never reversed or changed: an additional tax invoice
+// gives its tax back instead, a customer debit memo (document type `DD`) naming the credit memo
+// (`reference_invoice_id`), the request as its source, with the credit memo's items one for one and
+// the tax each bore, at the credit's rate, dated and posted on `posting_date`, else the company's date
+// today, so the tax is reported in the period of the cancellation; one before the credit memo posted
+// is refused (422 `sales.cancellation_before_posting` naming `posting_date`); the ledger holds that
+// tax to the codes' rates on its date, so a rate changed since the credit refuses it (422
+// `ledger.output_tax_mismatch`). The tax invoice's open item and the credit memo's clear each other at
+// once, so the credit is neither paid out nor cleared again; one whose amounts in the company's
+// currency do not net (a foreign currency whose rate moved) is refused by the clearing (422
+// `ledger.clearing_not_balanced`). The request shows `cancellation_document` `tax_invoice` and the
+// document (`cancellation_invoice_id`, `cancellation_invoice_number`), and `reversal_journal_entry_id`
+// names its entry. A credit memo never issued nor reported, or one that bore no tax, is reversed as
+// above. Such a credit memo, issued or reported, one of whose items is taxed in a jurisdiction the
+// rules leave to a person (Canada: Quebec's QST, the provincial sales taxes of British Columbia,
+// Saskatchewan and Manitoba) is refused for a person to handle by hand (409
+// `sales.memo_tax_manual_review`); never issued nor reported, it is reversed. The credit memo is read
+// under its row lock before the decision, and an e-invoice being rendered of it meanwhile is waited
+// for. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
 // `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:cancel
@@ -11699,7 +11722,13 @@ func (s *Server) handleChangeMaterialPriceRequest(args [1]string, argsEscaped bo
 // quotation's `revision` is the latest's number. An order created from the quotation once it is
 // accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
 // published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
-// quotation. Human-only (`x-agent: false`).
+// quotation. Human-only (`x-agent: false`). An item added asks for no delivery date of its own (V253;
+// 422 `sales.invalid_requested_delivery_date` naming `new_items[i].requested_delivery_date`). Each
+// revision calculates the quotation's output tax again over its items as they stand, on the day they
+// are priced and their codes checked (its `pricing_date`, else its date; `tax_amount`, `gross_amount`;
+// V244), also when it moves only the validity; a tax code no longer an output code of the company on
+// that date is refused (422 `sales.unknown_tax_code` naming the quotation and the item), and a value
+// with its tax too large for an amount too (422 `sales.amount_too_large`).
 //
 // POST /v1/quotations/{id}:change
 func (s *Server) handleChangeQuotationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -11989,7 +12018,16 @@ func (s *Server) handleChangeQuotationRequest(args [1]string, argsEscaped bool, 
 // sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
 // null, removes the order's block (V259); the change keeps the block before and after. Of an order
 // delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
-// (422 `sales.partial_delivery_not_allowed`).
+// (422 `sales.partial_delivery_not_allowed`). An item's own requested delivery date (V253) is set,
+// changed or cleared by `items[i].requested_delivery_date`, the order's date or later (422
+// `sales.invalid_requested_delivery_date` naming it): sent alone it changes nothing else of the item,
+// which is not priced again and may have something billed, and the change keeps it as `redated` with
+// the date before and after; a removed item, or one whose rest is rejected, is refused as for any
+// change of it. An item added may ask for its own (`new_items[i].requested_delivery_date`). A change
+// of the order's `requested_delivery_date` moves the items that have no date of their own. A confirmed
+// order with a plant checks again, as a change of the order's date does, the items whose day changes,
+// its own or the order's for an item without one: those of a material with a replenishment lead time
+// at the plant.
 //
 // POST /v1/sales-orders/{id}:change
 func (s *Server) handleChangeSalesOrderRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -16843,57 +16881,59 @@ func (s *Server) handleConfirmSalesDeliveryRequest(args [1]string, argsEscaped b
 // The confirmation checks the customer's credit (ADR-0066, T77b), once: the order's gross value, its
 // net value plus the output tax its items' tax codes give on the order's date, in the company's
 // currency (an order in another currency at the average rate valid on its date), is compared with the
-// customer's credit limit in the company less its exposure, its open items and its other confirmed
-// orders not yet billed, as `getCreditExposure` gives them. An order that is within the limit, and
-// every order of a customer without a limit, is confirmed with `credit_block` `none`. One that is not
-// is confirmed all the same, with `credit_block` `blocked`: it takes no delivery, and so no billing,
-// until a person holding `sales.order.credit_release` releases it (`releaseSalesOrderCreditBlock`).
-// Two orders of one customer confirmed at once are checked one after the other, so they cannot both
-// take the room only one fits. The order is checked again when an outbound delivery of it is created
-// and when a change moves its value (V063), and a blocked order when a payment of its customer is
-// applied (V064). The value must be calculable: a tax code that is no longer an output tax code on the
-// order's date (422 `sales.unknown_tax_code`), an order in another currency without a rate into the
-// company's on its date (422 `ledger.no_exchange_rate`) or a value with its tax too large for an
-// amount (422 `sales.amount_too_large`) refuses the confirmation, whether the customer has a limit or
-// not, since a confirmed order counts in its exposure. An exposure that adds up, with the order, to
-// more than an amount holds is refused too (422 `credit.amount_too_large`). An order with a plant
-// (`plant_id`) has the availability of its items of a material kept in stock checked there (S2j,
-// available-to-promise): each item is confirmed as far as the plant has the material available, its
-// unrestricted stock at the plant's storage locations (stock in quality inspection or blocked is not
-// available, S1c3), in the base unit, less what the other confirmed orders of the plant confirmed and
-// have not yet delivered, item after item in the order's item order. Where its company counts planned
-// receipts (V445, its configuration's `companies[].availability.planned_receipts`, off by default;
-// SAP's checking rule with purchase orders), the plant also has available what its purchase orders not
-// closed or cancelled have still to receive of the material (draft, pending and released alike,
-// intercompany ones included, as the planning run counts them; an item set delivery completed by hand,
-// V381, counts nothing) and due, by their items' delivery dates or else their orders' dates, on or
-// before the requested delivery date, or the company's date today for an order asked for no date; a
-// receipt due later is not counted. A delivery still takes stock whenever it is made and is not
-// checked against other orders' promises, so an order confirmed on a later receipt and delivered
-// before it arrives can leave an order asked for sooner short until it does; a purchase order item
-// that a goods receipt or a change is writing at that moment is not counted. An item may be confirmed
-// in full, in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to six
-// decimals); a shortage refuses nothing. The check is of stock on hand, so what it confirms is
-// available on the requested delivery date as it is today, unless the material has a replenishment
-// lead time at the plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check
-// with the replenishment lead time): an item of such a material whose order asks for delivery on or
-// after the company's date today plus the lead time is confirmed in full, what the stock does not
-// cover resting on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An
-// order without a requested delivery date, or one asked for sooner, is checked against the stock
-// alone, unless its company confirms on a later date than asked for (S2j3, its configuration's
-// `companies[].availability.later_confirmation`, off by default): then an item of such a material
-// asked for sooner is confirmed in full all the same, in two schedule lines (`schedule_lines`): what
-// the stock covers on the requested delivery date and the rest on the day the lead time ends, later
-// than asked for (`lead_time_quantity`, `lead_time_date`). Its outbound deliveries take at most what
-// is confirmed (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed
-// at once for the same material and plant are checked one after the other, so the last quantity is
-// confirmed once. Audited, with the amount checked, the limit and the exposure when the customer has a
-// limit and each item's confirmed quantity, and published as SalesOrderChanged, and as
-// SalesOrderCreditBlocked when the order is blocked. A retry with the same `Idempotency-Key` answers
-// the confirmed order. An order without a plant that has an item of a material kept in stock is not
-// confirmed (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability
-// could not be checked; such a draft is cancelled and created again with its `plant_id`. An order of
-// services and non-stock items needs none. Human-only (`x-agent: false`).
+// credit limit in the company of the order's payer (V251 billing: the customer itself unless the order
+// names another payer, whose open items its invoices become) less the payer's exposure, its open items
+// and the other confirmed orders not yet billed it pays for, as `getCreditExposure` gives them. An
+// order that is within the limit, and every order of a customer without a limit, is confirmed with
+// `credit_block` `none`. One that is not is confirmed all the same, with `credit_block` `blocked`: it
+// takes no delivery, and so no billing, until a person holding `sales.order.credit_release` releases
+// it (`releaseSalesOrderCreditBlock`). Two orders of one customer confirmed at once are checked one
+// after the other, so they cannot both take the room only one fits. The order is checked again when an
+// outbound delivery of it is created and when a change moves its value (V063), and a blocked order
+// when a payment of its customer is applied (V064). The value must be calculable: a tax code that is
+// no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), an order in another
+// currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or a value
+// with its tax too large for an amount (422 `sales.amount_too_large`) refuses the confirmation,
+// whether the customer has a limit or not, since a confirmed order counts in its exposure. An exposure
+// that adds up, with the order, to more than an amount holds is refused too (422
+// `credit.amount_too_large`). An order with a plant (`plant_id`) has the availability of its items of
+// a material kept in stock checked there (S2j, available-to-promise): each item is confirmed as far as
+// the plant has the material available, its unrestricted stock at the plant's storage locations (stock
+// in quality inspection or blocked is not available, S1c3), in the base unit, less what the other
+// confirmed orders of the plant confirmed and have not yet delivered, item after item in the order's
+// item order. Where its company counts planned receipts (V445, its configuration's
+// `companies[].availability.planned_receipts`, off by default; SAP's checking rule with purchase
+// orders), the plant also has available what its purchase orders not closed or cancelled have still to
+// receive of the material (draft, pending and released alike, intercompany ones included, as the
+// planning run counts them; an item set delivery completed by hand, V381, counts nothing) and due, by
+// their items' delivery dates or else their orders' dates, on or before the requested delivery date,
+// or the company's date today for an order asked for no date; a receipt due later is not counted. A
+// delivery still takes stock whenever it is made and is not checked against other orders' promises, so
+// an order confirmed on a later receipt and delivered before it arrives can leave an order asked for
+// sooner short until it does; a purchase order item that a goods receipt or a change is writing at
+// that moment is not counted. An item may be confirmed in full, in part or not at all
+// (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a shortage refuses
+// nothing. The check is of stock on hand, so what it confirms is available on the requested delivery
+// date as it is today, unless the material has a replenishment lead time at the plant (S2j2,
+// `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the replenishment lead
+// time): an item of such a material whose order asks for delivery on or after the company's date today
+// plus the lead time is confirmed in full, what the stock does not cover resting on the lead time,
+// which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery
+// date, or one asked for sooner, is checked against the stock alone, unless its company confirms on a
+// later date than asked for (S2j3, its configuration's `companies[].availability.later_confirmation`,
+// off by default): then an item of such a material asked for sooner is confirmed in full all the same,
+// in two schedule lines (`schedule_lines`): what the stock covers on the requested delivery date and
+// the rest on the day the lead time ends, later than asked for (`lead_time_quantity`,
+// `lead_time_date`). Its outbound deliveries take at most what is confirmed
+// (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed at once for
+// the same material and plant are checked one after the other, so the last quantity is confirmed once.
+// Audited, with the amount checked, the limit and the exposure when the customer has a limit and each
+// item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when
+// the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order
+// without a plant that has an item of a material kept in stock is not confirmed (422
+// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
+// checked; such a draft is cancelled and created again with its `plant_id`. An order of services and
+// non-stock items needs none. Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders/{id}:confirm
 func (s *Server) handleConfirmSalesOrderRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -19443,20 +19483,22 @@ func (s *Server) handleCreateBatchRequest(args [0]string, argsEscaped bool, w ht
 // `sales.order_credit_blocked`). The document is dated `billing_date`, else the company's date today
 // in its time zone, and numbered from the company's `billing_document` number range of that date's
 // fiscal year (422 `ledger.no_fiscal_period` for a date without one, `config.no_number_range` for a
-// company without the range). An order's items are not changed in the first version, so an order one
-// of whose billed items names an account that can no longer be posted in the company, or a tax code
-// that is no output tax code of the company with a rate on the billing date, or a tax jurisdiction its
-// code does not levy on that date (none where the code levies its items' subdivision, the UAE's S5
-// each emirate, or one the code does not levy), cannot be billed on that date (422
-// `sales.order_item_not_billable` naming `sales_order_id`, with the item in the message); so too on
-// the document's tax date, when it is earlier. The tax date (V294) is the company's tax date rule's
-// (its `tax_settings.tax_date`, from its country pack): under the basis `earliest_supply` the earlier
-// of the billing date and the first goods issue or delivery of the quantities billed (`supply_date`),
-// else the billing date; a billing date after the rule's last day for the supply's invoice is warned
-// of in `tax_date_warnings` (`invoice_late`), never refused. The document is created `created`; each
-// order item's `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are
-// net; nothing is posted until the document is posted (`postBillingDocument`). Audited, and published
-// as BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created.
+// company without the range). It is addressed to the order's bill-to party (`bill_to`) and its invoice
+// will be posted to the order's payer (`payer`; V251 billing), each the customer itself unless the
+// order names another. An order's items are not changed in the first version, so an order one of whose
+// billed items names an account that can no longer be posted in the company, or a tax code that is no
+// output tax code of the company with a rate on the billing date, or a tax jurisdiction its code does
+// not levy on that date (none where the code levies its items' subdivision, the UAE's S5 each emirate,
+// or one the code does not levy), cannot be billed on that date (422 `sales.order_item_not_billable`
+// naming `sales_order_id`, with the item in the message); so too on the document's tax date, when it
+// is earlier. The tax date (V294) is the company's tax date rule's (its `tax_settings.tax_date`, from
+// its country pack): under the basis `earliest_supply` the earlier of the billing date and the first
+// goods issue or delivery of the quantities billed (`supply_date`), else the billing date; a billing
+// date after the rule's last day for the supply's invoice is warned of in `tax_date_warnings`
+// (`invoice_late`), never refused. The document is created `created`; each order item's
+// `billed_quantity` rises by what was billed and the order's `version` moves. Amounts are net; nothing
+// is posted until the document is posted (`postBillingDocument`). Audited, and published as
+// BillingDocumentChanged. A retry with the same `Idempotency-Key` answers the document created.
 // Human-only (`x-agent: false`).
 //
 // POST /v1/billing-documents
@@ -23788,17 +23830,22 @@ func (s *Server) handleCreateCreditLossRunRequest(args [0]string, argsEscaped bo
 // `description`, `account_id`, `tax_code` and `tax_jurisdiction`: each the other kind's is refused
 // naming the field (422 `sales.credit_memo_request_basis`), as is an item without `billing_item_no`
 // against a billing document or without `description` or `account_id` without one (422
-// `request.validation_failed`). No billed amount limits it: its approval does. Amounts are net: the
-// tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
-// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
-// and published as CreditMemoRequestChanged. With `kind` `debit_memo` the request is a debit memo
-// request (V302), which charges the customer more, for a price corrected upward after billing: by
-// amount with a reason, against a posted billing document's items or, as above, without one; never for
-// a returns order (422 `sales.credit_memo_request_basis` naming `returns_order_id`), and held to no
-// billed amount, its approval being its limit; a billing item's `credited_amount` and what its credit
-// memo requests may still ask for do not count it. A `kind` that is neither is refused (422
-// `sales.unknown_kind`). A retry with the same `Idempotency-Key` answers the request created.
-// Human-only (`x-agent: false`).
+// `request.validation_failed`). No billed amount limits it: its approval does. Under the company's
+// memo rules (its country pack's `tax_settings.memos`, V303b: UAE 2026.18 and Canada 2026.17,
+// unsigned; the product owner's direction of 2026-12-23, to be confirmed by the tax adviser) such a
+// goodwill credit bears no tax: an item naming a `tax_code` is refused (422
+// `sales.goodwill_without_tax` naming `items[i].tax_code`), and one naming no `account_id` takes the
+// company's goodwill expense account (account determination key `goodwill_expense`); without memo
+// rules `account_id` is required. Amounts are net: the tax is the customer credit memo's, calculated
+// when the request is posted. Nothing is posted, the customer's open items and credit exposure do not
+// change, and no revenue contract is touched. Audited and published as CreditMemoRequestChanged. With
+// `kind` `debit_memo` the request is a debit memo request (V302), which charges the customer more, for
+// a price corrected upward after billing: by amount with a reason, against a posted billing document's
+// items or, as above, without one; never for a returns order (422 `sales.credit_memo_request_basis`
+// naming `returns_order_id`), and held to no billed amount, its approval being its limit; a billing
+// item's `credited_amount` and what its credit memo requests may still ask for do not count it. A
+// `kind` that is neither is refused (422 `sales.unknown_kind`). A retry with the same
+// `Idempotency-Key` answers the request created. Human-only (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests
 func (s *Server) handleCreateCreditMemoRequestRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -33335,37 +33382,40 @@ func (s *Server) handleCreateOutboundDeliveryRequest(args [0]string, argsEscaped
 // e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered;
 // nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed
 // (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the
-// document's state, not the request's. A debit memo is not rendered (422
-// `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax
-// specialist). A customer document of a company the caller may not act in, or none, is refused as not
-// found (422 `request.reference_not_found`); one not posted is refused (409
-// `einvoicing.document_not_posted`), as is one reversed while it was rendered, no e-invoice written
-// (the document is held from the moment the XML is kept); an invoice whose e-invoice is valid is no
-// longer reversed (`reverseCustomerInvoice`, 409 `receivables.invoice_not_reversible`) but credited;
-// one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503
-// while the server has no object storage. A received customer down payment (`customer_invoice_id` the
-// down payment's id) is rendered as the tax invoice of the advance where the company's down payment
-// rule issues one (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14,
-// unsigned until the tax adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE
-// Electronic Invoicing Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380
-// numbered as the down payment (a commercial invoice 480, naming the buyer's legal registration, for
-// an advance under an exempt or out-of-scope code, as for any document of such lines only), dated and
-// due on its receipt's posting date, of one line, the advance net of VAT under its tax code, its VAT,
-// and its gross payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule
-// it is refused (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or
-// reversed) is refused as not posted. Under the rule, a final invoice cites the tax invoice of each
-// advance cleared against it (IBG-03: the down payment's number, IBT-025, and its receipt's date,
-// IBT-026) and shows them as the rule's `final_invoice` says: `balance`, the pack's reading, states
-// only what the advances left (and so do the e-invoice's `net_amount`, `tax_amount` and
-// `gross_amount`), each line of an advance's tax code reduced by its share of the advance's base and
-// VAT by the lines' net amounts and VAT, the totals, the VAT breakdown and the amounts in AED
-// likewise, no paid amount (an advance under a tax code the invoice's lines cannot take it from keeps
-// the document invalid, `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do
-// the e-invoice's amounts, the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the
-// gross less them payable. The advances are read again under the invoice's row lock before the
-// e-invoice is kept: one cleared or a clearing reversed meanwhile is refused (409
-// `einvoicing.advances_changed`) to be rendered again; once valid, the invoice's advances are neither
-// cleared nor reset (`receivables.einvoice_final`). Human-only (`x-agent: false`).
+// document's state, not the request's. An additional tax invoice, a customer debit memo naming the
+// document it corrects and bearing VAT (ADR-0061 As built V307b; the product owner's direction of
+// 2026-12-23, to be confirmed by the tax adviser), is rendered as a tax invoice (380) citing that
+// document in its billing reference (IBT-025); any other debit memo is not rendered (422
+// `einvoicing.unsupported_document`: PINT AE has no debit note type). A customer document of a company
+// the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one
+// not posted is refused (409 `einvoicing.document_not_posted`), as is one reversed while it was
+// rendered, no e-invoice written (the document is held from the moment the XML is kept); an invoice
+// whose e-invoice is valid is no longer reversed (`reverseCustomerInvoice`, 409
+// `receivables.invoice_not_reversible`) but credited; one of a company that is not in the UAE or not
+// in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received
+// customer down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice
+// of the advance where the company's down payment rule issues one
+// (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax
+// adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing
+// Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down
+// payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an
+// exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's
+// posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross
+// payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused
+// (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is
+// refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared
+// against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows
+// them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the
+// advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line
+// of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net
+// amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an
+// advance under a tax code the invoice's lines cannot take it from keeps the document invalid,
+// `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts,
+// the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The
+// advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a
+// clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again;
+// once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/outgoing-e-invoices
 func (s *Server) handleCreateOutgoingEInvoiceRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -33516,7 +33566,7 @@ func (s *Server) handleCreateOutgoingEInvoiceRequest(args [0]string, argsEscaped
 		mreq := middleware.Request{
 			Context:          ctx,
 			OperationName:    CreateOutgoingEInvoiceOperation,
-			OperationSummary: "Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice",
+			OperationSummary: "Render a posted customer invoice, credit memo or additional tax invoice, or a received customer down payment, as a PINT AE e-invoice",
 			OperationID:      "createOutgoingEInvoice",
 			Body:             request,
 			RawBody:          rawBody,
@@ -35969,8 +36019,16 @@ func (s *Server) handleCreatePurchaseOrderChangeRequest(args [1]string, argsEsca
 // net price: no discount is taken off it, and its price is its only condition. Header conditions
 // (`header_conditions`, V266) are discounts entered on the whole quotation, applied to its items
 // priced from the price records once they are priced, each item keeping its part as a condition marked
-// `header`. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A
-// retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
+// `header`. Item amounts are net. The quotation shows its output tax (V244; ADR-0067, As built V244):
+// `tax_amount`, the tax the items' output tax codes give on the day they are priced and their codes
+// checked (its `pricing_date`, V275, else its date), rounded as the company's tax settings say, as a
+// sales order's value with its tax is calculated for the customer's credit, and `gross_amount`, its
+// net value plus that tax; an item without a tax code bears none. The invoice calculates its tax again
+// at its own date. A value with its tax too large for an amount is refused (422
+// `sales.amount_too_large`). A retry with the same `Idempotency-Key` answers the quotation created.
+// Human-only (`x-agent: false`). A quotation's item asks for no delivery date of its own (V253): one
+// that sends `requested_delivery_date` is refused (422 `sales.invalid_requested_delivery_date` naming
+// `items[i].requested_delivery_date`).
 //
 // POST /v1/quotations
 func (s *Server) handleCreateQuotationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -39008,6 +39066,11 @@ func (s *Server) handleCreateRoleAssignmentRequest(args [0]string, argsEscaped b
 // `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422
 // `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for
 // delivery: it is confirmed as any order is, but takes no delivery until a change removes the block.
+// An item may ask for its own delivery date (`items[i].requested_delivery_date`, V253), the order's
+// date or later (422 `sales.invalid_requested_delivery_date` naming it); an item without one takes the
+// order's `requested_delivery_date`. Its availability check at the confirmation, its schedule lines
+// and its outbound deliveries go by the item's day. An order from a quotation, or captured, takes
+// none.
 //
 // POST /v1/sales-orders
 func (s *Server) handleCreateSalesOrderRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -59748,10 +59811,10 @@ func (s *Server) handleGetCostCenterRequest(args [1]string, argsEscaped bool, w 
 // delivery's creation that blocked the order until its release or rejection, or until a change brings
 // the order within the limit (V063) or a payment of the customer does (V064); a change that keeps it
 // blocked keeps its `blocked_at`; an order released or lifted and blocked again later is listed from
-// the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound
-// to the company, the customer filter and the order. A legal entity the caller cannot act in is 404;
-// without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`.
-// Sortable by: `blocked_at`.
+// the new block. Filtered by customer and by payer. Paged by cursor in the worklist's order; a page
+// token is bound to the company, the customer and payer filters and the order. A legal entity the
+// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 //
 // GET /v1/credit-block-worklist
 func (s *Server) handleGetCreditBlockWorklistRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -59901,6 +59964,10 @@ func (s *Server) handleGetCreditBlockWorklistRequest(args [0]string, argsEscaped
 					In:   "query",
 				}: params.CustomerID,
 				{
+					Name: "payer_id",
+					In:   "query",
+				}: params.PayerID,
+				{
 					Name: "page_size",
 					In:   "query",
 				}: params.PageSize,
@@ -59959,32 +60026,33 @@ func (s *Server) handleGetCreditBlockWorklistRequest(args [0]string, argsEscaped
 // the customer's open items add up to: the items open now on the company's customer reconciliation
 // accounts in the leading ledger, whoever posted them, in the company's currency as they were booked;
 // credit items (a credit memo, a payment on account) reduce it, so it is negative when the customer's
-// credits exceed what it owes. `open_orders` is the value of the customer's confirmed sales orders not
-// yet billed: of each order of the company that is confirmed and not blocked for credit, the part not
-// yet posted as a customer invoice, at its net value plus the output tax its items' tax codes give on
-// the order's date, converted into the company's currency at the average rate valid on the order's
-// date when the order is in another; what is posted as an invoice counts as an open item from then on,
-// never twice. `exposure` is the two together. With a credit limit of the customer in the company that
-// is valid on the company's day (`day`, in its time zone; T77c), `has_limit` is true, `limit` is the
-// limit and `available` the limit less the exposure, negative when the exposure exceeds it. `amount`
-// is an amount to check, zero or more, in the company's currency; without it nothing is added.
-// `is_within_limit` says whether the exposure and the amount together are no more than the limit. A
-// customer without a limit is not restricted: `has_limit` is false, `limit` and `available` are absent
-// and `is_within_limit` is true; so is a customer whose limit is not valid on `day` or still `pending`
-// its approval (T77d), which `credit_limit_id` still names. The check changes nothing and blocks
-// nothing: what a consumer does with the answer is its own; confirming a sales order makes the same
-// check on the order's gross value and blocks the order when it is not within the limit
-// (`confirmSalesOrder`). It is computed at the read from one database state (a repeatable-read
-// snapshot) and stores nothing. Any business partner can be asked about; one without open items or
-// orders in the company has an exposure of zero. An open order whose value cannot be calculated
-// refuses the read rather than being left out: one whose tax code is no longer an output tax code on
-// the order's date (422 `sales.unknown_tax_code`), one in another currency without a rate into the
-// company's on its date (422 `ledger.no_exchange_rate`), one too large for an amount (422
-// `sales.amount_too_large`). An amount below zero is refused (422 `credit.invalid_amount`, naming
-// `amount`), and one without exactly the currency's minor-unit digits is 400 `request.invalid_amount`.
-// Open items and orders that add up, alone or with the limit or the amount, to more than an amount
-// holds are refused too (422 `credit.amount_too_large`). A legal entity the caller cannot act in is
-// 404, as a business partner that does not exist.
+// credits exceed what it owes. `open_orders` is the value of the confirmed sales orders not yet billed
+// that the customer pays for (V251 billing: those whose payer it is, its own unless they name another
+// payer, and other customers' naming it as their payer): of each order of the company that is
+// confirmed and not blocked for credit, the part not yet posted as a customer invoice, at its net
+// value plus the output tax its items' tax codes give on the order's date, converted into the
+// company's currency at the average rate valid on the order's date when the order is in another; what
+// is posted as an invoice counts as an open item from then on, never twice. `exposure` is the two
+// together. With a credit limit of the customer in the company that is valid on the company's day
+// (`day`, in its time zone; T77c), `has_limit` is true, `limit` is the limit and `available` the limit
+// less the exposure, negative when the exposure exceeds it. `amount` is an amount to check, zero or
+// more, in the company's currency; without it nothing is added. `is_within_limit` says whether the
+// exposure and the amount together are no more than the limit. A customer without a limit is not
+// restricted: `has_limit` is false, `limit` and `available` are absent and `is_within_limit` is true;
+// so is a customer whose limit is not valid on `day` or still `pending` its approval (T77d), which
+// `credit_limit_id` still names. The check changes nothing and blocks nothing: what a consumer does
+// with the answer is its own; confirming a sales order makes the same check on the order's gross value
+// and blocks the order when it is not within the limit (`confirmSalesOrder`). It is computed at the
+// read from one database state (a repeatable-read snapshot) and stores nothing. Any business partner
+// can be asked about; one without open items or orders in the company has an exposure of zero. An open
+// order whose value cannot be calculated refuses the read rather than being left out: one whose tax
+// code is no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), one in
+// another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`), one
+// too large for an amount (422 `sales.amount_too_large`). An amount below zero is refused (422
+// `credit.invalid_amount`, naming `amount`), and one without exactly the currency's minor-unit digits
+// is 400 `request.invalid_amount`. Open items and orders that add up, alone or with the limit or the
+// amount, to more than an amount holds are refused too (422 `credit.amount_too_large`). A legal entity
+// the caller cannot act in is 404, as a business partner that does not exist.
 //
 // GET /v1/credit-exposure
 func (s *Server) handleGetCreditExposureRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -106651,10 +106719,11 @@ func (s *Server) handleListDunningRunsRequest(args [0]string, argsEscaped bool, 
 
 // handleListEInvoiceTransmissionDeadlinesRequest handles listEInvoiceTransmissionDeadlines operation.
 //
-// The worklist of a UAE company's posted customer invoices and credit memos whose e-invoice is not yet
-// transmitted (ADR-0061 §9, As built E3; the mandate's 14 business days to issue and transmit an
-// e-invoice from the transaction date, coordinator plan default 9): every one issued from
-// `issued_from` through `key_date` whose e-invoice is not rendered, invalid, or rendered and not
+// The worklist of a UAE company's posted customer invoices, credit memos and additional tax invoices
+// (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As built V307b) whose
+// e-invoice is not yet transmitted (ADR-0061 §9, As built E3; the mandate's 14 business days to issue
+// and transmit an e-invoice from the transaction date, coordinator plan default 9): every one issued
+// from `issued_from` through `key_date` whose e-invoice is not rendered, invalid, or rendered and not
 // `completed` at the provider, each with its deadline, the 14th business day of the company's calendar
 // after its issue date (its weekend and holidays, ADR-0058 §3: in the UAE Saturday and Sunday unless
 // the calendar names others), and whether it is overdue on the key date (the deadline before it) with
@@ -106664,9 +106733,9 @@ func (s *Server) handleListDunningRunsRequest(args [0]string, argsEscaped bool, 
 // `count` and `overdue_count` at the top are the totals of every row listed, not of the page. Computed
 // at the read and stored nowhere; paged by cursor in the worklist's order, a page token bound to the
 // company and dates. `issued_from` defaults to 90 days before the key date and may be at most 366 days
-// before it (422 `einvoicing.invalid_period`, naming `issued_from`, as for one after it). A debit memo
-// is not listed (PINT AE has no debit note type). A legal entity the caller cannot act in, or one that
-// is not a UAE company in AED, is refused (422 `request.reference_not_found`,
+// before it (422 `einvoicing.invalid_period`, naming `issued_from`, as for one after it). Any other
+// debit memo is not listed (PINT AE has no debit note type). A legal entity the caller cannot act in,
+// or one that is not a UAE company in AED, is refused (422 `request.reference_not_found`,
 // `einvoicing.not_a_uae_company`, naming `legal_entity_id`).
 //
 // GET /v1/e-invoice-transmission-deadlines
@@ -138602,14 +138671,17 @@ func (s *Server) handlePostBankStatementLineRequest(args [2]string, argsEscaped 
 // Posts a `created` billing document, once (ADR-0067 §9, T79b), at the version the caller read
 // (`If-Match`): a customer invoice is entered in accounts receivable and posted, in the same
 // transaction as the document's change, so either all of it happens or none. The invoice has the
-// document's company, customer and currency, the billing date as its invoice date, the document's
-// `tax_date` as its tax date (the billing date unless the company's tax date rule gave an earlier date
-// of supply, V294), the sales order's payment term, and the document's items one for one, each with
-// its description, account, amount and tax code; it names the billing document as its source
+// document's company and currency, the document's payer as its customer (V251 billing: the sales
+// order's payer, the customer itself unless the order names another; the document's customer stays the
+// party sold to, whose tax registration a supply under the reverse charge needs and whom its e-invoice
+// names as the buyer, as before), the billing date as its invoice date, the document's `tax_date` as
+// its tax date (the billing date unless the company's tax date rule gave an earlier date of supply,
+// V294), the sales order's payment term, and the document's items one for one, each with its
+// description, account, amount and tax code; it names the billing document as its source
 // (`source_document_id`, `source_document_number`). Accounts receivable calculates the output tax at
 // the tax date's rates, reported in the tax return period of the tax date, and posts the entry
-// (document type `DR`, `source_context` `receivables`): it debits the customer's reconciliation
-// account in the company with the invoice's gross amount, which is the customer's open item
+// (document type `DR`, `source_context` `receivables`): it debits the payer's reconciliation account
+// in the company with the invoice's gross amount, which is the payer's open item
 // (`GET /v1/open-items`) with the order's payment term, and credits each item's account with its
 // amount and output tax per tax code. The invoice's net amount is the document's to the minor unit,
 // and its gross is net and tax exactly. Revenue is recognized as billed. The posting date is the
@@ -139058,55 +139130,68 @@ func (s *Server) handlePostCreditLossRunRequest(args [1]string, argsEscaped bool
 // Posts an `approved` credit memo request, once (ADR-0067, As built T85d), at the version the caller
 // read (`If-Match`): a customer credit memo is entered in accounts receivable and posted, in the same
 // transaction as the request's change, so either all of it happens or none. The credit memo (`kind`
-// `credit_memo`) has the billing document's company, customer and currency, names the billing
-// document's customer invoice as the invoice it credits (`reference_invoice_id`) and the request as
-// its source (`source_document_id`, `source_document_number`), and has the request's items one for
-// one, each with the billing item's description, revenue account and output tax code and the request
-// item's net amount. Its tax is what the billed invoice's item bore, shared out: of each billing item,
-// the credits posted so far, this one included, bear the share of the item's tax that their net
-// amounts are of the item's, shared out with money.Allocate, less what the earlier credits bore, so
-// the credits of an item's whole billed amount give back its tax to the minor unit; the ledger holds
-// that tax to the code's rate on the credit memo's date within a minor unit per line (422
-// `ledger.output_tax_mismatch` when the rate changed since billing). Its date, which is its tax date,
-// and its posting date are the request's `posting_date`, else today, the company's date in its time
-// zone, in an open period (409 `ledger.period_not_open`). Without a payment term of its own it keeps
-// the invoice's term from the invoice's date (ADR-0063 §7). Accounts receivable posts the entry
-// (document type `DG`, `source_context` `receivables`): it credits the customer's reconciliation
-// account with the credit memo's gross, the customer's open credit item (`GET /v1/open-items`), and
-// debits each item's revenue account with its amount and output tax per code. The credit reduces what
-// the customer owes, and so its credit exposure; it clears against the invoice by the ledger's
-// clearing or nets when an incoming payment is applied. The credit memos naming the invoice may not
-// together exceed its gross (422 `receivables.credit_exceeds_invoice`, under the invoice's row lock).
-// The request becomes `posted` and names its `posting_date`, its `customer_invoice_id` and
-// `customer_invoice_number` and the credit memo's `journal_entry_id`, `journal_entry_year` and
-// `journal_entry_number`; the billing document's items show the amount credited (`credited_amount`).
-// An audit record and CreditMemoRequestPosted are written with it, beside the credit memo's own
-// (CustomerInvoiceChanged, CustomerInvoicePosted). The request's row is read under a lock, then its
-// billing document's sales order's, under which the credits of one order are counted: of two requests
-// to post one request, one posts it and the other meets another version (412). One that is not
-// `approved` is refused (409 `sales.invalid_status`); a retry with the same `Idempotency-Key` answers
-// the posted request. What accounts receivable or the ledger refuses leaves the request `approved` and
-// nothing posted, and is answered with their code, the request's number leading the detail and the
-// request's own fields named: a customer that is not active, no longer a customer or blocked for
-// posting (422 `receivables.customer_not_usable`, `customer_id`); an item's account that can no longer
-// be posted (422 `receivables.account_not_postable`, `items[i].account_id`); a tax code that is no
-// longer an output tax code of the company with a rate on the date (422
-// `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's
-// gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
-// `config.no_number_range`). Revenue contracts are not touched. A request without a billing document
-// (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its
-// items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax
-// calculated from each item's code at its rate on the credit memo's date as a credit memo a person
-// enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and
+// `credit_memo`) has the billing document's company and currency and its payer as its customer (V251
+// billing: the payer whose open item the invoice is), names the billing document's customer invoice as
+// the invoice it credits (`reference_invoice_id`) and the request as its source (`source_document_id`,
+// `source_document_number`), and has the request's items one for one, each with the billing item's
+// description, revenue account and output tax code and the request item's net amount. Its tax is what
+// the billed invoice's item bore, shared out: of each billing item, the credits posted so far, this
+// one included, bear the share of the item's tax that their net amounts are of the item's, shared out
+// with money.Allocate, less what the earlier credits bore, so the credits of an item's whole billed
+// amount give back its tax to the minor unit; the ledger holds that tax to the code's rate on the
+// credit memo's date within a minor unit per line (422 `ledger.output_tax_mismatch` when the rate
+// changed since billing). Its date, which is its tax date, and its posting date are the request's
+// `posting_date`, else today, the company's date in its time zone, in an open period (409
+// `ledger.period_not_open`). Without a payment term of its own it keeps the invoice's term from the
+// invoice's date (ADR-0063 §7). Accounts receivable posts the entry (document type `DG`,
+// `source_context` `receivables`): it credits the customer's reconciliation account with the credit
+// memo's gross, the customer's open credit item (`GET /v1/open-items`), and debits each item's revenue
+// account with its amount and output tax per code. The credit reduces what the customer owes, and so
+// its credit exposure; it clears against the invoice by the ledger's clearing or nets when an incoming
+// payment is applied. The credit memos naming the invoice may not together exceed its gross (422
+// `receivables.credit_exceeds_invoice`, under the invoice's row lock). The request becomes `posted`
+// and names its `posting_date`, its `customer_invoice_id` and `customer_invoice_number` and the credit
+// memo's `journal_entry_id`, `journal_entry_year` and `journal_entry_number`; the billing document's
+// items show the amount credited (`credited_amount`). An audit record and CreditMemoRequestPosted are
+// written with it, beside the credit memo's own (CustomerInvoiceChanged, CustomerInvoicePosted). The
+// request's row is read under a lock, then its billing document's sales order's, under which the
+// credits of one order are counted: of two requests to post one request, one posts it and the other
+// meets another version (412). One that is not `approved` is refused (409 `sales.invalid_status`); a
+// retry with the same `Idempotency-Key` answers the posted request. What accounts receivable or the
+// ledger refuses leaves the request `approved` and nothing posted, and is answered with their code,
+// the request's number leading the detail and the request's own fields named: a customer that is not
+// active, no longer a customer or blocked for posting (422 `receivables.customer_not_usable`,
+// `customer_id`); an item's account that can no longer be posted (422
+// `receivables.account_not_postable`, `items[i].account_id`); a tax code that is no longer an output
+// tax code of the company with a rate on the date (422 `receivables.unknown_tax_code`,
+// `items[i].tax_code`); the credit above what is left of the invoice's gross (`net_amount`); a company
+// without the `customer_invoice` or `journal_dg` number range (422 `config.no_number_range`). Revenue
+// contracts are not touched. A request without a billing document (V303) posts as a credit memo naming
+// no invoice it credits (`reference_invoice_id` absent), with its items' own descriptions, accounts,
+// tax codes and jurisdictions and their amounts (under memo rules no tax code, so no tax: V303b), and
+// its tax calculated from each item's code at its rate on the credit memo's date as a credit memo a
+// person enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and
 // `receivables.account_not_postable` name the request's items when a code or account can no longer be
 // used); only its own row is locked, as it has no sales order. A posted request is cancelled by
 // `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302)
-// posts as a customer debit memo naming no invoice, document type `DD` (number range `journal_dd`; 422
-// `config.no_number_range` in a company without it): it debits the customer, its open item, and
-// credits each item's revenue account and output tax, the tax calculated from each item's code, the
-// billing item's or its own, at its rate on the memo's date, with the customer's payment term from
-// that date; it gives back no tax an invoice bore. Posting takes the billing clerk's permission,
-// `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+// posts as a customer debit memo, naming no invoice without memo rules, document type `DD` (number
+// range `journal_dd`; 422 `config.no_number_range` in a company without it): it debits the customer,
+// the billing document's payer (V251 billing; the customer itself without a billing document), its
+// open item, and credits each item's revenue account and output tax, the tax calculated from each
+// item's code, the billing item's or its own, at its rate on the memo's date (under memo rules, on
+// `tax_rate_date`), with that customer's payment term from that date; it gives back no tax an invoice
+// bore. Under the company's memo rules (V303b, V302b; the product owner's direction of 2026-12-23, to
+// be confirmed by the tax adviser) a credit with `credit_tax` `without_tax` posts no tax; a tax
+// document's due date is shown (`tax_document_deadline`, `tax_document_late`); and a debit memo
+// request against a billing document names its invoice, takes its tax at `tax_rate_date` and records
+// its tax dates, refused when dated before the supply it corrects (422 `sales.debit_before_supply`
+// naming `posting_date`); a linked debit or a credit without tax taxed in a jurisdiction the rules
+// leave to a person is refused (409 `sales.memo_tax_manual_review`). A request that chose whether its
+// credit takes its tax (`credit_tax`) is refused when the company's memo rules no longer leave that
+// optional, a later pack version having changed them since it was entered (409
+// `sales.credit_tax_not_optional`; reject it and enter it again). Posting takes the billing clerk's
+// permission, `sales.billing.post`; no permission of accounts receivable is needed. Human-only
+// (`x-agent: false`).
 //
 // POST /v1/credit-memo-requests/{id}:post
 func (s *Server) handlePostCreditMemoRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

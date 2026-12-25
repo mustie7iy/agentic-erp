@@ -56,3 +56,5 @@
 348 internal/assets
 319 internal/controlling
 307 cmd/erp
+# 2026-12-25 (b146): 433 s in PR #249's short job.
+440 internal/sales

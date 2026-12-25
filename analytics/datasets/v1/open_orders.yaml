@@ -5,7 +5,7 @@
 dataset: open_orders
 version: 1
 kind: fact
-grain: One row per item of a confirmed sales order that is not delivered in full, as /v1/sales-orders lists them, dated the day it is due (the order's requested delivery date, else its order date); amount_minor is the value of what is not yet delivered of the item, its net value less the value of its delivered quantity as a billing document bills it, in the order's currency. A draft or cancelled order and an item removed from its order have no row.
+grain: One row per item of a confirmed sales order that is not delivered in full, as /v1/sales-orders lists them, dated the day it is due (the item's own requested delivery date, else its order's, else its order date); amount_minor is the value of what is not yet delivered of the item, its net value less the value of its delivered quantity as a billing document bills it, in the order's currency. A draft or cancelled order and an item removed from its order have no row.
 # What is delivered of an item changes with every delivery, a quantity
 # with every change of the order, and an order is cancelled, so each
 # extract is a snapshot of the tenant's open items as they are at its

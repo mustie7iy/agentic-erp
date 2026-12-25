@@ -152,6 +152,16 @@ func TestCreditMemoWithGivenTax(t *testing.T) {
 			in.Kind, in.ReferenceInvoiceID = "", nil
 			return in
 		}()},
+		{"a debit memo naming no document", func() receivables.Input {
+			in := memo("CR7", item("1.00", a1, tax(19)))
+			in.Kind, in.ReferenceInvoiceID = receivables.KindDebitMemo, nil
+			return in
+		}()},
+		{"a debit memo for the document it corrects leaving a coded item's tax (V307b)", func() receivables.Input {
+			in := memo("CR8", item("1.00", a1, nil))
+			in.Kind = receivables.KindDebitMemo
+			return in
+		}()},
 		{"a negative tax", memo("CR5", item("1.00", a1, tax(-1)))},
 		{"a tax on an item without a code", memo("CR6", item("1.00", "", tax(1)))},
 	} {

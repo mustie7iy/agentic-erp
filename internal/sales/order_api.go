@@ -96,7 +96,7 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 		DeliveredQuantity: gen.Quantity{Value: it.Delivered, Unit: it.Unit}, InDeliveryQuantity: gen.Quantity{Value: it.InDelivery, Unit: it.Unit},
 		BilledQuantity:   gen.Quantity{Value: it.Billed, Unit: it.Unit},
 		ReturnedQuantity: gen.Quantity{Value: it.Returned, Unit: it.Unit}, RemovedInChange: apitypes.OptInt32(it.RemovedInChange),
-		RejectedInChange: apitypes.OptInt32(it.RejectedInChange)}
+		RejectedInChange: apitypes.OptInt32(it.RejectedInChange), RequestedDeliveryDate: apitypes.OptDate(it.Requested)}
 	if it.Confirmed != nil {
 		out.ConfirmedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Confirmed, Unit: it.Unit})
 	}
@@ -111,7 +111,7 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 		out.RejectionWithdrawnInChange, out.RejectionWithdrawnAt, out.RejectionWithdrawnBy = gen.NewOptInt32(w.InChange), gen.NewOptDateTime(w.At), gen.NewOptUUID(w.By)
 		out.RejectionWithdrawnByName, out.RejectionWithdrawalReason = gen.NewOptString(w.ByName), gen.NewOptString(w.Reason)
 	}
-	out.ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
+	out.ScheduleLines = scheduleLinesAPI(it, o.requestedOf(it))
 	return out
 }
 
