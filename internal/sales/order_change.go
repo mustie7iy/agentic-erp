@@ -451,8 +451,8 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if err != nil {
 		return err
 	}
-	if !check.again && c.net <= o.Net && check.amount <= 0 {
-		return nil // the day moved and the value with its tax did not rise
+	if moved && !check.again && check.amount <= 0 {
+		return nil // the day moved and the value with its tax did not rise, whatever its net value did
 	}
 	c.check = &check
 	return nil
