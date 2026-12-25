@@ -234,6 +234,22 @@ var invoiceSort = pagination.Sort{Default: "invoice_date", Fields: []pagination.
 	{Name: "invoice_date", Column: "i.invoice_date", Type: "date"}, {Name: "document_number", Column: "i.document_number", Type: "text"},
 }}
 
+// companyPageServed reports whether a page index serves every condition of
+// a list of supplier invoices: the company and nothing else, by document
+// number (the company's unique key) or by invoice date
+// (supplier_invoice_page_date, 000674). Its page is then planned for its
+// first rows (FirstRowsSQL): in a table many tenants share the planner
+// multiplies the tenant's and the company's frequencies as if independent
+// and estimates a company's 1,000 invoices at about 20, below a page, where
+// reading and sorting them all cost it within 1% of walking the document
+// number's key (ADR-0045 As built keyset). With another condition the walk
+// tests it invoice by invoice and a sort of the invoices it picks may be
+// right, so the page is planned for the rows it expects.
+func companyPageServed(params gen.ListSupplierInvoicesParams) bool {
+	return params.LegalEntityID.Set && !params.SupplierID.Set && !params.Status.Set && !params.DocumentNumber.Set &&
+		!params.PurchaseOrderID.Set && !params.InvoiceDateFrom.Set && !params.InvoiceDateTo.Set && !params.Kind.Set
+}
+
 // ListSupplierInvoices implements GET /v1/supplier-invoices.
 func (e *Endpoints) ListSupplierInvoices(ctx context.Context, params gen.ListSupplierInvoicesParams) (gen.ListSupplierInvoicesRes, error) {
 	tx, _, err := reqctx.Request(ctx)
@@ -251,7 +267,11 @@ func (e *Endpoints) ListSupplierInvoices(ctx context.Context, params gen.ListSup
 	if err != nil {
 		return nil, err
 	}
-	q, args := ks.SQL(invoiceSelect+` WHERE ($1 OR i.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR i.legal_entity_id = $3)
+	pageSQL := ks.SQL
+	if companyPageServed(params) {
+		pageSQL = ks.FirstRowsSQL
+	}
+	q, args := pageSQL(invoiceSelect+` WHERE ($1 OR i.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR i.legal_entity_id = $3)
 		AND ($4::uuid IS NULL OR i.supplier_id = $4) AND ($5 = '' OR i.status = $5) AND ($6 = '' OR i.document_number = $6)
 		AND ($7::uuid IS NULL OR i.purchase_order_id = $7) AND ($8::date IS NULL OR i.invoice_date >= $8) AND ($9::date IS NULL OR i.invoice_date <= $9)
 		AND ($10 = '' OR i.kind = $10)`,

@@ -272,6 +272,15 @@ A company's bank statements without the house bank walk
 with the bank: 51 statements read where the company's 1,000 were
 (`TestListReadsOnlyItsPageInASharedTable` in payments, the company's
 page in both directions, fails without the index).
+A company's page of supplier invoices with no other filter, by either
+sort, is planned for its first rows (`FirstRowsSQL`, guarded by
+`companyPageServed` as the journal's by `pageIndexServes`; a filtered
+page keeps `SQL`), because a bare select of it was within 1% of taking
+the sort. This is belt and braces: no test made the listing's own query
+take the sort without it (a company's 200 to 5,000 invoices beside
+26,000 to 49,800 of another tenant's, pages of 20 to 100, both sorts,
+all walked), so the payables test stays as its regression, not as proof
+that first-rows planning is needed.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so

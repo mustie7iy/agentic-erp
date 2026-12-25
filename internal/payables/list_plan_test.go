@@ -20,7 +20,12 @@ import (
 // page (ADR-0045 As built, keyset). By document number it walks the
 // document number's unique key, by invoice date the page index
 // supplier_invoice_page_date (000674), in either direction; without that
-// index the page by invoice date read and sorted the company's 1,000.
+// index the page by invoice date read and sorted the company's 1,000. The
+// company's page is planned for its first rows (companyPageServed), which
+// this test could not make necessary: planned for every row it expects,
+// the page walked too, at every mix of 200 to 5,000 company invoices
+// beside 26,000 to 49,800 of another tenant's tried, so it guards the
+// walk rather than proving the first-rows plan.
 func TestListReadsOnlyItsPageInASharedTable(t *testing.T) {
 	e, o := setup(t), setup(t)
 	mine, _ := e.Must(201, "POST", "/v1/supplier-invoices", e.invoice(e.Supplier, "INV-1", "1.00", "0.00", accountItem(e.expense, "1.00")), "")
